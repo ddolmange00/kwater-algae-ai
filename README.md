@@ -62,7 +62,7 @@ pip install -e .            # greenalgae 패키지 + 의존성
 python scripts/make_dataset.py 20230814          # → dataset/20230814/*.npz
 
 # 2) 학습 (서버 GPU)
-python scripts/train.py --data ./dataset/20230814 --epochs 60 --patch 384 --bs 8
+python scripts/train.py --data ./dataset/20230814 --epochs 120 --patch 384 --bs 8
 #   6000 Ada(48GB): --patch 512 --bs 16   /   A10(24GB): --bs 8
 #   지표는 runs/metrics.csv, 체크포인트는 runs/best.pt
 
