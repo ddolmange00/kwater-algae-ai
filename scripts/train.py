@@ -66,7 +66,11 @@ def main():
     model = UNet(5, a.base).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
-    scaler = torch.cuda.amp.GradScaler(enabled=(dev == "cuda"))
+    # 회귀 안정성: Ampere+ 이면 bf16(scaler 불필요), 아니면 fp16(scaler)
+    use_bf16 = (dev == "cuda") and torch.cuda.is_bf16_supported()
+    amp_dtype = torch.bfloat16 if use_bf16 else torch.float16
+    scaler = torch.cuda.amp.GradScaler(enabled=(dev == "cuda" and not use_bf16))
+    print("AMP:", "bf16" if use_bf16 else ("fp16" if dev == "cuda" else "off"))
 
     start_ep, best, bad = 1, 1e9, 0
     if a.resume and os.path.exists(a.resume):
@@ -85,10 +89,13 @@ def main():
         for x, y, m in tr:
             x, y, m = x.to(dev), y.to(dev), m.to(dev)
             opt.zero_grad()
-            with torch.cuda.amp.autocast(enabled=(dev == "cuda")):
+            with torch.cuda.amp.autocast(enabled=(dev == "cuda"), dtype=amp_dtype):
                 w_logit, idx = model(x)
                 loss = water_loss(w_logit, m) + a.mse_weight * masked_mse(idx, y, m)
-            scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
+            if use_bf16:
+                loss.backward(); opt.step()
+            else:
+                scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
             run += loss.item()
         sched.step()
         vmse, vr2, viou = evaluate(model, va, dev)
