@@ -44,7 +44,7 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--base", type=int, default=32)
     ap.add_argument("--mse-weight", type=float, default=10.0)
-    ap.add_argument("--patience", type=int, default=15, help="조기종료 인내(에폭)")
+    ap.add_argument("--patience", type=int, default=0, help="조기종료 인내(에폭). 0=조기종료 없음(전체 epoch 실행)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="runs")
@@ -105,7 +105,7 @@ def main():
             torch.save(ck, os.path.join(a.out, "best.pt"))
         else:
             bad += 1
-            if bad >= a.patience:
+            if a.patience > 0 and bad >= a.patience:
                 print(f"조기종료: val_mse {a.patience}에폭 개선 없음"); break
 
     print(f"best val_mse {best:.5f} → {os.path.join(a.out, 'best.pt')}")
