@@ -9,6 +9,7 @@
 !/pyproject.toml
 !/greenalgae/
 !/scripts/
+!/notebooks/
 !/configs/
 !/docs/
 

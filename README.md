@@ -33,6 +33,10 @@ scripts/
   infer.py             #   raw → 히트맵 추론 (낱장, 이후 스티칭)
   compare_png.py       #   원본|라벨 비교 PNG (검수)
   fix_preview.py       #   라벨 미리보기 PNG
+notebooks/             # 실행용 노트북
+  01_make_dataset.ipynb  #   데이터셋 생성 + 라벨 확인
+  02_train.ipynb         #   학습 + 학습곡선
+  03_infer_and_view.ipynb#   추론 + 예측/정답 비교
 ```
 
 ## 데이터셋 형식 (`IMG_XXXX.npz`)
@@ -55,15 +59,15 @@ pip install -e .            # greenalgae 패키지 + 의존성
 
 ```bash
 # 1) 데이터셋 생성 (로컬, 원본 tif 필요)
-python scripts/make_dataset.py 20230814          # → 학습데이터셋/20230814/*.npz
+python scripts/make_dataset.py 20230814          # → dataset/20230814/*.npz
 
 # 2) 학습 (서버 GPU)
-python scripts/train.py --data ./학습데이터셋/20230814 --epochs 60 --patch 384 --bs 8
+python scripts/train.py --data ./dataset/20230814 --epochs 60 --patch 384 --bs 8
 #   6000 Ada(48GB): --patch 512 --bs 16   /   A10(24GB): --bs 8
 #   지표는 runs/metrics.csv, 체크포인트는 runs/best.pt
 
 # 3) 추론 (히트맵 생성)
-python scripts/infer.py --ckpt runs/best.pt --data ./학습데이터셋/20230814 --out preds
+python scripts/infer.py --ckpt runs/best.pt --data ./dataset/20230814 --out preds
 ```
 
 ## 평가지표

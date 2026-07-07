@@ -14,7 +14,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 DATE = sys.argv[1] if len(sys.argv) > 1 else "20230814"
 ROOT = r"D:\수자원공사_프로젝트\(대청회남) 2023년 다중분광영상"
 BASE = os.path.join(ROOT, DATE)
-OUT  = rf"D:\수자원공사_프로젝트\학습데이터셋\{DATE}"
+OUT  = rf"D:\수자원공사_프로젝트\dataset\{DATE}"
 PREV = os.path.join(OUT, "_preview")
 os.makedirs(PREV, exist_ok=True)
 

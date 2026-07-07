@@ -7,7 +7,7 @@ from matplotlib import image as mpimg
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 DATE = sys.argv[1] if len(sys.argv) > 1 else "20230814"
-OUT = rf"D:\수자원공사_프로젝트\학습데이터셋\{DATE}"
+OUT = rf"D:\수자원공사_프로젝트\dataset\{DATE}"
 CMP = os.path.join(OUT, "_compare"); os.makedirs(CMP, exist_ok=True)
 VMIN, VMAX = -0.4, 0.4
 cmap = matplotlib.colormaps["RdYlGn"]; norm = mcolors.Normalize(VMIN, VMAX)
