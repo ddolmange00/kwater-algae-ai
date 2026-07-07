@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from greenalgae.dataset import GreenAlgaeSet, split_files
 from greenalgae.losses import masked_mse, water_loss
 from greenalgae.metrics import masked_r2, water_iou
-from greenalgae.model import UNet
+from greenalgae.model import get_model
 
 
 def set_seed(s: int):
@@ -38,6 +38,7 @@ def evaluate(model, loader, dev):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="IMG_XXXX.npz 폴더")
+    ap.add_argument("--model", default="unet", choices=["unet", "attunet", "hrnet"])
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--patch", type=int, default=384)
     ap.add_argument("--bs", type=int, default=8)
@@ -63,7 +64,9 @@ def main():
                     num_workers=max(1, a.workers // 2), pin_memory=(dev == "cuda"))
     print(f"train {len(tr_f)}  val {len(va_f)}")
 
-    model = UNet(5, a.base).to(dev)
+    model = get_model(a.model, 5, a.base).to(dev)
+    nparam = sum(p.numel() for p in model.parameters())
+    print(f"model: {a.model}  파라미터 {nparam:,} (~{nparam/1e6:.1f}M)")
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
     # 회귀 안정성: Ampere+ 이면 bf16(scaler 불필요), 아니면 fp16(scaler)
@@ -105,7 +108,8 @@ def main():
         with open(log_path, "a", newline="") as f:
             csv.writer(f).writerow([ep, f"{run/len(tr):.5f}", f"{vmse:.6f}", f"{vr2:.5f}", f"{viou:.5f}", f"{lr:.2e}", f"{dt:.1f}"])
 
-        ck = {"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep, "best": best, "base": a.base}
+        ck = {"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep, "best": best,
+              "base": a.base, "arch": a.model}
         torch.save(ck, os.path.join(a.out, "last.pt"))
         if vmse < best:
             best = vmse; bad = 0

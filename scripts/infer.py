@@ -18,7 +18,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from greenalgae.dataset import normalize
-from greenalgae.model import UNet
+from greenalgae.model import get_model
 
 VMIN, VMAX = -0.4, 0.4
 
@@ -34,7 +34,7 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
 
     ck = torch.load(a.ckpt, map_location=dev)
-    model = UNet(5, ck.get("base", 32)).to(dev).eval()
+    model = get_model(ck.get("arch", "unet"), 5, ck.get("base", 32)).to(dev).eval()
     model.load_state_dict(ck["model"])
 
     if a.png:
