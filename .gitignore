@@ -12,6 +12,7 @@
 !/notebooks/
 !/configs/
 !/docs/
+!/results/
 
 # 코드 폴더 내부의 캐시·체크포인트·산출물은 제외
 __pycache__/
