@@ -99,20 +99,62 @@ def stack_reflectance(cap, k=None) -> np.ndarray:
 
 
 # ────────────────────── ⓕ 수식 초안 (수식은 여기가 끝) ──────────────────────
-def make_draft(x: np.ndarray, valid: np.ndarray) -> np.ndarray:
+def _boxmean(a: np.ndarray, k: int, valid: np.ndarray) -> np.ndarray:
+    """valid 화소만 쓰는 k×k 평균 (적분영상)."""
+    if k <= 1:
+        return a
+    m = valid.astype(np.float64)
+    x = np.where(valid, a, 0.0).astype(np.float64)
+    cs = np.pad(np.cumsum(np.cumsum(x, 0), 1), ((1, 0), (1, 0)))
+    cn = np.pad(np.cumsum(np.cumsum(m, 0), 1), ((1, 0), (1, 0)))
+    H, W = a.shape
+    r = k // 2
+    y0 = np.clip(np.arange(H) - r, 0, H); y1 = np.clip(np.arange(H) + r + 1, 0, H)
+    x0 = np.clip(np.arange(W) - r, 0, W); x1 = np.clip(np.arange(W) + r + 1, 0, W)
+
+    def win(c):
+        return c[np.ix_(y1, x1)] - c[np.ix_(y0, x1)] - c[np.ix_(y1, x0)] + c[np.ix_(y0, x0)]
+
+    s, n = win(cs), win(cn)
+    return np.where(n > 0, s / np.maximum(n, 1e-9), np.nan)
+
+
+def make_draft(x: np.ndarray, valid: np.ndarray, smooth: int = 5) -> np.ndarray:
     """반사율 (5,H,W) → NDCI 초안 (H,W). 물 아님 = NaN.
 
     NDWI = (Green − NIR)/(Green + NIR) > 0        → 물
     NDCI = (RedEdge − Red)/(RedEdge + Red)        → 클로로필 지수 (물에만)
 
+    ★ **나누기 전에 밴드를 평활한다.** 이게 없으면 NDCI 가 사실상 순수 노이즈다.
+
+      물은 반사율이 3~4% 밖에 안 되고, Red·RedEdge 는 ISO 800 이라 가장 시끄럽다.
+      실측(20221011, IMG_0017 물 영역):
+
+          Red 0.0387   RedEdge 0.0368
+          분자 |RE−R| = 0.0048   ←  분모 (RE+R) = 0.0756 의 6%
+
+      **작은 차이를 작은 합으로 나누니 노이즈가 증폭된다.** 결과:
+
+          평활 없음:  인접화소 NDCI 차이 0.063  /  물 NDCI 신호 폭 0.251  → SNR ≈ 0.6
+          5×5 평활 :  인접화소 NDCI 차이 0.006  /  물 NDCI 신호 폭 0.075
+
+      ⚠️ **지수를 낸 뒤에 평활하면 안 된다.** 이미 증폭된 노이즈를 뭉개는 거라
+         덩어리(블록) 아티팩트가 생긴다. **나누기 전에** 밴드를 평활해야 한다.
+
+      GSD 25.9cm 라 5×5 = 약 1.3m. 녹조 덩어리는 그보다 훨씬 크므로 신호는 안 잃는다.
+
+      ※ K-water 산출물(`All.tif`)도 평활 없이 계산해 똑같이 노이지하다
+        (인접차이 0.056, 신호폭 0.258 — 우리 raw 와 거의 같다). 그쪽 산출물의 한계다.
+
     ⚠️ 이 초안은 **정답이 아니다.** 나무·정반사·콘크리트·그림자를 녹조로 오인하고,
        스컴은 NDWI 가 걷어내서 아예 빠져 있다. **사람이 고치라고 깔아주는 밑그림이다.**
     """
-    B, G, R, RE, NIR = [x[i].astype(np.float64) for i in range(5)]
+    bands = [_boxmean(x[i].astype(np.float64), smooth, valid) for i in range(5)]
+    B, G, R, RE, NIR = bands
 
     d = G + NIR
     ndwi = np.divide(G - NIR, d, out=np.full_like(d, -1.0), where=np.abs(d) > 1e-9)
-    water = (ndwi > NDWI_THR) & valid
+    water = (ndwi > NDWI_THR) & valid & np.isfinite(ndwi)
 
     d = RE + R
     ndci = np.divide(RE - R, d, out=np.full_like(d, np.nan), where=np.abs(d) > 1e-9)
@@ -132,6 +174,8 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="테스트용: 앞의 N장만")
     ap.add_argument("--drop-below", type=float, default=50.0,
                     help="순항고도보다 이만큼(m) 낮으면 패널/지상 프레임으로 보고 제외")
+    ap.add_argument("--smooth", type=int, default=5,
+                    help="초안 생성 전 밴드 평활 커널 (px). ★ 없으면 NDCI 가 노이즈다")
     ap.add_argument("--max-shift", type=int, default=48, help="사전값 탐색 범위 (px)")
     ap.add_argument("--window", type=int, default=10, help="사전값 주변 미세탐색 범위 (px)")
     ap.add_argument("--prior-n", type=int, default=16, help="사전값 추정에 쓸 표본 캡처 수")
@@ -207,7 +251,7 @@ def main():
 
         x = stack_reflectance(cap, k)                                        # ⓒⓓ
         x, valid, shifts = coreg.coregister(x, a.max_shift, prior, a.window)  # ⓔ
-        draft = make_draft(x, valid)                                         # ⓕ
+        draft = make_draft(x, valid, a.smooth)                               # ⓕ
 
         np.save(os.path.join(out_dir, f"IMG_{cid}_x.npy"), x.astype(np.float16))
         np.save(os.path.join(out_dir, f"IMG_{cid}_draft.npy"), draft)
@@ -245,13 +289,18 @@ def main():
         "dls_missing": no_dls,
         "panel_dls_gain": (None if k is None else [float(v) for v in k]),
         "coreg_prior": {names[b]: list(prior[b]) for b in range(5)},
+        "draft_smooth": a.smooth,
         "ndci": q,
         # 라벨링 붓 기본값 (docs/DESIGN.md §3). GUI 에서 조정 가능.
         "brush": {
             "offsets": [0.05, 0.10, 0.15],     # +1 / +2 / +3 단계
             "base_level": q["p50"],            # 물 복원 시 기본값
             "scum_level": q["p99"],            # 스컴 = 상한 고정값 (포화라 연속성이 없다)
-            "vmin": q["p5"], "vmax": q["p95"],  # 히트맵 색 범위
+            # ★ 히트맵 색 범위는 **고정**한다. 날짜 분포에 자동으로 늘리면
+            #   맑은 물의 미세한 변동까지 무지개로 펼쳐져 노이즈처럼 보인다.
+            #   0 = 클로로필 신호 없음(맑은 물) · 0.20 = 짙은 녹조.
+            #   고정이라 촬영일끼리 색을 비교할 수 있다.
+            "vmin": 0.0, "vmax": 0.20,
         },
     }
     with open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8") as f:

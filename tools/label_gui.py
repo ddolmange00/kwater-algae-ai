@@ -298,8 +298,9 @@ class App:
 
         sl = tk.Frame(row1, bg=CARD)
         sl.pack(side="right")
-        self.s_sm = self._sl(sl, "부드럽게", 1, 21, 9, TEAL, "{:.0f}")
-        self.s_alpha = self._sl(sl, "히트맵 진하기", 0, 255, 105, PINK, "{:.0f}")
+        self.s_vmax = self._sl(sl, "색 상한 (녹조)", 0.04, 0.40, self.vmax, YELLOW, "{:.2f}",
+                               step=0.01)
+        self.s_alpha = self._sl(sl, "히트맵 진하기", 0, 255, 140, PINK, "{:.0f}")
         self.s_off = self._sl(sl, "올리는 양", 0.0, 0.4, self.offsets[0], GREEN, "+{:.3f}",
                               step=0.005)
         self.s_rad = self._sl(sl, "붓 크기", 1, 80, 16, BLUE, "{:.0f} px")
@@ -343,8 +344,8 @@ class App:
             tk.Label(hd, text="편집한 곳", bg=CARD, fg=TXT2, font=F_S).pack(side="right")
             ui.Pill(hd, "전체보기  F", GRAY, self.fit, w=86, h=26, bg=CARD
                     ).pack(side="right", padx=10, pady=6)
-            ui.ColorBar(hd, JET, self.vmin, self.vmax, w=150, h=30, bg=CARD
-                        ).pack(side="right", padx=6)
+            self.cbar = ui.ColorBar(hd, JET, self.vmin, self.vmax, w=150, h=30, bg=CARD)
+            self.cbar.pack(side="right", padx=6)
 
         cv = tk.Canvas(f, bg="#0A0A0C", highlightthickness=0, cursor="none")
         cv.pack(fill="both", expand=True, padx=6, pady=(0, 6))
@@ -411,6 +412,8 @@ class App:
 
     def _on_slide(self, _v=None):
         self.radius = int(self.s_rad.get())
+        if hasattr(self, "cbar"):
+            self.cbar.set_range(self.vmin, round(float(self.s_vmax.get()), 3))
         self.draw()
 
     def _set_peek(self, on):
@@ -503,10 +506,11 @@ class App:
         if kind in ("draft", "label"):
             im = Image.fromarray(cap.rgb("rgb")[sl]).convert("RGBA")
             if not self.peek:
-                sm, al = int(self.s_sm.get()), int(self.s_alpha.get())
+                al = int(self.s_alpha.get())
+                vmax = round(float(self.s_vmax.get()), 3)
                 if al > 0:
                     im = Image.alpha_composite(
-                        im, Image.fromarray(cap.heat(kind, self.vmin, self.vmax, sm, al)[sl]))
+                        im, Image.fromarray(cap.heat(kind, self.vmin, vmax, 1, al)[sl]))
                 if is_right and self.sw_tint.get():
                     im = Image.alpha_composite(im, Image.fromarray(cap.tint()[sl]))
         else:
@@ -562,7 +566,8 @@ class App:
             text=f"지움 {c[1]:,}   진하기 {c[2]:,}   판단불가 {c[3]:,}       "
                  f"{SHAPES[self.shape]} {self.radius}px · {gtxt} · 확대 {self.scale:.1f}× · "
                  f"되돌리기 {len(self.undo)}       "
-                 f"스컴 {self.scum_level:+.3f} · 색범위 [{self.vmin:+.2f} ~ {self.vmax:+.2f}]")
+                 f"스컴 {self.scum_level:+.3f} · 색범위 [{self.vmin:+.2f} ~ "
+                 f"{float(self.s_vmax.get()):+.2f}]  (0=맑은물, 상한=짙은녹조)")
 
     def _cur_text(self, ix, iy):
         cap = self.cap

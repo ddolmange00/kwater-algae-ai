@@ -243,11 +243,16 @@ class ColorBar(tk.Canvas):
 
     def __init__(self, parent, lut, vmin, vmax, w=160, h=30, bg=CARD):
         super().__init__(parent, width=w, height=h, bg=bg, highlightthickness=0)
-        self.create_text(0, 6, text=f"{vmin:+.2f}", fill=TXT3, font=F_S, anchor="nw")
-        self.create_text(w, 6, text=f"{vmax:+.2f}", fill=TXT3, font=F_S, anchor="ne")
-        self.create_text(w / 2, 6, text="클로로필 지수", fill=TXT2, font=F_S, anchor="n")
+        self.lut, self.w, self.h = lut, w, h
+        self.set_range(vmin, vmax)
+
+    def set_range(self, vmin, vmax):
+        self.delete("all")
+        w, h = self.w, self.h
+        self.create_text(0, 5, text="맑은물", fill=TXT3, font=F_S, anchor="nw")
+        self.create_text(w, 5, text=f"녹조 {vmax:.2f}", fill=TXT3, font=F_S, anchor="ne")
         n = w - 4
         for i in range(n):
-            c = lut[int(i / max(n - 1, 1) * 255)]
-            self.create_line(2 + i, h - 11, 2 + i, h - 2,
+            c = self.lut[int(i / max(n - 1, 1) * 255)]
+            self.create_line(2 + i, h - 12, 2 + i, h - 2,
                              fill="#%02x%02x%02x" % (c[0], c[1], c[2]))
