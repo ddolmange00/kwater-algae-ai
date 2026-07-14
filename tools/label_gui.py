@@ -35,7 +35,7 @@ from PIL import Image, ImageTk
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools import ui
-from tools.ui import (BG, BLUE, CARD, CARD2, F_B, F_M, F_MONO, F_S, F_XL, GRAY, GREEN,
+from tools.ui import (BG, BLUE, CARD, CARD2, F_B, F_L, F_M, F_MONO, F_S, F_XL, GRAY, GREEN,
                       ORANGE, PINK, RED, TEAL, TXT, TXT2, TXT3, YELLOW)
 
 EDIT_NONE, EDIT_ERASED, EDIT_RESTORED, EDIT_IGNORE = 0, 1, 2, 3
@@ -753,14 +753,97 @@ class App:
         cap.drop()
 
 
+# ────────────────────────── 촬영일 고르기 ──────────────────────────
+# K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (DATA.md ⑨).
+# 녹조가 실제로 있어야 사람이 고칠 게 있다.
+ALGAE = {
+    "20220920": (37.8, "★ 심함"), "20220916": (36.3, "★ 심함"), "20220831": (26.3, "보통"),
+    "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
+    "20221019": (8.9, "약함"), "20221005": (5.7, "약함"), "20220819": (2.0, "약함"),
+    "20221021": (0.7, "없음"), "20220812": (0.3, "없음"), "20221017": (0.1, "없음"),
+}
+
+
+def scan_dates(root_dir):
+    out = []
+    for d in sorted(glob.glob(os.path.join(root_dir, "*"))):
+        if not os.path.isdir(d):
+            continue
+        n = len(glob.glob(os.path.join(d, "IMG_*_x.npy")))
+        if not n:
+            continue
+        done = len(glob.glob(os.path.join(d, "IMG_*_label.npy")))
+        out.append((os.path.basename(d), d, n, done))
+    return out
+
+
+class Picker:
+    """촬영일 선택 화면. 녹조 강한 날짜부터 라벨링하도록 유도한다."""
+
+    def __init__(self, root, dates, on_pick):
+        self.root, self.on_pick = root, on_pick
+        root.title("녹조 라벨링 — 촬영일 선택")
+        root.configure(bg=BG)
+        root.geometry("560x%d" % (150 + 56 * len(dates)))
+
+        tk.Label(root, text="촬영일 선택", bg=BG, fg=TXT, font=F_XL).pack(anchor="w", padx=24,
+                                                                        pady=(20, 2))
+        tk.Label(root, text="녹조가 실제로 있는 날짜부터 라벨링하는 게 좋다.",
+                 bg=BG, fg=TXT2, font=F_S).pack(anchor="w", padx=24, pady=(0, 14))
+
+        # 녹조 강한 순
+        dates = sorted(dates, key=lambda t: -ALGAE.get(t[0], (0, ""))[0])
+        for name, path, n, done in dates:
+            pct, tag = ALGAE.get(name, (0.0, "?"))
+            col = RED if pct >= 25 else (ORANGE if pct >= 8 else (GRAY if pct >= 1 else TXT3))
+            card = tk.Frame(root, bg=CARD)
+            card.pack(fill="x", padx=18, pady=3)
+            L = tk.Frame(card, bg=CARD)
+            L.pack(side="left", padx=14, pady=9)
+            tk.Label(L, text=name, bg=CARD, fg=TXT, font=F_L).pack(anchor="w")
+            tk.Label(L, text=f"{n}캡처   ·   라벨 완료 {done}", bg=CARD,
+                     fg=TEAL if done else TXT3, font=F_S).pack(anchor="w")
+            tk.Label(card, text=f"녹조 {pct:.1f}%  {tag}", bg=CARD, fg=col,
+                     font=F_B).pack(side="left", padx=16)
+            ui.Pill(card, "열기", BLUE, lambda p=path: self._go(p), w=70, h=32, bg=CARD
+                    ).pack(side="right", padx=14)
+
+    def _go(self, path):
+        for w in self.root.winfo_children():
+            w.destroy()
+        self.root.geometry("1720x980")
+        self.root.minsize(1280, 800)
+        self.on_pick(path)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True, help="tools/preprocess.py 출력 폴더 (촬영일)")
+    ap.add_argument("--data", default=None, help="촬영일 폴더. 생략하면 고르는 화면이 뜬다")
+    ap.add_argument("--root", default="./dataset", help="전처리 출력 루트")
     a = ap.parse_args()
+
     root = tk.Tk()
-    root.geometry("1720x980")
-    root.minsize(1280, 800)
-    App(root, a.data)
+    if a.data:
+        root.geometry("1720x980")
+        root.minsize(1280, 800)
+        App(root, a.data)
+    else:
+        dates = scan_dates(a.root)
+        if not dates:
+            from tkinter import messagebox
+            root.withdraw()
+            messagebox.showerror(
+                "데이터 없음",
+                f"{os.path.abspath(a.root)} 에 전처리된 촬영일이 없다.\n\n"
+                f"먼저 전처리를 돌릴 것:\n"
+                f"    python tools/preprocess.py 20220920 --stride 4")
+            return
+        if len(dates) == 1:
+            root.geometry("1720x980")
+            root.minsize(1280, 800)
+            App(root, dates[0][1])
+        else:
+            Picker(root, dates, lambda p: App(root, p))
     root.mainloop()
 
 

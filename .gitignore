@@ -5,6 +5,7 @@
 # 추적할 항목만 예외 허용
 !/.gitignore
 !/README.md
+!/*.bat
 !/DATA.md
 !/requirements.txt
 !/pyproject.toml
