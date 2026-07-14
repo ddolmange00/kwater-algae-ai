@@ -35,8 +35,12 @@ def _prep(a: np.ndarray) -> np.ndarray:
     return g * (np.hanning(H)[:, None] * np.hanning(W)[None, :])
 
 
-def phase_shift(ref: np.ndarray, mov: np.ndarray, max_shift: int = 48) -> Tuple[int, int]:
-    """mov 를 (dy, dx) 만큼 옮기면 ref 에 맞는다. 정수 픽셀."""
+def phase_shift(ref: np.ndarray, mov: np.ndarray, max_shift: int = 48,
+                center: Tuple[int, int] = (0, 0)) -> Tuple[int, int, float]:
+    """mov 를 (dy, dx) 만큼 옮기면 ref 에 맞는다. → (dy, dx, 피크세기)
+
+    center 를 주면 그 주변 ±max_shift 만 본다 (사전값 근처로 탐색을 좁힌다).
+    """
     F = np.fft.rfft2(_prep(ref))
     G = np.fft.rfft2(_prep(mov))
     R = F * np.conj(G)
@@ -45,13 +49,16 @@ def phase_shift(ref: np.ndarray, mov: np.ndarray, max_shift: int = 48) -> Tuple[
 
     H, W = ref.shape
     k = int(max_shift)
-    # 상관 피크는 (0,0) 주변에 감긴 채로 나타난다. ±k 창만 본다.
-    win = np.full((2 * k + 1, 2 * k + 1), -np.inf)
-    for i, dy in enumerate(range(-k, k + 1)):
-        for j, dx in enumerate(range(-k, k + 1)):
+    cy, cx = int(center[0]), int(center[1])
+    win = np.empty((2 * k + 1, 2 * k + 1))
+    for i, dy in enumerate(range(cy - k, cy + k + 1)):
+        for j, dx in enumerate(range(cx - k, cx + k + 1)):
             win[i, j] = c[dy % H, dx % W]
     i, j = np.unravel_index(np.argmax(win), win.shape)
-    return int(i - k), int(j - k)
+    peak = float(win[i, j])
+    # 피크가 배경 대비 얼마나 뾰족한가 = 신뢰도. 텍스처 없는 프레임에선 낮다.
+    conf = peak / max(float(np.abs(win).mean()), 1e-12)
+    return int(cy + i - k), int(cx + j - k), conf
 
 
 def shift_image(a: np.ndarray, dy: int, dx: int, fill=np.nan) -> np.ndarray:
@@ -64,12 +71,44 @@ def shift_image(a: np.ndarray, dy: int, dx: int, fill=np.nan) -> np.ndarray:
     return out
 
 
-def coregister(stack: np.ndarray, max_shift: int = 48
+MIN_CONF = 3.0     # 피크 신뢰도 하한. 이보다 낮으면 사전값을 쓴다.
+
+
+def estimate_prior(stacks, max_shift: int = 48) -> Dict[int, Tuple[int, int]]:
+    """표본 캡처들에서 밴드별 shift 의 **사전값(중앙값)** 을 구한다.
+
+    ★ 시차는 렌즈 배치와 비행고도로 정해진다 → **한 촬영일 안에서는 거의 일정하다.**
+    반면 개별 프레임의 위상상관은 **텍스처가 없으면 실패한다**
+    (개활 수면·저대비 프레임. 실측: RedEdge 가 −42 ~ +47 로 튀었다).
+    → 여러 장의 중앙값으로 사전값을 잡고, 본 처리에서는 그 근처만 좁게 본다.
+    """
+    acc = {b: [] for b in range(5)}
+    for st in stacks:
+        ref = st[REF_BAND]
+        for b in range(5):
+            if b == REF_BAND:
+                continue
+            dy, dx, conf = phase_shift(ref, st[b], max_shift)
+            if conf >= MIN_CONF:
+                acc[b].append((dy, dx))
+    prior = {REF_BAND: (0, 0)}
+    for b in range(5):
+        if b == REF_BAND:
+            continue
+        a = np.array(acc[b]) if acc[b] else np.zeros((1, 2), int)
+        prior[b] = (int(np.median(a[:, 0])), int(np.median(a[:, 1])))
+    return prior
+
+
+def coregister(stack: np.ndarray, max_shift: int = 48,
+               prior: Dict[int, Tuple[int, int]] = None, window: int = 10
                ) -> Tuple[np.ndarray, np.ndarray, Dict[int, Tuple[int, int]]]:
     """(5,H,W) → 정합된 (5,H,W) + valid(H,W) + 밴드별 shift.
 
     Red(index 2) 기준. 정합으로 비는 가장자리는 valid=False 가 된다.
     **학습에서 그 가장자리를 쓰면 안 된다** (docs/DESIGN.md §4).
+
+    prior 를 주면 그 주변 ±window 만 탐색하고, 피크가 약하면 prior 를 그대로 쓴다.
     """
     ref = stack[REF_BAND]
     out = np.empty_like(stack, dtype=np.float32)
@@ -81,7 +120,13 @@ def coregister(stack: np.ndarray, max_shift: int = 48
             out[b] = stack[b]
             shifts[b] = (0, 0)
             continue
-        dy, dx = phase_shift(ref, stack[b], max_shift)
+        if prior is None:
+            dy, dx, conf = phase_shift(ref, stack[b], max_shift)
+        else:
+            p = prior[b]
+            dy, dx, conf = phase_shift(ref, stack[b], window, center=p)
+            if conf < MIN_CONF:          # 텍스처 부족 → 날짜 사전값을 그대로
+                dy, dx = p
         shifts[b] = (dy, dx)
         s = shift_image(stack[b], dy, dx, fill=np.nan)
         valid &= np.isfinite(s)

@@ -63,10 +63,12 @@ NIR이 크게 튄다. `NDWI = (Green−NIR)/(Green+NIR)` 이 음수가 되어
 ```
 tools/                 # 라벨 제작 — 수식은 여기에만 있다
   micasense.py         #   EXIF/XMP · 방사보정 · ★ 촬영시각으로 캡처 매칭
+  manifest.py          #   ★ "이 5개 파일이 한 캡처다" 를 CSV 로 고정 + GPS 검증
   panel.py             #   캘리브레이션 패널 → 밴드별 DLS 교정
-  coreg.py             #   캡처별 밴드 정합 (경사도 위상상관)
+  coreg.py             #   캡처별 밴드 정합 (경사도 위상상관 + 날짜 사전값)
   preprocess.py        #   raw TIFF → x/draft/valid .npy
   label_gui.py         #   ★ 사람이 작업하는 앱 → label/edit .npy
+manifests/             # 캡처 매니페스트 (git 추적. 원본은 안 건드린다)
 greenalgae/            # 코어 패키지 — 수식 없음. 정답 .npy 만 읽는다
   model.py             #   2헤드 U-Net. ★ 헤드에 원본 x 를 concat하지 않는다
   dataset.py           #   .npy 로더 · 절제변형 A/B/C · 표준화 · 패치 샘플링
@@ -92,6 +94,19 @@ pip install -e .
 
 ## 사용
 
+### 0. 캡처 매니페스트 (최초 1회)
+
+```bash
+python tools/manifest.py          # 12일 전체
+```
+
+> 🔴 **원본의 파일 번호를 믿으면 안 된다.** 12일 중 4일에서 일부 밴드 폴더의 번호가
+> 어긋나 있다 — **같은 번호인데 다른 캡처**다 (2,286캡처 중 718개, 31%).
+> 파일 번호로 묶으면 **NDCI 가 100m 떨어진 두 장소를 빼는 셈**이 된다.
+>
+> `manifests/<date>.csv` 가 **촬영시각으로 묶은 결과**를 고정한다. 원본은 안 건드린다.
+> 상세는 [`DATA.md`](DATA.md) ⑤.
+
 ### 1. 전처리 — raw TIFF → 라벨링 재료
 
 ```bash
@@ -99,6 +114,7 @@ python tools/preprocess.py 20221011 --out ./dataset --stride 3
 ```
 
 `--stride 3` 은 프레임 중첩(70~80%)을 감안해 3장마다 1장만 처리한다 — 라벨링 부담이 1/3.
+**GPS 이격이 2m 를 넘으면 즉시 중단한다** (매칭이 틀렸다는 뜻).
 
 ### 2. 라벨링 앱 — 사람이 초안을 고친다
 

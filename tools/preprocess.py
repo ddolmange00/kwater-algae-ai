@@ -26,33 +26,14 @@ import sys
 import time
 
 import numpy as np
-import tifffile
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tools import coreg, micasense, panel
+from tools import coreg, manifest, micasense, panel
 from tools.micasense import BAND_ORDER, radiance
 
 NDWI_THR = 0.0          # 물 분리 임계 (K-water 산출물과 동일 — DATA.md 에서 97.4% 재현 확인)
 
 
 # ────────────────────── ⓑ 패널 프레임 제외 ──────────────────────
-def scan_altitudes(caps):
-    """캡처별 GPS 고도 (픽셀은 안 읽는다)."""
-    rows = []
-    for e in caps:
-        with tifffile.TiffFile(e["Red"]) as t:
-            tags = t.pages[0].tags
-            ex = dict(tags["ExifTag"].value) if "ExifTag" in tags else {}
-            alt = float("nan")
-            if "GPSTag" in tags:
-                g = dict(tags["GPSTag"].value)
-                if "GPSAltitude" in g:
-                    alt = micasense._ratio(g["GPSAltitude"])
-        rows.append({"cid": e["cid"], "alt": alt,
-                     "dt": str(ex.get("DateTimeOriginal", "")), "entry": e})
-    return rows
-
-
 def select_flight(rows, drop_below: float = 50.0):
     """비행 중 캡처만 남긴다.
 
@@ -71,6 +52,31 @@ def select_flight(rows, drop_below: float = 50.0):
     keep = [r for r in rows if np.isfinite(r["alt"]) and r["alt"] >= cutoff]
     drop = [r for r in rows if not (np.isfinite(r["alt"]) and r["alt"] >= cutoff)]
     return keep, drop, cruise
+
+
+def check_gps(entries) -> None:
+    """★ 안전장치: 매칭이 틀리면 여기서 멈춘다.
+
+    한 캡처의 5밴드는 GPS 가 같아야 한다 (렌즈는 몇 cm 떨어져 있을 뿐이다).
+    파일 번호로 묶으면 어긋난 날짜에서 79~167m 벌어진다 (DATA.md ⑤).
+    """
+    worst, wc = 0.0, None
+    for e in entries:
+        pts = []
+        for b in BAND_ORDER:
+            p, _ = manifest._gps_alt(e[b])
+            if p:
+                pts.append(p)
+        if len(pts) == 5:
+            s = manifest._spread_m(pts)
+            if s > worst:
+                worst, wc = s, e["cid"]
+    if worst > manifest.GPS_TOL_M:
+        raise SystemExit(
+            f"🔴 캡처 매칭이 틀렸다. IMG_{wc} 의 5밴드 GPS 가 {worst:.1f}m 벌어져 있다"
+            f" (허용 {manifest.GPS_TOL_M}m).\n"
+            f"   매니페스트를 다시 만들 것:  python tools/manifest.py")
+    return worst
 
 
 # ────────────────────── ⓒⓓ 반사율 (패널 교정 반영) ──────────────────────
@@ -126,9 +132,12 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="테스트용: 앞의 N장만")
     ap.add_argument("--drop-below", type=float, default=50.0,
                     help="순항고도보다 이만큼(m) 낮으면 패널/지상 프레임으로 보고 제외")
-    ap.add_argument("--max-shift", type=int, default=48, help="밴드 정합 탐색 범위 (px)")
+    ap.add_argument("--max-shift", type=int, default=48, help="사전값 탐색 범위 (px)")
+    ap.add_argument("--window", type=int, default=10, help="사전값 주변 미세탐색 범위 (px)")
+    ap.add_argument("--prior-n", type=int, default=16, help="사전값 추정에 쓸 표본 캡처 수")
     ap.add_argument("--tol", type=float, default=micasense.CAPTURE_TOL,
                     help="같은 캡처로 볼 촬영시각 허용오차 (초)")
+    ap.add_argument("--manifests", default="./manifests", help="캡처 매니페스트 폴더")
     a = ap.parse_args()
 
     date_dir = os.path.join(a.raw, a.date)
@@ -137,22 +146,20 @@ def main():
     out_dir = os.path.join(a.out, a.date)
     os.makedirs(out_dir, exist_ok=True)
 
-    # ── ⓐ 촬영시각으로 5밴드를 묶는다 ──────────────────────────────
-    print(f"[{a.date}] ⓐ 캡처 매칭 (EXIF 촬영시각)")
+    # ── ⓐ 매니페스트: "이 5개 파일이 한 캡처다" (촬영시각 매칭 결과) ──────
+    print(f"[{a.date}] ⓐ 캡처 매니페스트")
     n_files = len(micasense.list_capture_ids(date_dir))
-    caps = micasense.match_captures(date_dir, a.tol)
-    print(f"  파일번호 기준 {n_files}장 → 시각 매칭 {len(caps)}장")
-    mism = sum(1 for e in caps
-               if any(os.path.basename(e[b]).split("_")[1] != e["cid"] for b in BAND_ORDER))
-    if mism:
-        print(f"  🔴 파일번호가 어긋난 캡처 {mism}장 "
-              f"— 번호로 묶었으면 밴드가 다른 지점이 됐다 (DATA.md)")
-    if not caps:
-        raise SystemExit("매칭된 캡처가 없다")
+    mpath = os.path.join(a.manifests, f"{a.date}.csv")
+    caps = manifest.ensure(date_dir, mpath, a.tol)
+    mism = sum(1 for e in caps if not e["numbering_ok"])
+    print(f"  파일 {n_files}장 → 캡처 {len(caps)}장")
+
+    worst = check_gps(caps)          # ★ 매칭이 틀리면 여기서 멈춘다
+    print(f"  ✅ GPS 검증 통과 — 5밴드 이격 최대 {worst:.2f}m")
 
     # ── ⓑ 패널/지상 프레임 제외 ──────────────────────────────────
     print("\nⓑ 패널·지상 프레임 제외 (GPS 고도)")
-    rows = scan_altitudes(caps)
+    rows = [{"cid": e["cid"], "alt": e["alt"], "dt": e["dt"], "entry": e} for e in caps]
     keep, drop, cruise = select_flight(rows, a.drop_below)
     print(f"  순항고도 중앙값 {cruise:.1f}m → cutoff {cruise - a.drop_below:.1f}m")
     print(f"  비행 {len(keep)}장 / 제외 {len(drop)}장")
@@ -173,6 +180,20 @@ def main():
     if a.limit:
         keep = keep[: a.limit]
 
+    # ── ⓔ-1 밴드 정합 사전값 (표본에서) ────────────────────────────
+    # 시차는 렌즈 배치와 비행고도로 정해진다 → **촬영일 안에서는 거의 일정하다.**
+    # 반면 개별 프레임의 위상상관은 **텍스처가 없으면 실패한다** (개활 수면·저대비).
+    # 실측: 프레임마다 따로 잡았더니 RedEdge 가 −42 ~ +47 로 튀었다.
+    # → 표본 중앙값으로 사전값을 잡고, 본 처리에서는 그 근처만 좁게 본다.
+    names = ["Blue", "Green", "Red", "RedEdge", "NIR"]
+    ns = min(a.prior_n, len(keep))
+    samp = keep[:: max(1, len(keep) // ns)][:ns]
+    print(f"\nⓔ-1 밴드 정합 사전값 (표본 {len(samp)}장)")
+    stacks = [stack_reflectance(micasense.read_matched(r["entry"]), k) for r in samp]
+    prior = coreg.estimate_prior(stacks, a.max_shift)
+    del stacks
+    print("  " + "   ".join(f"{names[b]} {prior[b]}" for b in range(5)))
+
     # ── ⓒⓔⓕ 본 처리 ──────────────────────────────────────────────
     print(f"\nⓒⓔⓕ 방사보정 → 정합 → 초안   ({len(keep)}장)")
     t0 = time.time()
@@ -184,9 +205,9 @@ def main():
             no_dls += 1
         cid = r["cid"]
 
-        x = stack_reflectance(cap, k)                                   # ⓒⓓ
-        x, valid, shifts = coreg.coregister(x, a.max_shift)             # ⓔ
-        draft = make_draft(x, valid)                                    # ⓕ
+        x = stack_reflectance(cap, k)                                        # ⓒⓓ
+        x, valid, shifts = coreg.coregister(x, a.max_shift, prior, a.window)  # ⓔ
+        draft = make_draft(x, valid)                                         # ⓕ
 
         np.save(os.path.join(out_dir, f"IMG_{cid}_x.npy"), x.astype(np.float16))
         np.save(os.path.join(out_dir, f"IMG_{cid}_draft.npy"), draft)
@@ -214,14 +235,16 @@ def main():
     meta = {
         "date": a.date,
         "captures": ok,
-        "matched": len(caps),
+        "captures_in_manifest": len(caps),
         "files": n_files,
         "mismatched_numbering": mism,
+        "manifest": mpath.replace("\\", "/"),
         "excluded": [{"cid": r["cid"], "alt": r["alt"], "dt": r["dt"]} for r in drop],
         "cruise_altitude": cruise,
         "stride": a.stride,
         "dls_missing": no_dls,
         "panel_dls_gain": (None if k is None else [float(v) for v in k]),
+        "coreg_prior": {names[b]: list(prior[b]) for b in range(5)},
         "ndci": q,
         # 라벨링 붓 기본값 (docs/DESIGN.md §3). GUI 에서 조정 가능.
         "brush": {
