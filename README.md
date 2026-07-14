@@ -61,7 +61,12 @@ NIR이 크게 튄다. `NDWI = (Green−NIR)/(Green+NIR)` 이 음수가 되어
 ## 저장소 구조
 
 ```
-tools/                 # 라벨 제작 (수식은 여기에만 있다)          ⚠️ 미구현
+tools/                 # 라벨 제작 — 수식은 여기에만 있다
+  micasense.py         #   EXIF/XMP · 방사보정 · ★ 촬영시각으로 캡처 매칭
+  panel.py             #   캘리브레이션 패널 → 밴드별 DLS 교정
+  coreg.py             #   캡처별 밴드 정합 (경사도 위상상관)
+  preprocess.py        #   raw TIFF → x/draft/valid .npy
+  label_gui.py         #   ★ 사람이 작업하는 앱 → label/edit .npy
 greenalgae/            # 코어 패키지 — 수식 없음. 정답 .npy 만 읽는다
   model.py             #   2헤드 U-Net. ★ 헤드에 원본 x 를 concat하지 않는다
   dataset.py           #   .npy 로더 · 절제변형 A/B/C · 표준화 · 패치 샘플링
@@ -87,7 +92,32 @@ pip install -e .
 
 ## 사용
 
-라벨 `.npy` (`_x` / `_draft` / `_label` / `_edit` / `_valid`) 가 촬영일 폴더별로 준비되면:
+### 1. 전처리 — raw TIFF → 라벨링 재료
+
+```bash
+python tools/preprocess.py 20221011 --out ./dataset --stride 3
+```
+
+`--stride 3` 은 프레임 중첩(70~80%)을 감안해 3장마다 1장만 처리한다 — 라벨링 부담이 1/3.
+
+### 2. 라벨링 앱 — 사람이 초안을 고친다
+
+```bash
+python tools/label_gui.py --data ./dataset/20221011
+```
+
+| | |
+|---|---|
+| **휠** | 커서 위치 확대 (좌우 화면 동기화) |
+| **좌드래그** | 칠하기 · **가운데드래그** 이동 · **Ctrl+Z** 되돌리기 |
+| **← →** | 이전/다음 (자동 저장) |
+| **`\` 꾹** | 오버레이 잠깐 끄기 — 원본과 대조할 때 |
+| **E** 지우개 · **1 2 3** 오프셋 · **S** 스컴 · **I** 판단불가 · **R** 원복 | |
+
+> **위색(NIR) 화면을 꼭 쓸 것.** 나무와 스컴이 **둘 다 빨갛게** 뜬다.
+> **주변이 물이면 스컴, 육지면 나무다.** 화소 하나로는 구분이 안 되고, 이게 유일한 단서다.
+
+### 3. 학습 · 평가
 
 ```bash
 # 절제 실험 (docs/DESIGN.md §9) — 라벨을 다시 만들지 않고 정답만 갈아끼운다
