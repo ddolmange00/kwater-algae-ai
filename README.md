@@ -1,90 +1,136 @@
-# 녹조 영상 모니터링 AI (Green-Algae Heatmap U-Net)
+# 녹조 영상 모니터링 AI (Chlorophyll Heatmap U-Net)
 
-대청호 회남 **멀티스펙트럴 드론영상(MicaSense RedEdge, 5밴드)** 의 raw 이미지를 입력받아
-**녹조지수 히트맵**을 산출하는 딥러닝 파이프라인.
+대청호 회남수역 **다중분광 드론영상(MicaSense RedEdge, 5밴드)** 을 입력받아
+**클로로필 지수 히트맵**을 산출하는 딥러닝 파이프라인.
 
-실측 Chl-a가 없으므로, 원격탐사 공식으로 **임시 정답(pseudo-label)** 을 만들어
-`raw → AI → 히트맵` 을 **약지도학습(weak supervision)** 한다.
-실측 데이터 확보 시 이 모델을 그대로 파인튜닝하여 실제 농도 예측으로 승급한다.
+## 하려는 것 — 수식을 AI로 대체한다
 
-## 데이터 흐름
+**우리는 5밴드와 클로로필의 진짜 관계를 모른다.**
+`NDCI = (RedEdge−Red)/(RedEdge+Red)` 는 **"이런 경향이 있더라"** 수준의 근사다.
+실제로는 Blue가 물려 있을 수도, 전혀 다른 조합일 수도, 주변을 봐야만 풀릴 수도 있다.
+
+**육안이 진실이다.** 사람은 보면 안다 — 저건 녹조고, 저건 나무다.
+그런데 **2,290캡처 × 123만 픽셀을 전부 손으로 칠할 수는 없다.**
+
+> **그래서 수식을 쓴다. 정답이라서가 아니라, 초안을 깔아주는 도구라서.**
+> 사람은 처음부터 그리지 않고 **고치기만** 한다.
+> **AI는 5밴드 + 공간 문맥에서 그 육안 판단을 직접 배운다 — NDCI를 재현할 의무 없이.**
 
 ```
-[교사(공식)]  raw 5밴드 ─(밴드 경량 방사보정)→ NDWI 물분리 → 물에만 (RedEdge-Red)/(RedEdge+Red)
-                                                                        │  = 임시 정답 라벨
-[학생(AI)]    raw 5밴드 ───────────────────── U-Net ──학습──────────────→ 녹조 히트맵
+[오프라인 · 라벨 제작]  raw 5밴드 → 전처리 → 수식 초안 → 👁 육안 정제 → 정답 파일
+                        ═══════ 여기서 수식은 폐기 ═══════
+
+[학습 / 추론]           raw 5밴드 → U-Net → 지수 히트맵      ※ 수식 코드 없음
 ```
 
-- **밴드 경량 방사보정**: `rad = (DN - BlackLevel) / (ExposureTime × ISO/100)` — 밴드별 노출·게인차 제거
-  (raw DN 그대로 쓰면 NDWI·지수가 왜곡됨). All.tif(정사합성) 불필요, 이미지별로 빠르게 처리.
-- **NDWI** = (Green − NIR)/(Green + NIR) 로 수체 분리, 물 픽셀에만 녹조지수 계산.
+## 왜 수식만으로는 안 되는가
+
+낱장 raw 프레임(`20221011 / IMG_0091`)에서 **직접 측정한 값**이다.
+
+**① 나무의 NDCI가 물보다 3배 높다** — `물 +0.127` vs `육지 +0.370`.
+나무는 NDCI 기준 **최고 등급 녹조**다. 막고 있는 건 물마스크 하나뿐이라,
+정반사·그림자·콘크리트로 물마스크가 뚫리면 **그 자리는 즉시 새빨간 녹조로 찍힌다.**
+
+**② 스컴의 역설** — 하얀 스컴(부력으로 떠오른 남조류 매트)은 **가장 짙은 녹조**인데
+NIR이 크게 튄다. `NDWI = (Green−NIR)/(Green+NIR)` 이 음수가 되어
+**물마스크가 "여긴 물이 아니다"라며 걷어낸다** (측정: NIR 높은 화소의 NDWI = −0.559).
+**가장 심한 녹조가 초안에서 통째로 사라진다.**
+
+**③ 화소 하나로는 원리적으로 못 푼다** — 스컴과 나무는 분광이 거의 같다.
+게다가 남조류 특이 색소(피코시아닌)를 식별하는 **620nm 밴드가 MicaSense에 없다.**
+**구분 가능한 유일한 단서는 문맥이다** — 스컴 주변은 물, 나무 주변은 육지.
+
+> **한 화소 바깥의 정보다. 넓은 수용영역을 가진 CNN만 볼 수 있다.**
+> **이것이 U-Net을 쓰는 이유이자, 이 프로젝트의 존재 이유다.**
+
+설계 상세는 **[`docs/DESIGN.md`](docs/DESIGN.md)**, 데이터는 **[`DATA.md`](DATA.md)**.
+
+## 사람이 하는 편집 — 3가지
+
+| | 편집 | 언제 |
+|---|---|---|
+| 🧽 **지우기** | 오인식 제거 | 나무·정반사·콘크리트·그림자인데 녹조로 찍혔다 |
+| 🔴 **살리기** | 물마스크 복원 | 육안으로 녹조인데 NDWI가 지웠다 (스컴) |
+| 🟡 **올리기** | 지수 상향 | 육안으로 짙은데 초안이 약하게 나왔다 |
+
+**"올리기"는 곱하기가 아니라 더하기다.** NDCI는 부호가 있고 0을 지나가서
+곱하면 음수 구간에서 **반대로 간다.** 그런데 농도는 NDCI의 지수함수라
+**`chla × k` = `NDCI + ln(k)/a`** — **곱하기가 더하기가 된다.**
+부호 문제가 없고 **원본의 공간 텍스처가 그대로 보존된다.**
 
 ## 저장소 구조
 
 ```
-greenalgae/            # 코어 패키지
-  model.py             #   2-헤드 U-Net (5밴드 → 물마스크 + 녹조지수), base=32 ≈ 7.8M
-  dataset.py           #   npz 로더 + 경량보정 정규화 + 랜덤패치/뒤집기/회전 증강
-  losses.py            #   물영역 MSE + 물마스크(BCE+Dice)
-  metrics.py           #   물영역 R²(공식대비), 물마스크 IoU
+tools/                 # 라벨 제작 (수식은 여기에만 있다)          ⚠️ 미구현
+greenalgae/            # 코어 패키지 — 수식 없음. 정답 .npy 만 읽는다
+  model.py             #   2헤드 U-Net. ★ 헤드에 원본 x 를 concat하지 않는다
+  dataset.py           #   .npy 로더 · 절제변형 A/B/C · 표준화 · 패치 샘플링
+  losses.py            #   BCE+Dice(마스크) + Huber(지수). 마스크에 무게
+  metrics.py           #   구역별 평가 · τ 탐색 · 수식 베이스라인 채점
 scripts/
-  make_dataset.py      #   원본 tif → 임시정답 npz 데이터셋 생성 (교사)
-  train.py             #   학습 (AMP, 코사인 스케줄, 조기종료, 지표 로깅, resume)
-  infer.py             #   raw → 히트맵 추론 (낱장, 이후 스티칭)
-  compare_png.py       #   원본|라벨 비교 PNG (검수)
-  fix_preview.py       #   라벨 미리보기 PNG
-notebooks/             # 실행용 노트북
-  01_make_dataset.ipynb  #   데이터셋 생성 + 라벨 확인
-  02_train.ipynb         #   학습 + 학습곡선
-  03_infer_and_view.ipynb#   추론 + 예측/정답 비교
+  train.py             #   학습 (날짜분할 · 하드네거티브 · τ탐색 · AMP)
+  infer.py             #   추론 (타일링 · TTA) + 최종 평가표
+notebooks/
+  00_setup_env.ipynb            # 서버 환경 설치
+  09_pull_repo.ipynb            # 서버에서 코드 pull
+  18_export_models_to_hf.ipynb  # 체크포인트 배포
+docs/                  # 설계 문서 (DESIGN.md 가 기준)
 ```
-
-## 데이터셋 형식 (`IMG_XXXX.npz`)
-
-| 키 | dtype | shape | 설명 |
-|----|-------|-------|------|
-| `x`   | uint16  | (5, H, W) | 5밴드 raw DN — 채널: Blue, Green, Red, RedEdge, NIR |
-| `y`   | float16 | (H, W)    | 녹조지수 라벨 (육지 = NaN) |
-| `cal` | float32 | (5, 2)    | 밴드별 [BlackLevel, ExposureTime×gain] |
 
 ## 설치
 
 ```bash
-# 서버 GPU(6000 Ada / A10): CUDA에 맞는 torch
+# 서버 GPU(RTX 6000 Ada / A10): CUDA에 맞는 torch 를 먼저
 pip install torch --index-url https://download.pytorch.org/whl/cu124
-pip install -e .            # greenalgae 패키지 + 의존성
+pip install -e .
 ```
 
 ## 사용
 
+라벨 `.npy` (`_x` / `_draft` / `_label` / `_edit` / `_valid`) 가 촬영일 폴더별로 준비되면:
+
 ```bash
-# 1) 데이터셋 생성 (로컬, 원본 tif 필요)
-python scripts/make_dataset.py 20230814          # → dataset/20230814/*.npz
+# 절제 실험 (docs/DESIGN.md §9) — 라벨을 다시 만들지 않고 정답만 갈아끼운다
+python scripts/train.py --data ./dataset --variant A --val-dates 20221013 --test-dates 20221021 --out runs/A
+python scripts/train.py --data ./dataset --variant B --val-dates 20221013 --test-dates 20221021 --out runs/B
+python scripts/train.py --data ./dataset --variant C --val-dates 20221013 --test-dates 20221021 --out runs/C
 
-# 2) 학습 (서버 GPU)
-python scripts/train.py --data ./dataset/20230814 --epochs 120 --patch 384 --bs 8
-#   6000 Ada(48GB): --patch 512 --bs 16   /   A10(24GB): --bs 8
-#   지표는 runs/metrics.csv, 체크포인트는 runs/best.pt
-
-# 3) 추론 (히트맵 생성)
-python scripts/infer.py --ckpt runs/best.pt --data ./dataset/20230814 --out preds
+# 테스트 날짜 최종 평가 — ★ 마지막에 딱 한 번만 연다
+python scripts/infer.py --ckpt runs/C/best.pt --data ./dataset/20221021 --out preds/C --tta --eval
 ```
 
-## 평가지표
+| | |
+|---|---|
+| `--variant` | `A` 수식 초안 / `B` 제거만 / `C` 제거+복원 (본 모델) |
+| `--val-dates` | τ 탐색·조기종료. **test 에서 τ 를 고르면 누수다** |
+| `--eval` | §8 평가표 — AI 와 수식 초안을 나란히 채점 |
 
-- **val R²** — 물 영역에서 공식(임시정답) 대비 재현도 (약지도의 상한은 공식 자체)
-- **val IoU** — 물마스크 예측 정확도
-- **val MSE** — 물 영역 지수 오차 (best 선정 기준)
+> **첫 에폭에 찍히는 수식 베이스라인이 `지운 곳 FP율 1.000 / 살린 곳 Recall 0.000` 이 아니면
+> 라벨 파일이 어긋난 것이다.** 무결성 점검기로 쓴다.
+
+## 반드시 알아야 할 것
+
+- **대용량 원본·데이터셋은 `.gitignore`로 제외** — 코드와 문서만 버전관리한다.
+- **캡처별 밴드 정합이 필수다.** 밴드는 순차 촬영이라 그사이 드론이 움직여
+  RedEdge가 Red 대비 **−6 ~ −26px** 어긋난다 (캡처마다 다름).
+  정합 없이 지수를 계산하면 **30px 떨어진 다른 지점끼리 빼는 셈**이다.
+- **밴드마다 노출·ISO가 다르다.** DN을 그대로 비교하면 안 된다
+  (실측: Red ISO 800, NIR ISO 100). `rad = (DN−BL)/(exp×ISO/100)` 방사보정이 필수다.
+- **캘리브레이션 패널을 버리지 말 것.** 학습 프레임에서는 제외하되, 패널 반사율로
+  **radiance → reflectance 변환**을 해야 촬영일 간 조도가 보정된다. 없으면 날짜 분할이 무너진다.
+- **`boundary.tif`는 수역 경계가 아니라 nodata 마스크다.** 물마스크는 `ndwi_b.tif` 쪽이다.
+- **실측 Chl-a(µg/L)가 없다.** 정확한 주장은 *"AI가 육안 판단을 재현하고,
+  수식의 오인식을 걷어내며, 수식이 놓친 스컴을 찾는다"* 이다.
+- **라벨 일관성이 모델 성능의 천장이다.** 사람끼리 IoU 0.7이면 모델은 0.9를 찍을 수 없다.
+  **라벨링 초반에 20장 교차검수로 천장을 먼저 재둔다.**
 
 ## 로드맵
 
-- [x] 임시정답 데이터셋 생성 (페이지3 + 밴드 경량보정)
-- [x] 2-헤드 U-Net 학습/추론 파이프라인
-- [ ] 여러 촬영일 통합 학습 (일반화)
-- [ ] 낱장 히트맵 스티칭 (정사 모자이크)
-- [ ] 실측 Chl-a 확보 시 파인튜닝 (실제 농도 예측으로 승급)
-
-## 데이터 관련 주의
-
-- 대용량 원본/데이터셋(tif, npz, 보고서)은 `.gitignore`로 제외됨 — **코드만** 버전관리.
-- 임시정답은 공식 기반이므로 정확도 상한 = 공식. 실측 확보 전까지 참고용.
+- [ ] `tools/` 전처리 — EXIF 캡처매칭 · 패널제외 · 방사보정 · 반사율 변환 · **캡처별 밴드정합**
+- [ ] `tools/` 육안 정제 도구 — 지우개 / 오프셋 슬라이더 / 스컴 붓 (+ `edit` 기록)
+- [ ] **교차검수 20장** — 라벨 일관성 천장 측정
+- [ ] 촬영일별 라벨링 · 자가검수
+- [ ] `greenalgae/` 재작성 — 2헤드 U-Net(concat 제거), 정답 `.npy`만 읽는 학습·추론
+- [ ] **A / B / C 절제 실험** — 수식초안 / 제거만 / 제거+복원
+- [ ] 낱장 히트맵 스티칭 → **K-water 산출물과 같은 자로 비교 채점**
+- [ ] 실측 Chl-a 확보 시 환산식 `a, b` 갱신 (재학습 없이)

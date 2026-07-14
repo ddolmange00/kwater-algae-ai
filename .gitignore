@@ -5,17 +5,23 @@
 # 추적할 항목만 예외 허용
 !/.gitignore
 !/README.md
+!/DATA.md
 !/requirements.txt
 !/pyproject.toml
 !/greenalgae/
+!/tools/
 !/scripts/
 !/notebooks/
 !/configs/
 !/docs/
 !/results/
 
+# data/ 는 위 /* 에 의해 통째로 제외된다 (원본 + 팀원 인계자료 ~77GB).
+# 구성·출처는 DATA.md 참고. data/ 안의 PENDING.md 는 로컬 메모라 추적하지 않는다.
+
 # 코드 폴더 내부의 캐시·체크포인트·산출물은 제외
 __pycache__/
+*.egg-info/
 *.pyc
 *.pyo
 *.pt

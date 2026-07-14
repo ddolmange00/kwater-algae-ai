@@ -4,11 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "greenalgae"
-version = "0.1.0"
-description = "raw 멀티스펙트럴 드론영상 → 녹조지수 히트맵 (U-Net, 약지도학습)"
+version = "0.2.0"
+description = "raw 다중분광 드론영상 → 클로로필 지수 히트맵 (2헤드 U-Net, 육안 정제 라벨)"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["torch>=2.2", "numpy", "matplotlib", "tifffile"]
+# greenalgae/ 는 torch + numpy 만 쓴다 (수식도, TIFF 도 읽지 않는다 — 정답 .npy 만 읽는다).
+dependencies = ["torch>=2.2", "numpy"]
+
+[project.optional-dependencies]
+viz = ["matplotlib"]                    # scripts/infer.py --png
+tools = ["tifffile", "imagecodecs"]     # tools/ 전처리 (raw TIFF · LZW GeoTIFF)
+hub = ["huggingface_hub"]               # notebooks/18 — 체크포인트 배포
 
 [tool.setuptools]
 packages = ["greenalgae"]
