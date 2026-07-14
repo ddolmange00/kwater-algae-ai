@@ -6,21 +6,22 @@ r"""라벨링 앱 — 수식 초안을 사람이 육안으로 고친다 (docs/DE
 입력   IMG_XXXX_x.npy / _draft.npy / _valid.npy      (tools/preprocess.py)
 출력   IMG_XXXX_label.npy / _edit.npy                (학습 정답)
 
-사람이 하는 편집 3가지
-    ① 지우기   나무·정반사·콘크리트·그림자인데 녹조로 찍혔다      → label=NaN, edit=1
-    ② 살리기   육안으로 녹조인데 NDWI 가 지웠다 (스컴)          → label=상한값, edit=2
-    ③ 올리기   육안으로 짙은데 초안이 약하게 나왔다              → label=draft+오프셋, edit=2
+────────────────────────────────────────────────────────────────────────────
+사람이 하는 일은 딱 두 가지다.
 
-★ "올리기"는 곱하기가 아니라 **더하기**다. NDCI 는 부호가 있어 곱하면 음수 구간에서 반대로 간다.
-  농도가 NDCI 의 지수함수라 `농도 ×k` = `NDCI + ln(k)/a` 가 된다 → 오프셋 더하기.
-  원본의 공간 텍스처가 그대로 보존된다.
+  ❌ "여긴 녹조가 아니다"        → 지운다        (나무·정반사·콘크리트·그림자)
+  🎨 "여긴 녹조다. 이만큼 진하다" → 진하기를 정한다
+────────────────────────────────────────────────────────────────────────────
+
+★ 진하기를 올리는 건 곱하기가 아니라 **더하기**다.
+  NDCI 는 부호가 있어 곱하면 음수 구간에서 반대로 간다.
+  농도가 NDCI 의 지수함수라 `농도 ×k` = `NDCI + ln(k)/a` 가 된다.
+  → 오프셋 더하기. 초안의 공간 텍스처가 그대로 보존된다.
 
 조작
-    휠            커서 위치 확대/축소        가운데드래그 / Space+드래그   이동
-    좌드래그       칠하기                    Ctrl+Z                      되돌리기
-    ← →          이전/다음 (자동 저장)      Ctrl+S                      저장
-    \  (꾹)       오버레이 잠깐 끄기          Tab                        오른쪽 화면 초안↔라벨
-    E 1 2 3 S I R  붓 선택                  [ ]                         붓 크기
+  휠 확대(커서 기준)   가운데드래그/Ctrl+드래그 이동   \ 꾹: 오버레이 끄기
+  좌드래그 칠하기      Ctrl+Z 되돌리기                ←→ 이전/다음 (자동저장)
+  E 지우기  R 초안  1 2 3 진하기  S 스컴  I 판단불가   [ ] 붓 크기   F 전체보기
 """
 import argparse
 import glob
@@ -28,34 +29,48 @@ import json
 import os
 import sys
 import tkinter as tk
-from tkinter import font as tkfont
-from tkinter import messagebox, ttk
 
 import numpy as np
 from PIL import Image, ImageTk
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools import ui
+from tools.ui import (BG, BLUE, CARD, CARD2, F_B, F_M, F_MONO, F_S, F_XL, GRAY, GREEN,
+                      ORANGE, PINK, RED, TEAL, TXT, TXT2, TXT3, YELLOW)
 
 EDIT_NONE, EDIT_ERASED, EDIT_RESTORED, EDIT_IGNORE = 0, 1, 2, 3
 
-# 붓: (키, 라벨, 색)
-BRUSHES = [
-    ("erase", "E", "🧽 지우개", "#e05252"),
-    ("off1", "1", "＋1 단계", "#7fc97f"),
-    ("off2", "2", "＋2 단계", "#e8c547"),
-    ("off3", "3", "＋3 단계", "#e8913a"),
-    ("scum", "S", "🔴 스컴", "#d1495b"),
-    ("ignore", "I", "⬜ 판단불가", "#9e9e9e"),
-    ("reset", "R", "↩ 원복", "#6a9fd8"),
-]
+# 판정 붓:  key → (단축키, 버튼글자, 색, 설명)
+BRUSHES = {
+    "erase": ("E", "녹조 아님", RED,
+              "여긴 녹조가 아니다 → 지운다.  나무 · 정반사 · 콘크리트 · 그림자."),
+    "reset": ("R", "초안 그대로", GRAY,
+              "수식 초안 값을 그대로 쓴다 (편집 취소)."),
+    "off1": ("1", "＋ 조금", GREEN,
+             "녹조인데 초안이 약하다 → 지수를 조금 올린다."),
+    "off2": ("2", "＋＋ 많이", YELLOW,
+             "녹조인데 초안이 많이 약하다 → 지수를 더 올린다."),
+    "off3": ("3", "＋＋＋ 매우", ORANGE,
+             "짙은 녹조인데 초안이 한참 약하다 → 크게 올린다."),
+    "scum": ("S", "스컴 (최대)", PINK,
+             "하얀 스컴 = 가장 짙은 녹조. 수식이 '물이 아니다'라며 지운 곳을 되살린다."),
+    "ignore": ("I", "판단 불가", TXT3,
+               "애매해서 못 정하겠다 → 학습·평가에서 아예 제외한다."),
+}
+NEG = ["erase"]
+POS = ["reset", "off1", "off2", "off3", "scum"]
+UNK = ["ignore"]
 
-VIEWS = ["RGB", "위색(NIR)", "NIR", "NDCI"]
-OVERLAYS = ["없음", "초안", "라벨", "편집"]
+TINT = {EDIT_ERASED: (255, 69, 58), EDIT_RESTORED: (255, 159, 10), EDIT_IGNORE: (142, 142, 147)}
+
+VIEWS = {"수식 초안": "draft", "내 라벨": "label", "자연색": "rgb",
+         "위색 (NIR)": "fc", "NIR": "nir", "NDCI 전체": "ndci"}
+SHAPES = ["■", "●", "▭"]          # 네모붓 / 원붓 / 영역드래그
+GRIDS = ["끔", "4", "8", "16"]
 
 
-# ────────────────────────── 색 LUT ──────────────────────────
-def _jet_lut(n=256):
-    """파랑→청록→초록→노랑→빨강 (K-water 범례와 같은 계열)."""
+# ────────────────────────── 색 / 영상 ──────────────────────────
+def _jet(n=256):
     x = np.linspace(0, 1, n)
     r = np.clip(1.5 - np.abs(4 * x - 3), 0, 1)
     g = np.clip(1.5 - np.abs(4 * x - 2), 0, 1)
@@ -63,30 +78,28 @@ def _jet_lut(n=256):
     return (np.stack([r, g, b], 1) * 255).astype(np.uint8)
 
 
-JET = _jet_lut()
-EDIT_COLOR = np.array([[0, 0, 0], [224, 82, 82], [232, 145, 58], [158, 158, 158]], np.uint8)
+JET = _jet()
 
 
-def _stretch(a, lo=2, hi=98):
+def _st(a):
     v = a[np.isfinite(a)]
     if v.size == 0:
         return np.zeros(a.shape, np.uint8)
-    p1, p2 = np.percentile(v, [lo, hi])
-    out = np.clip((a - p1) / max(p2 - p1, 1e-9), 0, 1)
-    return (np.nan_to_num(out) * 255).astype(np.uint8)
+    p1, p2 = np.percentile(v, [2, 98])
+    return (np.clip(np.nan_to_num((a - p1) / max(p2 - p1, 1e-9)), 0, 1) * 255).astype(np.uint8)
 
 
 def _natural(bands, gamma=0.8):
-    """자연색: 세 밴드를 **공통 스케일**로 편다 (밴드별로 따로 펴면 색이 뒤틀린다)."""
+    """자연색: 세 밴드를 공통 스케일로 편다 (따로 펴면 색이 뒤틀린다)."""
     s = np.stack(bands, -1).astype(np.float32)
     v = s[np.isfinite(s)]
     p1, p2 = (np.percentile(v, [2, 98]) if v.size else (0.0, 1.0))
-    t = np.clip((s - p1) / max(p2 - p1, 1e-9), 0, 1) ** gamma
-    return (np.nan_to_num(t) * 255).astype(np.uint8)
+    t = np.clip(np.nan_to_num((s - p1) / max(p2 - p1, 1e-9)), 0, 1) ** gamma
+    return (t * 255).astype(np.uint8)
 
 
-def _boxblur(a, k):
-    """NaN 무시 박스 평균 (적분영상). **표시 전용** — 저장되는 label 은 원본 그대로다."""
+def _blur(a, k):
+    """NaN 무시 박스 평균. **표시 전용** — 저장되는 label 은 원본 그대로다."""
     if k <= 1:
         return a
     m = np.isfinite(a)
@@ -107,11 +120,10 @@ def _boxblur(a, k):
 
 # ────────────────────────── 캡처 ──────────────────────────
 class Capture:
-    def __init__(self, stem, meta):
+    def __init__(self, stem):
         self.stem = stem
-        self.meta = meta
-        self.x = np.load(stem + "_x.npy").astype(np.float32)          # (5,H,W)
-        self.draft = np.load(stem + "_draft.npy").astype(np.float32)  # (H,W) NaN=물아님
+        self.x = np.load(stem + "_x.npy").astype(np.float32)
+        self.draft = np.load(stem + "_draft.npy").astype(np.float32)
         self.valid = np.load(stem + "_valid.npy")
         self.H, self.W = self.draft.shape
 
@@ -125,65 +137,64 @@ class Capture:
             self.edit = np.zeros((self.H, self.W), np.uint8)
             self.saved = False
         self.dirty = False
-        self._base = {}
-        self._ovl = {}          # 오버레이 캐시 (평활은 비싸다). 편집하면 라벨 캐시만 버린다.
+        self._c = {}
 
-    def invalidate_label(self):
-        for k in [k for k in self._ovl if k[0] in ("라벨", "편집")]:
-            del self._ovl[k]
+    def drop(self):
+        for k in [k for k in self._c if k[0] in ("label", "tint")]:
+            del self._c[k]
 
-    def overlay(self, kind, vmin, vmax, smooth, alpha):
-        key = (kind, smooth, alpha)
-        if key in self._ovl:
-            return self._ovl[key]
-        if kind == "초안":
-            r = self.heat_rgba(self.draft, vmin, vmax, smooth, alpha)
-        elif kind == "라벨":
-            r = self.heat_rgba(self.label, vmin, vmax, smooth, alpha)
-        else:
-            r = self.edit_rgba()
-        self._ovl[key] = r
-        return r
-
-    # ── 표시용 베이스 이미지 (캐시) ──
-    def base(self, mode):
-        if mode in self._base:
-            return self._base[mode]
+    def rgb(self, kind):
+        key = ("rgb", kind)
+        if key in self._c:
+            return self._c[key]
         B, G, R, RE, NIR = self.x
-        if mode == "RGB":
-            img = _natural([R, G, B])
-        elif mode == "위색(NIR)":
-            # 식생·스컴이 빨갛게 뜬다. ★ 나무와 스컴을 가르는 화면 — 주변이 물이면 스컴.
+        if kind == "fc":
             img = _natural([NIR, R, G])
-        elif mode == "NIR":
-            g = _stretch(NIR)
+        elif kind == "nir":
+            g = _st(NIR)
             img = np.stack([g, g, g], -1)
-        else:  # NDCI (물 밖 포함 — 초안이 버린 곳도 보인다. 스컴을 찾을 때 유용)
+        elif kind == "ndci":
             d = RE.astype(np.float64) + R
             nd = np.divide(RE - R, d, out=np.zeros_like(d), where=np.abs(d) > 1e-9)
-            img = JET[np.clip((nd + 0.4) / 1.0 * 255, 0, 255).astype(np.uint8)]
-        self._base[mode] = img
+            img = JET[np.clip((nd + 0.4) * 255, 0, 255).astype(np.uint8)]
+        else:
+            img = _natural([R, G, B])
+        self._c[key] = img
         return img
 
-    def heat_rgba(self, arr, vmin, vmax, smooth=0, alpha=150):
-        """지수맵 → RGBA 오버레이. NaN = 투명.
-
-        smooth: **표시 전용** 평활. 수식 초안은 화소 임계값 결과라 점박이 노이즈다
-                (docs/DESIGN.md §3). 그대로 보면 눈이 아프고 덩어리가 안 보인다.
-                → 볼 때만 부드럽게 한다. **저장되는 label 은 원본 그대로다.**
-        """
-        a = _boxblur(arr, smooth) if smooth > 1 else arr
-        f = np.isfinite(a)
+    def heat(self, kind, vmin, vmax, sm, alpha):
+        key = (kind, vmin, vmax, sm, alpha)
+        if key in self._c:
+            return self._c[key]
+        a = self.draft if kind == "draft" else self.label
+        a = _blur(a, sm) if sm > 1 else a
         t = np.clip((np.nan_to_num(a) - vmin) / max(vmax - vmin, 1e-9), 0, 1)
         rgba = np.zeros((self.H, self.W, 4), np.uint8)
         rgba[..., :3] = JET[(t * 255).astype(np.uint8)]
-        rgba[..., 3] = np.where(f, alpha, 0)
+        rgba[..., 3] = np.where(np.isfinite(a), alpha, 0)
+        self._c[key] = rgba
         return rgba
 
-    def edit_rgba(self):
+    def tint(self):
+        """내가 편집한 자리를 색으로 (히트맵 위에 덧칠)."""
+        if ("tint", 0) in self._c:
+            return self._c[("tint", 0)]
         rgba = np.zeros((self.H, self.W, 4), np.uint8)
-        rgba[..., :3] = EDIT_COLOR[np.clip(self.edit, 0, 3)]
-        rgba[..., 3] = np.where(self.edit > 0, 150, 0)
+        for code, col in TINT.items():
+            m = self.edit == code
+            if m.any():
+                rgba[m, 0], rgba[m, 1], rgba[m, 2] = col
+                rgba[m, 3] = 105
+        self._c[("tint", 0)] = rgba
+        return rgba
+
+    def dim(self):
+        """정합 가장자리 등 valid=False 영역을 어둡게 죽인다. **붓이 안 닿는 곳**이다."""
+        if ("dim", 0) in self._c:
+            return self._c[("dim", 0)]
+        rgba = np.zeros((self.H, self.W, 4), np.uint8)
+        rgba[..., 3] = np.where(self.valid, 0, 190)
+        self._c[("dim", 0)] = rgba
         return rgba
 
     def counts(self):
@@ -199,117 +210,172 @@ class Capture:
 class App:
     def __init__(self, root, data_dir):
         self.root = root
-        self.dir = data_dir
-        self.stems = sorted(p[: -len("_x.npy")] for p in glob.glob(os.path.join(data_dir, "IMG_*_x.npy")))
+        self.stems = sorted(p[: -len("_x.npy")]
+                            for p in glob.glob(os.path.join(data_dir, "IMG_*_x.npy")))
         if not self.stems:
-            messagebox.showerror("오류", f"캡처가 없다:\n{data_dir}\n\n먼저 tools/preprocess.py 를 돌릴 것")
+            tk.messagebox.showerror("오류", f"캡처가 없다:\n{data_dir}")
             root.destroy()
             return
+        self.date = os.path.basename(os.path.normpath(data_dir))
 
         mp = os.path.join(data_dir, "_meta.json")
-        self.meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
-        br = self.meta.get("brush", {})
+        meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
+        br = meta.get("brush", {})
         self.offsets = br.get("offsets", [0.05, 0.10, 0.15])
         self.base_level = br.get("base_level", 0.0)
         self.scum_level = br.get("scum_level", 0.30)
-        self.vmin = br.get("vmin", -0.2)
-        self.vmax = br.get("vmax", 0.3)
+        self.vmin = round(br.get("vmin", -0.2), 3)
+        self.vmax = round(br.get("vmax", 0.3), 3)
 
         self.i = 0
         self.brush = "erase"
-        self.radius = 12
-        self.scale = 1.0
-        self.cx, self.cy = 0.5, 0.5           # 뷰포트 중심 (0~1)
-        self.hide_ovl = False
-        self.panning = False
+        self.shape = 0            # 0=■ 1=● 2=▭
+        self.grid = 1
+        self.radius = 16
+        self.scale, self.cx, self.cy = 1.0, 0.5, 0.5
+        self.peek = self.panning = False
         self._snap = None
+        self._mx = self._my = self._mcv = None
+        self._rect = None
         self.undo = []
         self.cap = None
 
         self._build()
         self._load(0)
 
-    # ── UI ──
+    # ═══════════════ UI ═══════════════
     def _build(self):
-        self.root.title("녹조 라벨링")
-        self.root.configure(bg="#1e1e1e")
-        F = ("맑은 고딕", 9)
+        r = self.root
+        r.title("녹조 라벨링")
+        r.configure(bg=BG)
 
-        top = tk.Frame(self.root, bg="#2b2b2b")
-        top.pack(fill="x")
-        tk.Button(top, text="◀ 이전", command=self.prev, font=F).pack(side="left", padx=3, pady=4)
-        self.lbl_title = tk.Label(top, text="", bg="#2b2b2b", fg="#eee", font=("맑은 고딕", 11, "bold"))
-        self.lbl_title.pack(side="left", padx=12)
-        tk.Button(top, text="다음 ▶", command=self.next, font=F).pack(side="left", padx=3)
-        tk.Button(top, text="💾 저장", command=self.save, font=F).pack(side="left", padx=12)
-        self.lbl_prog = tk.Label(top, text="", bg="#2b2b2b", fg="#9cf", font=F)
-        self.lbl_prog.pack(side="right", padx=10)
+        # ── 네비게이션 바 ──
+        nav = tk.Frame(r, bg=CARD, height=56)
+        nav.pack(fill="x")
+        nav.pack_propagate(False)
 
-        # 뷰 선택
-        vw = tk.Frame(self.root, bg="#2b2b2b")
-        vw.pack(fill="x")
-        tk.Label(vw, text="왼쪽", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left", padx=(6, 2))
-        self.v_left = tk.StringVar(value="RGB")
-        ttk.Combobox(vw, textvariable=self.v_left, values=VIEWS, width=10, state="readonly"
-                     ).pack(side="left")
-        tk.Label(vw, text="   오른쪽", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left", padx=(10, 2))
-        self.v_right = tk.StringVar(value="RGB")
-        ttk.Combobox(vw, textvariable=self.v_right, values=VIEWS, width=10, state="readonly"
-                     ).pack(side="left")
-        tk.Label(vw, text="+ 오버레이", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left", padx=(6, 2))
-        self.v_ovl = tk.StringVar(value="라벨")
-        ttk.Combobox(vw, textvariable=self.v_ovl, values=OVERLAYS, width=8, state="readonly"
-                     ).pack(side="left")
-        for v in (self.v_left, self.v_right, self.v_ovl):
-            v.trace_add("write", lambda *_: self.draw())
-        tk.Button(vw, text="전체보기 (F)", command=self.fit, font=F).pack(side="right", padx=6)
+        lft = tk.Frame(nav, bg=CARD)
+        lft.pack(side="left", padx=16)
+        self.l_name = tk.Label(lft, text="", bg=CARD, fg=TXT, font=F_XL, anchor="w")
+        self.l_name.pack(anchor="w")
+        self.l_sub = tk.Label(lft, text="", bg=CARD, fg=TXT2, font=F_S, anchor="w")
+        self.l_sub.pack(anchor="w")
 
-        # 캔버스 2개
-        mid = tk.Frame(self.root, bg="#1e1e1e")
-        mid.pack(fill="both", expand=True)
-        self.c1 = tk.Canvas(mid, bg="#111", highlightthickness=0, cursor="none")
-        self.c2 = tk.Canvas(mid, bg="#111", highlightthickness=0, cursor="none")
-        self.c1.pack(side="left", fill="both", expand=True, padx=(2, 1), pady=2)
-        self.c2.pack(side="left", fill="both", expand=True, padx=(1, 2), pady=2)
+        ui.Pill(nav, "◀", BLUE, self.prev, w=40, h=32).pack(side="left", padx=(14, 3), pady=12)
+        ui.Pill(nav, "▶", BLUE, self.next, w=40, h=32).pack(side="left", padx=3)
 
-        # 붓
-        bt = tk.Frame(self.root, bg="#2b2b2b")
-        bt.pack(fill="x")
-        self.bbtn = {}
-        for key, acc, text, col in BRUSHES:
-            b = tk.Button(bt, text=f"{text} ({acc})", bg=col, fg="#111", relief="flat",
-                          font=F, command=lambda k=key: self.set_brush(k))
-            b.pack(side="left", padx=2, pady=4)
-            self.bbtn[key] = b
-        tk.Label(bt, text="  크기", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left")
-        self.s_rad = tk.Scale(bt, from_=2, to=80, orient="horizontal", length=110, bg="#2b2b2b",
-                              fg="#ddd", highlightthickness=0, showvalue=True,
-                              command=lambda v: setattr(self, "radius", int(v)))
-        self.s_rad.set(self.radius)
-        self.s_rad.pack(side="left")
+        rgt = tk.Frame(nav, bg=CARD)
+        rgt.pack(side="right", padx=16)
+        self.b_save = ui.Pill(rgt, "저장  ⌘S", BLUE, self.save, w=92, h=32)
+        self.b_save.pack(side="right", padx=4)
+        ui.Pill(rgt, "되돌리기  ⌘Z", GRAY, self.do_undo, w=104, h=32).pack(side="right", padx=4)
+        self.l_prog = tk.Label(rgt, text="", bg=CARD, fg=TEAL, font=F_B)
+        self.l_prog.pack(side="right", padx=14)
 
-        tk.Label(bt, text="   오프셋", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left")
-        self.s_off = tk.Scale(bt, from_=0.0, to=0.4, resolution=0.005, orient="horizontal",
-                              length=150, bg="#2b2b2b", fg="#ddd", highlightthickness=0)
-        self.s_off.set(self.offsets[0])
-        self.s_off.pack(side="left")
+        # ── 뷰어 ──
+        vw = tk.Frame(r, bg=BG)
+        vw.pack(fill="both", expand=True, padx=10, pady=(8, 0))
 
-        # 표시 전용 — 수식 초안은 화소 임계값 결과라 점박이다. 볼 때만 부드럽게 한다.
-        tk.Label(bt, text="   부드럽게", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left")
-        self.s_smooth = tk.Scale(bt, from_=1, to=15, orient="horizontal", length=90, bg="#2b2b2b",
-                                 fg="#ddd", highlightthickness=0, command=lambda v: self.draw())
-        self.s_smooth.set(5)
-        self.s_smooth.pack(side="left")
-        tk.Label(bt, text=" 투명도", bg="#2b2b2b", fg="#aaa", font=F).pack(side="left")
-        self.s_alpha = tk.Scale(bt, from_=40, to=255, orient="horizontal", length=90, bg="#2b2b2b",
-                                fg="#ddd", highlightthickness=0, command=lambda v: self.draw())
-        self.s_alpha.set(150)
-        self.s_alpha.pack(side="left")
+        self.c1, self.v_l = self._pane(vw, "수식 초안", left=True)
+        self.c2, self.v_r = self._pane(vw, "내 라벨", left=False)
 
-        self.lbl_stat = tk.Label(self.root, text="", bg="#1e1e1e", fg="#bbb", anchor="w", font=F)
-        self.lbl_stat.pack(fill="x", padx=6, pady=(0, 3))
+        # ── 하단 컨트롤 ──
+        ctl = tk.Frame(r, bg=CARD)
+        ctl.pack(fill="x", padx=10, pady=8)
 
-        # 이벤트
+        # 1행: 도구 · 격자 · 슬라이더
+        row1 = tk.Frame(ctl, bg=CARD)
+        row1.pack(fill="x", padx=14, pady=(10, 4))
+
+        self._cap_label(row1, "도구")
+        self.seg_shape = ui.Segmented(row1, SHAPES, self._on_shape, sel=0, w_each=42)
+        self.seg_shape.pack(side="left", padx=(0, 4))
+        tk.Label(row1, text="네모 / 원 / 영역드래그", bg=CARD, fg=TXT3, font=F_S).pack(side="left")
+
+        self._cap_label(row1, "격자", pad=(22, 6))
+        self.seg_grid = ui.Segmented(row1, GRIDS, self._on_grid, sel=0, w_each=40)
+        self.seg_grid.pack(side="left")
+
+        sl = tk.Frame(row1, bg=CARD)
+        sl.pack(side="right")
+        self.s_sm = self._sl(sl, "부드럽게", 1, 21, 9, TEAL, "{:.0f}")
+        self.s_alpha = self._sl(sl, "히트맵 진하기", 0, 255, 105, PINK, "{:.0f}")
+        self.s_off = self._sl(sl, "올리는 양", 0.0, 0.4, self.offsets[0], GREEN, "+{:.3f}",
+                              step=0.005)
+        self.s_rad = self._sl(sl, "붓 크기", 1, 80, 16, BLUE, "{:.0f} px")
+
+        # 2행: 판정 붓
+        row2 = tk.Frame(ctl, bg=CARD)
+        row2.pack(fill="x", padx=14, pady=(2, 10))
+        self.btn = {}
+        self._group(row2, "녹조가 아니다", RED, NEG)
+        self._group(row2, "녹조다 · 얼마나 진한가", GREEN, POS)
+        self._group(row2, "모르겠다", TXT3, UNK)
+
+        # ── 상태 바 ──
+        st = tk.Frame(r, bg=BG)
+        st.pack(fill="x", padx=14, pady=(0, 4))
+        self.l_desc = tk.Label(st, text="", bg=BG, fg=TXT, font=F_B, anchor="w")
+        self.l_desc.pack(fill="x")
+        self.l_cur = tk.Label(st, text="", bg=BG, fg=TEAL, font=F_MONO, anchor="w")
+        self.l_cur.pack(fill="x", pady=(2, 0))
+        self.l_stat = tk.Label(st, text="", bg=BG, fg=TXT3, font=F_S, anchor="w")
+        self.l_stat.pack(fill="x")
+
+        self._bind()
+        self.set_brush("erase")
+
+    def _pane(self, parent, default, left):
+        f = tk.Frame(parent, bg=CARD)
+        f.pack(side="left", fill="both", expand=True, padx=(0, 5) if left else (5, 0))
+        hd = tk.Frame(f, bg=CARD, height=38)
+        hd.pack(fill="x")
+        hd.pack_propagate(False)
+        tk.Label(hd, text="BEFORE" if left else "AFTER", bg=CARD,
+                 fg=TXT3 if left else TEAL, font=F_S).pack(side="left", padx=(14, 8))
+
+        dd = ui.Dropdown(hd, list(VIEWS), default, lambda _o: self.draw(), w=120, h=28, bg=CARD)
+        dd.pack(side="left", pady=5)
+
+        if not left:
+            self.sw_tint = ui.Switch(hd, True, lambda v: self.draw(), bg=CARD)
+            self.sw_tint.pack(side="right", padx=(6, 14), pady=6)
+            tk.Label(hd, text="편집한 곳", bg=CARD, fg=TXT2, font=F_S).pack(side="right")
+            ui.Pill(hd, "전체보기  F", GRAY, self.fit, w=86, h=26, bg=CARD
+                    ).pack(side="right", padx=10, pady=6)
+            ui.ColorBar(hd, JET, self.vmin, self.vmax, w=150, h=30, bg=CARD
+                        ).pack(side="right", padx=6)
+
+        cv = tk.Canvas(f, bg="#0A0A0C", highlightthickness=0, cursor="none")
+        cv.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        return cv, dd
+
+    def _cap_label(self, parent, text, pad=(0, 6)):
+        tk.Label(parent, text=text, bg=CARD, fg=TXT2, font=F_B).pack(side="left", padx=pad)
+
+    def _sl(self, parent, name, lo, hi, val, color, fmt, step=None):
+        f = tk.Frame(parent, bg=CARD)
+        f.pack(side="right", padx=8)
+        tk.Label(f, text=name, bg=CARD, fg=TXT2, font=F_S).pack()
+        s = ui.Slider(f, lo, hi, val, self._on_slide, w=126, h=32, step=step, fmt=fmt,
+                      accent=color, bg=CARD)
+        s.pack()
+        return s
+
+    def _group(self, parent, title, color, keys):
+        f = tk.Frame(parent, bg=CARD2)
+        f.pack(side="left", padx=(0, 10), ipady=2)
+        tk.Label(f, text=title, bg=CARD2, fg=color, font=F_S).pack(anchor="w", padx=10, pady=(4, 0))
+        row = tk.Frame(f, bg=CARD2)
+        row.pack(padx=6, pady=(2, 6))
+        for k in keys:
+            acc, text, col, _ = BRUSHES[k]
+            b = ui.Pill(row, f"{text}  {acc}", col, lambda kk=k: self.set_brush(kk),
+                        h=30, bg=CARD2)
+            b.pack(side="left", padx=3)
+            self.btn[k] = b
+
+    def _bind(self):
         for c in (self.c1, self.c2):
             c.bind("<MouseWheel>", self.on_wheel)
             c.bind("<ButtonPress-1>", self.on_press)
@@ -318,60 +384,59 @@ class App:
             c.bind("<ButtonPress-2>", self.on_pan_start)
             c.bind("<B2-Motion>", self.on_pan)
             c.bind("<Motion>", self.on_move)
+            c.bind("<Leave>", self.on_leave)
             c.bind("<Configure>", lambda e: self.draw())
         r = self.root
         r.bind("<Left>", lambda e: self.prev())
         r.bind("<Right>", lambda e: self.next())
         r.bind("<Control-s>", lambda e: self.save())
         r.bind("<Control-z>", lambda e: self.do_undo())
-        r.bind("<Tab>", self.toggle_ovl)
-        r.bind("<KeyPress-backslash>", lambda e: self._peek(True))
-        r.bind("<KeyRelease-backslash>", lambda e: self._peek(False))
-        r.bind("<bracketleft>", lambda e: self._radius(-4))
-        r.bind("<bracketright>", lambda e: self._radius(+4))
+        r.bind("<KeyPress-backslash>", lambda e: self._set_peek(True))
+        r.bind("<KeyRelease-backslash>", lambda e: self._set_peek(False))
+        r.bind("<bracketleft>", lambda e: self.s_rad.set(self.s_rad.get() - 4) or self._on_slide(0))
+        r.bind("<bracketright>", lambda e: self.s_rad.set(self.s_rad.get() + 4) or self._on_slide(0))
         r.bind("f", lambda e: self.fit())
-        for key, acc, _, _ in BRUSHES:
-            r.bind(acc.lower(), lambda e, k=key: self.set_brush(k))
+        for k, (acc, *_x) in BRUSHES.items():
+            r.bind(acc.lower(), lambda e, kk=k: self.set_brush(kk))
         r.protocol("WM_DELETE_WINDOW", self.quit)
-        self.set_brush("erase")
 
-    # ── 상태 ──
-    def set_brush(self, k):
-        self.brush = k
-        for key, b in self.bbtn.items():
-            b.config(relief="sunken" if key == k else "flat",
-                     bd=3 if key == k else 1)
-        if k in ("off1", "off2", "off3"):
-            self.s_off.set(self.offsets[int(k[-1]) - 1])
+    # ═══════════════ 상태 ═══════════════
+    def _on_shape(self, _o, i):
+        self.shape = i
+        self._status()
 
-    def _radius(self, d):
-        self.radius = int(np.clip(self.radius + d, 2, 80))
-        self.s_rad.set(self.radius)
+    def _on_grid(self, o, _i):
+        self.grid = 1 if o == "끔" else int(o)
+        self._status()
 
-    def _peek(self, on):
-        if self.hide_ovl != on:
-            self.hide_ovl = on
+    def _on_slide(self, _v=None):
+        self.radius = int(self.s_rad.get())
+        self.draw()
+
+    def _set_peek(self, on):
+        if self.peek != on:
+            self.peek = on
             self.draw()
 
-    def toggle_ovl(self, *_):
-        cur = self.v_ovl.get()
-        self.v_ovl.set("초안" if cur == "라벨" else "라벨")
-        return "break"
+    def set_brush(self, k):
+        self.brush = k
+        for kk, b in self.btn.items():
+            b.set_selected(kk == k)
+        if k in ("off1", "off2", "off3"):
+            self.s_off.set(self.offsets[int(k[-1]) - 1])
+        _acc, text, col, desc = BRUSHES[k]
+        self.l_desc.config(text=f"{text}   —   {desc}", fg=col)
+        self._status()
 
     def fit(self):
         self.scale, self.cx, self.cy = 1.0, 0.5, 0.5
         self.draw()
 
-    # ── 로드/저장/이동 ──
     def _load(self, i):
         self.i = i % len(self.stems)
-        self.cap = Capture(self.stems[self.i], self.meta)
+        self.cap = Capture(self.stems[self.i])
         self.undo.clear()
         self.fit()
-
-    def _autosave(self):
-        if self.cap and self.cap.dirty:
-            self.cap.save()
 
     def prev(self):
         self._autosave()
@@ -381,115 +446,155 @@ class App:
         self._autosave()
         self._load(self.i + 1)
 
+    def _autosave(self):
+        if self.cap and self.cap.dirty:
+            self.cap.save()
+
     def save(self):
         if self.cap:
             self.cap.save()
-            self.status()
+            self._status()
 
     def quit(self):
+        from tkinter import messagebox
         if self.cap and self.cap.dirty:
-            r = messagebox.askyesnocancel("저장", "저장하지 않은 편집이 있다. 저장할까?")
-            if r is None:
+            a = messagebox.askyesnocancel("저장", "저장하지 않은 편집이 있다. 저장할까?")
+            if a is None:
                 return
-            if r:
+            if a:
                 self.cap.save()
         self.root.destroy()
 
-    # ── 좌표 변환 ──
-    def _view(self, canvas):
-        cw = max(canvas.winfo_width(), 10)
-        ch = max(canvas.winfo_height(), 10)
+    # ═══════════════ 좌표 ═══════════════
+    def _view(self, cv):
+        cw, ch = max(cv.winfo_width(), 10), max(cv.winfo_height(), 10)
         H, W = self.cap.H, self.cap.W
-        fit = min(cw / W, ch / H)
-        z = fit * self.scale                       # 화면px / 이미지px
-        vw, vh = cw / z, ch / z                    # 화면에 담기는 이미지 영역 크기
-        left = self.cx * W - vw / 2
-        top = self.cy * H - vh / 2
-        return z, left, top, cw, ch
+        z = min(cw / W, ch / H) * self.scale
+        return z, self.cx * W - cw / z / 2, self.cy * H - ch / z / 2, cw, ch
 
-    def to_img(self, canvas, sx, sy):
-        z, left, top, _, _ = self._view(canvas)
+    def to_img(self, cv, sx, sy):
+        z, left, top, _, _ = self._view(cv)
         return int(left + sx / z), int(top + sy / z)
 
-    # ── 그리기 ──
+    def to_scr(self, cv, ix, iy):
+        z, left, top, _, _ = self._view(cv)
+        return (ix - left) * z, (iy - top) * z
+
+    # ═══════════════ 그리기 ═══════════════
     def draw(self):
         if not self.cap:
             return
-        for canvas, vv in ((self.c1, self.v_left), (self.c2, self.v_right)):
-            self._draw_one(canvas, vv.get(), canvas is self.c2)
-        self.status()
+        self._one(self.c1, VIEWS[self.v_l.get()], False)
+        self._one(self.c2, VIEWS[self.v_r.get()], True)
+        self._status()
 
-    def _draw_one(self, canvas, mode, with_ovl):
+    def _one(self, cv, kind, is_right):
         cap = self.cap
-        z, left, top, cw, ch = self._view(canvas)
+        z, left, top, cw, ch = self._view(cv)
         H, W = cap.H, cap.W
-
-        x0, y0 = int(np.floor(left)), int(np.floor(top))
-        x1, y1 = int(np.ceil(left + cw / z)) + 1, int(np.ceil(top + ch / z)) + 1
-        sx0, sy0 = max(x0, 0), max(y0, 0)
-        sx1, sy1 = min(x1, W), min(y1, H)
+        sx0, sy0 = max(int(np.floor(left)), 0), max(int(np.floor(top)), 0)
+        sx1 = min(int(np.ceil(left + cw / z)) + 1, W)
+        sy1 = min(int(np.ceil(top + ch / z)) + 1, H)
+        cv.delete("all")
         if sx1 <= sx0 or sy1 <= sy0:
-            canvas.delete("all")
             return
+        sl = (slice(sy0, sy1), slice(sx0, sx1))
 
-        base = cap.base(mode)[sy0:sy1, sx0:sx1]
-        im = Image.fromarray(base).convert("RGBA")
+        if kind in ("draft", "label"):
+            im = Image.fromarray(cap.rgb("rgb")[sl]).convert("RGBA")
+            if not self.peek:
+                sm, al = int(self.s_sm.get()), int(self.s_alpha.get())
+                if al > 0:
+                    im = Image.alpha_composite(
+                        im, Image.fromarray(cap.heat(kind, self.vmin, self.vmax, sm, al)[sl]))
+                if is_right and self.sw_tint.get():
+                    im = Image.alpha_composite(im, Image.fromarray(cap.tint()[sl]))
+        else:
+            im = Image.fromarray(cap.rgb(kind)[sl]).convert("RGBA")
 
-        ov = self.v_ovl.get()
-        if with_ovl and not self.hide_ovl and ov != "없음":
-            rgba = cap.overlay(ov, self.vmin, self.vmax,
-                               int(self.s_smooth.get()), int(self.s_alpha.get()))
-            im = Image.alpha_composite(im, Image.fromarray(rgba[sy0:sy1, sx0:sx1]))
+        im = Image.alpha_composite(im, Image.fromarray(cap.dim()[sl]))   # 신뢰불가 = 어둡게
 
         ow, oh = max(1, int((sx1 - sx0) * z)), max(1, int((sy1 - sy0) * z))
-        rs = Image.NEAREST if z >= 1.5 else Image.BILINEAR
-        im = im.resize((ow, oh), rs)
+        im = im.resize((ow, oh), Image.NEAREST if z >= 1.5 else Image.BILINEAR)
+        cv._img = ImageTk.PhotoImage(im)
+        cv.create_image(int((sx0 - left) * z), int((sy0 - top) * z), anchor="nw", image=cv._img)
 
-        canvas.delete("all")
-        px, py = int((sx0 - left) * z), int((sy0 - top) * z)
-        canvas._img = ImageTk.PhotoImage(im)
-        canvas.create_image(px, py, anchor="nw", image=canvas._img)
+        # 격자 — 셀이 화면에서 12px 이상일 때만 (안 그러면 화면이 선으로 덮인다)
+        if self.grid > 1 and z * self.grid >= 12:
+            g = self.grid
+            for gx in range(sx0 - sx0 % g, sx1 + g, g):
+                x = (gx - left) * z
+                cv.create_line(x, 0, x, ch, fill="#8E8E93", stipple="gray12")
+            for gy in range(sy0 - sy0 % g, sy1 + g, g):
+                y = (gy - top) * z
+                cv.create_line(0, y, cw, y, fill="#8E8E93", stipple="gray12")
 
-        # 붓 커서
-        if hasattr(self, "_mx") and canvas is self._mcanvas:
-            r = self.radius * z
-            canvas.create_oval(self._mx - r, self._my - r, self._mx + r, self._my + r,
-                               outline="#fff", width=1)
+        # 커서 / 영역 미리보기
+        col = BRUSHES[self.brush][2]
+        if self._rect and cv is self._mcv:
+            (ax, ay), (bx, by) = self._rect
+            t, b, l, r = self._snap_rect(ay, by, ax, bx)
+            x0, y0 = self.to_scr(cv, l, t)
+            x1, y1 = self.to_scr(cv, r, b)
+            cv.create_rectangle(x0, y0, x1, y1, outline=col, width=2, dash=(4, 3))
+        elif self._mx is not None and cv is self._mcv and self.shape < 2:
+            rr = self.radius * z
+            if self.shape == 0:
+                cv.create_rectangle(self._mx - rr, self._my - rr, self._mx + rr, self._my + rr,
+                                    outline=col, width=2)
+            else:
+                cv.create_oval(self._mx - rr, self._my - rr, self._mx + rr, self._my + rr,
+                               outline=col, width=2)
 
-    def status(self):
+    def _status(self):
         cap = self.cap
+        if not cap:
+            return
         c = cap.counts()
         done = sum(1 for s in self.stems if os.path.exists(s + "_label.npy"))
-        name = os.path.basename(cap.stem)
-        mark = "●미저장" if cap.dirty else ("저장됨" if cap.saved else "새 라벨")
-        self.lbl_title.config(text=f"{name}   [{mark}]")
-        self.lbl_prog.config(text=f"라벨 완료 {done}/{len(self.stems)}   ({self.i+1}번째)")
-        self.lbl_stat.config(
-            text=f"붓 {self.brush}  크기 {self.radius}px  오프셋 +{self.s_off.get():.3f}   |   "
-                 f"지운 {c[1]:,}  살림/올림 {c[2]:,}  판단불가 {c[3]:,}   |   "
-                 f"스컴값 {self.scum_level:+.3f}  색범위 [{self.vmin:+.2f}, {self.vmax:+.2f}]   |   "
-                 f"확대 {self.scale:.1f}×   되돌리기 {len(self.undo)}")
+        self.l_name.config(text=os.path.basename(cap.stem))
+        mark = "● 저장 안 됨" if cap.dirty else ("저장됨" if cap.saved else "새 라벨")
+        self.l_sub.config(text=f"{self.date}   ·   {self.i+1} / {len(self.stems)}   ·   {mark}",
+                          fg=ORANGE if cap.dirty else TXT2)
+        self.l_prog.config(text=f"완료 {done} / {len(self.stems)}")
+        gtxt = f"격자 {self.grid}px" if self.grid > 1 else "격자 없음"
+        self.l_stat.config(
+            text=f"지움 {c[1]:,}   진하기 {c[2]:,}   판단불가 {c[3]:,}       "
+                 f"{SHAPES[self.shape]} {self.radius}px · {gtxt} · 확대 {self.scale:.1f}× · "
+                 f"되돌리기 {len(self.undo)}       "
+                 f"스컴 {self.scum_level:+.3f} · 색범위 [{self.vmin:+.2f} ~ {self.vmax:+.2f}]")
 
-    # ── 마우스 ──
+    def _cur_text(self, ix, iy):
+        cap = self.cap
+        if not (0 <= ix < cap.W and 0 <= iy < cap.H):
+            return ""
+        d, l, e = cap.draft[iy, ix], cap.label[iy, ix], int(cap.edit[iy, ix])
+        ds = "녹조 아님" if not np.isfinite(d) else f"{d:+.3f}"
+        ls = "녹조 아님" if not np.isfinite(l) else f"{l:+.3f}"
+        tag = {0: "", 1: "   ← 지움", 2: "   ← 진하기 조정", 3: "   ← 판단 불가"}[e]
+        v = "" if cap.valid[iy, ix] else "   ⚠ 신뢰불가 (붓이 안 닿음)"
+        return f"({ix:4d}, {iy:4d})    초안 {ds:>10s}  →  내 라벨 {ls:>10s}{tag}{v}"
+
+    # ═══════════════ 마우스 ═══════════════
     def on_move(self, e):
-        self._mx, self._my, self._mcanvas = e.x, e.y, e.widget
+        self._mx, self._my, self._mcv = e.x, e.y, e.widget
+        ix, iy = self.to_img(e.widget, e.x, e.y)
+        self.l_cur.config(text=self._cur_text(ix, iy))
+        self.draw()
+
+    def on_leave(self, e):
+        self._mx = self._my = None
+        self.l_cur.config(text="")
         self.draw()
 
     def on_wheel(self, e):
         z, left, top, _, _ = self._view(e.widget)
-        ix, iy = left + e.x / z, top + e.y / z          # 커서 아래 이미지 좌표 (고정점)
-        f = 1.25 if e.delta > 0 else 1 / 1.25
-        self.scale = float(np.clip(self.scale * f, 1.0, 40.0))
+        ix, iy = left + e.x / z, top + e.y / z
+        self.scale = float(np.clip(self.scale * (1.25 if e.delta > 0 else 0.8), 1.0, 60.0))
         z2, _, _, cw, ch = self._view(e.widget)
-        # 커서 위치가 그대로 있도록 중심 재계산
-        self.cx = (ix - (e.x - cw / 2) / z2) / self.cap.W
-        self.cy = (iy - (e.y - ch / 2) / z2) / self.cap.H
-        self._clamp()
+        self.cx = float(np.clip((ix - (e.x - cw / 2) / z2) / self.cap.W, 0, 1))
+        self.cy = float(np.clip((iy - (e.y - ch / 2) / z2) / self.cap.H, 0, 1))
         self.draw()
-
-    def _clamp(self):
-        self.cx = float(np.clip(self.cx, 0.0, 1.0))
-        self.cy = float(np.clip(self.cy, 0.0, 1.0))
 
     def on_pan_start(self, e):
         self._pan = (e.x, e.y, self.cx, self.cy)
@@ -499,37 +604,57 @@ class App:
             return
         z, *_ = self._view(e.widget)
         x0, y0, cx0, cy0 = self._pan
-        self.cx = cx0 - (e.x - x0) / z / self.cap.W
-        self.cy = cy0 - (e.y - y0) / z / self.cap.H
-        self._clamp()
+        self.cx = float(np.clip(cx0 - (e.x - x0) / z / self.cap.W, 0, 1))
+        self.cy = float(np.clip(cy0 - (e.y - y0) / z / self.cap.H, 0, 1))
         self.draw()
 
     def on_press(self, e):
-        if e.state & 0x0008 or e.state & 0x0004:      # Alt/Ctrl = 이동
+        if e.state & 0x000C:                     # Ctrl/Alt = 이동
             self.on_pan_start(e)
             self.panning = True
             return
         self.panning = False
+        self._mcv = e.widget
         self._snap = (self.cap.label.copy(), self.cap.edit.copy())
-        self._bbox = None
-        self.on_drag(e)
+        ix, iy = self.to_img(e.widget, e.x, e.y)
+        if self.shape == 2:                      # ▭ 영역 드래그
+            self._rect = [(ix, iy), (ix, iy)]
+        else:
+            self.paint(ix, iy)
+        self.draw()
 
     def on_drag(self, e):
         if self.panning:
             self.on_pan(e)
             return
-        self._mx, self._my, self._mcanvas = e.x, e.y, e.widget
+        self._mx, self._my, self._mcv = e.x, e.y, e.widget
         ix, iy = self.to_img(e.widget, e.x, e.y)
-        self.paint(ix, iy)
+        if self.shape == 2 and self._rect:
+            self._rect[1] = (ix, iy)
+        else:
+            self.paint(ix, iy)
+        self.l_cur.config(text=self._cur_text(ix, iy))
         self.draw()
 
     def on_release(self, e):
-        if self.panning or self._snap is None:
+        if self.panning:
+            self.panning = False
             self._snap = None
+            return
+        if self.shape == 2 and self._rect:       # ▭ 놓는 순간 채운다
+            (ax, ay), (bx, by) = self._rect
+            self._rect = None
+            self.fill_rect(*self._snap_rect(ay, by, ax, bx))
+            self.draw()
+        self._commit_undo()
+
+    def _commit_undo(self):
+        if self._snap is None:
             return
         lab0, ed0 = self._snap
         self._snap = None
-        ch = (self.cap.edit != ed0) | (np.isfinite(self.cap.label) != np.isfinite(lab0)) | \
+        ch = (self.cap.edit != ed0) | \
+             (np.isfinite(self.cap.label) != np.isfinite(lab0)) | \
              (np.nan_to_num(self.cap.label) != np.nan_to_num(lab0))
         if not ch.any():
             return
@@ -539,7 +664,7 @@ class App:
         if len(self.undo) > 40:
             self.undo.pop(0)
         self.cap.dirty = True
-        self.status()
+        self._status()
 
     def do_undo(self):
         if not self.undo:
@@ -548,48 +673,79 @@ class App:
         self.cap.label[t:b, l:r] = lab
         self.cap.edit[t:b, l:r] = ed
         self.cap.dirty = True
-        self.cap.invalidate_label()
+        self.cap.drop()
         self.draw()
 
-    # ── 붓 ──
-    def paint(self, ix, iy):
+    # ═══════════════ 붓 ═══════════════
+    def _snap_rect(self, y0, y1, x0, x1):
+        t, b = min(y0, y1), max(y0, y1) + 1
+        l, r = min(x0, x1), max(x0, x1) + 1
+        g = self.grid
+        if g > 1:                                # 격자에 맞춘다
+            t, l = (t // g) * g, (l // g) * g
+            b, r = -(-b // g) * g, -(-r // g) * g
+        H, W = self.cap.H, self.cap.W
+        return max(t, 0), min(b, H), max(l, 0), min(r, W)
+
+    def _disk(self, ix, iy):
+        """붓 모양 마스크. 격자가 켜져 있으면 **셀 단위로** 칠한다 (그물망)."""
         cap = self.cap
-        r = self.radius
+        r, g = self.radius, self.grid
         t, b = max(0, iy - r), min(cap.H, iy + r + 1)
         l, rr = max(0, ix - r), min(cap.W, ix + r + 1)
+        if g > 1:
+            t, l = (t // g) * g, (l // g) * g
+            b, rr = min(-(-b // g) * g, cap.H), min(-(-rr // g) * g, cap.W)
         if t >= b or l >= rr:
-            return
-        yy = np.arange(t, b)[:, None] - iy
-        xx = np.arange(l, rr)[None, :] - ix
-        disk = (yy * yy + xx * xx) <= r * r
-        disk &= cap.valid[t:b, l:rr]              # 신뢰불가 픽셀은 안 건드린다
-        if not disk.any():
-            return
+            return None
+        ys = np.arange(t, b)[:, None]
+        xs = np.arange(l, rr)[None, :]
+        if g > 1:                                # 셀 중심이 붓 안이면 셀 전체
+            ys = (ys // g) * g + g // 2
+            xs = (xs // g) * g + g // 2
+        dy, dx = ys - iy, xs - ix
+        m = (np.abs(dy) <= r) & (np.abs(dx) <= r) if self.shape == 0 \
+            else (dy * dy + dx * dx) <= r * r
+        return t, b, l, rr, m
 
-        lab = cap.label[t:b, l:rr]
-        ed = cap.edit[t:b, l:rr]
-        dr = cap.draft[t:b, l:rr]
+    def paint(self, ix, iy):
+        d = self._disk(ix, iy)
+        if d is None:
+            return
+        t, b, l, r, m = d
+        self._apply(t, b, l, r, m)
+
+    def fill_rect(self, t, b, l, r):
+        if t >= b or l >= r:
+            return
+        self._apply(t, b, l, r, np.ones((b - t, r - l), bool))
+
+    def _apply(self, t, b, l, r, m):
+        cap = self.cap
+        m = m & cap.valid[t:b, l:r]              # 신뢰불가 픽셀은 안 건드린다
+        if not m.any():
+            return
+        lab, ed, dr = cap.label[t:b, l:r], cap.edit[t:b, l:r], cap.draft[t:b, l:r]
         k = self.brush
 
-        if k == "erase":                          # ① 지우기 — 오인식 제거
-            lab[disk] = np.nan
-            ed[disk] = EDIT_ERASED
-        elif k == "scum":                         # ② 살리기 — 스컴 (포화라 상한 고정값)
-            lab[disk] = self.scum_level
-            ed[disk] = EDIT_RESTORED
-        elif k in ("off1", "off2", "off3"):       # ③ 올리기 — 오프셋 '더하기'
+        if k == "erase":                          # 녹조 아님 → 지운다
+            lab[m] = np.nan
+            ed[m] = EDIT_ERASED
+        elif k == "reset":                        # 초안 그대로
+            lab[m] = dr[m]
+            ed[m] = EDIT_NONE
+        elif k in ("off1", "off2", "off3"):       # 진하기 올리기 — '더하기'
             off = float(self.s_off.get())
-            # 초안이 물이면 그 값에, 물이 아니면(수식이 지웠으면) 기준값에 오프셋을 더한다.
             base = np.where(np.isfinite(dr), dr, self.base_level)
-            lab[disk] = (base + off)[disk]
-            ed[disk] = EDIT_RESTORED
-        elif k == "ignore":                       # 판단불가 — 손실·평가에서 제외
-            ed[disk] = EDIT_IGNORE
-        elif k == "reset":                        # 원복 — 초안 그대로
-            lab[disk] = dr[disk]
-            ed[disk] = EDIT_NONE
+            lab[m] = (base + off)[m]
+            ed[m] = EDIT_RESTORED
+        elif k == "scum":                         # 스컴 = 상한 고정 (광학적으로 포화)
+            lab[m] = self.scum_level
+            ed[m] = EDIT_RESTORED
+        elif k == "ignore":                       # 판단 불가 → 학습·평가에서 제외
+            ed[m] = EDIT_IGNORE
         cap.dirty = True
-        cap.invalidate_label()
+        cap.drop()
 
 
 def main():
@@ -597,7 +753,8 @@ def main():
     ap.add_argument("--data", required=True, help="tools/preprocess.py 출력 폴더 (촬영일)")
     a = ap.parse_args()
     root = tk.Tk()
-    root.geometry("1600x950")
+    root.geometry("1720x980")
+    root.minsize(1280, 800)
     App(root, a.data)
     root.mainloop()
 
