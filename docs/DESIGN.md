@@ -40,15 +40,41 @@
 
 ## 1. 산출물
 
-**드론 5밴드 다중분광 영상 → 클로로필 지수 히트맵.**
+**드론 5밴드 다중분광 영상 → 녹조 클로로필 지수 히트맵.**
 
-K-water 납품물이 기준이다 (`Analysis/greenalgae.tif`). `DATA.md`에서 확인한 규격:
+> ### 임계값 위 = 클로로필 지수 · 아래 = NaN (녹조 아님)
+>
+> ```
+> label = 클로로필 지수   (지수 > 임계값)      녹조가 있는 곳
+>       = NaN            (지수 ≤ 임계값)      맑은 물 · 육지 · 오인식
+> ```
+>
+> **연속값 희소 맵이다.** 녹조가 있는 화소만 값을 갖고, 나머지는 NaN 이다.
 
 | | |
 |---|---|
-| 형태 | **float32 연속값** — 이진 마스크가 아니다 |
-| 범위 | **수체 전체** — K-water 산출물은 물마스크의 99.8%를 덮는다 |
-| 단위 | 범례 Chl-a 3~57 µg/L (환산식 미상 → **당분간 지수값으로 산출**) |
+| 형태 | **float32 연속값** (임계값 위) + **NaN** (아래) |
+| 범위 | **녹조 영역만** — 맑은 물·육지는 NaN |
+| 단위 | Chl-a 지수 (환산식 미상 → **당분간 지수값으로 산출**) |
+
+### K-water 산출물과 다른 점 — 의도된 선택이다
+
+K-water `greenalgae.tif` 는 **수체 전체**에 지수를 칠한다 (물마스크의 99.8%, `DATA.md`).
+**우리는 임계값 위 녹조만 남긴다.** 왜:
+
+- **"녹조 히트맵"이라는 목적에 맞다.** 맑은 물 0.3µg/L 까지 칠하는 건 노이즈에 가깝다
+  (`DATA.md` ⑧ — 물 위 NDCI 는 평활 없이는 SNR≈0.6).
+- **라벨링이 정직해진다.** 사람은 "녹조가 있다/없다"를 판단하지, 맑은 물의 미세 변동을
+  손으로 칠하지 않는다.
+- **학습 타깃이 깨끗해진다** — 양성(녹조)과 음성(그 외)이 분명하다 (§6).
+
+### 임계값은 사람이 눈으로 정한다
+
+**실측 Chl-a 가 없으므로**(§11②) "진짜 녹조"의 임계값은 정답이 없다.
+라벨링 도구(`tools/webapp.py`)에서 **슬라이더로 조절**하며, 오른쪽 화면에서
+진짜 녹조에만 색이 남을 때까지 민다. 정한 값은 촬영일별로 저장된다.
+
+> 실측이 확보되면 임계값을 µg/L 기준으로 고정할 수 있다. 그때까지는 육안 기준이다.
 | 색 | 파랑(낮음) → 청록 → 초록 → 노랑 → 빨강(높음) |
 
 **목표: 이 히트맵에서 오인식을 걷어내고, 수식이 놓친 녹조를 살린 버전.**
@@ -205,13 +231,23 @@ chla × k  =  exp(a·NDCI + b + ln k)  =  exp( a·(NDCI + ln k / a) + b )
 
 ```
 IMG_XXXX_x.npy       float32 (5, 960, 1280)   반사율 [Blue, Green, Red, RedEdge, NIR]
-IMG_XXXX_draft.npy   float32 (960, 1280)      수식 초안 (정제 전). 물 아님 = NaN
-IMG_XXXX_label.npy   float32 (960, 1280)      정제된 정답 (NDCI 공간). 물 아님 = NaN
+IMG_XXXX_draft.npy   float32 (960, 1280)      수식 초안 (정제 전, NDCI). 물 아님 = NaN
+IMG_XXXX_label.npy   float32 (960, 1280)      ★ 정제된 정답. 녹조 아님 = NaN
 IMG_XXXX_edit.npy    uint8   (960, 1280)      0 = 손 안 댐
                                               1 = 지움      (오인식)
                                               2 = 살림/올림 (놓친 녹조 · 스컴)
                                               3 = ignore   (애매한 경계)
 IMG_XXXX_valid.npy   bool    (960, 1280)      False = 신뢰 불가
+```
+
+**`label.npy` 의 NaN 은 "녹조 아님"이다** (§1). 임계값 아래 · 사람이 지운 곳 모두 NaN.
+저장 시 규칙 (`tools/webapp.py`):
+
+```
+label = where(draft > 임계값, draft, NaN)   # 임계값 위만 지수, 아래는 NaN
+label[edit==1] = NaN                        # 지움 (오인식)
+label[edit==2] = 올린값 / 스컴상한값          # 진하기 조정 (임계 무시하고 남긴다)
+# edit==3(ignore) 은 valid 에서 빠져 손실·평가 제외
 ```
 
 **`valid.npy`는 raw 프레임에서 특히 중요하다.** 밴드를 22px 밀어서 정합하면
@@ -304,10 +340,10 @@ AI 입장에서는 **같은 입력 → 다른 정답 = 모순**이다. **AI는 �
   ▼
  U-Net 백본 (base=32, 4단 인코더/디코더)        ← 넓은 수용영역 = 문맥
   │
-  ├──▶ head_water (1,H,W) ──sigmoid──▶  p    물인가 (나무·정반사·콘크리트 배제)
+  ├──▶ head_algae (1,H,W) ──sigmoid──▶  p    녹조인가 (나무·정반사·맑은물 배제)
   └──▶ head_index (1,H,W) ───────────▶  c    클로로필 지수 (연속값, NDCI 공간)
 
-출력  heat = where(p > τ, c, NaN)
+출력  heat = where(p > τ, c, NaN)      녹조인 곳만 지수, 나머지 NaN
 ```
 
 두 헤드 모두 `nn.Conv2d(base, 1, 1)`, **디코더 최종 특징만 받는다.**
@@ -323,13 +359,16 @@ AI 입장에서는 **같은 입력 → 다른 정답 = 모순**이다. **AI는 �
 > Blue를 쓸지, 5밴드를 어떻게 조합할지, 이웃을 얼마나 볼지 — **AI가 알아서 정한다.**
 > **결과적으로 AI가 찾은 함수는 NDCI가 아닐 수 있다. 그게 목표다.**
 
-### `head_water`의 의미 — "녹조 유무"가 아니라 "물 여부"
+### `head_algae`의 의미 — "녹조 여부"
 
-K-water 산출물은 **수체 전체**에 지수를 칠한다 (`DATA.md`). 우리도 그래야 한다.
-따라서 마스크는 **"이 픽셀이 유효한 수면인가"**다. 맑은 물도 마스크에 들어오고, 낮은 값이 칠해진다.
+마스크 정답은 `isfinite(label)` = **임계값 위 녹조 + 사람이 살린 녹조**다 (§1·§4).
+양성 = 녹조, 음성 = 맑은 물·육지·오인식. **양성과 음성이 분명하다.**
+
+⚠️ **이건 "물 여부"가 아니다.** 맑은 물도 음성이다. 우리 산출물은 **녹조 히트맵**이지
+K-water 처럼 수체 전체를 칠하는 지도가 아니다 (§1의 "K-water 와 다른 점").
 
 **스컴 전용 헤드는 두지 않는다.** 스컴은 라벨 편집 ②·③으로 처리된다 —
-물로 되살리고 지수를 올린다. 별도 헤드 없이 모델이 배운다.
+녹조로 되살리고 지수를 올린다. 별도 헤드 없이 모델이 배운다.
 
 ### 임계값 τ
 
@@ -363,21 +402,21 @@ K-water 산출물은 **수체 전체**에 지수를 칠한다 (`DATA.md`). 우�
 ### 손실
 
 ```python
-label = np.load('IMG_0091_label.npy')     # 정제된 지수. 물 아님 = NaN
+label = np.load('IMG_0091_label.npy')     # 정제된 지수. 녹조 아님 = NaN
 edit  = np.load('IMG_0091_edit.npy')
 valid = np.load('IMG_0091_valid.npy') & (edit != 3)     # ignore 제외
 
-y_water = np.isfinite(label)              # ①로 지운 곳=False, ②로 살린 곳=True
-y_index = np.nan_to_num(label)            # ③으로 올린 값 포함
+y_algae = np.isfinite(label)              # 임계값 위 + 살린 녹조 = True
+y_index = np.nan_to_num(label)            # 올린 값 포함
 
-loss = w_water * bce_dice(p, y_water, valid) \
-     + w_index * huber(c, y_index, valid & y_water)
+loss = w_algae * bce_dice(p, y_algae, valid) \
+     + w_index * huber(c, y_index, valid & y_algae)
 ```
 
 | 헤드 | 정답 | 손실 |
 |---|---|---|
-| `head_water` | `isfinite(label)` | BCE + Dice |
-| `head_index` | `label` 값 | **Huber** (물 영역에서만) |
+| `head_algae` | `isfinite(label)` | BCE + Dice |
+| `head_index` | `label` 값 | **Huber** (녹조 영역에서만) |
 
 ⚠️ **레거시는 `loss = water_loss + 10.0 * masked_mse` 로 지수 쪽에 10배를 줬다. 거꾸로다.**
 NDCI는 [−0.4, 0.6] 범위라 MSE가 1e-4 수준인데 BCE+Dice는 0.1~1 수준이다.
@@ -442,10 +481,16 @@ NDCI는 [−0.4, 0.6] 범위라 MSE가 1e-4 수준인데 BCE+Dice는 0.1~1 수�
 | `edit==0` 손 안 댄 곳 | R², MAE | 기본 성능. **어차피 높다. 헤드라인 금지** |
 | **`edit==1` 지운 곳** | **FP율** | ★ 나무·정반사를 안 찍는가 |
 | **`edit==2` 살림/올림** | **Recall** | ★ **스컴·놓친 녹조를 찾아내는가** |
-| 전체 마스크 | IoU / Dice / Precision / **Recall** | 물 판별 |
+| 전체 마스크 | IoU / Dice / Precision / **Recall** | 녹조 판별 |
 
 **`edit==2`의 Recall이 이 프로젝트의 대표 숫자다.**
 수식은 여기서 **구조적으로 0점**이다 — NDWI가 지워버리니 원리적으로 못 찾는다.
+
+> ⚠️ **구현 메모: `greenalgae/metrics.py` 는 구역을 `draft_water`(=NDWI 물마스크)로
+> 가르는데, 임계값 방식(§1)에서는 이게 깨진다** — 임계값 아래 맑은 물이 전부 "지운 곳"에
+> 잡혀버린다. 학습에 들어가기 전 **구역 정의를 `edit` 코드 기준으로 바꿔야 한다**
+> (`edit==1` → 지운 곳, `edit==2 & isnan(draft)` → 살린 스컴). 라벨 파일 규격은 그대로라
+> **`dataset.py`·`losses.py`·`model.py` 는 손댈 필요 없다** (label.npy 의 NaN=녹조 아님만 읽으면 된다).
 
 ⚠️ **경계할 실패 모드: Precision은 높은데 Recall이 급락하는 경우.**
 모델이 "다 지워버리기"로 도망가면 FP는 0이 되고 Precision은 완벽해진다.
