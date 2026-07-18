@@ -113,6 +113,14 @@ def load_capture(date, cid):
         lo, hi = (np.percentile(a, [2, 98]) if a.size else (0.0, 1.0))
         st_lo.append(float(lo)); st_hi.append(float(hi))
 
+    # 자연색 RGB 표시용 — raw 밴드를 그대로 합성하되 '물(중앙값) 밝기'만 고정 목표로 맞춘다.
+    #  ★ 세 밴드에 같은 배율을 곱한다 → 밴드 비율(=자연색)이 그대로 보존된다.
+    #  ★ 배율 기준을 p99.5(밝은 꼬리)가 아니라 중앙값으로 잡는다 → 정반사·밝은 물체가 있어도
+    #     물이 캄캄해지지 않고, 캡처마다 밝기가 일정하다. (x 순서 [B,G,R,RE,NIR])
+    lum = 0.3 * x[2][v] + 0.6 * x[1][v] + 0.1 * x[0][v]
+    Lmed = float(np.median(lum)) if lum.size else 0.3
+    rgb_scale = 0.5 / max(Lmed, 1e-6)      # 물 밝기를 0.5 근처로
+
     meta = {}
     mp = os.path.join(ROOT, date, "_meta.json")
     if os.path.exists(mp):
@@ -128,6 +136,8 @@ def load_capture(date, cid):
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
+            "rgbScale": rgb_scale,
+            "rgbGamma": 1.0 / 1.4,      # 물 장면은 감마<1 로 어두운 영역을 들어올린다
             "offsets": br.get("offsets", [0.05, 0.10, 0.15]),
             "baseLevel": br.get("base_level", 0.0),
             "scumLevel": br.get("scum_level", 0.30),

@@ -80,27 +80,31 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;
 
 /* ── 캔버스 ── */
 .stage{flex:1;display:flex;flex-direction:column;min-width:0}
+
+/* ── 두 화면 ── */
+.panes{flex:1;display:flex;min-height:0;min-width:0}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.pane:first-child{border-right:1px solid var(--sep)}
+.pane-head{flex:none;height:36px;display:flex;align-items:center;gap:9px;padding:0 12px;
+  border-bottom:1px solid var(--sep);background:var(--card)}
+.pane-head .spacer{flex:1}
+.pane-head .select{flex:0 1 160px}
+.tag{font-size:10px;font-weight:800;letter-spacing:.5px;padding:3px 9px;border-radius:6px;flex:none}
+.tag.ref{background:var(--fill);color:var(--txt2)}
+.tag.lab{background:rgba(50,215,75,.16);color:var(--green)}
+.pane-note{font-size:11px;color:var(--txt3);white-space:nowrap}
+.cbar-wrap{display:flex;align-items:center;gap:6px}
+.cbar-wrap .cbar-lab{font:11px/1 Consolas,monospace;color:var(--txt3)}
+.cbar.big{width:96px;height:8px;border-radius:4px;
+  background:linear-gradient(90deg,#00f,#0ff,#0f0,#ff0,#f00)}
+
 .canvas-wrap{flex:1;position:relative;background:#08080a;min-height:0;overflow:hidden}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:inherit}
+#wrapL{cursor:grab}
 .ovl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .ovl path,.ovl polyline,.ovl rect{fill:rgba(255,255,255,.09);stroke-width:1.6;
   stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
 .ovl circle{stroke:none}
-
-.split-label{position:absolute;top:12px;padding:5px 11px;border-radius:8px;z-index:4;
-  font-size:11px;font-weight:800;letter-spacing:.5px;
-  background:rgba(0,0,0,.55);backdrop-filter:blur(8px);pointer-events:none}
-.split-label.left{left:12px;color:var(--txt2)}
-.split-label.right{right:12px;color:var(--teal)}
-.split-handle{position:absolute;top:0;bottom:0;width:22px;margin-left:-11px;z-index:6;
-  cursor:ew-resize;display:flex;align-items:center;justify-content:center}
-.split-handle::after{content:"⟺";font-size:11px;color:#000;background:#fff;
-  width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
-  box-shadow:0 2px 10px rgba(0,0,0,.6)}
-.hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;
-  padding:6px 14px;border-radius:8px;font-size:11px;font-weight:600;color:var(--txt2);
-  background:rgba(0,0,0,.6);backdrop-filter:blur(8px);pointer-events:none}
-.hint:empty{display:none}
 
 .statusbar{flex:none;height:34px;display:flex;align-items:center;gap:14px;padding:0 16px;
   border-top:1px solid var(--sep);background:var(--card)}
@@ -174,6 +178,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   border:1px solid rgba(255,255,255,.14)}
 .sw.plain{background:#2f4f5c}
 .sw.solid.orange{background:var(--orange)}
+.sw.jet{background:linear-gradient(135deg,#00d0ff,#33d74b,#ffd60a,#ff453a)}
+.sw.none{background:#12151a;position:relative}
+.sw.none::after{content:"";position:absolute;inset:5px;border-radius:2px;
+  border:1px dashed rgba(255,255,255,.28)}
 .sw.hatch.red{background:
   repeating-linear-gradient(45deg,#ff453a 0 3px,rgba(255,69,58,.28) 3px 7px)}
 .sw.hatch.gray{background:

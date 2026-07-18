@@ -49,6 +49,10 @@
 
     <!-- 도구 레일 -->
     <nav class="rail" id="rail">
+      <button class="rtool" data-t="hand" title="손 — 끌어서 화면 이동 (H · Space)">
+        <svg viewBox="0 0 24 24"><path d="M8 11V6.5a1.5 1.5 0 013 0V11m0-1.5V5a1.5 1.5 0 013 0v5m0-3a1.5 1.5 0 013 0v6c0 3.3-2.5 6-6 6-2 0-3.4-.8-4.5-2L7 15c-.8-1-1.6-2-2.3-2.7-.6-.7-.5-1.6.2-2.1.6-.4 1.4-.3 2 .2L8 11"/></svg>
+        <em>손</em></button>
+      <div class="rail-sep"></div>
       <button class="rtool on" data-t="brush" title="붓 — 자유롭게 칠한다 (B)">
         <svg viewBox="0 0 24 24"><path d="M4 20c0-3 2-4 4-4 2 0 3 1 3 3s-2 3-4 3c-2 0-3-1-3-2z"/><path d="M9 15L18 4a2 2 0 013 3l-11 9"/></svg>
         <em>붓</em></button>
@@ -67,15 +71,29 @@
         <em>전체</em></button>
     </nav>
 
-    <!-- 캔버스 -->
+    <!-- 두 캔버스 -->
     <main class="stage">
-      <div class="canvas-wrap" id="wrap">
-        <canvas id="cv"></canvas>
-        <svg id="ovl" class="ovl"></svg>
-        <div class="split-label left"  id="lblL">수식 초안</div>
-        <div class="split-label right" id="lblR">내 라벨</div>
-        <div class="split-handle" id="handle" title="드래그해서 비교"></div>
-        <div class="hint" id="hint"></div>
+      <div class="panes">
+        <!-- 왼쪽: 참조 (배경만) -->
+        <section class="pane">
+          <div class="pane-head">
+            <span class="tag ref">참조</span>
+            <select id="bgSel" class="select"></select>
+            <span class="spacer"></span>
+            <span class="pane-note">원본만 · 편집 안 함</span>
+          </div>
+          <div class="canvas-wrap" id="wrapL"><canvas id="cvL"></canvas></div>
+        </section>
+        <!-- 오른쪽: 라벨링 (배경 + 지수) -->
+        <section class="pane">
+          <div class="pane-head">
+            <span class="tag lab">클로로필 지수</span>
+            <span class="cbar-wrap"><span class="cbar-lab">0</span><span class="cbar big"></span><span class="cbar-lab" id="cbarHi">0.20</span></span>
+            <span class="spacer"></span>
+            <span class="pane-note" id="hint">여기서 칠한다</span>
+          </div>
+          <div class="canvas-wrap" id="wrapR"><canvas id="cvR"></canvas><svg id="ovl" class="ovl"></svg></div>
+        </section>
       </div>
       <footer class="statusbar">
         <span class="cursor" id="cursor"></span>
@@ -98,8 +116,8 @@
         <div class="slider big"><label>임계값 <b id="vThresh">+0.05</b>
           <span class="hint-inline">아래는 NaN (녹조 아님)</span></label>
           <input type="range" id="sThresh" min="-0.1" max="0.3" step="0.005" value="0.05"></div>
-        <p class="mini">임계값 위 화소만 클로로필 지수를 갖는다. 나머지는 저장 때 <b>NaN</b> 이 된다.<br>
-          실측이 없으므로 <b>눈으로 정한다</b> — 오른쪽 화면에서 녹조에만 색이 남을 때까지 민다.</p>
+        <p class="mini">임계값 위 화소만 오른쪽에 색이 남는다. 나머지는 저장 때 <b>NaN</b>.<br>
+          실측이 없으므로 <b>눈으로 정한다</b> — 녹조에만 색이 남을 때까지 민다.</p>
       </section>
 
       <section class="sec">
@@ -109,11 +127,6 @@
           <div class="seg" id="segShape">
             <button data-v="0" class="on">■</button>
             <button data-v="1">●</button>
-          </div>
-          <div class="seg" id="segGrid" title="격자에 맞춰 칠한다">
-            <button data-v="1" class="on">격자 끔</button>
-            <button data-v="8">8</button>
-            <button data-v="16">16</button>
           </div>
         </div>
         <div class="slider"><label>붓 크기 <b id="vRad">16</b> px</label>
@@ -125,33 +138,28 @@
       <section class="sec">
         <h3>내 라벨 — 지금 이렇게 저장된다</h3>
         <div class="legend">
-          <div class="lg"><i class="sw hatch red"></i>
+          <div class="lg"><i class="sw jet"></i>
+            <div><b>지수 있음</b> <span id="cnt0">0</span>
+              <em>임계값 <b>위</b> · 오른쪽에 색으로 보인다 → 그 값으로 학습</em></div></div>
+          <div class="lg"><i class="sw none"></i>
             <div><b>지움</b> <span id="cnt1">0</span>
-              <em>label = 없음 → 학습에서 <b>“녹조 아님”</b>으로 배운다</em></div></div>
+              <em>색이 사라진다 → 학습에서 <b>“녹조 아님”</b></em></div></div>
           <div class="lg"><i class="sw solid orange"></i>
             <div><b>진하기 조정</b> <span id="cnt2">0</span>
-              <em>label = 올린 값 → 학습에서 <b>그 값</b>으로 배운다</em></div></div>
-          <div class="lg"><i class="sw hatch gray"></i>
+              <em>올린 값의 색 → 학습에서 <b>그 값</b></em></div></div>
+          <div class="lg"><i class="sw none"></i>
             <div><b>판단 불가</b> <span id="cnt3">0</span>
-              <em>학습·평가에서 <b>아예 제외</b>된다</em></div></div>
-          <div class="lg"><i class="sw plain"></i>
-            <div><b>손 안 댐</b> <span id="cnt0">0</span>
-              <em>임계값 <b>위</b>면 지수 유지 · <b>아래</b>면 NaN (녹조 아님)</em></div></div>
+              <em>색 없음 · 학습·평가에서 <b>제외</b></em></div></div>
         </div>
       </section>
 
       <section class="sec">
         <h3>화면</h3>
-        <div class="row"><label>왼쪽</label><select id="viewL" class="select"></select></div>
-        <div class="row"><label>오른쪽</label><select id="viewR" class="select"></select></div>
-        <div class="row">
-          <label>편집 표시</label>
-          <label class="switch"><input type="checkbox" id="swTint" checked><span class="track"></span></label>
-        </div>
+        <p class="mini" style="margin-top:0">배경(RGB/Red/RedEdge/위색)은 <b>왼쪽 위</b>에서 고른다 — 양쪽이 같이 바뀐다.</p>
         <div class="slider"><label>색 상한 <b id="vMax">0.20</b>
             <span class="cbar"></span></label>
           <input type="range" id="sMax" min="0.04" max="0.4" step="0.01" value="0.2"></div>
-        <div class="slider"><label>히트맵 <b id="vAlpha">55</b>%</label>
+        <div class="slider"><label>지수 진하기 <b id="vAlpha">55</b>%</label>
           <input type="range" id="sAlpha" min="0" max="100" value="55"></div>
       </section>
 
@@ -166,35 +174,47 @@
 <!-- 도움말 -->
 <div id="help" class="modal hidden">
   <div class="modal-box">
-    <h2>사람이 하는 일은 두 가지뿐이다</h2>
+    <h2>화면은 둘 · 사람이 하는 일은 두 가지</h2>
     <div class="two">
+      <div class="card">
+        <b>👀 왼쪽 · 참조</b>
+        <p>원본만 본다. <b>배경을 RGB · Red · RedEdge · 위색</b> 중에 고른다.<br>
+          <span>편집 안 함. 오른쪽과 확대·이동이 함께 움직인다.</span></p>
+      </div>
+      <div class="card">
+        <b>🎨 오른쪽 · 지수</b>
+        <p>같은 이미지 <b>위에 클로로필 지수</b>가 색으로 얹힌다.<br>
+          <span>여기서 칠한다. 칠하면 그 색이 곧바로 바뀐다.</span></p>
+      </div>
+    </div>
+    <div class="two" style="margin-top:12px">
       <div class="card red">
-        <b>❌ 여긴 녹조가 아니다</b>
-        <p>나무 · 정반사 · 콘크리트 · 그림자가 녹조로 찍힌 곳 → <b>지운다</b>.<br>
-          <span>그 화소는 학습에서 “녹조 아님”으로 배운다.</span></p>
+        <b>❌ 지운다</b>
+        <p>녹조가 아닌 곳(나무·정반사·그림자) → 색이 <b>사라진다</b>.<br>
+          <span>학습에서 “녹조 아님”.</span></p>
       </div>
       <div class="card green">
-        <b>🎨 여긴 녹조다. 이만큼 진하다</b>
-        <p>초안이 약하면 <b>올리고</b>, 스컴이면 <b>최대</b>로.<br>
-          <span>그 화소는 학습에서 그 값으로 배운다.</span></p>
+        <b>🎨 진하게 · 스컴</b>
+        <p>초안이 약하면 <b>올리고</b>, 스컴이면 <b>최대</b>로 → 색이 바뀐다.<br>
+          <span>학습에서 그 값.</span></p>
       </div>
     </div>
     <div class="tip">
-      <b>왼쪽 화면을 “위색 (NIR)” 로 두세요.</b><br>
-      나무와 스컴이 <b>둘 다 빨갛게</b> 뜹니다. <b>주변이 물이면 스컴, 육지면 나무</b>입니다.
-      화소 하나로는 원리적으로 구분이 안 되고, 이게 유일한 단서입니다.
+      <b>빗금 표시는 없앴다.</b> 지운 곳과 원래 녹조 아니던 곳은 <b>똑같이 색 없이</b> 보인다 — 헷갈리지 않게.
+      배경을 <b>위색(NIR)</b> 으로 두면 나무·스컴이 둘 다 빨갛다. 주변이 물이면 스컴, 육지면 나무.
     </div>
     <h2 style="margin-top:22px">단축키</h2>
     <div class="keys">
+      <div><kbd>H</kbd><span>손 도구 — 끌어서 이동</span></div>
       <div><kbd>B / L / P / M</kbd><span>붓 · 올가미 · 다각형 · 사각형</span></div>
       <div><kbd>E</kbd><span>녹조 아님 (지우기)</span></div>
       <div><kbd>R</kbd><span>초안 그대로 (편집 취소)</span></div>
       <div><kbd>1 2 3</kbd><span>진하기 ＋ / ＋＋ / ＋＋＋</span></div>
       <div><kbd>S / I</kbd><span>스컴 / 판단 불가</span></div>
       <div><kbd>← →</kbd><span>이전 · 다음 캡처 (자동 저장)</span></div>
-      <div><kbd>휠</kbd><span>커서 기준 확대</span></div>
+      <div><kbd>휠</kbd><span>커서 기준 확대 (한계까지만)</span></div>
       <div><kbd>Space+드래그</kbd><span>이동 (가운데 버튼도 가능)</span></div>
-      <div><kbd>\</kbd><span>꾹 — 오버레이를 잠깐 끈다 (원본 대조)</span></div>
+      <div><kbd>\</kbd><span>꾹 — 지수를 잠깐 끈다 (원본 대조)</span></div>
       <div><kbd>[ ]</kbd><span>붓 크기</span></div>
       <div><kbd>Enter / 더블클릭</kbd><span>다각형 닫기</span></div>
       <div><kbd>Esc</kbd><span>그리던 것 취소</span></div>

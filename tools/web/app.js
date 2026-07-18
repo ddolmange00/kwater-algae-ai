@@ -1,15 +1,18 @@
 /* ══════════════════════════════════════════════════════════════
-   녹조 라벨링 — 프론트엔드
+   녹조 라벨링 — 프론트엔드 (두 화면)
 
-   사람이 하는 일은 딱 두 가지다.
-     ❌ "여긴 녹조가 아니다"        → 지운다   → label 이 없어진다.
-                                                학습에서 '녹조 아님'으로 배운다.
-     🎨 "여긴 녹조다. 이만큼 진하다" → 올린다   → label = 그 값.
+     왼쪽  참조   : 원본 배경만 (RGB / Red / RedEdge / 위색)
+     오른쪽 지수  : 같은 이미지 위에 클로로필 지수. 여기서 칠한다.
 
-   ★ 진하기를 올리는 건 곱하기가 아니라 **더하기**다.
-     NDCI 는 부호가 있어 곱하면 음수 구간에서 반대로 간다.
-     농도가 NDCI 의 지수함수라  농도×k = NDCI + ln(k)/a  가 된다.
-     → 오프셋 더하기. 초안의 공간 텍스처가 그대로 보존된다.
+   사람이 하는 일은 딱 두 가지.
+     ❌ "여긴 녹조가 아니다"        → 지운다 → 색이 사라진다 (NaN · 녹조 아님)
+     🎨 "여긴 녹조다. 이만큼 진하다" → 올린다 → 색이 그 값으로 바뀐다
+
+   ★ 편집 빗금(tint)은 없앴다. 칠하면 지수 색이 곧바로 변한다.
+     지운 곳과 원래 녹조 아니던 곳은 똑같이 '색 없음'으로 깨끗하게 보인다.
+
+   ★ 진하기를 올리는 건 곱하기가 아니라 더하기다. (NDCI 는 부호가 있다)
+     농도 × k = NDCI + ln(k)/a  →  오프셋 더하기. 초안의 공간 무늬가 보존된다.
    ══════════════════════════════════════════════════════════════ */
 
 const $ = s => document.querySelector(s);
@@ -17,7 +20,7 @@ const EDIT = { NONE: 0, ERASE: 1, RAISE: 2, IGNORE: 3 };
 
 const BRUSH = {
   erase: { key: 'e', name: '녹조 아님 (지우기)', col: '#ff453a',
-    ex: '<b>label 이 없어진다.</b> 그 화소는 학습에서 <b>“녹조 아님”</b>으로 배운다.<br>나무 · 정반사 · 콘크리트 · 그림자가 녹조로 찍힌 곳.' },
+    ex: '<b>색이 사라진다.</b> 그 화소는 학습에서 <b>“녹조 아님”</b>으로 배운다.<br>나무 · 정반사 · 콘크리트 · 그림자가 녹조로 찍힌 곳.' },
   reset: { key: 'r', name: '초안 그대로', col: '#8e8e93',
     ex: '수식 초안 값으로 되돌린다 (편집 취소).' },
   off1: { key: '1', name: '＋ 조금 진하게', col: '#32d74b',
@@ -29,14 +32,15 @@ const BRUSH = {
   scum: { key: 's', name: '스컴 (최대)', col: '#ff375f',
     ex: '<b>label = 상한 고정값.</b> 하얀 스컴은 가장 짙은 녹조인데 수식이 “물이 아니다”라며 지운다. 되살린다.<br>광학적으로 포화라 내부 농도차가 없으므로 고정값을 쓴다.' },
   ignore: { key: 'i', name: '판단 불가', col: '#5e5e63',
-    ex: '<b>학습·평가에서 아예 제외</b>된다. 애매해서 못 정하겠을 때.' },
+    ex: '<b>학습·평가에서 아예 제외</b>된다 (색 없음). 애매해서 못 정하겠을 때.' },
 };
 
-const VIEWS = [['수식 초안', 4], ['내 라벨', 5], ['자연색', 0], ['위색 (NIR)', 1],
-               ['NIR', 2], ['NDCI 전체', 3]];
+/* 배경 — 왼쪽에서 고르면 양쪽이 같이 바뀐다 */
+const BG = [['자연색 RGB', 0], ['Red', 1], ['RedEdge', 2], ['위색 (NIR)', 3]];
 
 const HINT = {
-  brush: '', lasso: '자유롭게 감싸고 놓으면 안쪽이 칠해진다',
+  hand: '끌어서 화면을 옮긴다', brush: '오른쪽에서 칠한다',
+  lasso: '자유롭게 감싸고 놓으면 안쪽이 칠해진다',
   poly: '점을 찍어 잇는다 · 더블클릭 또는 Enter 로 닫기 · Esc 취소',
   rect: '끌어서 놓으면 사각형이 한 번에 칠해진다',
 };
@@ -45,10 +49,10 @@ const S = {
   date: null, caps: [], idx: 0, cap: null,
   brush: 'erase', tool: 'brush', shape: 0, grid: 1, radius: 16,
   peek: false, dirty: false, undo: [], redo: [],
-  view: { x0: 0, y0: 0, scale: 1 }, split: 0.5, thresh: 0.05,
+  view: { x0: 0, y0: 0, scale: 1 }, thresh: 0.05,
   path: null, poly: null, drag: false, pan: null, mouse: null, pre: null,
 };
-let R = null;
+let RL = null, RR = null;   // 왼쪽 참조 · 오른쪽 라벨
 
 /* ══════════ 촬영일 ══════════ */
 async function boot() {
@@ -73,7 +77,7 @@ async function openDate(date) {
   $('#picker').classList.add('hidden');
   $('#work').classList.remove('hidden');
   $('#dateName').textContent = date;
-  if (!R) initGL();
+  if (!RR) initGL();
   await loadCap(0);
 }
 
@@ -96,7 +100,7 @@ async function loadCap(i) {
   $('#sThresh').value = info.threshold;
   S.thresh = info.threshold;
   syncSliders();
-  R.setCapture(S.cap);
+  RL.setCapture(S.cap); RR.setCapture(S.cap);
   fit();
   buildCapList();
   $('#capName').textContent = `IMG_${cid}`;
@@ -121,51 +125,35 @@ function buildCapList() {
 
 /* ══════════ 렌더 ══════════ */
 function initGL() {
-  R = new Renderer($('#cv'));
-  for (const [sel, def] of [['#viewL', 0], ['#viewR', 5]]) {
-    const s = $(sel);
-    VIEWS.forEach(([n, v]) => s.add(new Option(n, v)));
-    s.value = def;
-    s.onchange = () => { syncLabels(); render(); };
-  }
-  new ResizeObserver(render).observe($('#wrap'));
-  bindCanvas();
-  bindSplit();
-  syncLabels();
-}
-
-function syncLabels() {
-  const n = v => VIEWS.find(x => x[1] === +v)[0];
-  $('#lblL').textContent = n($('#viewL').value);
-  $('#lblR').textContent = n($('#viewR').value);
+  RL = new Renderer($('#cvL'), 0);   // 참조 (배경만)
+  RR = new Renderer($('#cvR'), 1);   // 라벨 (배경 + 지수)
+  const sel = $('#bgSel');
+  BG.forEach(([n, v]) => sel.add(new Option(n, v)));
+  sel.value = 2;                     // RedEdge — 지수 색 대비가 가장 좋다
+  sel.onchange = render;
+  new ResizeObserver(render).observe($('#wrapL'));
+  new ResizeObserver(render).observe($('#wrapR'));
+  bindCanvas($('#wrapL'), false);    // 왼쪽 — 이동만
+  bindCanvas($('#wrapR'), true);     // 오른쪽 — 편집 + 이동
 }
 
 function render() {
-  if (!S.cap || !R) return;
-  const W = $('#wrap').clientWidth;
-  const sx = S.split * W;
-  R.setView(S.view);
-  R.setParams({
-    modeL: +$('#viewL').value, modeR: +$('#viewR').value,
-    split: sx, vmin: S.cap.vmin, vmax: +$('#sMax').value,
-    alpha: S.peek ? 0 : +$('#sAlpha').value / 100,
-    tint: (S.peek || !$('#swTint').checked) ? 0 : 1,
-    grid: S.tool === 'brush' || S.tool === 'rect' ? S.grid : 1,
-    thresh: S.thresh,
-  });
-  R.draw();
-  $('#handle').style.left = sx + 'px';
+  if (!S.cap || !RR) return;
+  const bg = +$('#bgSel').value, vmax = +$('#sMax').value;
+  const alpha = S.peek ? 0 : +$('#sAlpha').value / 100;
+  RL.setView(S.view); RR.setView(S.view);
+  RL.setParams({ bg, vmin: S.cap.vmin, vmax, alpha: 0, thresh: S.thresh });
+  RR.setParams({ bg, vmin: S.cap.vmin, vmax, alpha, thresh: S.thresh });
+  RL.draw(); RR.draw();
   drawOverlay();
   $('#zoom').textContent =
-    `확대 ${S.view.scale.toFixed(1)}×　·　${['■', '●'][S.shape]} ${S.radius}px` +
-    (S.grid > 1 && (S.tool === 'brush' || S.tool === 'rect') ? `　·　격자 ${S.grid}px` : '') +
-    `　·　되돌리기 ${S.undo.length}`;
+    `확대 ${S.view.scale.toFixed(1)}×　·　${['■', '●'][S.shape]} ${S.radius}px　·　되돌리기 ${S.undo.length}`;
 }
 
-/* 붓 커서 · 올가미 · 다각형 미리보기 (SVG) */
+/* 붓 커서 · 올가미 · 다각형 미리보기 (오른쪽 캔버스 위 SVG) */
 function drawOverlay() {
   const ovl = $('#ovl'), col = BRUSH[S.brush].col;
-  const box = $('#wrap').getBoundingClientRect();
+  const box = $('#wrapR').getBoundingClientRect();
   const P = p => [(p.x - S.view.x0) * S.view.scale, (p.y - S.view.y0) * S.view.scale];
   let h = '';
 
@@ -185,39 +173,47 @@ function drawOverlay() {
     const [x, y] = P({ x: l, y: t });
     h += `<rect x="${x}" y="${y}" width="${(r - l) * S.view.scale}" height="${(b - t) * S.view.scale}" stroke="${col}"/>`;
   }
-  // 붓 커서
+  // 붓 커서 (오른쪽에서 편집할 때만)
   if (S.tool === 'brush' && S.mouse && !S.pan) {
     const [x, y] = [S.mouse.cx - box.left, S.mouse.cy - box.top];
     const r = S.radius * S.view.scale;
     h += S.shape === 1
-      ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="none"/>`
-      : `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="none"/>`;
+      ? `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${col}" stroke-width="2"/>`
+      : `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" fill="none" stroke="${col}" stroke-width="2"/>`;
   }
   ovl.innerHTML = h;
 }
 
-function fit() {
-  const w = $('#wrap'), cw = w.clientWidth, ch = w.clientHeight;
-  const s = Math.min(cw / S.cap.w, ch / S.cap.h) * 0.98;
-  S.view = { scale: s, x0: (S.cap.w - cw / s) / 2, y0: (S.cap.h - ch / s) / 2 };
-  render();
+/* ══════════ 뷰 — 확대·이동 한계 (화면 이탈 방지) ══════════ */
+function viewMetrics() {
+  const wrap = $('#wrapR');
+  const cw = wrap.clientWidth || 1, ch = wrap.clientHeight || 1;
+  const W = S.cap ? S.cap.w : 1, H = S.cap ? S.cap.h : 1;
+  return { cw, ch, W, H, fit: Math.min(cw / W, ch / H) };
 }
+function clampScale() {
+  const { fit } = viewMetrics();
+  S.view.scale = Math.min(Math.max(S.view.scale, fit * 0.9), 80);   // 전체보기보다 더는 못 줄인다
+}
+function clampPan() {
+  const { cw, ch, W, H } = viewMetrics(), sc = S.view.scale;
+  const vw = cw / sc, vh = ch / sc;
+  S.view.x0 = (W <= vw) ? (W - vw) / 2 : Math.min(Math.max(S.view.x0, 0), W - vw);
+  S.view.y0 = (H <= vh) ? (H - vh) / 2 : Math.min(Math.max(S.view.y0, 0), H - vh);
+}
+function clampView() { clampScale(); clampPan(); }
 
-const toImg = e => {
-  const b = $('#wrap').getBoundingClientRect();
-  return { x: Math.floor(S.view.x0 + (e.clientX - b.left) / S.view.scale),
-           y: Math.floor(S.view.y0 + (e.clientY - b.top) / S.view.scale) };
-};
+function fit() {
+  const { cw, ch, W, H } = viewMetrics();
+  const s = Math.min(cw / W, ch / H) * 0.98;
+  S.view = { scale: s, x0: (W - cw / s) / 2, y0: (H - ch / s) / 2 };
+  clampView(); render();
+}
 
 /* ══════════ 영역 계산 ══════════ */
 function snapRect(y0, y1, x0, x1) {
-  let t = Math.min(y0, y1), b = Math.max(y0, y1) + 1;
-  let l = Math.min(x0, x1), r = Math.max(x0, x1) + 1;
-  const g = (S.tool === 'rect') ? S.grid : 1;
-  if (g > 1) {
-    t = Math.floor(t / g) * g; l = Math.floor(l / g) * g;
-    b = Math.ceil(b / g) * g; r = Math.ceil(r / g) * g;
-  }
+  const t = Math.min(y0, y1), b = Math.max(y0, y1) + 1;
+  const l = Math.min(x0, x1), r = Math.max(x0, x1) + 1;
   return [Math.max(t, 0), Math.min(b, S.cap.h), Math.max(l, 0), Math.min(r, S.cap.w)];
 }
 
@@ -229,8 +225,8 @@ function polyMask(pts) {
   t = Math.max(0, Math.floor(t)); b = Math.min(c.h - 1, Math.ceil(b));
   l = Math.max(0, Math.floor(l)); r = Math.min(c.w - 1, Math.ceil(r));
   if (b < t || r < l) return null;
-  const W = r - l + 1, H = b - t + 1;
-  const m = new Uint8Array(W * H);
+  const W = r - l + 1;
+  const m = new Uint8Array(W * (b - t + 1));
   for (let y = t; y <= b; y++) {
     const xs = [];
     for (let i = 0; i < pts.length; i++) {
@@ -249,19 +245,13 @@ function polyMask(pts) {
 }
 
 function brushBox(ix, iy) {
-  const c = S.cap, r = S.radius, g = S.grid;
-  let t = Math.max(0, iy - r), b = Math.min(c.h, iy + r + 1);
-  let l = Math.max(0, ix - r), rr = Math.min(c.w, ix + r + 1);
-  if (g > 1) {
-    t = Math.floor(t / g) * g; l = Math.floor(l / g) * g;
-    b = Math.min(Math.ceil(b / g) * g, c.h); rr = Math.min(Math.ceil(rr / g) * g, c.w);
-  }
+  const c = S.cap, r = S.radius;
+  const t = Math.max(0, iy - r), b = Math.min(c.h, iy + r + 1);
+  const l = Math.max(0, ix - r), rr = Math.min(c.w, ix + r + 1);
   return (t >= b || l >= rr) ? null : { t, b, l, r: rr };
 }
 function inBrush(x, y, ix, iy) {
-  const g = S.grid, r = S.radius;
-  if (g > 1) { x = Math.floor(x / g) * g + (g >> 1); y = Math.floor(y / g) * g + (g >> 1); }
-  const dx = x - ix, dy = y - iy;
+  const r = S.radius, dx = x - ix, dy = y - iy;
   return S.shape === 1 ? dx * dx + dy * dy <= r * r : Math.abs(dx) <= r && Math.abs(dy) <= r;
 }
 
@@ -286,7 +276,7 @@ function applyRegion(t, b, l, r, test) {
     eS[j] = c.edit[i]; vS[j] = c.val[i];
   }
   if (!hit) return;
-  R.updateRect(l, t, w, b - t, eS, vS);
+  RR.updateRect(l, t, w, b - t, eS, vS);
   markDirty(true);
 }
 
@@ -331,24 +321,27 @@ function restore(s) {
     const i = y * W + x, j = (y - s.t) * w + (x - s.l);
     c.edit[i] = s.e[j]; c.val[i] = s.v[j];
   }
-  R.updateRect(s.l, s.t, w, s.b - s.t, s.e, s.v);
+  RR.updateRect(s.l, s.t, w, s.b - s.t, s.e, s.v);
 }
 function undo() { if (!S.undo.length) return; const s = S.undo.pop(); S.redo.push(snapshot(s.t, s.b, s.l, s.r)); restore(s); markDirty(true); render(); }
 function redo() { if (!S.redo.length) return; const s = S.redo.pop(); S.undo.push(snapshot(s.t, s.b, s.l, s.r)); restore(s); markDirty(true); render(); }
 
-/* ══════════ 마우스 ══════════ */
-function bindCanvas() {
-  const wrap = $('#wrap');
+/* ══════════ 마우스 (판마다 바인딩 · editable 이면 편집도) ══════════ */
+function bindCanvas(wrap, editable) {
+  const toImgW = e => {
+    const b = wrap.getBoundingClientRect();
+    return { x: Math.floor(S.view.x0 + (e.clientX - b.left) / S.view.scale),
+             y: Math.floor(S.view.y0 + (e.clientY - b.top) / S.view.scale) };
+  };
 
   wrap.addEventListener('mousemove', e => {
-    S.mouse = { cx: e.clientX, cy: e.clientY, img: toImg(e) };
-    showCursor(S.mouse.img);
+    if (editable) { S.mouse = { cx: e.clientX, cy: e.clientY, img: toImgW(e) }; showCursor(S.mouse.img); }
     if (S.pan) {
       S.view.x0 = S.pan.x0 - (e.clientX - S.pan.cx) / S.view.scale;
       S.view.y0 = S.pan.y0 - (e.clientY - S.pan.cy) / S.view.scale;
-      return render();
+      clampPan(); return render();
     }
-    if (S.drag) {
+    if (editable && S.drag) {
       const p = S.mouse.img;
       if (S.tool === 'brush') { const bx = brushBox(p.x, p.y); if (bx) applyRegion(bx.t, bx.b, bx.l, bx.r, (x, y) => inBrush(x, y, p.x, p.y)); }
       else if (S.tool === 'lasso') {
@@ -359,16 +352,14 @@ function bindCanvas() {
     render();
   });
 
-  wrap.addEventListener('mouseleave', () => { S.mouse = null; $('#cursor').textContent = ''; render(); });
+  if (editable) wrap.addEventListener('mouseleave', () => { S.mouse = null; $('#cursor').textContent = ''; render(); });
 
   wrap.addEventListener('mousedown', e => {
-    if (e.target.id === 'handle') return;
-    if (e.button === 1 || e.ctrlKey || e.metaKey || S.space) {
-      S.pan = { cx: e.clientX, cy: e.clientY, x0: S.view.x0, y0: S.view.y0 };
-      e.preventDefault(); return;
-    }
+    // 손 도구 · Space · 가운데버튼 · Ctrl · 왼쪽판 → 이동
+    const panMode = e.button === 1 || e.ctrlKey || e.metaKey || S.space || S.tool === 'hand' || !editable;
+    if (panMode) { S.pan = { cx: e.clientX, cy: e.clientY, x0: S.view.x0, y0: S.view.y0 }; e.preventDefault(); return; }
     if (e.button !== 0) return;
-    const p = toImg(e);
+    const p = toImgW(e);
     if (S.tool === 'poly') {
       if (!S.poly) { S.poly = []; strokeBegin(); }
       S.poly.push(p);
@@ -382,59 +373,47 @@ function bindCanvas() {
     render();
   });
 
-  wrap.addEventListener('dblclick', () => { if (S.tool === 'poly') closePoly(); });
-
-  window.addEventListener('mouseup', () => {
-    if (S.pan) { S.pan = null; return; }
-    if (!S.drag) return;
-    S.drag = false;
-    if (S.tool === 'lasso' && S.path && S.path.length > 2) {
-      const mk = polyMask(S.path); if (mk) applyMask(mk);
-      S.path = null;
-    } else if (S.tool === 'rect' && S.rect0 && S.mouse) {
-      const [t, b, l, r] = snapRect(S.rect0.y, S.mouse.img.y, S.rect0.x, S.mouse.img.x);
-      applyRegion(t, b, l, r, null);
-      S.rect0 = null;
-    }
-    strokeEnd();
-    render();
-  });
+  if (editable) wrap.addEventListener('dblclick', () => { if (S.tool === 'poly') closePoly(); });
 
   wrap.addEventListener('wheel', e => {
     e.preventDefault();
     const b = wrap.getBoundingClientRect();
     const mx = e.clientX - b.left, my = e.clientY - b.top;
     const ix = S.view.x0 + mx / S.view.scale, iy = S.view.y0 + my / S.view.scale;
-    S.view.scale = Math.min(Math.max(S.view.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 0.1), 80);
+    S.view.scale *= (e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    clampScale();
     S.view.x0 = ix - mx / S.view.scale;
     S.view.y0 = iy - my / S.view.scale;
+    clampPan();
     render();
   }, { passive: false });
 }
+
+window.addEventListener('mouseup', () => {
+  if (S.pan) { S.pan = null; return; }
+  if (!S.drag) return;
+  S.drag = false;
+  if (S.tool === 'lasso' && S.path && S.path.length > 2) {
+    const mk = polyMask(S.path); if (mk) applyMask(mk);
+    S.path = null;
+  } else if (S.tool === 'rect' && S.rect0 && S.mouse) {
+    const [t, b, l, r] = snapRect(S.rect0.y, S.mouse.img.y, S.rect0.x, S.mouse.img.x);
+    applyRegion(t, b, l, r, null);
+    S.rect0 = null;
+  }
+  strokeEnd();
+  render();
+});
 
 function closePoly() {
   if (S.poly && S.poly.length > 2) { const mk = polyMask(S.poly); if (mk) applyMask(mk); }
   S.poly = null; strokeEnd(); render();
 }
 
-function bindSplit() {
-  const h = $('#handle'), wrap = $('#wrap');
-  let on = false;
-  h.addEventListener('mousedown', e => { on = true; e.preventDefault(); e.stopPropagation(); });
-  window.addEventListener('mousemove', e => {
-    if (!on) return;
-    const b = wrap.getBoundingClientRect();
-    S.split = Math.min(Math.max((e.clientX - b.left) / b.width, 0), 1);
-    render();
-  });
-  window.addEventListener('mouseup', () => { on = false; });
-}
-
 function showCursor(p) {
   const c = S.cap;
   if (!c || p.x < 0 || p.y < 0 || p.x >= c.w || p.y >= c.h) return $('#cursor').textContent = '';
   const i = p.y * c.w + p.x, d = c.draft[i], e = c.edit[i];
-  // 손 안 댄 화소는 임계값 위일 때만 값이 남는다
   const keep = Number.isFinite(d) && d > S.thresh;
   const lab = e === 1 ? NaN : e === 2 ? c.val[i] : (keep ? d : NaN);
   const f = v => Number.isNaN(v) ? '없음' : (v >= 0 ? '+' : '') + v.toFixed(3);
@@ -496,6 +475,7 @@ function setTool(t) {
   S.tool = t; S.poly = null; S.path = null; S.rect0 = null;
   document.querySelectorAll('.rtool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('#rowShape').style.opacity = (t === 'brush' || t === 'rect') ? 1 : .35;
+  $('#wrapR').style.cursor = t === 'hand' ? 'grab' : t === 'brush' ? 'none' : 'crosshair';
   $('#hint').textContent = HINT[t] || '';
   render();
 }
@@ -504,7 +484,9 @@ function syncSliders() {
   $('#vRad').textContent = S.radius;
   const o = +$('#sOff').value;
   $('#vOff').textContent = (o >= 0 ? '+' : '') + o.toFixed(3);
-  $('#vMax').textContent = (+$('#sMax').value).toFixed(2);
+  const vmax = (+$('#sMax').value).toFixed(2);
+  $('#vMax').textContent = vmax;
+  $('#cbarHi').textContent = vmax;
   $('#vAlpha').textContent = $('#sAlpha').value;
   const th = +$('#sThresh').value;
   $('#vThresh').textContent = (th >= 0 ? '+' : '') + th.toFixed(3);
@@ -525,10 +507,8 @@ function buildUI() {
     b.classList.add('on'); cb(+b.dataset.v);
   });
   seg('#segShape', v => { S.shape = v; render(); });
-  seg('#segGrid', v => { S.grid = v; render(); });
   ['#sRad', '#sOff', '#sMax', '#sAlpha', '#sThresh'].forEach(id =>
     $(id).addEventListener('input', () => { S.thresh = +$('#sThresh').value; syncSliders(); render(); }));
-  $('#swTint').onchange = render;
   $('#btnPrev').onclick = () => loadCap(S.idx - 1);
   $('#btnNext').onclick = () => loadCap(S.idx + 1);
   $('#btnSave').onclick = () => save();
@@ -543,7 +523,7 @@ function buildUI() {
   $('#btnHelpClose').onclick = () => $('#help').classList.add('hidden');
   $('#help').onclick = e => { if (e.target.id === 'help') $('#help').classList.add('hidden'); };
 
-  const TOOLKEY = { b: 'brush', l: 'lasso', p: 'poly', m: 'rect' };
+  const TOOLKEY = { h: 'hand', b: 'brush', l: 'lasso', p: 'poly', m: 'rect' };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (e.key === ' ') { S.space = true; e.preventDefault(); return; }

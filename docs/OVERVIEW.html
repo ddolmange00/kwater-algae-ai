@@ -1,0 +1,894 @@
+<style>
+:root{
+  --paper:#eef2f1; --surface:#ffffff; --surface2:#e6edeb; --raise:#f6f9f8;
+  --ink:#101f1c; --ink2:#41544f; --ink3:#75857f; --line:#d5dfdc;
+  --algae:#0c8577; --algaeink:#0a6155; --water:#2c6d8b;
+  --ok:#1b9668; --warn:#b0741b; --crit:#bd433d;
+  --shadow:0 1px 2px rgba(16,31,28,.05),0 8px 24px rgba(16,31,28,.06);
+  --mono:"Cascadia Code",Consolas,ui-monospace,"SFMono-Regular",monospace;
+  --sans:"Malgun Gothic","Apple SD Gothic Neo","Segoe UI",-apple-system,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#0a1210; --surface:#111a18; --surface2:#18231f; --raise:#141e1b;
+    --ink:#e7efec; --ink2:#a4b5b0; --ink3:#6d7f7a; --line:#233029;
+    --algae:#34cdb8; --algaeink:#4fd8c4; --water:#6fb6d6;
+    --ok:#38c78c; --warn:#e0a446; --crit:#e2665e;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="light"]{
+  --paper:#eef2f1; --surface:#ffffff; --surface2:#e6edeb; --raise:#f6f9f8;
+  --ink:#101f1c; --ink2:#41544f; --ink3:#75857f; --line:#d5dfdc;
+  --algae:#0c8577; --algaeink:#0a6155; --water:#2c6d8b;
+  --ok:#1b9668; --warn:#b0741b; --crit:#bd433d;
+  --shadow:0 1px 2px rgba(16,31,28,.05),0 8px 24px rgba(16,31,28,.06);
+}
+:root[data-theme="dark"]{
+  --paper:#0a1210; --surface:#111a18; --surface2:#18231f; --raise:#141e1b;
+  --ink:#e7efec; --ink2:#a4b5b0; --ink3:#6d7f7a; --line:#233029;
+  --algae:#34cdb8; --algaeink:#4fd8c4; --water:#6fb6d6;
+  --ok:#38c78c; --warn:#e0a446; --crit:#e2665e;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{
+  background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.72;-webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+.wrap{display:grid;grid-template-columns:264px minmax(0,1fr);gap:0;max-width:1280px;margin:0 auto}
+
+/* ── 사이드바 ── */
+.side{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;
+  padding:30px 20px 40px;border-right:1px solid var(--line)}
+.brand{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.brand .dot{width:11px;height:11px;border-radius:50%;
+  background:linear-gradient(135deg,var(--algae),var(--water));flex:none;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--algae) 16%,transparent)}
+.brand b{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.side .subttl{font-size:11px;color:var(--ink3);margin-bottom:22px;padding-left:21px}
+.toc{list-style:none;display:flex;flex-direction:column;gap:1px}
+.toc a{display:flex;gap:9px;align-items:baseline;text-decoration:none;color:var(--ink2);
+  font-size:12.5px;padding:6px 10px;border-radius:7px;line-height:1.4;
+  border-left:2px solid transparent;transition:.13s}
+.toc a:hover{background:var(--surface2);color:var(--ink)}
+.toc a.active{color:var(--algaeink);background:color-mix(in srgb,var(--algae) 9%,transparent);
+  border-left-color:var(--algae);font-weight:700}
+.toc a .n{font-family:var(--mono);font-size:10.5px;color:var(--ink3);flex:none;
+  font-variant-numeric:tabular-nums}
+.toc a.active .n{color:var(--algae)}
+
+/* ── 본문 ── */
+.main{padding:0}
+.inner{max-width:840px;margin:0 auto;padding:0 40px}
+.hero{padding:76px 40px 44px;max-width:840px;margin:0 auto}
+.hero .eye{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--algaeink);
+  font-weight:700;margin-bottom:16px}
+.hero h1{font-size:clamp(1.9rem,3.6vw,2.7rem);line-height:1.12;font-weight:800;
+  letter-spacing:-.025em;text-wrap:balance;margin-bottom:18px}
+.hero h1 em{font-style:normal;color:var(--algaeink)}
+.hero .lead{font-size:1.06rem;color:var(--ink2);max-width:64ch;line-height:1.7}
+.hero .lead b{color:var(--ink);font-weight:700}
+.facts{display:flex;flex-wrap:wrap;gap:0;margin-top:32px;border:1px solid var(--line);
+  border-radius:12px;overflow:hidden;background:var(--surface)}
+.facts div{flex:1;min-width:120px;padding:14px 18px;border-right:1px solid var(--line)}
+.facts div:last-child{border-right:none}
+.facts .v{font-size:1.32rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.facts .k{font-size:11px;color:var(--ink3);margin-top:2px}
+.legendrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+
+section{padding:40px 0;border-top:1px solid var(--line);scroll-margin-top:20px}
+section:first-of-type{border-top:none}
+.eyebrow{display:flex;align-items:center;gap:11px;margin-bottom:12px}
+.eyebrow .num{font-family:var(--mono);font-size:12px;color:var(--algae);font-weight:700;
+  letter-spacing:.05em}
+.eyebrow .rule{height:1px;flex:1;background:var(--line)}
+h2{font-size:1.62rem;font-weight:800;letter-spacing:-.02em;line-height:1.2;text-wrap:balance;
+  margin-bottom:10px}
+h3{font-size:1.08rem;font-weight:750;margin:26px 0 9px;letter-spacing:-.01em}
+h3:first-child{margin-top:0}
+p{margin:11px 0;color:var(--ink2);max-width:66ch}
+p b,li b{color:var(--ink);font-weight:700}
+a{color:var(--algaeink);text-decoration:underline;text-underline-offset:2px;
+  text-decoration-color:color-mix(in srgb,var(--algae) 40%,transparent)}
+.lede{font-size:1.05rem;color:var(--ink2);max-width:64ch}
+strong.hi{color:var(--algaeink);font-weight:700}
+ul,ol{margin:11px 0 11px 4px;padding-left:20px;color:var(--ink2)}
+li{margin:5px 0;max-width:64ch}
+code{font-family:var(--mono);font-size:.86em;background:var(--surface2);padding:1px 6px;
+  border-radius:5px;color:var(--ink)}
+
+/* 배지 */
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;
+  padding:3px 10px;border-radius:20px;letter-spacing:.01em;white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.b-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 13%,transparent)}
+.b-wip{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.b-idea{color:var(--water);background:color-mix(in srgb,var(--water) 15%,transparent)}
+.b-theory{color:var(--ink2);background:var(--surface2)}
+.sechead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sechead h2{margin:0}
+
+/* 콜아웃 */
+.call{border-radius:12px;padding:16px 18px;margin:18px 0;border:1px solid var(--line);
+  background:var(--surface);position:relative}
+.call .lab{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+  margin-bottom:6px;display:flex;align-items:center;gap:7px}
+.call p{margin:6px 0;color:var(--ink2)}
+.call.key{border-left:3px solid var(--algae);background:color-mix(in srgb,var(--algae) 6%,var(--surface))}
+.call.key .lab{color:var(--algaeink)}
+.call.warn{border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--surface))}
+.call.warn .lab{color:var(--warn)}
+.call.crit{border-left:3px solid var(--crit);background:color-mix(in srgb,var(--crit) 7%,var(--surface))}
+.call.crit .lab{color:var(--crit)}
+.call.open{border-left:3px solid var(--water);background:color-mix(in srgb,var(--water) 6%,var(--surface))}
+.call.open .lab{color:var(--water)}
+.call .big{font-size:1.02rem;color:var(--ink);font-weight:700;line-height:1.5}
+
+/* 표 */
+.tablewrap{overflow-x:auto;margin:18px 0;border:1px solid var(--line);border-radius:11px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{background:var(--surface2);font-size:11.5px;font-weight:700;color:var(--ink2);
+  letter-spacing:.02em;white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--raise)}
+td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;
+  font-size:12.5px;white-space:nowrap}
+td .mono{font-family:var(--mono);font-size:12px}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap}
+.tag.hi{color:var(--crit);background:color-mix(in srgb,var(--crit) 13%,transparent)}
+.tag.mid{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.tag.lo{color:var(--ink3);background:var(--surface2)}
+
+/* 코드블록 */
+pre{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:15px 17px;
+  overflow-x:auto;margin:16px 0;font-family:var(--mono);font-size:12.5px;line-height:1.65;
+  color:var(--ink2)}
+pre b{color:var(--algaeink);font-weight:700}
+pre .c{color:var(--ink3)}
+pre .r{color:var(--crit)}
+
+/* 플로우 다이어그램 */
+.flow{display:flex;flex-direction:column;gap:0;margin:22px 0}
+.fstep{display:grid;grid-template-columns:26px 1fr;gap:16px}
+.fstep .rail{display:flex;flex-direction:column;align-items:center}
+.fstep .node{width:26px;height:26px;border-radius:8px;flex:none;display:grid;place-items:center;
+  font-family:var(--mono);font-size:12px;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--algae),var(--water))}
+.fstep .line{width:2px;flex:1;background:var(--line);margin:3px 0}
+.fstep:last-child .line{display:none}
+.fstep .body{padding-bottom:20px}
+.fstep h4{font-size:1rem;font-weight:750;margin-bottom:3px}
+.fstep .io{font-family:var(--mono);font-size:11.5px;color:var(--ink3);margin-top:5px;
+  display:flex;flex-wrap:wrap;gap:4px 12px}
+.fstep .io b{color:var(--algaeink)}
+.fstep.formula .node{background:linear-gradient(135deg,var(--warn),var(--crit))}
+.fstep.human .node{background:linear-gradient(135deg,#8a63d2,var(--water))}
+
+/* 모델 다이어그램 */
+.arch{border:1px solid var(--line);border-radius:12px;padding:22px;margin:20px 0;
+  background:var(--surface);overflow-x:auto}
+.arch .row{display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:nowrap;min-width:520px}
+.abox{border:1.5px solid var(--line);border-radius:9px;padding:10px 14px;text-align:center;
+  background:var(--raise);font-size:12.5px}
+.abox .t{font-weight:750;font-size:13px}
+.abox .s{font-family:var(--mono);font-size:11px;color:var(--ink3);margin-top:2px}
+.abox.acc{border-color:var(--algae);background:color-mix(in srgb,var(--algae) 8%,var(--surface))}
+.abox.acc .t{color:var(--algaeink)}
+.arrow{color:var(--ink3);font-size:18px;flex:none}
+.split{display:flex;flex-direction:column;gap:10px}
+
+/* 스탯/카드 그리드 */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0}
+.card{border:1px solid var(--line);border-radius:11px;padding:15px 16px;background:var(--surface)}
+.card .ci{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--crit);margin-bottom:6px;display:flex;gap:6px;align-items:center}
+.card h4{font-size:.98rem;font-weight:750;margin-bottom:4px}
+.card p{font-size:12.5px;margin:4px 0;color:var(--ink2)}
+.card .mono{font-family:var(--mono);font-size:11.5px;color:var(--ink3)}
+
+/* 체크리스트 */
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:16px 0}
+.checks h4{font-size:.95rem;margin-bottom:8px}
+.checks ul{list-style:none;padding:0;margin:0}
+.checks li{display:flex;gap:9px;align-items:baseline;font-size:13px;margin:6px 0;color:var(--ink2)}
+.checks li .m{flex:none;font-weight:800;font-family:var(--mono);font-size:12px}
+.checks .done li .m{color:var(--ok)}
+.checks .todo li .m{color:var(--ink3)}
+
+/* SVG 차트 */
+.chart{margin:20px 0;border:1px solid var(--line);border-radius:12px;padding:18px 18px 12px;
+  background:var(--surface)}
+.chart .ctitle{font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:2px}
+.chart .csub{font-size:11px;color:var(--ink3);margin-bottom:14px}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.ax{stroke:var(--line);stroke-width:1}
+.axtxt{fill:var(--ink3);font-family:var(--mono);font-size:10px}
+.blab{fill:var(--ink2);font-size:11px}
+.bval{fill:var(--ink);font-size:10.5px;font-weight:700;font-family:var(--mono)}
+.heatbar{height:8px;border-radius:5px;
+  background:linear-gradient(90deg,#1b3fff,#00d0ff,#00e35a,#ffe400,#ff2d2d)}
+.heatwrap{display:flex;align-items:center;gap:10px;margin:14px 0;font-size:11px;color:var(--ink3);
+  font-family:var(--mono)}
+.heatwrap .g{flex:1}
+
+/* 각주/닫음 */
+.foot{max-width:840px;margin:0 auto;padding:40px;border-top:1px solid var(--line);
+  color:var(--ink3);font-size:12px}
+.foot b{color:var(--ink2)}
+
+.mobtoc{display:none}
+@media (max-width:920px){
+  .wrap{grid-template-columns:1fr}
+  .side{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}
+  .toc{flex-direction:row;flex-wrap:wrap}
+  .toc a{border-left:none;border-bottom:2px solid transparent}
+  .toc a.active{border-left:none;border-bottom-color:var(--algae)}
+  .inner,.hero,.foot{padding-left:24px;padding-right:24px}
+  .checks{grid-template-columns:1fr}
+}
+a:focus-visible,.toc a:focus-visible{outline:2px solid var(--algae);outline-offset:2px;border-radius:5px}
+</style>
+
+<div class="wrap">
+<aside class="side">
+  <div class="brand"><span class="dot"></span><b>녹조 매핑 AI</b></div>
+  <div class="subttl">대청호 회남 · 드론 다중분광</div>
+  <nav><ul class="toc" id="toc">
+    <li><a href="#s1"><span class="n">01</span>프로젝트 한눈에</a></li>
+    <li><a href="#s2"><span class="n">02</span>문제 정의 &amp; 이론</a></li>
+    <li><a href="#s3"><span class="n">03</span>다중분광 기초</a></li>
+    <li><a href="#s4"><span class="n">04</span>데이터</a></li>
+    <li><a href="#s5"><span class="n">05</span>전체 플로우</a></li>
+    <li><a href="#s6"><span class="n">06</span>전처리 상세</a></li>
+    <li><a href="#s7"><span class="n">07</span>라벨링</a></li>
+    <li><a href="#s8"><span class="n">08</span>모델 아키텍처</a></li>
+    <li><a href="#s9"><span class="n">09</span>학습 방법</a></li>
+    <li><a href="#s10"><span class="n">10</span>추론 방법</a></li>
+    <li><a href="#s11"><span class="n">11</span>평가</a></li>
+    <li><a href="#s12"><span class="n">12</span>더 좋은 모델?</a></li>
+    <li><a href="#s13"><span class="n">13</span>현재 상태 &amp; 로드맵</a></li>
+    <li><a href="#s14"><span class="n">14</span>미해결 · 확인사항</a></li>
+  </ul></nav>
+</aside>
+
+<main class="main">
+
+<!-- HERO -->
+<header class="hero">
+  <div class="eye">프로젝트 종합 문서</div>
+  <h1>수식이 못 푸는 녹조를,<br><em>사람의 눈</em>으로 가르쳐 <em>AI</em>가 그린다</h1>
+  <p class="lead">드론 5밴드 다중분광 영상에서 <b>녹조 클로로필 히트맵</b>을 산출한다.
+    수식(NDCI)은 정답이 아니라 <b>초안을 깔아주는 도구</b>다. 사람이 육안으로 오인식을 걷어내고,
+    AI는 5밴드와 <b>공간 문맥</b>에서 그 판단을 배운다 — NDCI를 재현할 의무 없이.</p>
+  <div class="facts">
+    <div><div class="v">12</div><div class="k">촬영일 (2022)</div></div>
+    <div><div class="v">2,290</div><div class="k">캡처 · 5밴드</div></div>
+    <div><div class="v">25.9<span style="font-size:.6em">cm</span></div><div class="k">지상 해상도</div></div>
+    <div><div class="v">960×1280</div><div class="k">프레임 크기</div></div>
+  </div>
+  <div class="legendrow">
+    <span class="badge b-ok">확정 · 구현됨</span>
+    <span class="badge b-theory">이론 · 실측</span>
+    <span class="badge b-wip">설계됨 · 미실행</span>
+    <span class="badge b-idea">분석 · 제안</span>
+  </div>
+</header>
+
+<div class="inner">
+
+<!-- 1 -->
+<section id="s1">
+  <div class="eyebrow"><span class="num">§ 01</span><span class="rule"></span></div>
+  <div class="sechead"><h2>프로젝트 한눈에</h2><span class="badge b-ok">확정</span></div>
+  <p class="lede">한 문장: <strong class="hi">드론 5밴드 → (수식 초안 → 육안 정제) → U-Net → 녹조 히트맵.</strong>
+    핵심은 "수식을 신경망으로 흉내내기"가 아니라 "사람이 눈으로만 할 수 있는 판단을 AI에 이식하기"다.</p>
+
+  <div class="call key">
+    <div class="lab">◆ 왜 이 구조인가</div>
+    <p class="big">우리는 5밴드와 클로로필의 진짜 관계를 모른다.</p>
+    <p><code>NDCI = (RedEdge−Red)/(RedEdge+Red)</code> 는 "이런 경향이 있더라" 수준의 근사다.
+      실제로는 Blue가 물려 있을 수도, 전혀 다른 조합일 수도, <b>주변을 봐야만</b> 풀릴 수도 있다.
+      그래서 AI에게 <b>정답(NDCI)을 베끼라</b>고 하지 않는다. <b>사람이 고친 결과</b>를 주고,
+      5밴드에서 그걸 재현하는 함수를 스스로 찾게 한다.</p>
+  </div>
+
+  <h3>세 부분으로 나뉜다</h3>
+  <div class="cards">
+    <div class="card"><div class="ci" style="color:var(--algaeink)">◆ 전처리 + 라벨</div>
+      <h4>tools/ (오프라인)</h4>
+      <p>raw TIFF를 정합·보정하고, 수식으로 초안을 깐 뒤 <b>사람이 웹앱에서 정제</b>한다.
+        수식은 여기에만 존재한다.</p></div>
+    <div class="card"><div class="ci" style="color:var(--algaeink)">◆ 학습 · 추론</div>
+      <h4>greenalgae/ · scripts/</h4>
+      <p>정답 <code>.npy</code>만 읽는다. <b>수식 코드가 한 줄도 없다</b> — TIFF를 읽을 수단조차 없다.</p></div>
+    <div class="card"><div class="ci" style="color:var(--algaeink)">◆ 기준 문서</div>
+      <h4>docs/DESIGN.md</h4>
+      <p>설계의 단일 기준. 이 HTML은 그 요약본이다.</p></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="s2">
+  <div class="eyebrow"><span class="num">§ 02</span><span class="rule"></span></div>
+  <div class="sechead"><h2>문제 정의 &amp; 이론</h2><span class="badge b-theory">이론 · 실측</span></div>
+  <p class="lede">수식 하나로는 원리적으로 못 푸는 두 가지 실패가 있다. 둘 다 <b>화소 하나만 봐서</b> 생긴다.</p>
+
+  <h3>실패 ① 오탐 — 나무가 물보다 "더 녹조스럽다"</h3>
+  <p>낱장 raw 프레임에서 직접 측정한 값이다.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>지수</th><th class="num">물</th><th class="num">육지(나무)</th><th>결과</th></tr></thead>
+    <tbody>
+      <tr><td>NDCI (녹조 지수)</td><td class="num">+0.127</td><td class="num" style="color:var(--crit)">+0.370</td>
+        <td>나무가 <b>3배 높다</b></td></tr>
+    </tbody>
+  </table></div>
+  <p>나무는 NDCI 기준으로 <b>최고 등급 녹조</b>다. 지금 이걸 막는 건 물마스크(NDWI) 하나뿐이라,
+    정반사·그림자·콘크리트 호안으로 물마스크가 뚫리면 그 자리는 <b>즉시 새빨간 녹조</b>로 찍힌다.</p>
+
+  <h3>실패 ② 누락 — 스컴의 역설</h3>
+  <p>하얀 스컴(부력으로 떠오른 남조류 매트)은 <b>가장 짙은 녹조</b>인데, NIR 반사율이 크게 튄다.</p>
+  <pre>NDWI = (Green − NIR)/(Green + NIR)      NIR ↑  →  NDWI &lt; 0  →  <span class="r">"물 아님"</span>
+측정: NIR 높은 화소들의 NDWI 평균 = <span class="r">−0.559</span>   ← 물마스크가 걷어낸다</pre>
+  <p>가장 심한 녹조가 <b>초안에서 통째로 사라진다.</b> 지우기만 하면 영영 못 잡는다.</p>
+
+  <div class="call crit">
+    <div class="lab">▲ 왜 화소 하나로는 원리적으로 불가능한가</div>
+    <p><b>나무와 스컴은 분광이 거의 같다.</b> 둘 다 엽록소를 가진 세포 조직이라 Red를 흡수하고,
+      RedEdge에서 치솟고, NIR을 강하게 산란한다. 게다가 남조류를 특이적으로 식별하는
+      <b>피코시아닌(620nm) 밴드가 MicaSense 센서에 없다</b> — 정보 자체가 안 들어온다.</p>
+    <p class="big" style="margin-top:10px">구분 가능한 유일한 단서: 주변이 물인가, 육지인가.</p>
+    <p>스컴 주변 = 물 · 나무 주변 = 육지. <b>한 화소 바깥의 정보</b>다.
+      넓은 수용영역을 가진 CNN만 볼 수 있다. <strong class="hi">이것이 U-Net을 쓰는 이유이자 이 프로젝트의 존재 이유다.</strong></p>
+  </div>
+</section>
+
+<!-- 3 -->
+<section id="s3">
+  <div class="eyebrow"><span class="num">§ 03</span><span class="rule"></span></div>
+  <div class="sechead"><h2>다중분광 기초</h2><span class="badge b-theory">이론</span></div>
+  <p class="lede">MicaSense RedEdge-M은 5개 밴드를 각각 다른 이미저로 찍는다. 밴드마다 보는 게 다르다.</p>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>밴드</th><th class="num">중심파장</th><th>엽록소와의 관계</th></tr></thead>
+    <tbody>
+      <tr><td><b>Blue</b></td><td class="num">475 nm</td><td>엽록소 강흡수 → 물속에서 낮음</td></tr>
+      <tr><td><b>Green</b></td><td class="num">560 nm</td><td>상대적으로 덜 흡수 → 식물이 초록인 이유</td></tr>
+      <tr><td><b>Red</b></td><td class="num">668 nm</td><td><b>엽록소 흡수 피크</b> → 농도↑일수록 반사율↓</td></tr>
+      <tr><td><b>RedEdge</b></td><td class="num">717 nm</td><td>흡수가 급히 끝나는 "red edge" → 농도↑일수록 치솟음</td></tr>
+      <tr><td><b>NIR</b></td><td class="num">840 nm</td><td>엽록소 무흡수 · 세포구조에서 다중산란 → 식생에서 최고</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="chart">
+    <div class="ctitle">방사보정 후 분광 서명 (Green = 1.0 정규화, IMG_0091 실측)</div>
+    <div class="csub">육지는 NIR이 Green의 2.7배 — 교과서적 식생 곡선. 물은 전 밴드가 낮고 평평하다.</div>
+    <svg viewBox="0 0 560 220" role="img" aria-label="물과 육지의 분광 서명 비교">
+      <!-- axes -->
+      <line class="ax" x1="46" y1="180" x2="540" y2="180"/>
+      <line class="ax" x1="46" y1="20" x2="46" y2="180"/>
+      <!-- y ticks -->
+      <text class="axtxt" x="40" y="184" text-anchor="end">0</text>
+      <text class="axtxt" x="40" y="128" text-anchor="end">1.0</text>
+      <text class="axtxt" x="40" y="72" text-anchor="end">2.0</text>
+      <text class="axtxt" x="40" y="24" text-anchor="end">2.7</text>
+      <line class="ax" x1="44" y1="127" x2="46" y2="127"/>
+      <line class="ax" x1="44" y1="71" x2="46" y2="71"/>
+      <!-- x band labels at x = 46 + i*118 (5 bands, spacing ~118) -->
+      <!-- positions: B=80 G=192 R=304 RE=416 NIR=528 -->
+      <g class="axtxt" text-anchor="middle">
+        <text x="80" y="196">Blue</text><text x="192" y="196">Green</text>
+        <text x="304" y="196">Red</text><text x="416" y="196">RedEdge</text>
+        <text x="528" y="196">NIR</text>
+      </g>
+      <!-- y scale: value 0..2.7 → y 180..24 ; y = 180 - v/2.7*156 -->
+      <!-- land: 0.565,1.0,0.218,0.475,2.705 -->
+      <polyline fill="none" stroke="var(--water)" stroke-width="2.5"
+        points="80,147.4 192,122.2 304,167.4 416,152.6 528,23.7"/>
+      <g fill="var(--water)"><circle cx="80" cy="147.4" r="3.5"/><circle cx="192" cy="122.2" r="3.5"/>
+        <circle cx="304" cy="167.4" r="3.5"/><circle cx="416" cy="152.6" r="3.5"/><circle cx="528" cy="23.7" r="3.5"/></g>
+      <!-- water: 0.692,1.0,0.258,0.296,0.389 -->
+      <polyline fill="none" stroke="var(--algae)" stroke-width="2.5"
+        points="80,140.0 192,122.2 304,165.1 416,163.1 528,157.5"/>
+      <g fill="var(--algae)"><circle cx="80" cy="140" r="3.5"/><circle cx="192" cy="122.2" r="3.5"/>
+        <circle cx="304" cy="165.1" r="3.5"/><circle cx="416" cy="163.1" r="3.5"/><circle cx="528" cy="157.5" r="3.5"/></g>
+      <!-- legend -->
+      <g transform="translate(300,34)">
+        <rect x="0" y="-9" width="12" height="3" rx="1.5" fill="var(--water)"/>
+        <text class="blab" x="18" y="-4">육지(나무)</text>
+        <rect x="92" y="-9" width="12" height="3" rx="1.5" fill="var(--algae)"/>
+        <text class="blab" x="110" y="-4">물</text>
+      </g>
+    </svg>
+  </div>
+
+  <h3>NDWI · NDCI — 그리고 왜 "근사"인가</h3>
+  <pre><b>NDWI</b> = (Green − NIR)/(Green + NIR) &gt; 0   → 물 분리
+<b>NDCI</b> = (RedEdge − Red)/(RedEdge + Red)    → 클로로필 지수 (물에만)</pre>
+  <p>NDCI는 "물속에 분산된 엽록소"를 가정한 광학 모델 위에 서 있다. 두 밴드 비율 하나로
+    복잡한 물·대기·조류 상태를 뭉뚱그린다. <b>스컴처럼 수면 위 매트</b>거나, <b>정반사·그림자</b>가
+    끼면 그 가정이 깨진다. 그래서 근사다 — 대부분 맞지만, 중요한 경계에서 틀린다.</p>
+</section>
+
+<!-- 4 -->
+<section id="s4">
+  <div class="eyebrow"><span class="num">§ 04</span><span class="rule"></span></div>
+  <div class="sechead"><h2>데이터</h2><span class="badge b-ok">실측 확인</span></div>
+
+  <h3>원본 구조</h3>
+  <p>K-water 제공 65GB. 촬영일 12개, 각 캡처는 밴드별 폴더에 5개 TIFF로 나뉘어 있다
+    (<code>Blue/IMG_XXXX_1.tif</code> … <code>Rededge/IMG_XXXX_5.tif</code>). 모델 입력 채널 순서는
+    <code>[Blue, Green, Red, RedEdge, NIR]</code>로 고정한다 (파일 접미사 순서와 다르다).</p>
+
+  <div class="chart">
+    <div class="ctitle">촬영일별 녹조 강도 — K-water greenalgae.tif 물 영역 중 Chl-a &gt; 3 µg/L 비율</div>
+    <div class="csub">라벨링은 녹조 강한 날짜부터. 맑은 물(하위 3개)은 사람이 고칠 게 없다.</div>
+    <svg viewBox="0 0 560 300" role="img" aria-label="촬영일별 녹조 강도 막대그래프">
+      <!-- bars: 12 dates, value% ; max 40. bar area x 92..540 (width 448), y start 12, row h 23 -->
+      <!-- x scale: val% → width = val/40*448 -->
+      <g font-family="var(--mono)">
+        <!-- rows -->
+        <!-- helper: each row y = 12 + i*23 -->
+        <!-- 20220920 37.8 -->
+        <text class="blab" x="86" y="27" text-anchor="end">20220920</text>
+        <rect x="92" y="18" width="423" height="14" rx="3" fill="var(--crit)"/>
+        <text class="bval" x="521" y="29">37.8%</text>
+        <!-- 20220916 36.3 -->
+        <text class="blab" x="86" y="50" text-anchor="end">20220916</text>
+        <rect x="92" y="41" width="406" height="14" rx="3" fill="var(--crit)"/>
+        <text class="bval" x="504" y="52">36.3%</text>
+        <!-- 20220831 26.3 -->
+        <text class="blab" x="86" y="73" text-anchor="end">20220831</text>
+        <rect x="92" y="64" width="294" height="14" rx="3" fill="var(--warn)"/>
+        <text class="bval" x="392" y="75">26.3%</text>
+        <!-- 20221013 12.0 -->
+        <text class="blab" x="86" y="96" text-anchor="end">20221013</text>
+        <rect x="92" y="87" width="134" height="14" rx="3" fill="var(--warn)"/>
+        <text class="bval" x="232" y="98">12.0%</text>
+        <!-- 20221011 11.3 -->
+        <text class="blab" x="86" y="119" text-anchor="end">20221011</text>
+        <rect x="92" y="110" width="126" height="14" rx="3" fill="var(--warn)"/>
+        <text class="bval" x="224" y="121">11.3%</text>
+        <!-- 20221015 10.1 -->
+        <text class="blab" x="86" y="142" text-anchor="end">20221015</text>
+        <rect x="92" y="133" width="113" height="14" rx="3" fill="var(--warn)"/>
+        <text class="bval" x="211" y="144">10.1%</text>
+        <!-- 20221019 8.9 -->
+        <text class="blab" x="86" y="165" text-anchor="end">20221019</text>
+        <rect x="92" y="156" width="100" height="14" rx="3" fill="var(--algae)"/>
+        <text class="bval" x="198" y="167">8.9%</text>
+        <!-- 20221005 5.7 -->
+        <text class="blab" x="86" y="188" text-anchor="end">20221005</text>
+        <rect x="92" y="179" width="64" height="14" rx="3" fill="var(--algae)"/>
+        <text class="bval" x="162" y="190">5.7%</text>
+        <!-- 20220819 2.0 -->
+        <text class="blab" x="86" y="211" text-anchor="end">20220819</text>
+        <rect x="92" y="202" width="22" height="14" rx="3" fill="var(--water)"/>
+        <text class="bval" x="120" y="213">2.0%</text>
+        <!-- 20221021 0.7 -->
+        <text class="blab" x="86" y="234" text-anchor="end">20221021</text>
+        <rect x="92" y="225" width="8" height="14" rx="3" fill="var(--ink3)"/>
+        <text class="bval" x="106" y="236">0.7%</text>
+        <!-- 20220812 0.3 -->
+        <text class="blab" x="86" y="257" text-anchor="end">20220812</text>
+        <rect x="92" y="248" width="4" height="14" rx="3" fill="var(--ink3)"/>
+        <text class="bval" x="102" y="259">0.3%</text>
+        <!-- 20221017 0.1 -->
+        <text class="blab" x="86" y="280" text-anchor="end">20221017</text>
+        <rect x="92" y="271" width="3" height="14" rx="3" fill="var(--ink3)"/>
+        <text class="bval" x="101" y="282">0.1%</text>
+      </g>
+    </svg>
+  </div>
+
+  <h3>K-water 기존 산출물 (우리가 재현·개선할 대상)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>파일</th><th>규격</th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td><code>All.tif</code></td><td class="mono">(H,W,5) float32</td><td><b>5밴드 반사율 정사모자이크</b> (전 밴드, 정합 완료)</td></tr>
+      <tr><td><code>greenalgae.tif</code></td><td class="mono">(H,W) float32</td><td>Chl-a 지수맵. <b>물마스크의 99.8%</b>를 덮음</td></tr>
+      <tr><td><code>ndwi_b.tif</code></td><td class="mono">0/65535</td><td>물마스크 (NDWI&gt;0). 우리가 97.4% 재현</td></tr>
+      <tr><td><code>boundary.tif</code></td><td class="mono">0/65535</td><td>⚠ <b>nodata 마스크</b> (수역 경계 아님 — 오해 주의)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="call key">
+    <div class="lab">◆ greenalgae.tif 역공학 결과</div>
+    <p><code>log(chla) ≈ a·NDCI + b</code> — Spearman 상관 <b>0.80~0.95</b>. 순위가 거의 완전히 NDCI를 따라간다.
+      계수는 촬영일마다 다르다 (<code>a=12.1~16.1</code>). 이 <b>지수 관계</b>가 라벨링의 "진하기 올리기"를
+      곱하기가 아니라 <b>오프셋 더하기</b>로 만드는 근거다 (§7).</p>
+  </div>
+
+  <h3>원본 데이터의 함정 5가지 — 하나라도 놓치면 NDCI가 통째로 무의미</h3>
+  <div class="cards">
+    <div class="card"><div class="ci">치명 ▲</div><h4>① 파일 번호 어긋남</h4>
+      <p><code>Rededge</code> 폴더 번호가 다른 밴드와 다르다. 같은 번호인데 <b>다른 캡처</b> — 12일 중 4일,
+        718캡처(31%). 번호로 묶으면 NDCI가 <b>100m 떨어진 두 곳</b>을 뺀다.</p>
+      <p class="mono">→ EXIF 촬영시각으로 매칭 (GPS 이격 0m 검증)</p></div>
+    <div class="card"><div class="ci">주의 ▲</div><h4>② 패널 프레임 혼입</h4>
+      <p>지상 보정 패널이 섞여 있다. <code>IMG_0178</code>은 번호가 뒤인데 촬영시각은 <b>비행 전</b>.</p>
+      <p class="mono">→ GPS 고도로 제외 (비행 487m / 패널 92m)</p></div>
+    <div class="card"><div class="ci">주의 ▲</div><h4>③ 밴드 렌즈 시차</h4>
+      <p>RedEdge가 Red 대비 ≈−26px. 촬영일 안에선 일정, 고도 바뀌면 달라짐.</p>
+      <p class="mono">→ 경사도 위상상관 + 날짜 사전값</p></div>
+    <div class="card"><div class="ci">치명 ▲</div><h4>④ 물 위 NDCI 노이즈</h4>
+      <p>물 반사율 3~4%, Red·RedEdge는 ISO 800. 작은 차이를 작은 합으로 나눠 노이즈 증폭.
+        <b>SNR≈0.6</b> (신호&lt;노이즈).</p>
+      <p class="mono">→ 나누기 전 5×5 밴드 평활</p></div>
+    <div class="card"><div class="ci">치명 ▲</div><h4>⑤ 실측 Chl-a 부재</h4>
+      <p>65GB 전체에 csv/xlsx 0개. 농도 절대값을 검증할 수단이 없다.</p>
+      <p class="mono">→ "지수값"으로 산출 · K-water에 요청</p></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="s5">
+  <div class="eyebrow"><span class="num">§ 05</span><span class="rule"></span></div>
+  <div class="sechead"><h2>전체 플로우 — raw부터 결과까지</h2><span class="badge b-ok">확정</span></div>
+  <p class="lede">수식(주황)은 초안까지만. 사람(보라)이 정제하는 순간 폐기된다.
+    학습·추론(청록)은 정답 파일만 읽는다.</p>
+
+  <div class="flow">
+    <div class="fstep"><div class="rail"><div class="node">R</div><div class="line"></div></div>
+      <div class="body"><h4>raw 5밴드 TIFF</h4>
+        <p>MicaSense RedEdge-M · 캡처당 5개 파일 · uint16 · 960×1280.</p>
+        <div class="io"><span>출력 <b>IMG_XXXX_{1..5}.tif</b></span></div></div></div>
+
+    <div class="fstep"><div class="rail"><div class="node">1</div><div class="line"></div></div>
+      <div class="body"><h4>전처리 · <code>tools/preprocess.py</code></h4>
+        <p>캡처 매칭 → 패널 제외 → 방사보정 → 반사율 변환 → 밴드 정합 → 수식 초안. (상세 §6)</p>
+        <div class="io"><span>출력 <b>_x.npy</b> 반사율(5,H,W)</span><span><b>_draft.npy</b> NDCI 초안</span><span><b>_valid.npy</b></span></div></div></div>
+
+    <div class="fstep formula"><div class="rail"><div class="node">◆</div><div class="line"></div></div>
+      <div class="body"><h4>수식 초안 생성 <span class="badge b-wip" style="vertical-align:middle">수식은 여기가 끝</span></h4>
+        <p>NDWI로 물 분리 → 물에만 NDCI. <b>나무·정반사·그림자를 오인식</b>하고 <b>스컴은 누락</b>한 채로.
+          정답이 아니라 밑그림이다.</p></div></div>
+
+    <div class="fstep human"><div class="rail"><div class="node">👁</div><div class="line"></div></div>
+      <div class="body"><h4>육안 정제 · <code>tools/webapp.py</code></h4>
+        <p>사람이 임계값을 정하고, 오인식을 지우고, 놓친 스컴을 되살린다. (상세 §7)</p>
+        <div class="io"><span>출력 <b>_label.npy</b> 정답 (녹조 아님=NaN)</span><span><b>_edit.npy</b> 편집 기록</span></div></div></div>
+
+    <div class="fstep"><div class="rail"><div class="node">2</div><div class="line"></div></div>
+      <div class="body"><h4>학습 · <code>scripts/train.py</code></h4>
+        <p>2헤드 U-Net · 날짜 단위 분할 · 정답 <code>.npy</code>만 읽는다. (상세 §8·§9)</p>
+        <div class="io"><span>출력 <b>runs/&lt;name&gt;/best.pt</b> (mean/std/τ 포함)</span></div></div></div>
+
+    <div class="fstep"><div class="rail"><div class="node">3</div><div class="line"></div></div>
+      <div class="body"><h4>추론 · <code>scripts/infer.py</code></h4>
+        <p>타일링 + TTA로 낱장 히트맵. µg/L 환산은 모델 밖. (상세 §10)</p>
+        <div class="io"><span>출력 <b>_heat.npy</b> 지수 히트맵</span><span>선택: <b>_chla_ugL.npy</b></span></div></div></div>
+
+    <div class="fstep"><div class="rail"><div class="node">✓</div></div>
+      <div class="body"><h4>결과 · 평가</h4>
+        <p>프레임별 히트맵 · 오류맵 · K-water 대비 비교표. 대표 지표 = <b>스컴 Recall</b>. (상세 §11)</p></div></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="s6">
+  <div class="eyebrow"><span class="num">§ 06</span><span class="rule"></span></div>
+  <div class="sechead"><h2>전처리 상세</h2><span class="badge b-ok">구현됨 · 검증</span></div>
+  <p class="lede">6단계. 각 단계는 §4의 함정을 하나씩 해결한다. 모두 실제 데이터로 검증했다.</p>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>단계</th><th>하는 일</th><th>왜 · 검증</th></tr></thead>
+    <tbody>
+      <tr><td><b>ⓐ 캡처 매칭</b></td><td>EXIF <code>DateTimeOriginal+SubsecTime</code>으로 5밴드를 묶는다</td>
+        <td>파일 번호는 어긋남. 매칭 후 5밴드 GPS 이격 <b>0.0m</b> (번호로는 79~167m)</td></tr>
+      <tr><td><b>ⓑ 패널 제외</b></td><td>GPS 고도가 순항−50m 아래면 지상 프레임</td>
+        <td>비행 487m · 패널 92m · 부팅 52m로 깨끗이 갈림</td></tr>
+      <tr><td><b>ⓒ 방사보정</b></td><td>비네팅 · 행그래디언트 · 노출 · ISO 보정</td>
+        <td>밴드별 ISO 다름(Red 800, NIR 100). XMP <code>MicaSense:RadiometricCalibration</code></td></tr>
+      <tr><td><b>ⓓ 반사율 변환</b></td><td>패널로 교정한 DLS 일사 → <code>ρ = π·L/(k·E)</code></td>
+        <td>NDCI 우리 +0.482 vs K-water +0.505 <b>(같은 좌표 오차 5%)</b></td></tr>
+      <tr><td><b>ⓔ 밴드 정합</b></td><td>경사도 위상상관, 날짜 사전값 근처만 탐색</td>
+        <td>RedEdge −25~−27로 안정 (전엔 −42~+47로 튐)</td></tr>
+      <tr><td><b>ⓕ 수식 초안</b></td><td>나누기 전 5×5 평활 → NDWI → NDCI</td>
+        <td>인접화소 노이즈 0.063→0.006 (§4 함정④)</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="call warn">
+    <div class="lab">▲ 반사율 변환의 함정</div>
+    <p>이 기체의 DLS는 <b>밴드별 라디오메트릭 정합이 안 돼 있다</b>. 패널로 교정해야 한다.
+      그런데 패널은 코앞(1~2m)에서 찍어 <b>밴드 시차가 수백 px</b>이라, Red에서 찾은 패널 위치를
+      RedEdge에 그대로 쓰면 <b>교정계수가 3.6배 어긋난다</b> — 패널 영역을 밴드마다 따로 찾아야 한다.</p>
+  </div>
+
+  <div class="heatwrap"><span>물 위 NDCI 노이즈</span>
+    <span class="g"><span class="heatbar" style="display:block"></span></span></div>
+  <p style="font-size:13px">평활 없이는 <b>SNR≈0.6</b> — 신호가 노이즈보다 작아 화면이 무지개 잡음으로 덮인다.
+    <b>지수를 낸 뒤 평활하면 덩어리(블록) 아티팩트</b>가 생기므로, 반드시 <b>나누기 전</b>에 밴드를 평활한다.
+    K-water 산출물도 평활 없이 계산해 똑같이 노이지하다.</p>
+</section>
+
+<!-- 7 -->
+<section id="s7">
+  <div class="eyebrow"><span class="num">§ 07</span><span class="rule"></span></div>
+  <div class="sechead"><h2>라벨링</h2><span class="badge b-ok">구현됨</span></div>
+  <p class="lede">사람이 하는 일은 두 가지뿐이다: <b>"여긴 녹조가 아니다"</b>(지운다) ·
+    <b>"여긴 녹조다, 이만큼 진하다"</b>(값을 정한다).</p>
+
+  <h3>임계값 방식 — 녹조만 남긴다</h3>
+  <pre>label = where(draft &gt; <b>임계값</b>, draft, NaN)   <span class="c">임계 위 = 지수, 아래 = 녹조 아님</span>
+label[edit==1] = NaN                        <span class="c">지움 (오인식)</span>
+label[edit==2] = 올린값 / 스컴 상한값          <span class="c">진하기 조정 (임계 무시하고 남긴다)</span></pre>
+  <p>실측이 없으므로 <b>임계값은 사람이 눈으로 정한다</b> — 웹앱 슬라이더로 조절하며, 진짜 녹조에만
+    색이 남을 때까지 민다. 산출물은 <b>녹조 히트맵</b>이 된다 (맑은 물·육지 = NaN).</p>
+
+  <div class="call key">
+    <div class="lab">◆ "진하기 올리기"는 곱하기가 아니라 더하기다</div>
+    <p>NDCI는 부호가 있어 <b>곱하면 음수 구간에서 반대로 간다</b>. 그런데 농도가 NDCI의 지수함수라
+      (§4) <code>농도 ×k = NDCI + ln(k)/a</code> — <b>곱하기가 더하기가 된다.</b>
+      부호 문제가 없고 원본의 공간 텍스처가 그대로 보존된다.</p>
+  </div>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>붓</th><th>label에 하는 일</th><th>학습에서</th></tr></thead>
+    <tbody>
+      <tr><td><b>지우개</b></td><td><code>NaN</code></td><td>"녹조 아님"으로 배운다</td></tr>
+      <tr><td><b>＋ 진하기</b></td><td><code>초안 + 오프셋</code></td><td>그 값으로 배운다 (텍스처 보존)</td></tr>
+      <tr><td><b>스컴</b></td><td><code>상한 고정값</code></td><td>수식이 놓친 걸 되살림 (포화라 고정)</td></tr>
+      <tr><td><b>판단 불가</b></td><td>—</td><td>손실·평가에서 제외</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>웹앱 (<code>tools/webapp.py</code> + WebGL)</h3>
+  <p>5밴드를 텍스처로 한 번만 올리고 색·확대·오버레이를 전부 셰이더에서 처리 → <b>60fps</b>.
+    분할 뷰(자연색 ↔ 내 라벨), 붓·올가미·다각형·사각형, 편집한 곳 빗금 표시, 자동 저장.
+    <b>위색(NIR) 화면</b>에서 나무·스컴이 둘 다 빨갛게 뜬다 — 주변이 물이면 스컴, 육지면 나무.</p>
+
+  <div class="call warn">
+    <div class="lab">▲ 라벨 일관성 = 모델 성능의 천장</div>
+    <p>사람끼리 일치도가 0.7이면 모델은 0.9를 못 찍는다. 0.9가 나오면 그건 <b>과적합</b>이다.
+      → 라벨링 초반 <b>20장을 두 사람이 독립 라벨링</b>해 일치도(천장)를 먼저 잰다.
+      값은 자유 입력이 아니라 <b>이산 단계(팔레트)</b>로 받아 일관성을 확보한다.</p>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="s8">
+  <div class="eyebrow"><span class="num">§ 08</span><span class="rule"></span></div>
+  <div class="sechead"><h2>모델 아키텍처</h2><span class="badge b-ok">설계 · 코드</span></div>
+  <p class="lede">2헤드 U-Net. 백본 하나에서 "녹조 여부"(마스크)와 "얼마나 진한가"(지수)를 함께 뽑는다.</p>
+
+  <div class="arch">
+    <div class="row">
+      <div class="abox acc"><div class="t">입력 x</div><div class="s">(5,H,W) 반사율</div></div>
+      <span class="arrow">→</span>
+      <div class="abox"><div class="t">U-Net 백본</div><div class="s">base=32 · 4단 · GroupNorm</div></div>
+      <span class="arrow">→</span>
+      <div class="split">
+        <div class="abox acc"><div class="t">head_algae</div><div class="s">sigmoid → p (녹조 여부)</div></div>
+        <div class="abox acc"><div class="t">head_index</div><div class="s">→ c (클로로필 지수)</div></div>
+      </div>
+      <span class="arrow">→</span>
+      <div class="abox"><div class="t">heat</div><div class="s">where(p&gt;τ, c, NaN)</div></div>
+    </div>
+  </div>
+
+  <div class="call crit">
+    <div class="lab">▲ 왜 헤드에 원본 x를 concat하지 않는가 — 레거시의 함정</div>
+    <p>레거시는 <code>head_index(cat([d1, x]))</code>였다. 헤드가 원본 RedEdge·Red를 직접 보고
+      <b>나눗셈 지름길로 NDCI를 뽑는다</b>. 백본은 아무것도 안 배워도 된다. → <b>val R² 0.995의 정체</b>가 이것이다
+      (수식 재현도지 녹조 탐지 정확도가 아니다). <code>x</code>를 끊어야 AI가 <b>자기 함수</b>를 찾는다.</p>
+  </div>
+
+  <h3>손실</h3>
+  <pre>y_algae = isfinite(label)          <span class="c"># 임계 위 + 살린 녹조</span>
+loss = <b>w_algae</b> · bce_dice(p, y_algae, valid)      <span class="c"># 마스크: BCE + Dice</span>
+     + <b>w_index</b> · huber(c, label, valid &amp; y_algae) <span class="c"># 지수: Huber (녹조 영역만)</span></pre>
+  <p>레거시는 지수 손실에 10배를 줬다 — <b>거꾸로</b>다. "있다/없다"는 사람끼리 잘 맞고
+    "얼마나 짙다"는 안 맞으므로 <b>마스크에 무게</b>를 싣는다. MSE는 이상치에 끌려가므로 <b>Huber</b>.</p>
+  <p style="font-size:13px;color:var(--ink3)">아키텍처 3종 구현됨: <code>unet</code> · <code>attunet</code> · <code>hrnet</code>. 기본은 unet.</p>
+</section>
+
+<!-- 9 -->
+<section id="s9">
+  <div class="eyebrow"><span class="num">§ 09</span><span class="rule"></span></div>
+  <div class="sechead"><h2>학습 방법</h2><span class="badge b-ok">설계·코드</span><span class="badge b-wip">미실행</span></div>
+
+  <h3>날짜 단위 교차검증 (Leave-One-Date-Out) — 10 / 1 / 1</h3>
+  <p>무작위 분할 금지. 드론 프레임은 중첩 70~80%라 무작위로 나누면 검증셋에 학습셋과 사실상
+    같은 장면이 들어가 점수가 부풀려진다. <b>날짜를 통째로 분리</b>한다 — 조도·수질이 바뀌어도
+    견디는가가 진짜 난이도다. τ 탐색·조기종료는 <b>val 날짜</b>, 최종 점수만 <b>test 날짜</b>.</p>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>항목</th><th>값 / 방식</th></tr></thead>
+    <tbody>
+      <tr><td>표준화</td><td>채널별 mean/std, <b>학습 날짜에서만</b> 계산 → 체크포인트에 저장</td></tr>
+      <tr><td>패치 샘플링</td><td>50% 녹조 중심 · 30% <b>하드 네거티브</b>(모델 오답, 학습셋에서만) · 20% 랜덤</td></tr>
+      <tr><td>증강</td><td>좌우/상하 뒤집기 · 90° 회전만. <b>밝기·색 지터 금지</b> (분광 왜곡)</td></tr>
+      <tr><td>패치 · 배치</td><td>512 · 8~12</td></tr>
+      <tr><td>옵티마이저</td><td>AdamW, lr 3e-4, wd 1e-4, ReduceLROnPlateau</td></tr>
+      <tr><td>에폭 · 조기종료</td><td>80, patience 12 (기준 <b>val IoU</b>, val_mse 아님)</td></tr>
+      <tr><td>AMP</td><td>bf16</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="call key">
+    <div class="lab">◆ 절제 실험 A / B / C — 라벨 재작업 없이</div>
+    <p><code>draft.npy</code>+<code>edit.npy</code>로 정답만 갈아끼운다. "정제가 정말 효과가 있나"를 숫자로 증명한다.</p>
+    <p><b>A</b> 수식 초안(=레거시) · <b>B</b> 오인식 제거만 · <b>C</b> 제거+복원(본 모델).
+      A는 문제가 실재함을 증명하는 대조군이고, B→C가 스컴 처리의 가치를 증명한다.</p>
+  </div>
+</section>
+
+<!-- 10 -->
+<section id="s10">
+  <div class="eyebrow"><span class="num">§ 10</span><span class="rule"></span></div>
+  <div class="sechead"><h2>추론 방법</h2><span class="badge b-ok">코드</span><span class="badge b-wip">미실행</span></div>
+  <ul>
+    <li><b>타일링</b> — 512 타일 · overlap 128 · 코사인 창으로 이음매 제거. 학습(512 패치)과
+      <b>수용영역 문맥을 맞춘다</b> (레거시는 전체 이미지를 한 번에 넣어 문맥이 달랐다).</li>
+    <li><b>TTA</b> — 좌우/상하 뒤집기 4종 평균. 회전은 넣지 않음.</li>
+    <li><b>µg/L 환산은 모델 밖</b> — <code>heat_ugL = exp(a·c + b)</code>. 실측 확보 시
+      <b>재학습 없이 a·b만 교체</b>한다.</li>
+  </ul>
+  <pre>python scripts/infer.py --ckpt runs/C/best.pt --data ./dataset/20221021 \
+       --out preds/C --tta --eval        <span class="c"># --eval: §11 평가표까지</span></pre>
+</section>
+
+<!-- 11 -->
+<section id="s11">
+  <div class="eyebrow"><span class="num">§ 11</span><span class="rule"></span></div>
+  <div class="sechead"><h2>평가</h2><span class="badge b-ok">방법론</span><span class="badge b-wip">수치 미실행</span></div>
+
+  <div class="call crit">
+    <div class="lab">▲ 전체 수체 R²를 헤드라인으로 쓰지 마라</div>
+    <p>물 픽셀의 대부분은 사람이 손 안 댄 맑은 물이고, 거기서 정답은 초안 그대로다. 모델이 쉽게 맞춘다
+      → <b>어차피 0.99가 나온다.</b> 레거시의 0.995와 구분이 안 된다.
+      <b>개선은 사람이 고친 소수의 픽셀에서만 드러난다.</b></p>
+  </div>
+
+  <h3><code>edit</code> 코드로 구역을 갈라서 잰다</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>구역</th><th>지표</th><th>의미</th></tr></thead>
+    <tbody>
+      <tr><td><code>edit==1</code> 지운 곳</td><td><b>FP율</b></td><td>★ 나무·정반사를 안 찍는가</td></tr>
+      <tr><td><code>edit==2</code> 살린 곳</td><td><b>Recall</b></td><td>★ <b>스컴·놓친 녹조를 찾는가</b> — 대표 숫자</td></tr>
+      <tr><td>전체 마스크</td><td>IoU / Precision / Recall</td><td>녹조 판별</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>K-water 산출물을 같은 자로 재라</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>대상</th><th class="num">전체 R²</th><th class="num">지운 곳 FP율</th><th class="num">스컴 Recall</th></tr></thead>
+    <tbody>
+      <tr><td>수식 (K-water 방식)</td><td class="num">—</td><td class="num" style="color:var(--crit)">높음</td>
+        <td class="num" style="color:var(--crit)">0 (구조적)</td></tr>
+      <tr><td>A 수식 초안 학습</td><td class="num">0.99</td><td class="num" style="color:var(--crit)">높음</td><td class="num">≈0</td></tr>
+      <tr><td>B 제거만</td><td class="num">0.99</td><td class="num" style="color:var(--ok)">낮음</td><td class="num">≈0</td></tr>
+      <tr><td><b>C 제거+복원</b></td><td class="num">0.99</td><td class="num" style="color:var(--ok)">낮음</td>
+        <td class="num" style="color:var(--ok)"><b>높음</b></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>왼쪽 칸(전체 R²)으로는 넷 다 구분이 안 된다.</b> 오른쪽 두 칸에서만 갈린다.
+    수식은 스컴 Recall이 <b>구조적으로 0</b>이다 — 자기가 지운 걸 자기가 못 찾는다. 이게 이 프로젝트가
+    수식을 이기는 지점이다. (이 표는 학습 후 실제 숫자로 채워진다.)</p>
+  <div class="call warn"><div class="lab">▲ 채택 금지 조건</div>
+    <p>Precision 높은데 <b>Recall 급락</b> = 모델이 "다 지워버리기"로 도망친 것. FP는 0이 되고 Precision은
+      완벽해지지만 실패다. <b>Recall이 무너지면 채택하지 않는다.</b></p></div>
+</section>
+
+<!-- 12 -->
+<section id="s12">
+  <div class="eyebrow"><span class="num">§ 12</span><span class="rule"></span></div>
+  <div class="sechead"><h2>더 좋은 모델이 있는가?</h2><span class="badge b-idea">분석 · 제안</span></div>
+
+  <div class="call key">
+    <div class="lab">◆ 결론 먼저</div>
+    <p class="big">지금 병목은 모델이 아니라 <b>라벨의 양과 일관성</b>이다.</p>
+    <p>라벨이 없으면 어떤 모델도 학습이 안 된다. base=32 U-Net(7.8M)은 현 단계에 <b>과하지도 부족하지도 않다</b>.
+      더 큰·화려한 모델은 라벨이 충분해진 <b>다음</b>에 의미가 생긴다. 순서를 지키는 게 이득이다.</p>
+  </div>
+
+  <h3>대안 검토</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>후보</th><th>강점</th><th>이 과제에서</th></tr></thead>
+    <tbody>
+      <tr><td><b>U-Net base=32</b> (현재)</td><td>검증됨 · 수용영역 넉넉 · 가벼움</td>
+        <td class="tag lo" style="display:inline-block">기본값 유지</td></tr>
+      <tr><td><b>Attention U-Net</b> (구현됨)</td><td>skip에 어텐션 게이트, 경계 개선</td>
+        <td>이 과제엔 이득 한계적. 비교용</td></tr>
+      <tr><td><b>HRNet</b> (구현됨)</td><td>고해상 유지 · 파라미터 적음</td>
+        <td>⚠ <b>수용영역이 좁다</b> — 나무 vs 스컴 문맥에 불리. 비추천</td></tr>
+      <tr><td><b>SegFormer / Transformer</b></td><td>전역 어텐션 = 넓은 문맥</td>
+        <td>문맥 문제에 이론상 강점. 단 <b>데이터 배고픔</b> — 라벨 많아진 뒤</td></tr>
+      <tr><td><b>지구관측 파운데이션</b><br>(Prithvi · SatMAE)</td><td>위성 다중분광 사전학습</td>
+        <td>밴드 불일치(Sentinel≠드론) · 해상도 스케일 다름. 전이 애매</td></tr>
+      <tr><td><b>SAM (Segment Anything)</b></td><td>강력한 대화형 분할</td>
+        <td>RGB 학습이라 5밴드 모름. <b>모델이 아니라 라벨링 보조</b>로 쓸 여지</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>언제 무엇으로 바꾸나 — 판단 기준</h3>
+  <ul>
+    <li><b>큰 스컴 매트를 놓치면</b> (수용영역 부족 신호) → base 키우기 · dilated conv · SegFormer로.</li>
+    <li><b>라벨이 수천 장 쌓이면</b> → SegFormer / 대형 백본으로 상향.</li>
+    <li><b>라벨링이 느리면</b> → SAM을 <b>붓 보조</b>로 (클릭 한 번에 영역 제안).</li>
+    <li><b>다날짜 시계열</b>을 쓰고 싶으면 → 같은 호수 12일을 묶는 temporal 모델 (범위 밖, 미래).</li>
+  </ul>
+  <div class="call open"><div class="lab">◆ 근본적 대안 하나</div>
+    <p>지금은 label(=사람이 고친 NDCI)을 <b>절대값</b>으로 회귀한다. 대신 <b>NDCI 대비 잔차(보정량)</b>만
+      학습하는 방법도 있다 — 사람이 어디를 얼마나 바꿨는지에 집중. 다만 NDCI를 입력에 다시 넣어야 해서
+      "x concat 금지"(§8)와 상충한다. 트레이드오프로 열어둔다.</p></div>
+</section>
+
+<!-- 13 -->
+<section id="s13">
+  <div class="eyebrow"><span class="num">§ 13</span><span class="rule"></span></div>
+  <div class="sechead"><h2>현재 상태 &amp; 로드맵</h2><span class="badge b-ok">현황</span></div>
+  <div class="checks">
+    <div class="done"><h4>✓ 완료</h4><ul>
+      <li><span class="m">✓</span>전처리 파이프라인 (매칭·보정·정합·초안)</li>
+      <li><span class="m">✓</span>캡처 매니페스트 + GPS 검증 (12일)</li>
+      <li><span class="m">✓</span>패널 반사율 교정 (오차 5% 검증)</li>
+      <li><span class="m">✓</span>라벨링 웹앱 (WebGL · 임계값 방식)</li>
+      <li><span class="m">✓</span><code>greenalgae/</code> 재작성 (2헤드 · concat 제거)</li>
+      <li><span class="m">✓</span><code>train.py</code> · <code>infer.py</code></li>
+      <li><span class="m">✓</span>데이터셋 4일 (0920·0916·1011·1013)</li>
+    </ul></div>
+    <div class="todo"><h4>○ 남음</h4><ul>
+      <li><span class="m">○</span><b>실제 라벨링</b> (녹조 강한 날짜부터)</li>
+      <li><span class="m">○</span>교차검수 20장 (일관성 천장)</li>
+      <li><span class="m">○</span>오프셋·스컴·임계 기본값 실측 튜닝</li>
+      <li><span class="m">○</span><b>학습</b> (서버 GPU) · A/B/C 절제</li>
+      <li><span class="m">○</span>평가표 산출 · K-water 비교</li>
+      <li><span class="m">○</span>낱장→오르토 스티칭</li>
+      <li><span class="m">○</span><code>metrics.py</code> 구역 정의를 edit 코드로</li>
+    </ul></div>
+  </div>
+  <div class="call warn"><div class="lab">▲ 로컬 학습 불가</div>
+    <p>이 PC는 Windows <b>Smart App Control</b>이 torch DLL(미서명)을 차단한다. <b>학습은 서버 GPU</b>에서.
+      라벨링 웹앱은 torch가 필요 없어 로컬에서 정상 동작한다.</p></div>
+</section>
+
+<!-- 14 -->
+<section id="s14">
+  <div class="eyebrow"><span class="num">§ 14</span><span class="rule"></span></div>
+  <div class="sechead"><h2>미해결 · K-water 확인사항</h2><span class="badge b-idea">확인 필요</span></div>
+  <div class="cards">
+    <div class="card"><div class="ci" style="color:var(--water)">확인 ◆</div><h4>실측 Chl-a 채수</h4>
+      <p>65GB에 0개. 확보 전까지 "농도를 더 정확히 잰다"고 말할 수 없다. 정확한 주장은
+        <b>"오인식을 걷어내고 놓친 스컴을 찾는다"</b>.</p></div>
+    <div class="card"><div class="ci" style="color:var(--water)">부분해결 ◆</div><h4>NDCI→µg/L 환산식</h4>
+      <p>지수형(<code>exp(a·NDCI+b)</code>)까지는 역공학. 계수가 날짜마다 다름 — 고정식인지 날짜별 보정인지 확인.</p></div>
+    <div class="card"><div class="ci" style="color:var(--water)">과제 ◆</div><h4>낱장→오르토 스티칭</h4>
+      <p>K-water(정사) 대비 비교 평가의 전제. <code>.psx</code>에 카메라 자세 있음.</p></div>
+    <div class="card"><div class="ci" style="color:var(--water)">한계 ◆</div><h4>620nm 밴드 부재</h4>
+      <p>남조류 특이 색소(피코시아닌) 식별 밴드가 센서에 없다. <b>센서 선정 관점의 근본 한계</b>로 전달 가치.</p></div>
+  </div>
+</section>
+
+</div><!-- inner -->
+
+<footer class="foot">
+  <p><b>녹조 매핑 AI · 종합 문서</b> — 대청호 회남수역 드론 다중분광 녹조 매핑.
+    기준 문서는 저장소의 <code>docs/DESIGN.md</code> · <code>DATA.md</code>.
+    이 페이지의 모든 수치는 실제 데이터 측정값이며, 학습 모델 성능은 라벨링·학습 후 채워진다.</p>
+</footer>
+
+</main>
+</div>
+
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('.toc a'));
+  var map={};links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  var obs=new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting){
+        links.forEach(function(l){l.classList.remove('active');});
+        var a=map[e.target.id];if(a)a.classList.add('active');
+      }
+    });
+  },{rootMargin:'-15% 0px -70% 0px',threshold:0});
+  document.querySelectorAll('section[id]').forEach(function(s){obs.observe(s);});
+})();
+</script>
