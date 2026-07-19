@@ -1,38 +1,30 @@
 /* ══════════════════════════════════════════════════════════════
-   녹조 라벨링 — 프론트엔드 (두 화면)
+   녹조 라벨링 — 프론트엔드 (두 화면 · 이진 3-상태)   docs/DESIGN.md §2
 
-     왼쪽  참조   : 원본 배경만 (RGB / Red / RedEdge / 위색)
-     오른쪽 지수  : 같은 이미지 위에 클로로필 지수. 여기서 칠한다.
+     왼쪽  참조  : 원본 배경만 (RGB / Red / RedEdge / 위색)
+     오른쪽 라벨 : 같은 이미지 + 녹조 라벨. 여기서 칠한다.
 
-   사람이 하는 일은 딱 두 가지.
-     ❌ "여긴 녹조가 아니다"        → 지운다 → 색이 사라진다 (NaN · 녹조 아님)
-     🎨 "여긴 녹조다. 이만큼 진하다" → 올린다 → 색이 그 값으로 바뀐다
+   사람은 최소한만 칠하고, 물의 녹조 유무는 NDCI 임계값이 자동으로 정한다.
+     자동(안 칠함) → NDCI>임계 ? 녹조(초록) : 없음(배경)
+     녹조 있음      → 초록 고정 (놓친 녹조·스컴)
+     녹조 없음      → 없음 고정 (육지·나무·정반사)
+     학습 제외      → 하양 (땅↔물·스컴↔땅 경계)
 
-   ★ 편집 빗금(tint)은 없앴다. 칠하면 지수 색이 곧바로 변한다.
-     지운 곳과 원래 녹조 아니던 곳은 똑같이 '색 없음'으로 깨끗하게 보인다.
-
-   ★ 진하기를 올리는 건 곱하기가 아니라 더하기다. (NDCI 는 부호가 있다)
-     농도 × k = NDCI + ln(k)/a  →  오프셋 더하기. 초안의 공간 무늬가 보존된다.
+   NDCI = (RedEdge−Red)/(RedEdge+Red). 셰이더가 밴드에서 직접 계산한다 (NDWI 안 씀).
    ══════════════════════════════════════════════════════════════ */
 
 const $ = s => document.querySelector(s);
-const EDIT = { NONE: 0, ERASE: 1, RAISE: 2, IGNORE: 3 };
+const ST = { AUTO: 0, NO: 1, YES: 2, IGNORE: 3 };
 
 const BRUSH = {
-  erase: { key: 'e', name: '녹조 아님 (지우기)', col: '#ff453a',
-    ex: '<b>색이 사라진다.</b> 그 화소는 학습에서 <b>“녹조 아님”</b>으로 배운다.<br>나무 · 정반사 · 콘크리트 · 그림자가 녹조로 찍힌 곳.' },
-  reset: { key: 'r', name: '초안 그대로', col: '#8e8e93',
-    ex: '수식 초안 값으로 되돌린다 (편집 취소).' },
-  off1: { key: '1', name: '＋ 조금 진하게', col: '#32d74b',
-    ex: '<b>label = 초안 + 올리는 양.</b> 초안의 공간 무늬는 그대로 남고 전체가 올라간다.' },
-  off2: { key: '2', name: '＋＋ 많이', col: '#ffd60a',
-    ex: '<b>label = 초안 + 올리는 양.</b> 슬라이더로 양을 조절한다.' },
-  off3: { key: '3', name: '＋＋＋ 매우', col: '#ff9f0a',
-    ex: '<b>label = 초안 + 올리는 양.</b> 짙은 녹조인데 초안이 한참 약할 때.' },
-  scum: { key: 's', name: '스컴 (최대)', col: '#ff375f',
-    ex: '<b>label = 상한 고정값.</b> 하얀 스컴은 가장 짙은 녹조인데 수식이 “물이 아니다”라며 지운다. 되살린다.<br>광학적으로 포화라 내부 농도차가 없으므로 고정값을 쓴다.' },
-  ignore: { key: 'i', name: '판단 불가', col: '#5e5e63',
-    ex: '<b>학습·평가에서 아예 제외</b>된다 (색 없음). 애매해서 못 정하겠을 때.' },
+  yes:    { st: ST.YES, key: 'a', name: '녹조 있음', col: '#3cf15c',
+    ex: '이 화소를 <b>녹조(1)</b>로 고정한다. 임계값과 무관.<br>놓친 녹조 · 스컴처럼 자동이 못 잡은 곳에.' },
+  no:     { st: ST.NO, key: 'n', name: '녹조 없음', col: '#3ca3ff',
+    ex: '이 화소를 <b>녹조 아님(0)</b>으로 고정한다.<br>육지 · 나무 · 정반사 · 그림자가 녹조로 잡힌 곳에.' },
+  ignore: { st: ST.IGNORE, key: 'x', name: '학습 제외', col: '#ffffff',
+    ex: '<b>학습·평가에서 제외(255)</b>된다.<br>땅↔물 · 스컴↔땅 <b>경계를 두껍게</b> 칠해 애매한 화소를 뺀다.' },
+  auto:   { st: ST.AUTO, key: 'r', name: '자동 (임계값)', col: '#5e5e63',
+    ex: '칠한 걸 지운다 → <b>NDCI 임계값 규칙</b>으로 되돌아간다.<br>임계 위=녹조, 아래=없음.' },
 };
 
 /* 배경 — 왼쪽에서 고르면 양쪽이 같이 바뀐다 */
@@ -43,16 +35,17 @@ const HINT = {
   lasso: '자유롭게 감싸고 놓으면 안쪽이 칠해진다',
   poly: '점을 찍어 잇는다 · 더블클릭 또는 Enter 로 닫기 · Esc 취소',
   rect: '끌어서 놓으면 사각형이 한 번에 칠해진다',
+  fill: '경계로 둘러싸인 안쪽을 한 번에 채운다 (페인트 통)',
 };
 
 const S = {
   date: null, caps: [], idx: 0, cap: null,
-  brush: 'erase', tool: 'brush', shape: 0, grid: 1, radius: 16,
-  peek: false, dirty: false, undo: [], redo: [],
-  view: { x0: 0, y0: 0, scale: 1 }, thresh: 0.05,
+  brush: 'yes', tool: 'brush', shape: 1, radius: 16,
+  peek: false, showOrig: false, dirty: false, undo: [], redo: [],
+  view: { x0: 0, y0: 0, scale: 1 }, thresh: 0.10,
   path: null, poly: null, drag: false, pan: null, mouse: null, pre: null,
 };
-let RL = null, RR = null;   // 왼쪽 참조 · 오른쪽 라벨
+let RL = null, RR = null;
 
 /* ══════════ 촬영일 ══════════ */
 async function boot() {
@@ -87,17 +80,22 @@ async function loadCap(i) {
   S.idx = (i + S.caps.length) % S.caps.length;
   const cid = S.caps[S.idx].cid, base = `/api/cap/${S.date}/${cid}`;
   const bin = async (u, T) => new T(await (await fetch(u)).arrayBuffer());
-  const [info, bands, draft, valid, edit, val] = await Promise.all([
+  const [info, bands, valid, edit] = await Promise.all([
     (await fetch(base + '/info')).json(),
-    bin(base + '/bands', Uint16Array), bin(base + '/draft', Float32Array),
-    bin(base + '/valid', Uint8Array), bin(base + '/edit', Uint8Array),
-    bin(base + '/val', Float32Array),
+    bin(base + '/bands', Uint16Array), bin(base + '/valid', Uint8Array),
+    bin(base + '/edit', Uint8Array),
   ]);
-  S.cap = { ...info, bands, draft, valid, edit, val };
+  S.cap = { ...info, bands, valid, edit: Uint8Array.from(edit) };
+  // NDCI 를 한 번 계산해 둔다 (라벨 카운트·커서 표시용). 셰이더는 별도로 밴드에서 계산.
+  const N = info.w * info.h, s = info.bandScale, nd = new Float32Array(N);
+  for (let k = 0; k < N; k++) {
+    const R = bands[2 * N + k] * s, RE = bands[3 * N + k] * s, d = RE + R;
+    nd[k] = d > 1e-9 ? (RE - R) / d : 0;
+  }
+  S.cap.ndci = nd;
   S.undo = []; S.redo = []; S.poly = null; S.path = null;
-  $('#sOff').value = info.offsets[0];
-  $('#sMax').value = info.vmax;
   $('#sThresh').value = info.threshold;
+  $('#sAlpha').value = Math.round((info.alpha ?? 0.55) * 100);
   S.thresh = info.threshold;
   syncSliders();
   RL.setCapture(S.cap); RR.setCapture(S.cap);
@@ -105,7 +103,7 @@ async function loadCap(i) {
   buildCapList();
   $('#capName').textContent = `IMG_${cid}`;
   $('#capIdx').textContent = `${S.idx + 1} / ${S.caps.length}`;
-  markDirty(false);
+  markDirty(false); counts();
 }
 
 function buildCapList() {
@@ -125,25 +123,25 @@ function buildCapList() {
 
 /* ══════════ 렌더 ══════════ */
 function initGL() {
-  RL = new Renderer($('#cvL'), 0);   // 참조 (배경만)
-  RR = new Renderer($('#cvR'), 1);   // 라벨 (배경 + 지수)
+  RL = new Renderer($('#cvL'), 0);
+  RR = new Renderer($('#cvR'), 1);
   const sel = $('#bgSel');
   BG.forEach(([n, v]) => sel.add(new Option(n, v)));
-  sel.value = 2;                     // RedEdge — 지수 색 대비가 가장 좋다
+  sel.value = 0;                     // 자연색 RGB (왼쪽=RGB, 오른쪽=RGB+라벨). 필요하면 RedEdge/위색으로 바꿔 대비를 본다
   sel.onchange = render;
   new ResizeObserver(render).observe($('#wrapL'));
   new ResizeObserver(render).observe($('#wrapR'));
-  bindCanvas($('#wrapL'), false);    // 왼쪽 — 이동만
-  bindCanvas($('#wrapR'), true);     // 오른쪽 — 편집 + 이동
+  bindCanvas($('#wrapL'), false);
+  bindCanvas($('#wrapR'), true);
 }
 
 function render() {
   if (!S.cap || !RR) return;
-  const bg = +$('#bgSel').value, vmax = +$('#sMax').value;
-  const alpha = S.peek ? 0 : +$('#sAlpha').value / 100;
+  const bg = +$('#bgSel').value;
+  const alpha = (S.peek || S.showOrig) ? 0 : +$('#sAlpha').value / 100;   // 원본 보기·꾹(\) → 오버레이 끔
   RL.setView(S.view); RR.setView(S.view);
-  RL.setParams({ bg, vmin: S.cap.vmin, vmax, alpha: 0, thresh: S.thresh });
-  RR.setParams({ bg, vmin: S.cap.vmin, vmax, alpha, thresh: S.thresh });
+  RL.setParams({ bg, alpha: 0, thresh: S.thresh });
+  RR.setParams({ bg, alpha, thresh: S.thresh });
   RL.draw(); RR.draw();
   drawOverlay();
   $('#zoom').textContent =
@@ -173,7 +171,6 @@ function drawOverlay() {
     const [x, y] = P({ x: l, y: t });
     h += `<rect x="${x}" y="${y}" width="${(r - l) * S.view.scale}" height="${(b - t) * S.view.scale}" stroke="${col}"/>`;
   }
-  // 붓 커서 (오른쪽에서 편집할 때만)
   if (S.tool === 'brush' && S.mouse && !S.pan) {
     const [x, y] = [S.mouse.cx - box.left, S.mouse.cy - box.top];
     const r = S.radius * S.view.scale;
@@ -184,7 +181,7 @@ function drawOverlay() {
   ovl.innerHTML = h;
 }
 
-/* ══════════ 뷰 — 확대·이동 한계 (화면 이탈 방지) ══════════ */
+/* ══════════ 뷰 — 확대·이동 한계 ══════════ */
 function viewMetrics() {
   const wrap = $('#wrapR');
   const cw = wrap.clientWidth || 1, ch = wrap.clientHeight || 1;
@@ -193,7 +190,7 @@ function viewMetrics() {
 }
 function clampScale() {
   const { fit } = viewMetrics();
-  S.view.scale = Math.min(Math.max(S.view.scale, fit * 0.9), 80);   // 전체보기보다 더는 못 줄인다
+  S.view.scale = Math.min(Math.max(S.view.scale, fit * 0.9), 80);
 }
 function clampPan() {
   const { cw, ch, W, H } = viewMetrics(), sc = S.view.scale;
@@ -217,7 +214,6 @@ function snapRect(y0, y1, x0, x1) {
   return [Math.max(t, 0), Math.min(b, S.cap.h), Math.max(l, 0), Math.min(r, S.cap.w)];
 }
 
-/* 다각형/올가미 → 스캔라인 채우기 (even-odd) */
 function polyMask(pts) {
   const c = S.cap;
   let t = 1e9, b = -1e9, l = 1e9, r = -1e9;
@@ -255,28 +251,18 @@ function inBrush(x, y, ix, iy) {
   return S.shape === 1 ? dx * dx + dy * dy <= r * r : Math.abs(dx) <= r && Math.abs(dy) <= r;
 }
 
-/* ══════════ 칠하기 ══════════ */
+/* ══════════ 칠하기 (edit 상태만 기록) ══════════ */
 function applyRegion(t, b, l, r, test) {
-  const c = S.cap, W = c.w, off = +$('#sOff').value, k = S.brush;
-  const w = r - l, eS = new Uint8Array((b - t) * w), vS = new Float32Array((b - t) * w);
+  const c = S.cap, W = c.w, st = BRUSH[S.brush].st;
+  const w = r - l, eS = new Uint8Array((b - t) * w);
   let hit = false;
   for (let y = t; y < b; y++) for (let x = l; x < r; x++) {
     const i = y * W + x, j = (y - t) * w + (x - l);
-    if (!c.valid[i] || (test && !test(x, y))) { eS[j] = c.edit[i]; vS[j] = c.val[i]; continue; }
-    hit = true;
-    if (k === 'erase') { c.edit[i] = EDIT.ERASE; c.val[i] = 0; }
-    else if (k === 'reset') { c.edit[i] = EDIT.NONE; c.val[i] = 0; }
-    else if (k === 'scum') { c.edit[i] = EDIT.RAISE; c.val[i] = c.scumLevel; }
-    else if (k === 'ignore') { c.edit[i] = EDIT.IGNORE; }
-    else {                                    // ＋ 진하기 — '더하기'
-      const d = c.draft[i];
-      c.edit[i] = EDIT.RAISE;
-      c.val[i] = (Number.isNaN(d) ? c.baseLevel : d) + off;
-    }
-    eS[j] = c.edit[i]; vS[j] = c.val[i];
+    if (!c.valid[i] || (test && !test(x, y))) { eS[j] = c.edit[i]; continue; }
+    hit = true; c.edit[i] = st; eS[j] = st;
   }
   if (!hit) return;
-  RR.updateRect(l, t, w, b - t, eS, vS);
+  RR.updateRect(l, t, w, b - t, eS);
   markDirty(true);
 }
 
@@ -284,49 +270,78 @@ function applyMask(mk) {
   applyRegion(mk.t, mk.b, mk.l, mk.r, (x, y) => mk.m[(y - mk.t) * mk.W + (x - mk.l)] === 1);
 }
 
-function strokeBegin() { S.pre = { e: S.cap.edit.slice(), v: S.cap.val.slice() }; }
+/* 붓 한 번 찍기 + 획 보간 — 점 사이를 이어 칠해 진짜 붓처럼 연속으로 그린다 (빠르게 그어도 안 끊김). */
+function brushStamp(px, py) {
+  const bx = brushBox(px, py);
+  if (bx) applyRegion(bx.t, bx.b, bx.l, bx.r, (x, y) => inBrush(x, y, px, py));
+}
+function brushStroke(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+  const n = Math.max(1, Math.ceil(dist / Math.max(1, S.radius * 0.5)));   // 붓 반경 절반 간격으로 촘촘히
+  for (let i = 1; i <= n; i++)
+    brushStamp(Math.round(a.x + dx * i / n), Math.round(a.y + dy * i / n));
+}
+
+/* 페인트 통 — 클릭한 화소와 같은 상태의 연결영역을 선택 상태로 채운다 (경계·무효가 둑). */
+function floodFill(sx, sy) {
+  const c = S.cap, W = c.w, H = c.h;
+  if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
+  const si = sy * W + sx;
+  if (!c.valid[si]) return;
+  const target = c.edit[si], repl = BRUSH[S.brush].st;
+  if (target === repl) return;
+  const stack = [si];
+  let minx = sx, maxx = sx, miny = sy, maxy = sy, hit = false;
+  while (stack.length) {
+    const i = stack.pop();
+    if (c.edit[i] !== target || !c.valid[i]) continue;
+    c.edit[i] = repl; hit = true;
+    const y = (i / W) | 0, x = i - y * W;
+    if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+    if (x > 0) stack.push(i - 1); if (x < W - 1) stack.push(i + 1);
+    if (y > 0) stack.push(i - W); if (y < H - 1) stack.push(i + W);
+  }
+  if (!hit) return;
+  const bw = maxx - minx + 1, bh = maxy - miny + 1, eS = new Uint8Array(bw * bh);
+  for (let y = miny; y <= maxy; y++) for (let x = minx; x <= maxx; x++)
+    eS[(y - miny) * bw + (x - minx)] = c.edit[y * W + x];
+  RR.updateRect(minx, miny, bw, bh, eS);
+  markDirty(true);
+}
+
+/* ══════════ 되돌리기 ══════════ */
+function strokeBegin() { S.pre = S.cap.edit.slice(); }
 function strokeEnd() {
   if (!S.pre) return;
   const c = S.cap, W = c.w, H = c.h, pre = S.pre; S.pre = null;
   let t = H, b = -1, l = W, r = -1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x;
-    if (c.edit[i] !== pre.e[i] || c.val[i] !== pre.v[i]) {
-      if (y < t) t = y; if (y > b) b = y; if (x < l) l = x; if (x > r) r = x;
-    }
+    if (c.edit[i] !== pre[i]) { if (y < t) t = y; if (y > b) b = y; if (x < l) l = x; if (x > r) r = x; }
   }
   if (b < 0) return;
   b++; r++;
-  const w = r - l, e = new Uint8Array((b - t) * w), v = new Float32Array((b - t) * w);
-  for (let y = t; y < b; y++) for (let x = l; x < r; x++) {
-    const i = y * W + x, j = (y - t) * w + (x - l);
-    e[j] = pre.e[i]; v[j] = pre.v[i];
-  }
-  S.undo.push({ t, b, l, r, e, v }); S.redo = [];
+  const w = r - l, e = new Uint8Array((b - t) * w);
+  for (let y = t; y < b; y++) for (let x = l; x < r; x++) e[(y - t) * w + (x - l)] = pre[y * W + x];
+  S.undo.push({ t, b, l, r, e }); S.redo = [];
   if (S.undo.length > 60) S.undo.shift();
+  counts();
 }
 
 function snapshot(t, b, l, r) {
-  const c = S.cap, W = c.w, w = r - l;
-  const e = new Uint8Array((b - t) * w), v = new Float32Array((b - t) * w);
-  for (let y = t; y < b; y++) for (let x = l; x < r; x++) {
-    const i = y * W + x, j = (y - t) * w + (x - l);
-    e[j] = c.edit[i]; v[j] = c.val[i];
-  }
-  return { t, b, l, r, e, v };
+  const c = S.cap, W = c.w, w = r - l, e = new Uint8Array((b - t) * w);
+  for (let y = t; y < b; y++) for (let x = l; x < r; x++) e[(y - t) * w + (x - l)] = c.edit[y * W + x];
+  return { t, b, l, r, e };
 }
 function restore(s) {
   const c = S.cap, W = c.w, w = s.r - s.l;
-  for (let y = s.t; y < s.b; y++) for (let x = s.l; x < s.r; x++) {
-    const i = y * W + x, j = (y - s.t) * w + (x - s.l);
-    c.edit[i] = s.e[j]; c.val[i] = s.v[j];
-  }
-  RR.updateRect(s.l, s.t, w, s.b - s.t, s.e, s.v);
+  for (let y = s.t; y < s.b; y++) for (let x = s.l; x < s.r; x++) c.edit[y * W + x] = s.e[(y - s.t) * w + (x - s.l)];
+  RR.updateRect(s.l, s.t, w, s.b - s.t, s.e);
 }
-function undo() { if (!S.undo.length) return; const s = S.undo.pop(); S.redo.push(snapshot(s.t, s.b, s.l, s.r)); restore(s); markDirty(true); render(); }
-function redo() { if (!S.redo.length) return; const s = S.redo.pop(); S.undo.push(snapshot(s.t, s.b, s.l, s.r)); restore(s); markDirty(true); render(); }
+function undo() { if (!S.undo.length) return; const s = S.undo.pop(); S.redo.push(snapshot(s.t, s.b, s.l, s.r)); restore(s); markDirty(true); counts(); render(); }
+function redo() { if (!S.redo.length) return; const s = S.redo.pop(); S.undo.push(snapshot(s.t, s.b, s.l, s.r)); restore(s); markDirty(true); counts(); render(); }
 
-/* ══════════ 마우스 (판마다 바인딩 · editable 이면 편집도) ══════════ */
+/* ══════════ 마우스 ══════════ */
 function bindCanvas(wrap, editable) {
   const toImgW = e => {
     const b = wrap.getBoundingClientRect();
@@ -343,7 +358,7 @@ function bindCanvas(wrap, editable) {
     }
     if (editable && S.drag) {
       const p = S.mouse.img;
-      if (S.tool === 'brush') { const bx = brushBox(p.x, p.y); if (bx) applyRegion(bx.t, bx.b, bx.l, bx.r, (x, y) => inBrush(x, y, p.x, p.y)); }
+      if (S.tool === 'brush') { if (S.lastBrush) brushStroke(S.lastBrush, p); else brushStamp(p.x, p.y); S.lastBrush = p; }
       else if (S.tool === 'lasso') {
         const last = S.path[S.path.length - 1];
         if (Math.abs(p.x - last.x) + Math.abs(p.y - last.y) > 1) S.path.push(p);
@@ -355,11 +370,11 @@ function bindCanvas(wrap, editable) {
   if (editable) wrap.addEventListener('mouseleave', () => { S.mouse = null; $('#cursor').textContent = ''; render(); });
 
   wrap.addEventListener('mousedown', e => {
-    // 손 도구 · Space · 가운데버튼 · Ctrl · 왼쪽판 → 이동
     const panMode = e.button === 1 || e.ctrlKey || e.metaKey || S.space || S.tool === 'hand' || !editable;
     if (panMode) { S.pan = { cx: e.clientX, cy: e.clientY, x0: S.view.x0, y0: S.view.y0 }; e.preventDefault(); return; }
     if (e.button !== 0) return;
     const p = toImgW(e);
+    if (S.tool === 'fill') { strokeBegin(); floodFill(p.x, p.y); strokeEnd(); return render(); }
     if (S.tool === 'poly') {
       if (!S.poly) { S.poly = []; strokeBegin(); }
       S.poly.push(p);
@@ -367,7 +382,7 @@ function bindCanvas(wrap, editable) {
     }
     S.drag = true;
     strokeBegin();
-    if (S.tool === 'brush') { const bx = brushBox(p.x, p.y); if (bx) applyRegion(bx.t, bx.b, bx.l, bx.r, (x, y) => inBrush(x, y, p.x, p.y)); }
+    if (S.tool === 'brush') { S.lastBrush = p; brushStamp(p.x, p.y); }
     else if (S.tool === 'lasso') S.path = [p];
     else if (S.tool === 'rect') S.rect0 = p;
     render();
@@ -392,7 +407,7 @@ function bindCanvas(wrap, editable) {
 window.addEventListener('mouseup', () => {
   if (S.pan) { S.pan = null; return; }
   if (!S.drag) return;
-  S.drag = false;
+  S.drag = false; S.lastBrush = null;
   if (S.tool === 'lasso' && S.path && S.path.length > 2) {
     const mk = polyMask(S.path); if (mk) applyMask(mk);
     S.path = null;
@@ -413,14 +428,14 @@ function closePoly() {
 function showCursor(p) {
   const c = S.cap;
   if (!c || p.x < 0 || p.y < 0 || p.x >= c.w || p.y >= c.h) return $('#cursor').textContent = '';
-  const i = p.y * c.w + p.x, d = c.draft[i], e = c.edit[i];
-  const keep = Number.isFinite(d) && d > S.thresh;
-  const lab = e === 1 ? NaN : e === 2 ? c.val[i] : (keep ? d : NaN);
-  const f = v => Number.isNaN(v) ? '없음' : (v >= 0 ? '+' : '') + v.toFixed(3);
-  const tag = ['', ' ← 지움', ' ← 진하기 조정', ' ← 판단 불가'][e];
-  const bad = c.valid[i] ? '' : '  ⚠ 신뢰불가 (붓이 안 닿음)';
-  $('#cursor').textContent =
-    `(${p.x}, ${p.y})   초안 ${f(d)}  →  내 라벨 ${f(lab)}${tag}${bad}`;
+  const i = p.y * c.w + p.x, nd = c.ndci[i], e = c.edit[i];
+  let lab;
+  if (!c.valid[i]) lab = '제외 (무효)';
+  else if (e === ST.IGNORE) lab = '제외';
+  else if (e === ST.NO) lab = '없음 (칠함)';
+  else if (e === ST.YES) lab = '녹조 (칠함)';
+  else lab = nd > S.thresh ? '녹조 (자동)' : '없음 (자동)';
+  $('#cursor').textContent = `(${p.x}, ${p.y})   NDCI ${(nd >= 0 ? '+' : '') + nd.toFixed(3)}  →  ${lab}`;
 }
 
 /* ══════════ 저장 ══════════ */
@@ -429,28 +444,33 @@ function markDirty(v) {
   const b = $('#dirtyBadge');
   b.textContent = v ? '저장 안 됨' : (S.cap?.saved ? '저장됨' : '새 라벨');
   b.classList.toggle('dirty', v);
-  counts();
 }
 function counts() {
   const c = S.cap; if (!c) return;
-  const n = [0, 0, 0, 0];
-  for (let i = 0; i < c.edit.length; i++) n[c.edit[i]]++;
-  for (let k = 0; k < 4; k++) $('#cnt' + k).textContent = n[k].toLocaleString();
+  const e = c.edit, v = c.valid, nd = c.ndci, th = S.thresh;
+  let y = 0, n = 0, g = 0;
+  for (let i = 0; i < e.length; i++) {
+    if (!v[i]) { g++; continue; }
+    const s = e[i];
+    const lab = s === ST.IGNORE ? 255 : s === ST.NO ? 0 : s === ST.YES ? 1 : (nd[i] > th ? 1 : 0);
+    if (lab === 1) y++; else if (lab === 0) n++; else g++;
+  }
+  $('#cntYes').textContent = y.toLocaleString();
+  $('#cntNo').textContent = n.toLocaleString();
+  $('#cntIg').textContent = g.toLocaleString();
 }
 async function save(silent) {
   if (!S.cap) return;
   const c = S.cap;
-  const body = new Uint8Array(c.edit.length + c.val.byteLength);
-  body.set(c.edit, 0);
-  body.set(new Uint8Array(c.val.buffer), c.edit.length);
-  const r = await fetch(`/api/cap/${S.date}/${c.cid}/save?thresh=${S.thresh}`, { method: 'POST', body });
+  const r = await fetch(`/api/cap/${S.date}/${c.cid}/save?thresh=${S.thresh}`,
+    { method: 'POST', body: new Uint8Array(c.edit) });
   if (!r.ok) return toast('저장 실패');
   const j = await r.json();
   c.saved = true;
   S.caps[S.idx].done = true;
-  S.caps[S.idx].edited = (+j.counts['1']) + (+j.counts['2']) + (+j.counts['3']);
+  S.caps[S.idx].edited = c.edit.reduce((a, v) => a + (v > 0 ? 1 : 0), 0);
   markDirty(false); buildCapList();
-  if (!silent) toast('저장됨');
+  if (!silent) toast(`저장됨 · 녹조 ${(+j.counts.yes).toLocaleString()}`);
 }
 let tT;
 function toast(m) {
@@ -467,26 +487,19 @@ function setBrush(k) {
     b.style.background = on ? BRUSH[k].col : '';
   });
   $('#brushExplain').innerHTML = BRUSH[k].ex;
-  $('#offBox').style.opacity = k.startsWith('off') ? 1 : .35;
-  if (k.startsWith('off') && S.cap) { $('#sOff').value = S.cap.offsets[+k[3] - 1]; syncSliders(); }
   render();
 }
 function setTool(t) {
   S.tool = t; S.poly = null; S.path = null; S.rect0 = null;
   document.querySelectorAll('.rtool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('#rowShape').style.opacity = (t === 'brush' || t === 'rect') ? 1 : .35;
-  $('#wrapR').style.cursor = t === 'hand' ? 'grab' : t === 'brush' ? 'none' : 'crosshair';
+  $('#wrapR').style.cursor = t === 'hand' ? 'grab' : t === 'fill' ? 'cell' : 'crosshair';
   $('#hint').textContent = HINT[t] || '';
   render();
 }
 function syncSliders() {
   S.radius = +$('#sRad').value;
   $('#vRad').textContent = S.radius;
-  const o = +$('#sOff').value;
-  $('#vOff').textContent = (o >= 0 ? '+' : '') + o.toFixed(3);
-  const vmax = (+$('#sMax').value).toFixed(2);
-  $('#vMax').textContent = vmax;
-  $('#cbarHi').textContent = vmax;
   $('#vAlpha').textContent = $('#sAlpha').value;
   const th = +$('#sThresh').value;
   $('#vThresh').textContent = (th >= 0 ? '+' : '') + th.toFixed(3);
@@ -507,14 +520,21 @@ function buildUI() {
     b.classList.add('on'); cb(+b.dataset.v);
   });
   seg('#segShape', v => { S.shape = v; render(); });
-  ['#sRad', '#sOff', '#sMax', '#sAlpha', '#sThresh'].forEach(id =>
-    $(id).addEventListener('input', () => { S.thresh = +$('#sThresh').value; syncSliders(); render(); }));
+  $('#sRad').addEventListener('input', () => { syncSliders(); render(); });
+  $('#sAlpha').addEventListener('input', () => { syncSliders(); render(); });
+  $('#sThresh').addEventListener('input', () => { S.thresh = +$('#sThresh').value; syncSliders(); counts(); render(); });
   $('#btnPrev').onclick = () => loadCap(S.idx - 1);
   $('#btnNext').onclick = () => loadCap(S.idx + 1);
   $('#btnSave').onclick = () => save();
   $('#btnUndo').onclick = undo;
   $('#btnRedo').onclick = redo;
   $('#btnFit').onclick = fit;
+  $('#btnOrig').onclick = () => {
+    S.showOrig = !S.showOrig;
+    $('#btnOrig').classList.toggle('on', S.showOrig);
+    $('#btnOrig').textContent = S.showOrig ? '라벨 보기' : '원본 보기';
+    render();
+  };
   $('#btnBack').onclick = async () => {
     if (S.dirty) await save(true);
     $('#work').classList.add('hidden'); $('#picker').classList.remove('hidden'); boot();
@@ -523,7 +543,7 @@ function buildUI() {
   $('#btnHelpClose').onclick = () => $('#help').classList.add('hidden');
   $('#help').onclick = e => { if (e.target.id === 'help') $('#help').classList.add('hidden'); };
 
-  const TOOLKEY = { h: 'hand', b: 'brush', l: 'lasso', p: 'poly', m: 'rect' };
+  const TOOLKEY = { h: 'hand', b: 'brush', l: 'lasso', p: 'poly', m: 'rect', k: 'fill' };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (e.key === ' ') { S.space = true; e.preventDefault(); return; }
@@ -553,4 +573,4 @@ function buildUI() {
   addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 }
 
-buildUI(); setBrush('erase'); setTool('brush'); boot();
+buildUI(); setBrush('yes'); setTool('brush'); boot();

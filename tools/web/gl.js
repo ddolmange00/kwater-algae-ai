@@ -1,13 +1,15 @@
 /* ══════════════════════════════════════════════════════════════
-   WebGL2 렌더러 — 두 캔버스
+   WebGL2 렌더러 — 두 캔버스 (docs/DESIGN.md §2)
 
      왼쪽 (mode 0, 참조)  : 배경만 (RGB / Red / RedEdge / 위색)
-     오른쪽 (mode 1, 라벨) : 같은 배경 + 클로로필 지수 오버레이
+     오른쪽 (mode 1, 라벨) : 같은 배경 + 녹조 라벨 오버레이
 
-   ★ 편집 빗금(tint)은 없앴다. 칠하면 그 화소의 지수 색이 곧바로 변한다.
-       지움      → 색이 사라진다 (NaN · 녹조 아님)
-       진하기/스컴 → 색이 그 값으로 바뀐다
-       임계 아래  → 원래 색 없음 (지운 곳과 똑같이 깨끗하게 보인다)
+   라벨은 3-상태. NDCI 는 셰이더가 밴드에서 직접 계산한다 (NDWI 안 씀).
+   오른쪽 오버레이는 저장될 label 값(0/1/255)을 그대로 3색으로 칠한다 — 붓 팔레트와 같은 색.
+       label 1  = 녹조 있음 → 초록 (#32d74b)   ← edit 2(칠함) · 또는 NDCI>임계(자동)
+       label 0  = 녹조 없음 → 파랑 (#0a84ff)   ← edit 1(칠함) · 또는 NDCI≤임계(자동)
+       label 255= 학습 제외 → 하양(무늬 없음)   ← edit 3(칠함)
+   셋 다 uAlpha(진하기)에 연동 → \ 키로 꾹 누르면(alpha 0) 원본 RGB 가 그대로 드러난다.
 
    5밴드를 텍스처로 한 번만 올리고 그 뒤는 셰이더에서 처리 → 60fps.
    두 캔버스가 각자 Renderer 를 갖고, 뷰(확대·이동)를 공유한다.
@@ -20,35 +22,26 @@ const FS = `#version 300 es
 precision highp float;
 out vec4 outColor;
 
-uniform sampler2D uBands;   // RGBA16F : B, G, R, RedEdge
+uniform sampler2D uBands;   // RGBA16F : B, G, R, RedEdge  (반사율)
 uniform sampler2D uNir;     // R16F
-uniform sampler2D uDraft;   // R32F  (NaN = 물 아님)
 uniform sampler2D uValid;   // R8
 uniform sampler2D uEdit;    // R8   (0..3)/255
-uniform sampler2D uVal;     // R32F
 
 uniform vec2  uTex, uCanvas, uOrigin;
 uniform float uScale;
 uniform int   uMode;        // 0 참조(배경만), 1 라벨(배경+오버레이)
 uniform int   uBg;          // 0 RGB, 1 Red, 2 RedEdge, 3 위색(NIR)
-uniform float uVmin, uVmax, uAlpha, uThresh;
+uniform float uAlpha, uThresh;
 uniform float uLo[5], uHi[5];
-uniform float uRgbScale, uRgbGamma;     // 자연색: 물 밝기 정규화 배율 + 감마
 
-vec3 jet(float t){
-  t = clamp(t, 0.0, 1.0);
-  return clamp(vec3(1.5-abs(4.0*t-3.0), 1.5-abs(4.0*t-2.0), 1.5-abs(4.0*t-1.0)), 0.0, 1.0);
-}
 float st(float v, int i){ return clamp((v-uLo[i])/max(uHi[i]-uLo[i],1e-6), 0.0, 1.0); }
 
 vec3 base(int bg, vec4 b, float nir){
-  float g = 0.8;
-  if (bg == 1) return vec3(st(b.z,2));                                        // Red
-  if (bg == 2) return vec3(st(b.w,3));                                        // RedEdge
-  if (bg == 3) return pow(vec3(st(nir,4), st(b.z,2), st(b.y,1)), vec3(g));    // 위색(NIR)
-  // 자연색 RGB — raw 밴드에 같은 배율(색비율 보존) · 물 밝기 정규화 · 감마
-  vec3 c = clamp(vec3(b.z, b.y, b.x) * uRgbScale, 0.0, 1.0);
-  return pow(c, vec3(uRgbGamma));
+  // 전부 밴드별 p2/p98 스트레치만. 감마·밝기 보정 없음.
+  if (bg == 1) return vec3(st(b.z,2));                            // Red
+  if (bg == 2) return vec3(st(b.w,3));                            // RedEdge
+  if (bg == 3) return vec3(st(nir,4), st(b.z,2), st(b.y,1));      // 위색(NIR)
+  return vec3(st(b.z,2), st(b.y,1), st(b.x,0));                   // 자연색 RGB
 }
 
 void main(){
@@ -61,24 +54,31 @@ void main(){
   ivec2 px = ivec2(img);
   vec4  b   = texture(uBands, uv);
   float nir = texture(uNir, uv).r;
+  float valid = texelFetch(uValid, px, 0).r;
 
   vec3 col = base(uBg, b, nir);
 
-  // ── 오른쪽: 클로로필 지수 오버레이 (편집이 곧바로 색에 반영된다) ──
-  if (uMode == 1 && uAlpha > 0.001){
-    float draft = texelFetch(uDraft, px, 0).r;
-    float vv    = texelFetch(uVal,   px, 0).r;
-    int   e     = int(texelFetch(uEdit, px, 0).r * 255.0 + 0.5);
-    float v; bool ok;
-    if      (e == 1){ ok = false; }                             // 지움 → 색 없음
-    else if (e == 2){ ok = true;  v = vv; }                     // 진하기/스컴 → 그 값
-    else if (e == 3){ ok = false; }                             // 판단 불가 → 색 없음
-    else            { v = draft; ok = (!isnan(draft) && draft > uThresh); }  // 임계 위만
-    if (ok) col = mix(col, jet((v - uVmin)/max(uVmax - uVmin, 1e-6)), uAlpha);
+  // ── 오른쪽: 녹조 라벨 오버레이 (편집·임계값이 곧바로 반영된다) ──
+  //    저장되는 label(0/1/255)을 그대로 3색으로 표시한다. 색 = 붓 팔레트와 동일.
+  if (uMode == 1){
+    int   e    = int(texelFetch(uEdit, px, 0).r * 255.0 + 0.5);
+    float ndci = (b.w - b.z) / max(b.w + b.z, 1e-6);      // (RedEdge−Red)/(RedEdge+Red)
+    int lab;                                              // 0 없음 · 1 녹조 · 2 제외(255)
+    if      (e == 3)      lab = 2;                        // 학습 제외
+    else if (e == 1)      lab = 0;                        // 칠한 '없음'
+    else if (e == 2)      lab = 1;                        // 칠한 '있음'
+    else                  lab = (ndci > uThresh) ? 1 : 0; // 자동(임계값)
+
+    if (lab == 1){                                        // 녹조(1) → 밝은 초록
+      col = mix(col, vec3(0.235, 0.945, 0.360), uAlpha);
+    } else if (lab == 0){                                 // 없음(0) → 밝은 파랑
+      col = mix(col, vec3(0.235, 0.640, 1.000), uAlpha);
+    } else {                                              // 제외(255) → 하양 단색 (무늬 없음)
+      col = mix(col, vec3(1.0), min(1.0, uAlpha + 0.15));  // 제외는 살짝 더 불투명 → 기본값에서 또렷한 흰색
+    }
   }
 
-  float valid = texelFetch(uValid, px, 0).r;
-  if (valid < 0.5) col *= 0.28;                       // 신뢰불가 — 붓이 안 닿는다
+  if (valid < 0.5) col *= 0.30;                           // 무효 — 붓이 안 닿는다 (저장 시 제외)
 
   outColor = vec4(col, 1.0);
 }`;
@@ -104,7 +104,7 @@ class Renderer {
     this.vao = gl.createVertexArray();
     this.tex = {};
     this.view = { x0: 0, y0: 0, scale: 1 };
-    this.par = { bg: 0, vmin: 0, vmax: .2, alpha: .55, thresh: 0.05 };
+    this.par = { bg: 0, alpha: .85, thresh: 0.10 };
   }
 
   _mk(unit, name, internal, format, type, filter) {
@@ -134,22 +134,8 @@ class Renderer {
     if (!this.tex.uBands) {
       this._mk(0, 'uBands', gl.RGBA16F, gl.RGBA, gl.FLOAT, gl.LINEAR);
       this._mk(1, 'uNir', gl.R16F, gl.RED, gl.FLOAT, gl.LINEAR);
-      this._mk(3, 'uValid', gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.NEAREST);
-      this._mk(2, 'uDraft', gl.R32F, gl.RED, gl.FLOAT, gl.NEAREST);
-      this._mk(4, 'uEdit', gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.NEAREST);
-      this._mk(5, 'uVal', gl.R32F, gl.RED, gl.FLOAT, gl.NEAREST);
-      if (this.mode === 0) {
-        // 참조 렌더러: 오버레이 샘플러 타입을 맞추기 위한 1×1 자리표시
-        const one = (n, ii, ff, tt, arr) => {
-          const t = this.tex[n];
-          gl.activeTexture(gl.TEXTURE0 + t.unit); gl.bindTexture(gl.TEXTURE_2D, t.t);
-          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-          gl.texImage2D(gl.TEXTURE_2D, 0, ii, 1, 1, 0, ff, tt, arr);
-        };
-        one('uDraft', gl.R32F, gl.RED, gl.FLOAT, new Float32Array(1));
-        one('uEdit', gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
-        one('uVal', gl.R32F, gl.RED, gl.FLOAT, new Float32Array(1));
-      }
+      this._mk(2, 'uValid', gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.NEAREST);
+      this._mk(3, 'uEdit', gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.NEAREST);
     }
     const up = (n, d) => {
       const t = this.tex[n];
@@ -158,28 +144,21 @@ class Renderer {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texImage2D(gl.TEXTURE_2D, 0, t.internal, W, H, 0, t.format, t.type, d);
     };
-    up('uBands', rgba); up('uNir', nir); up('uValid', c.valid);
-    if (this.mode === 1) { up('uDraft', c.draft); up('uEdit', c.edit); up('uVal', c.val); }
+    up('uBands', rgba); up('uNir', nir); up('uValid', c.valid); up('uEdit', c.edit);
     gl.uniform2f(this.u('uTex'), W, H);
     gl.uniform1i(this.u('uMode'), this.mode);
     gl.uniform1fv(this.u('uLo'), c.stretchLo);
     gl.uniform1fv(this.u('uHi'), c.stretchHi);
-    gl.uniform1f(this.u('uRgbScale'), c.rgbScale ?? 1);
-    gl.uniform1f(this.u('uRgbGamma'), c.rgbGamma ?? (1 / 1.4));
   }
 
-  updateRect(x, y, w, h, editSub, valSub) {
+  updateRect(x, y, w, h, editSub) {
     if (this.mode !== 1) return;
     const gl = this.gl; gl.useProgram(this.p);
-    const sub = (n, d, f, t) => {
-      const T = this.tex[n];
-      gl.activeTexture(gl.TEXTURE0 + T.unit);
-      gl.bindTexture(gl.TEXTURE_2D, T.t);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, f, t, d);
-    };
-    sub('uEdit', editSub, gl.RED, gl.UNSIGNED_BYTE);
-    sub('uVal', valSub, gl.RED, gl.FLOAT);
+    const T = this.tex.uEdit;
+    gl.activeTexture(gl.TEXTURE0 + T.unit);
+    gl.bindTexture(gl.TEXTURE_2D, T.t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RED, gl.UNSIGNED_BYTE, editSub);
   }
 
   setView(v) { Object.assign(this.view, v); }
@@ -199,8 +178,6 @@ class Renderer {
     gl.uniform2f(this.u('uOrigin'), x0, y0);
     gl.uniform1f(this.u('uScale'), scale * dpr);
     gl.uniform1i(this.u('uBg'), p.bg);
-    gl.uniform1f(this.u('uVmin'), p.vmin);
-    gl.uniform1f(this.u('uVmax'), p.vmax);
     gl.uniform1f(this.u('uAlpha'), p.alpha);
     gl.uniform1f(this.u('uThresh'), p.thresh);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

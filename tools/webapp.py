@@ -1,27 +1,24 @@
 # -*- coding: utf-8 -*-
-r"""라벨링 웹앱 — 서버 (docs/DESIGN.md §3).
+r"""라벨링 웹앱 — 서버 (docs/DESIGN.md §2·§3).
 
     python tools/webapp.py                    # 브라우저가 자동으로 열린다
     python tools/webapp.py --port 8800
 
-왜 웹인가
-    tkinter 판은 슬라이더를 움직일 때마다 numpy 가 히트맵 전체를 다시 만들었다.
-    웹은 5밴드를 **텍스처로 한 번만 올리고**, 색·확대·오버레이를 전부 **셰이더에서** 처리한다.
-    → 색 상한/투명도/확대가 60fps 로 즉각 반응한다. 라벨링은 몇십 시간짜리 작업이라
-      반응 속도가 곧 피로도다.
+라벨은 3-상태다 (docs/DESIGN.md §2). 사람은 최소한만 칠하고, 물의 녹조 유무는
+NDCI 임계값이 자동으로 정한다.
+
+    edit 0 = 자동      → NDCI > 임계 ? 녹조(1) : 없음(0)
+         1 = 녹조 없음  → 0   (육지·나무·정반사·오탐)
+         2 = 녹조 있음  → 1   (놓친 녹조·스컴)
+         3 = 학습 제외  → 255 (땅↔물·스컴↔땅 경계)
+
+저장 (label.npy, uint8):
+    label = (NDCI > 임계) ? 1 : 0        # NDCI = (RedEdge−Red)/(RedEdge+Red), NDWI 안 씀
+    label[edit==1] = 0 · label[edit==2] = 1 · label[edit==3] = 255 · label[~valid] = 255
 
 의존성 없음 (stdlib http.server). numpy 만 쓴다.
-
-라벨 의미 (docs/DESIGN.md §1·§4) — ★ 임계값 위만 녹조:
-    label = where(draft > 임계값, draft, NaN)   손 안 댄 곳: 임계 위=지수, 아래=NaN
-    edit 1 = 지움       → label = NaN            오인식 (나무·정반사)
-         2 = 진하기 조정 → label = val            놓친 녹조·스컴 (임계 무시하고 남긴다)
-         3 = 판단 불가   → 손실·평가에서 제외
-
-    NaN = "녹조 아님". 임계값은 사람이 눈으로 정한다 (실측이 없으므로).
 """
 import argparse
-import io
 import json
 import mimetypes
 import os
@@ -33,12 +30,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
+# 한국어 Windows 콘솔(cp949)에서 시작 안내의 '—' 등 출력 시 UnicodeEncodeError 로
+# 서버가 시작도 못 하고 죽는 것을 막는다 (make_algae_labels.py 와 동일 가드).
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
+IGNORE = 255
 
-# K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (DATA.md ⑨).
+# K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (참고용).
 ALGAE = {
     "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
     "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
@@ -49,6 +54,16 @@ ALGAE = {
 ROOT = "./dataset"
 _cache = {}
 _lock = threading.Lock()
+
+
+def _ndci(x):
+    """원본 반사율 (5,H,W) [B,G,R,RE,NIR] → NDCI (H,W). NDWI 안 씀."""
+    R, RE = x[2], x[3]
+    den = RE + R
+    out = np.zeros_like(den, np.float32)
+    m = np.abs(den) > 1e-9
+    out[m] = (RE[m] - R[m]) / den[m]
+    return np.clip(out, -1.0, 1.0)
 
 
 # ────────────────────────── 데이터 ──────────────────────────
@@ -79,7 +94,7 @@ def capture_list(date):
         st = os.path.join(p, f"IMG_{c}")
         done = os.path.exists(st + "_label.npy")
         n_edit = 0
-        if done:
+        if os.path.exists(st + "_edit.npy"):
             e = np.load(st + "_edit.npy", mmap_mode="r")
             n_edit = int((np.asarray(e) > 0).sum())
         out.append({"cid": c, "done": done, "edited": n_edit})
@@ -93,33 +108,21 @@ def load_capture(date, cid):
             return _cache[key]
     st = os.path.join(ROOT, date, f"IMG_{cid}")
     x = np.load(st + "_x.npy").astype(np.float32)            # (5,H,W) 반사율
-    draft = np.load(st + "_draft.npy").astype(np.float32)    # (H,W) NaN=물 아님
     valid = np.load(st + "_valid.npy")
+    H, W = valid.shape
 
-    H, W = draft.shape
+    # 사람이 칠한 편집 상태 (있으면 이어서). 없으면 전부 '자동(0)'.
     edit = np.zeros((H, W), np.uint8)
-    val = np.zeros((H, W), np.float32)
     if os.path.exists(st + "_edit.npy"):
         edit = np.load(st + "_edit.npy").astype(np.uint8)
-        lab = np.load(st + "_label.npy").astype(np.float32)
-        m = edit == 2
-        val[m] = lab[m]
 
-    # 표시용 스트레치 기준 (밴드별 p2/p98). 셰이더 uniform 으로 넘긴다.
-    v = valid
+    # 배경 표시용 밴드별 스트레치 (p2/p98). 감마·밝기 보정 없음.
+    v = valid.astype(bool)
     st_lo, st_hi = [], []
     for i in range(5):
         a = x[i][v]
         lo, hi = (np.percentile(a, [2, 98]) if a.size else (0.0, 1.0))
         st_lo.append(float(lo)); st_hi.append(float(hi))
-
-    # 자연색 RGB 표시용 — raw 밴드를 그대로 합성하되 '물(중앙값) 밝기'만 고정 목표로 맞춘다.
-    #  ★ 세 밴드에 같은 배율을 곱한다 → 밴드 비율(=자연색)이 그대로 보존된다.
-    #  ★ 배율 기준을 p99.5(밝은 꼬리)가 아니라 중앙값으로 잡는다 → 정반사·밝은 물체가 있어도
-    #     물이 캄캄해지지 않고, 캡처마다 밝기가 일정하다. (x 순서 [B,G,R,RE,NIR])
-    lum = 0.3 * x[2][v] + 0.6 * x[1][v] + 0.1 * x[0][v]
-    Lmed = float(np.median(lum)) if lum.size else 0.3
-    rgb_scale = 0.5 / max(Lmed, 1e-6)      # 물 밝기를 0.5 근처로
 
     meta = {}
     mp = os.path.join(ROOT, date, "_meta.json")
@@ -129,20 +132,16 @@ def load_capture(date, cid):
 
     rec = {
         "x": np.clip(x / BAND_SCALE, 0, 65535).astype("<u2"),   # (5,H,W) uint16
-        "draft": draft.astype("<f4"),
-        "valid": valid.astype(np.uint8),
+        # 0/255 로 보낸다. 셰이더 uValid 는 R8(UNORM)이라 바이트 1은 1/255=0.004 로 읽혀
+        # `valid < 0.5` 에 걸려 유효 픽셀까지 30%로 어두워졌다(전체 화면이 어둡던 원인).
+        # 255 로 보내면 유효=1.0, 무효=0.0 로 정확히 구분된다.
+        "valid": (valid.astype(np.uint8) * 255),
         "edit": edit,
-        "val": val.astype("<f4"),
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
-            "rgbScale": rgb_scale,
-            "rgbGamma": 1.0 / 1.4,      # 물 장면은 감마<1 로 어두운 영역을 들어올린다
-            "offsets": br.get("offsets", [0.05, 0.10, 0.15]),
-            "baseLevel": br.get("base_level", 0.0),
-            "scumLevel": br.get("scum_level", 0.30),
-            "vmin": br.get("vmin", 0.0), "vmax": br.get("vmax", 0.20),
-            "threshold": br.get("threshold", 0.05),
+            "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계
+            "alpha": br.get("alpha", 0.85),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),
         },
     }
@@ -153,31 +152,31 @@ def load_capture(date, cid):
     return rec
 
 
-def save_capture(date, cid, edit, val, thresh):
-    """edit/val + 임계값 → label.npy + edit.npy.
-
-    ★ 임계값 위 화소만 지수를 갖는다. 나머지는 NaN.
-        label = draft         (draft > thresh)          임계 위 = 지수
-              = NaN           (draft <= thresh)         임계 아래 = 없음
-        label[edit==1] = NaN                            지움
-        label[edit==2] = val                            진하기 조정 (임계 무시하고 남긴다)
-    """
+def save_capture(date, cid, edit, thresh):
+    """edit + NDCI 임계값 → label.npy (uint8 {0,1,255}) + edit.npy."""
     st = os.path.join(ROOT, date, f"IMG_{cid}")
-    draft = np.load(st + "_draft.npy").astype(np.float32)
-    label = np.where(np.isfinite(draft) & (draft > thresh), draft, np.nan).astype(np.float32)
-    label[edit == 1] = np.nan
-    m = edit == 2
-    label[m] = val[m]
-    np.save(st + "_label.npy", label.astype(np.float32))
+    x = np.load(st + "_x.npy").astype(np.float32)
+    valid = np.load(st + "_valid.npy").astype(bool)
+    ndci = _ndci(x)
+
+    label = (ndci > thresh).astype(np.uint8)     # 자동: 임계 위 = 녹조
+    label[edit == 1] = 0                          # 녹조 없음
+    label[edit == 2] = 1                          # 녹조 있음
+    label[edit == 3] = IGNORE                     # 학습 제외
+    label[~valid] = IGNORE                        # 무효 → 제외
+
+    np.save(st + "_label.npy", label.astype(np.uint8))
     np.save(st + "_edit.npy", edit.astype(np.uint8))
     _persist_threshold(date, thresh)
     with _lock:
         _cache.pop((date, cid), None)
-    return {"ok": True, "counts": {str(k): int((edit == k).sum()) for k in (1, 2, 3)}}
+    return {"ok": True, "counts": {
+        "yes": int((label == 1).sum()), "no": int((label == 0).sum()),
+        "ig": int((label == IGNORE).sum())}}
 
 
 def _persist_threshold(date, thresh):
-    """사용자가 조절한 임계값을 그 촬영일 _meta.json 에 저장 → 다음에 열 때 그대로."""
+    """조절한 임계값을 그 촬영일 _meta.json 에 저장 → 다음에 열 때 그대로 (촬영일별)."""
     mp = os.path.join(ROOT, date, "_meta.json")
     try:
         meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
@@ -220,7 +219,7 @@ class H(BaseHTTPRequestHandler):
             if m:
                 return self._json(capture_list(m.group(1)))
 
-            m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/(info|bands|draft|valid|edit|val)", p)
+            m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/(info|bands|valid|edit)", p)
             if m:
                 date, cid, what = m.groups()
                 rec = load_capture(date, cid)
@@ -240,7 +239,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, b"not found", "text/plain")
         date, cid = m.groups()
         q = self.path.split("?", 1)
-        thresh = 0.05
+        thresh = 0.10
         if len(q) > 1:
             mm = re.search(r"thresh=([-\d.]+)", q[1])
             if mm:
@@ -255,10 +254,8 @@ class H(BaseHTTPRequestHandler):
         try:
             info = load_capture(date, cid)["info"]
             H_, W_ = info["h"], info["w"]
-            npx = H_ * W_
-            edit = np.frombuffer(buf[:npx], np.uint8).reshape(H_, W_)
-            val = np.frombuffer(buf[npx:npx + npx * 4], "<f4").reshape(H_, W_)
-            return self._json(save_capture(date, cid, edit.copy(), val.copy(), thresh))
+            edit = np.frombuffer(buf[:H_ * W_], np.uint8).reshape(H_, W_)
+            return self._json(save_capture(date, cid, edit.copy(), thresh))
         except Exception as ex:
             import traceback
             traceback.print_exc()
@@ -287,7 +284,7 @@ def main():
     if not ds:
         raise SystemExit(f"{os.path.abspath(ROOT)} 에 전처리된 촬영일이 없다.\n"
                          f"먼저:  python tools/preprocess.py 20220920 --stride 4")
-    print("녹조 라벨링 웹앱")
+    print("녹조 라벨링 웹앱  —  5밴드 → 녹조 이진(0/1)")
     print("─" * 56)
     for d in ds:
         print(f"  {d['date']}   {d['captures']:3d}캡처   완료 {d['done']:3d}   "
