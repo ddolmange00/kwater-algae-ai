@@ -48,19 +48,104 @@ const S = {
 let RL = null, RR = null;
 
 /* ══════════ 촬영일 ══════════ */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const algaeCls = a => a >= 25 ? 'hi' : a >= 8 ? 'mid' : a >= 1 ? 'lo' : 'no';
+
 async function boot() {
-  const dates = await (await fetch('/api/dates')).json();
+  const [dates, raws] = await Promise.all([
+    fetch('/api/dates').then(r => r.json()).catch(() => []),
+    fetch('/api/raw').then(r => r.json()).catch(() => []),
+  ]);
+
+  /* ① 전처리 끝난 촬영일 — 누르면 바로 라벨링 */
   const list = $('#dateList'); list.innerHTML = '';
   for (const d of dates) {
-    const cls = d.algae >= 25 ? 'hi' : d.algae >= 8 ? 'mid' : d.algae >= 1 ? 'lo' : 'no';
     const el = document.createElement('div');
     el.className = 'date-card';
     el.innerHTML = `<div><div class="d">${d.date}</div>
       <div class="m">${d.captures}캡처 · 라벨 완료 <b>${d.done}</b></div></div>
       <div class="bar"><i style="width:${d.captures ? 100 * d.done / d.captures : 0}%"></i></div>
-      <span class="chip ${cls}">녹조 ${d.algae.toFixed(1)}% · ${d.algae_tag}</span>`;
+      <span class="chip ${algaeCls(d.algae)}">녹조 ${d.algae.toFixed(1)}% · ${d.algae_tag}</span>`;
     el.onclick = () => openDate(d.date);
     list.appendChild(el);
+  }
+  $('#nReady').textContent = dates.length ? `${dates.length}개` : '';
+  $('#secReady').classList.toggle('hidden', !dates.length);
+
+  /* ② 원본 촬영일 — 여기서 전처리를 돌린다 (진행률 표시) */
+  const rl = $('#rawList'); rl.innerHTML = '';
+  for (const r of raws) {
+    const ok = r.preprocessed > 0;
+    const el = document.createElement('div');
+    el.className = 'date-card raw' + (ok ? ' ok' : '');
+    el.innerHTML = `<div class="rawinfo">
+        <div class="d">${r.date}</div>
+        <div class="m">원본 ${r.raw_captures}장 · ${ok
+          ? `전처리됨 <b>${r.preprocessed}</b>캡처` : '전처리 필요'}</div>
+        <div class="prog hidden"><div class="pbar"><i></i></div><div class="ptxt"></div></div>
+      </div>
+      <span class="chip ${algaeCls(r.algae)}">녹조 ${r.algae.toFixed(1)}% · ${r.algae_tag}</span>
+      <button class="pill ${ok ? '' : 'primary'} btn-pre">${ok ? '다시 전처리' : '전처리 시작'}</button>`;
+    el.querySelector('.btn-pre').onclick = e => { e.stopPropagation(); startPre(r.date, el); };
+    rl.appendChild(el);
+    if (r.job && r.job.state === 'running') pollJob(r.date, el);   // 새로고침해도 이어서 표시
+  }
+  $('#nRaw').textContent = raws.length ? `${raws.length}개` : '';
+  $('#secRaw').classList.toggle('hidden', !raws.length);
+
+  const empty = !dates.length && !raws.length;
+  $('#pickEmpty').classList.toggle('hidden', !empty);
+  if (empty) $('#pickEmpty').textContent =
+    '전처리된 데이터도, 원본 촬영일 폴더도 찾지 못했다. webapp 을 --root(결과) · --raw(원본) 경로와 함께 실행할 것.';
+}
+
+async function startPre(date, el) {
+  const btn = el.querySelector('.btn-pre');
+  btn.disabled = true; btn.textContent = '시작 중…';
+  let j;
+  try { j = await fetch(`/api/preprocess/${date}`, { method: 'POST' }).then(r => r.json()); }
+  catch { btn.disabled = false; btn.textContent = '전처리 시작'; return toast('시작 실패'); }
+  if (j.state === 'busy') {
+    toast(j.msg || '다른 전처리가 진행 중이다');
+    btn.disabled = false; btn.textContent = '전처리 시작';
+    return;
+  }
+  pollJob(date, el);
+}
+
+const STAGE = { start: '준비 중', index: '촬영시각으로 캡처 묶는 중', align: '밴드 정합 계산 중',
+  capture: '캡처 처리', done: '완료', error: '오류' };
+
+async function pollJob(date, el) {
+  const wrap = el.querySelector('.prog'), bar = el.querySelector('.pbar'),
+        fill = el.querySelector('.pbar i'), txt = el.querySelector('.ptxt'),
+        btn = el.querySelector('.btn-pre');
+  wrap.classList.remove('hidden');
+  btn.disabled = true; btn.textContent = '전처리 중…';
+  for (;;) {
+    let j;
+    try { j = await fetch(`/api/job/${date}`).then(r => r.json()); }
+    catch { await sleep(900); continue; }
+
+    if (j.state === 'error') {
+      wrap.classList.add('err'); bar.classList.remove('indet'); fill.style.width = '100%';
+      txt.textContent = `오류 — ${j.error || j.msg || ''}`;
+      btn.disabled = false; btn.textContent = '다시 시도';
+      return;
+    }
+    const pct = j.total ? Math.round(100 * j.done / j.total) : null;
+    bar.classList.toggle('indet', pct === null);          // 단계 시작 전엔 불확정 막대
+    fill.style.width = (pct === null ? 100 : pct) + '%';
+    if (j.state === 'done') {
+      bar.classList.remove('indet'); fill.style.width = '100%';
+      txt.textContent = j.msg || '완료';
+      await sleep(800);
+      return boot();                                      // 목록 새로고침 → 라벨링 가능으로 이동
+    }
+    txt.textContent = pct === null
+      ? `${STAGE[j.stage] || '준비 중'}…`
+      : `${STAGE[j.stage] || ''}  ${j.done} / ${j.total}  (${pct}%)`;
+    await sleep(700);
   }
 }
 

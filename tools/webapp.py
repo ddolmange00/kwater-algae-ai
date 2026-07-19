@@ -52,8 +52,98 @@ ALGAE = {
 }
 
 ROOT = "./dataset"
+HERE = os.path.dirname(os.path.abspath(__file__))
+# 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
+RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
+BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
+
 _cache = {}
 _lock = threading.Lock()
+
+# 전처리 작업 상태 {촬영일: {state, stage, done, total, msg, error}}
+_jobs = {}
+_job_lock = threading.Lock()
+
+
+# ────────────────────────── 원본 → 전처리 ──────────────────────────
+def raw_dates():
+    """원본 촬영일 폴더 목록 (5밴드 폴더가 다 있는 것만) + 전처리 진행 상태."""
+    out = []
+    if not os.path.isdir(RAW):
+        return out
+    for d in sorted(os.listdir(RAW)):
+        p = os.path.join(RAW, d)
+        if not os.path.isdir(p) or not all(
+                os.path.isdir(os.path.join(p, b)) for b in BAND_DIRS):
+            continue
+        try:                      # 캡처 수 추정 = Blue 폴더의 tif 개수
+            n = sum(1 for f in os.listdir(os.path.join(p, "Blue"))
+                    if f.lower().endswith(".tif"))
+        except OSError:
+            n = 0
+        done_dir = os.path.join(ROOT, d)
+        pre = 0
+        if os.path.isdir(done_dir):
+            pre = sum(1 for f in os.listdir(done_dir)
+                      if f.startswith("IMG_") and f.endswith("_x.npy"))
+        pct, tag = ALGAE.get(d, (0.0, "?"))
+        out.append({"date": d, "raw_captures": n, "preprocessed": pre,
+                    "algae": pct, "algae_tag": tag, "job": job_status(d)})
+    out.sort(key=lambda r: -r["algae"])
+    return out
+
+
+def job_status(date):
+    with _job_lock:
+        j = _jobs.get(date)
+        return dict(j) if j else {"state": "idle"}
+
+
+def start_job(date):
+    """전처리를 백그라운드 스레드로 시작. 이미 돌고 있으면 그대로 둔다."""
+    with _job_lock:
+        j = _jobs.get(date)
+        if j and j.get("state") == "running":
+            return dict(j)
+        for d, other in _jobs.items():       # 동시에 여러 개 돌리면 디스크·CPU가 엉킨다
+            if d != date and other.get("state") == "running":
+                return {"state": "busy", "msg": f"{d} 전처리가 진행 중이다. 끝난 뒤 다시 시도."}
+        _jobs[date] = {"state": "running", "stage": "start", "done": 0, "total": 0,
+                       "msg": "준비 중…", "error": None}
+
+    def prog(stage, done, total, msg):
+        with _job_lock:
+            j = _jobs.get(date)
+            if j is not None:
+                j.update(stage=stage, done=int(done), total=int(total), msg=str(msg))
+
+    def run():
+        try:
+            sys.path.insert(0, HERE)
+            # 지연 임포트 — 라벨링만 하는 팀원은 cv2/tifffile/PIL 없이도 앱이 뜬다.
+            import preprocess as pp
+            pp.build_one(date, RAW, ROOT, 1, 0, progress=prog)
+            with _job_lock:
+                j = _jobs[date]
+                if j.get("stage") == "error":
+                    j.update(state="error", error=j.get("msg"))
+                else:
+                    j.update(state="done", msg=j.get("msg") or "완료")
+            with _lock:
+                _cache.clear()          # 새 데이터 → 캐시 무효화
+        except ImportError as e:
+            with _job_lock:
+                _jobs[date].update(state="error", error=(
+                    f"전처리에 필요한 패키지가 없다 ({e}).  "
+                    f"명령창에서:  pip install numpy tifffile opencv-python pillow"))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            with _job_lock:
+                _jobs[date].update(state="error", error=str(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return job_status(date)
 
 
 def _ndci(x):
@@ -214,6 +304,12 @@ class H(BaseHTTPRequestHandler):
                 return self._file(p[1:])
             if p == "/api/dates":
                 return self._json(date_dirs())
+            if p == "/api/raw":
+                return self._json(raw_dates())
+
+            mj = re.fullmatch(r"/api/job/(\d+)", p)
+            if mj:
+                return self._json(job_status(mj.group(1)))
 
             m = re.fullmatch(r"/api/captures/(\d+)", p)
             if m:
@@ -234,7 +330,12 @@ class H(BaseHTTPRequestHandler):
             self._send(500, str(ex).encode(), "text/plain")
 
     def do_POST(self):
-        m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/save", self.path.split("?")[0])
+        path = self.path.split("?")[0]
+        mp = re.fullmatch(r"/api/preprocess/(\d+)", path)
+        if mp:
+            return self._json(start_job(mp.group(1)))
+
+        m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/save", path)
         if not m:
             return self._send(404, b"not found", "text/plain")
         date, cid = m.groups()
@@ -272,23 +373,31 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    global ROOT
+    global ROOT, RAW
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="./dataset")
+    ap.add_argument("--root", default="./dataset", help="전처리 결과가 쌓이는 곳")
+    ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
-    ROOT = a.root
+    ROOT, RAW = a.root, a.raw
+    os.makedirs(ROOT, exist_ok=True)
 
-    ds = date_dirs()
-    if not ds:
-        raise SystemExit(f"{os.path.abspath(ROOT)} 에 전처리된 촬영일이 없다.\n"
-                         f"먼저:  python tools/preprocess.py 20220920 --stride 4")
+    # 전처리된 데이터가 없어도 서버는 뜬다 — 앱 첫 화면에서 원본을 골라 전처리할 수 있다.
+    ds, rw = date_dirs(), raw_dates()
     print("녹조 라벨링 웹앱  —  5밴드 → 녹조 이진(0/1)")
     print("─" * 56)
     for d in ds:
-        print(f"  {d['date']}   {d['captures']:3d}캡처   완료 {d['done']:3d}   "
-              f"녹조 {d['algae']:4.1f}%  {d['algae_tag']}")
+        print(f"  [라벨링 가능] {d['date']}  {d['captures']:3d}캡처  완료 {d['done']:3d}  "
+              f"녹조 {d['algae']:4.1f}% {d['algae_tag']}")
+    for r in rw:
+        if not r["preprocessed"]:
+            print(f"  [전처리 필요] {r['date']}  원본 {r['raw_captures']:3d}장  "
+                  f"녹조 {r['algae']:4.1f}% {r['algae_tag']}")
+    if not ds and not rw:
+        print(f"  !! 전처리된 데이터도 원본 폴더도 없다.")
+        print(f"     결과 폴더: {os.path.abspath(ROOT)}")
+        print(f"     원본 폴더: {os.path.abspath(RAW)}")
     url = f"http://127.0.0.1:{a.port}/"
     print("─" * 56)
     print(f"  {url}   (Ctrl+C 로 종료)")

@@ -86,6 +86,35 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
 .bar{height:4px;width:74px;border-radius:3px;background:var(--elev-2);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 
+/* ── 픽커 섹션 (라벨링 가능 / 원본) ── */
+.pick-sec{margin-bottom:24px}
+.pick-h{font-size:10px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;
+  color:var(--txt-3);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.pick-h .pick-n{color:var(--accent-hi);letter-spacing:0}
+.pick-h em{font-style:normal;font-size:10px;font-weight:500;color:var(--txt-3);
+  text-transform:none;letter-spacing:0;margin-left:auto;opacity:.85}
+.pick-empty{font-size:12px;color:var(--txt-3);line-height:1.8;padding:18px;
+  border:1px dashed var(--line-2);border-radius:var(--r);text-align:center}
+
+/* ── 원본 카드 (여기서 전처리) ── */
+.date-card.raw{cursor:default;align-items:center;gap:14px}
+.date-card.raw:hover{transform:none;background:var(--panel);border-color:var(--line)}
+.date-card.raw.ok{border-color:rgba(60,241,92,.22)}
+.rawinfo{flex:1;min-width:0}
+.date-card.raw .chip{margin-left:0}
+.date-card.raw .btn-pre{flex:none}
+
+/* ── 진행률 ── */
+.prog{margin-top:10px}
+.pbar{height:5px;border-radius:3px;background:var(--elev-2);overflow:hidden}
+.pbar i{display:block;height:100%;width:0;border-radius:3px;background:var(--accent);
+  transition:width .3s var(--ease)}
+.pbar.indet i{width:35% !important;animation:indet 1.2s ease-in-out infinite}
+@keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+.ptxt{margin-top:7px;font:11px/1.4 "SF Mono",Consolas,monospace;color:var(--txt-2)}
+.prog.err .pbar i{background:var(--danger);animation:none;width:100% !important}
+.prog.err .ptxt{color:#ff8a84}
+
 /* ══════════ 작업 화면 ══════════ */
 #work{display:flex;flex-direction:column}
 .topbar{height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;flex:none;

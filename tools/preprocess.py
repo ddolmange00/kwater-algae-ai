@@ -41,10 +41,19 @@ ALGAE = {
 }
 
 
-def build_one(date, raw, out_root, stride, limit):
+def build_one(date, raw, out_root, stride, limit, progress=None):
+    """progress(stage, done, total, msg) — 웹앱 진행률 표시용 콜백 (없으면 콘솔만)."""
+    def report(stage, done=0, total=0, msg=""):
+        if progress:
+            try:
+                progress(stage, done, total, msg)
+            except Exception:
+                pass
+
     date_dir = os.path.join(raw, date)
     if not os.path.isdir(date_dir):
         print(f"!! 촬영일 폴더가 없다: {date_dir}")
+        report("error", 0, 0, f"촬영일 폴더가 없다: {date_dir}")
         return
     out_dir = os.path.join(out_root, date)
     os.makedirs(out_dir, exist_ok=True)
@@ -59,17 +68,20 @@ def build_one(date, raw, out_root, stride, limit):
     print(f"\n{'='*60}\n[{date}]  v1 방식 방사보정 전처리   (녹조 {pct}% {tag})\n{'='*60}")
 
     # ① 촬영시각 그룹핑 + 지상 패널 자동 제외 (파일번호 아님 — DATA.md ⑤)
+    report("index", 0, 0, "촬영시각으로 5밴드 묶는 중… (원본 EXIF 읽기)")
     index = m.build_index()
     captures = sorted(k for k, v in index.items() if len(v) == 5)
     print(f"5밴드 완전 캡처: {len(captures)}개")
     if not captures:
         print("!! 5밴드가 매칭된 캡처가 없다. 밴드 폴더/파일명을 확인할 것.")
+        report("error", 0, 0, "5밴드가 매칭된 캡처가 없다. 밴드 폴더/파일명을 확인할 것.")
         return
 
     # ② 밴드 매칭 검사 (메타 BandName ↔ 파일명 끝숫자)
     m.check_bands(index)
 
     # ③ 정합 워프 추정 (질감 있는 캡처 중앙값 → 전 캡처 공용)
+    report("align", 0, 0, f"밴드 정합(렌즈 오프셋) 계산 중… · 캡처 {len(captures)}개")
     m.estimate_warps(index, captures)
 
     if stride > 1:
@@ -109,14 +121,17 @@ def build_one(date, raw, out_root, stride, limit):
                 rng = np.random.RandomState(0)
                 pool.append(v[rng.choice(v.size, min(v.size, 20000), replace=False)])
             ok += 1
+            report("capture", i, len(captures), f"{img} 처리 중")
             if i % 20 == 0 or i == len(captures):
                 print(f"  [{i}/{len(captures)}] {img}  물 {100*w.mean():5.1f}%  "
                       f"({time.time()-t0:.0f}s)")
         except Exception as e:
             print(f"  [오류] {img}: {e}")
+            report("capture", i, len(captures), f"{img} 건너뜀 ({e})")
 
     if not ok:
         print("!! 처리된 캡처가 없다.")
+        report("error", 0, 0, "처리된 캡처가 없다 (보정 메타 확인 필요)")
         return
 
     # ⑤ 붓 기본값 — 팀 NDCI 스케일 (히트맵 0~0.30, 후보 임계 0.10)
@@ -144,6 +159,7 @@ def build_one(date, raw, out_root, stride, limit):
     print(f"\n[완료] {date}  {ok}캡처  {time.time()-t0:.0f}s  {sz/1e9:.2f}GB → {out_dir}")
     print(f"  NDCI(물)  p50 {q[50]:+.3f}  p90 {q[90]:+.3f}  p99 {q[99]:+.3f}")
     print(f"다음:  python tools/webapp.py --root {out_root}")
+    report("done", ok, ok, f"완료 · {ok}캡처 · {sz/1e9:.2f}GB")
 
 
 def main():
