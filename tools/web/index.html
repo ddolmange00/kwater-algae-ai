@@ -23,26 +23,26 @@
 
   <header class="topbar">
     <button class="icon-btn" id="btnBack" title="촬영일 선택">
-      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
     <div class="title">
       <div class="t1" id="capName">—</div>
       <div class="t2"><span id="dateName">—</span> · <span id="capIdx">—</span></div>
     </div>
     <div class="nav-group">
       <button class="pill ghost" id="btnPrev" title="이전 (←)">
-        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
       <button class="pill ghost" id="btnNext" title="다음 (→)">
-        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
     </div>
     <div class="spacer"></div>
     <div class="badge" id="dirtyBadge">저장됨</div>
-    <button class="pill ghost" id="btnUndo" title="되돌리기 (Ctrl+Z)">↶</button>
-    <button class="pill ghost" id="btnRedo" title="다시 (Ctrl+Shift+Z)">↷</button>
+    <button class="icon-btn" id="btnUndo" title="되돌리기 (Ctrl+Z)">
+      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button>
+    <button class="icon-btn" id="btnRedo" title="다시 (Ctrl+Shift+Z)">
+      <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button>
     <button class="pill primary" id="btnSave" title="저장 (Ctrl+S)">저장</button>
     <button class="icon-btn" id="btnHelp" title="도움말 (?)">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/>
-        <path d="M9.5 9a2.5 2.5 0 115 .5c0 1.5-2.5 1.7-2.5 3.5"/>
-        <circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg></button>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
   </header>
 
   <div class="body">
@@ -50,27 +50,27 @@
     <!-- 도구 레일 -->
     <nav class="rail" id="rail">
       <button class="rtool" data-t="hand" title="손 — 끌어서 화면 이동 (H · Space)">
-        <svg viewBox="0 0 24 24"><path d="M8 11V6.5a1.5 1.5 0 013 0V11m0-1.5V5a1.5 1.5 0 013 0v5m0-3a1.5 1.5 0 013 0v6c0 3.3-2.5 6-6 6-2 0-3.4-.8-4.5-2L7 15c-.8-1-1.6-2-2.3-2.7-.6-.7-.5-1.6.2-2.1.6-.4 1.4-.3 2 .2L8 11"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M8 13.5V6a1.5 1.5 0 0 1 3 0v5.5"/><path d="M11 12V4.5a1.5 1.5 0 0 1 3 0V12"/><path d="M14 12V6.5a1.5 1.5 0 0 1 3 0V13"/><path d="M17 8.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-1.5a7 7 0 0 1-5-2.1l-3.4-3.5a1.6 1.6 0 0 1 2.3-2.3L8 13.5"/></svg>
         <em>손</em></button>
       <div class="rail-sep"></div>
       <button class="rtool on" data-t="brush" title="붓 — 자유롭게 칠한다 (B)">
-        <svg viewBox="0 0 24 24"><path d="M4 20c0-3 2-4 4-4 2 0 3 1 3 3s-2 3-4 3c-2 0-3-1-3-2z"/><path d="M9 15L18 4a2 2 0 013 3l-11 9"/></svg>
+        <svg viewBox="0 0 24 24"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.02 3.02 0 0 0-3-3.02Z"/></svg>
         <em>붓</em></button>
       <button class="rtool" data-t="fill" title="페인트 통 — 경계로 둘러싸인 안쪽을 한 번에 채운다 (K)">
-        <svg viewBox="0 0 24 24"><path d="M6 3l9 9-6.5 6.5a2 2 0 01-2.8 0L2 14.3a2 2 0 010-2.8L8.5 5"/><path d="M6 3l3 3"/><path d="M19.5 14c1 1.6 1.5 2.6 1.5 3.4a1.6 1.6 0 01-3.2 0c0-.8.5-1.8 1.5-3.4z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
         <em>채우기</em></button>
       <button class="rtool" data-t="lasso" title="올가미 — 자유 형태로 감싼다 (L)">
-        <svg viewBox="0 0 24 24"><path d="M12 4c4.4 0 8 2.5 8 5.5S16.4 15 12 15c-1.6 0-3.1-.3-4.3-.9"/><path d="M7 14c-1.2 1-1 3 .5 3.5"/><path d="M7.5 17.5c0 1.5-1 2.5-2 2.5"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><path d="M5 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>
         <em>올가미</em></button>
       <button class="rtool" data-t="poly" title="다각형 — 점을 찍어 잇는다. 더블클릭·Enter 로 닫기 (P)">
-        <svg viewBox="0 0 24 24"><path d="M12 3l8 6-3 10H7L4 9z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
         <em>다각형</em></button>
       <button class="rtool" data-t="rect" title="사각형 — 끌어서 한 번에 (M)">
-        <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
         <em>사각형</em></button>
       <div class="rail-sep"></div>
       <button class="rtool" id="btnFit" title="전체보기 (F)">
-        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
         <em>전체</em></button>
     </nav>
 

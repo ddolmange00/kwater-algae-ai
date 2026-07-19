@@ -118,7 +118,9 @@ function buildCapList() {
   });
   const done = S.caps.filter(c => c.done).length;
   $('#sideProg').textContent = `${done} / ${S.caps.length}`;
-  el.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  // 선택 캡처를 목록 '안에서만' 스크롤 (scrollIntoView 는 패널 전체를 밀어 붓 팔레트를 가린다)
+  const on = el.querySelector('.on');
+  if (on) el.scrollTop = Math.max(0, on.offsetTop - el.clientHeight / 2 + on.offsetHeight / 2);
 }
 
 /* ══════════ 렌더 ══════════ */
