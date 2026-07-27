@@ -65,6 +65,31 @@ _jobs = {}
 _job_lock = threading.Lock()
 
 
+# ────────────────────────── 설정 (원본 폴더 기억) ──────────────────────────
+# 앱에서 고른 원본 폴더를 다음 실행에도 그대로 쓰도록 ROOT(결과 폴더, git 제외)에 남긴다.
+def _config_path():
+    return os.path.join(ROOT, "_labeler.json")
+
+
+def _load_config():
+    try:
+        with open(_config_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_config(**kv):
+    cfg = _load_config()
+    cfg.update(kv)
+    try:
+        os.makedirs(ROOT, exist_ok=True)
+        with open(_config_path(), "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
 # ────────────────────────── 원본 → 전처리 ──────────────────────────
 def raw_dates():
     """원본 촬영일 폴더 목록 (5밴드 폴더가 다 있는 것만) + 전처리 진행 상태."""
@@ -91,6 +116,44 @@ def raw_dates():
                     "algae": pct, "algae_tag": tag, "job": job_status(d)})
     out.sort(key=lambda r: -r["algae"])
     return out
+
+
+def set_raw(path):
+    """앱에서 고른 원본 폴더로 바꾼다. 유효하면 다음 실행에도 쓰도록 기억한다."""
+    global RAW
+    p = os.path.abspath(os.path.expanduser(str(path or "").strip().strip('"')))
+    if not path or not str(path).strip():
+        return {"ok": False, "error": "폴더 경로가 비어 있다."}
+    if not os.path.isdir(p):
+        return {"ok": False, "error": f"폴더를 찾을 수 없다: {p}"}
+    RAW = p
+    _save_config(raw=p)
+    dates = raw_dates()
+    return {"ok": True, "raw": p, "dates": dates, "warn": (
+        None if dates else
+        "이 폴더 안에서 날짜 폴더(20220812 …)를 찾지 못했다. 상위/하위 폴더인지 확인할 것.")}
+
+
+def browse_folder():
+    """OS 폴더 선택 창을 띄운다 (별도 프로세스의 tkinter). 취소하면 빈 경로."""
+    code = (
+        "import sys, tkinter as tk\n"
+        "from tkinter import filedialog\n"
+        "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+        "p = filedialog.askdirectory(title='원본 촬영일 폴더 선택',\n"
+        "    initialdir=(sys.argv[1] if len(sys.argv) > 1 else ''))\n"
+        "r.destroy()\n"
+        "sys.stdout.buffer.write((p or '').encode('utf-8'))\n"
+    )
+    init = RAW if os.path.isdir(RAW) else ""
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}   # 콘솔 창 안 뜨게
+    try:
+        import subprocess
+        r = subprocess.run([sys.executable, "-c", code, init],
+                           capture_output=True, timeout=300, **kw)
+        return {"path": r.stdout.decode("utf-8", "replace").strip()}
+    except Exception as e:
+        return {"error": f"폴더 창을 열 수 없다 ({e}). 경로를 직접 붙여넣을 것."}
 
 
 def job_status(date):
@@ -306,6 +369,9 @@ class H(BaseHTTPRequestHandler):
                 return self._json(date_dirs())
             if p == "/api/raw":
                 return self._json(raw_dates())
+            if p == "/api/config":
+                return self._json({"raw": RAW, "root": ROOT,
+                                   "raw_exists": os.path.isdir(RAW)})
 
             mj = re.fullmatch(r"/api/job/(\d+)", p)
             if mj:
@@ -329,11 +395,30 @@ class H(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send(500, str(ex).encode(), "text/plain")
 
+    def _read_body(self):
+        n = int(self.headers.get("Content-Length", 0))
+        buf = b""
+        while len(buf) < n:
+            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
     def do_POST(self):
         path = self.path.split("?")[0]
         mp = re.fullmatch(r"/api/preprocess/(\d+)", path)
         if mp:
             return self._json(start_job(mp.group(1)))
+
+        if path == "/api/browse":                     # OS 폴더 선택 창
+            return self._json(browse_folder())
+        if path == "/api/raw":                        # 원본 폴더 바꾸기 (앱에서 고름)
+            try:
+                data = json.loads(self._read_body() or b"{}")
+            except Exception:
+                data = {}
+            return self._json(set_raw(data.get("path", "")))
 
         m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/save", path)
         if not m:
@@ -380,8 +465,18 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
-    ROOT, RAW = a.root, a.raw
+    default_raw = RAW
+    ROOT = a.root
     os.makedirs(ROOT, exist_ok=True)
+
+    # 원본 폴더: --raw 로 명시하면 그게 우선, 아니면 앱에서 고른 걸 기억(_labeler.json).
+    cfg = _load_config()
+    if a.raw != default_raw:
+        RAW = a.raw
+    elif cfg.get("raw") and os.path.isdir(cfg["raw"]):
+        RAW = cfg["raw"]
+    else:
+        RAW = a.raw
 
     # 전처리된 데이터가 없어도 서버는 뜬다 — 앱 첫 화면에서 원본을 골라 전처리할 수 있다.
     ds, rw = date_dirs(), raw_dates()

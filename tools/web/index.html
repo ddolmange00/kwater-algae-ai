@@ -15,6 +15,17 @@
     <p class="sub">5밴드로 <b>녹조 있다/없다</b>를 배우게 할 정답을 만든다.<br>
       물의 녹조 유무는 <b>NDCI 임계값</b>이 자동으로 정하고, 사람은 <b>경계·육지·놓친 곳</b>만 칠한다.</p>
 
+    <section class="pick-sec" id="rawPicker">
+      <h2 class="pick-h">원본 폴더 <em>날짜 폴더(20220812 …)들이 들어있는 폴더를 고른다</em></h2>
+      <div class="raw-picker">
+        <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
+               placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
+        <button class="pill" id="btnBrowse">폴더 찾기…</button>
+        <button class="pill primary" id="btnApplyRaw">적용</button>
+      </div>
+      <p class="mini raw-note" id="rawPathNote"></p>
+    </section>
+
     <section class="pick-sec hidden" id="secReady">
       <h2 class="pick-h">라벨링 가능 <span class="pick-n" id="nReady"></span></h2>
       <div id="dateList" class="date-list"></div>

@@ -93,10 +93,55 @@ async function boot() {
   $('#nRaw').textContent = raws.length ? `${raws.length}개` : '';
   $('#secRaw').classList.toggle('hidden', !raws.length);
 
+  /* ③ 원본 폴더 — 현재 경로 표시 + 상태 안내 */
+  let cfg = {};
+  try { cfg = await fetch('/api/config').then(r => r.json()); } catch {}
+  const inp = $('#rawPath'), note = $('#rawPathNote');
+  if (cfg.raw && document.activeElement !== inp) inp.value = cfg.raw;
+  note.classList.remove('ok', 'warn');
+  if (raws.length) {
+    note.classList.add('ok');
+    note.textContent = `이 폴더에서 촬영일 ${raws.length}개를 찾았다.`;
+  } else if (cfg.raw_exists) {
+    note.classList.add('warn');
+    note.textContent = '이 폴더 안에 날짜 폴더(20220812 …)가 없다 — 상위/하위 폴더인지 확인할 것.';
+  } else {
+    note.textContent = '[폴더 찾기]로 원본 폴더를 고르거나 경로를 붙여넣고 [적용]을 누른다.';
+  }
+
   const empty = !dates.length && !raws.length;
   $('#pickEmpty').classList.toggle('hidden', !empty);
   if (empty) $('#pickEmpty').textContent =
-    '전처리된 데이터도, 원본 촬영일 폴더도 찾지 못했다. webapp 을 --root(결과) · --raw(원본) 경로와 함께 실행할 것.';
+    '전처리된 데이터도, 원본 촬영일 폴더도 없다. 위 [원본 폴더]에서 폴더를 고르면 여기서 바로 전처리할 수 있다.';
+}
+
+/* ══════════ 원본 폴더 고르기 ══════════ */
+async function applyRaw(path) {
+  path = (path != null ? path : $('#rawPath').value).trim();
+  if (!path) return toast('폴더 경로를 입력하거나 [폴더 찾기]로 고를 것');
+  const btn = $('#btnApplyRaw'); btn.disabled = true;
+  let j;
+  try {
+    j = await fetch('/api/raw', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    }).then(r => r.json());
+  } catch { btn.disabled = false; return toast('요청 실패'); }
+  btn.disabled = false;
+  if (!j.ok) return toast(j.error || '폴더를 열 수 없다');
+  toast(j.warn || `원본 폴더 적용 — 촬영일 ${j.dates.length}개`);
+  boot();
+}
+
+async function browseRaw() {
+  const btn = $('#btnBrowse'), old = btn.textContent;
+  btn.disabled = true; btn.textContent = '창 여는 중…';
+  try {
+    const j = await fetch('/api/browse', { method: 'POST' }).then(r => r.json());
+    if (j.error) toast(j.error);
+    else if (j.path) { $('#rawPath').value = j.path; await applyRaw(j.path); }
+  } catch { toast('폴더 창을 열 수 없다 — 경로를 직접 붙여넣을 것'); }
+  finally { btn.disabled = false; btn.textContent = old; }
 }
 
 async function startPre(date, el) {
@@ -626,6 +671,12 @@ function buildUI() {
     if (S.dirty) await save(true);
     $('#work').classList.add('hidden'); $('#picker').classList.remove('hidden'); boot();
   };
+  $('#btnBrowse').onclick = browseRaw;
+  $('#btnApplyRaw').onclick = () => applyRaw();
+  $('#rawPath').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); applyRaw(); }
+  });
+
   $('#btnHelp').onclick = () => $('#help').classList.remove('hidden');
   $('#btnHelpClose').onclick = () => $('#help').classList.add('hidden');
   $('#help').onclick = e => { if (e.target.id === 'help') $('#help').classList.add('hidden'); };
