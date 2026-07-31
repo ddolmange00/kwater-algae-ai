@@ -5,17 +5,34 @@
 # 추적할 항목만 예외 허용
 !/.gitignore
 !/README.md
+!/*.bat
+!/DATA.md
 !/requirements.txt
 !/pyproject.toml
 !/greenalgae/
+!/tools/
 !/scripts/
 !/notebooks/
 !/configs/
 !/docs/
 !/results/
 
+# v1/ — 팀 전처리 + 두 화면 라벨러 (독립 도구). 코드·README 는 추적, 데이터는 제외.
+!/v1/
+# v1 안의 대용량 데이터는 추적 안 함 (build_dataset.py 로 언제든 재생성).
+/v1/dataset/
+/v1/labeling_kit/
+
+# 캡처 매니페스트 — "이 5개 파일이 한 캡처다" (촬영시각 매칭 결과).
+# 원본은 안 건드리고 이 CSV 로 고정한다. 작고, 감사·재현에 필수라 추적한다. (DATA.md ⑤)
+!/manifests/
+
+# data/ 는 위 /* 에 의해 통째로 제외된다 (원본 + 팀원 인계자료 ~77GB).
+# 구성·출처는 DATA.md 참고. data/ 안의 PENDING.md 는 로컬 메모라 추적하지 않는다.
+
 # 코드 폴더 내부의 캐시·체크포인트·산출물은 제외
 __pycache__/
+*.egg-info/
 *.pyc
 *.pyo
 *.pt

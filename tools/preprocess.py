@@ -1,0 +1,178 @@
+# -*- coding: utf-8 -*-
+r"""전처리 (v1 팀 방식으로 통일) — raw 5밴드 TIFF → 라벨링/학습 재료.
+
+    python tools/preprocess.py 20220831 --out ./dataset --stride 4
+
+방사보정·밴드정합·지수는 전부 `tools/make_algae_labels.py`(팀 검증 전처리)의 함수를
+그대로 호출한다 → 팀 학습 데이터와 100% 같은 파이프라인이다.
+
+    방사보정  to_reflectance : ρ = (BandSensitivity/게인)·(DN−BlackLevel)/노출 / DLS · 1e-5
+    밴드정합  estimate_warps : Green 기준 위상상관+ECC, 질감 캡처 중앙값 → 전 캡처 공용, crop 40px
+    지수      indices        : NDWI=(G−NIR)/(G+NIR) 물마스크 · NDCI=(RE−R)/(RE+R)  (평활 없음)
+
+출력  <out>/<date>/IMG_XXXX_x.npy       float16 (5,H,W)  반사율 [Blue,Green,Red,RedEdge,NIR]
+                   IMG_XXXX_draft.npy   float32 (H,W)    NDCI. 물 아님 = NaN
+                   IMG_XXXX_valid.npy   bool    (H,W)    유효 화소 (정합 crop·무효 제외)
+      <out>/<date>/_meta.json           붓 기본값 · 방식 기록
+
+라벨링 앱(tools/webapp.py)과 학습(greenalgae/)은 이 포맷만 읽는다.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import make_algae_labels as m   # 팀 전처리 (방사보정·정합·지수) — 그대로 재사용
+
+# 원본 데이터 기본 경로 (프로젝트 루트의 촬영일 폴더). --raw 로 덮어쓸 수 있다.
+DEFAULT_RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
+
+# 촬영일별 녹조 강도 (참고용 · K-water greenalgae.tif 기준)
+ALGAE = {
+    "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
+    "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
+    "20221019": (8.9, "약함"), "20221005": (5.7, "약함"), "20220819": (2.0, "약함"),
+    "20221021": (0.7, "없음"), "20220812": (0.3, "없음"), "20221017": (0.1, "없음"),
+}
+
+
+def build_one(date, raw, out_root, stride, limit, progress=None):
+    """progress(stage, done, total, msg) — 웹앱 진행률 표시용 콜백 (없으면 콘솔만)."""
+    def report(stage, done=0, total=0, msg=""):
+        if progress:
+            try:
+                progress(stage, done, total, msg)
+            except Exception:
+                pass
+
+    date_dir = os.path.join(raw, date)
+    if not os.path.isdir(date_dir):
+        print(f"!! 촬영일 폴더가 없다: {date_dir}")
+        report("error", 0, 0, f"촬영일 폴더가 없다: {date_dir}")
+        return
+    out_dir = os.path.join(out_root, date)
+    os.makedirs(out_dir, exist_ok=True)
+
+    # 팀 모듈의 밴드 폴더 경로만 이 날짜의 절대경로로 덮어쓴다 (전처리 동작은 원본 그대로)
+    m.FOLDERS = {name: os.path.join(date_dir, folder)
+                 for name, folder in {"Blue": "Blue", "Green": "Green", "Red": "Red",
+                                      "RedEdge": "Rededge", "NIR": "Nir"}.items()}
+    m.ALIGN = True
+
+    pct, tag = ALGAE.get(date, (float("nan"), "?"))
+    print(f"\n{'='*60}\n[{date}]  v1 방식 방사보정 전처리   (녹조 {pct}% {tag})\n{'='*60}")
+
+    # ① 촬영시각 그룹핑 + 지상 패널 자동 제외 (파일번호 아님 — DATA.md ⑤)
+    report("index", 0, 0, "촬영시각으로 5밴드 묶는 중… (원본 EXIF 읽기)")
+    index = m.build_index()
+    captures = sorted(k for k, v in index.items() if len(v) == 5)
+    print(f"5밴드 완전 캡처: {len(captures)}개")
+    if not captures:
+        print("!! 5밴드가 매칭된 캡처가 없다. 밴드 폴더/파일명을 확인할 것.")
+        report("error", 0, 0, "5밴드가 매칭된 캡처가 없다. 밴드 폴더/파일명을 확인할 것.")
+        return
+
+    # ② 밴드 매칭 검사 (메타 BandName ↔ 파일명 끝숫자)
+    m.check_bands(index)
+
+    # ③ 정합 워프 추정 (질감 있는 캡처 중앙값 → 전 캡처 공용)
+    report("align", 0, 0, f"밴드 정합(렌즈 오프셋) 계산 중… · 캡처 {len(captures)}개")
+    m.estimate_warps(index, captures)
+
+    if stride > 1:
+        captures = captures[::stride]
+        print(f"[stride {stride}] → {len(captures)}개 처리 (프레임 중첩 70~80%)")
+    if limit:
+        captures = captures[:limit]
+        print(f"[limit] 앞 {len(captures)}개만")
+
+    # ④ 캡처별: DN→반사율 + Green기준 정합 + 40px crop → 지수 → 우리 포맷 저장
+    t0 = time.time()
+    ok, pool = 0, []
+    for i, img in enumerate(captures, 1):
+        try:
+            refl = m.load_capture(index, img)
+            if refl is None:
+                print(f"  [건너뜀] {img}: 밴드/보정 메타 불완전")
+                continue
+            _, water, ndci = m.indices(refl)
+
+            # _x : 반사율 스택 [Blue, Green, Red, RedEdge, NIR] — 셰이더/학습 밴드순서
+            stack = np.stack([refl[b] for b in m.BANDS]).astype(np.float32)
+            valid = (stack.min(0) > 0) & np.all(np.isfinite(stack), 0)
+
+            # _draft : NDCI. 물 & 유효 화소만, 나머지는 NaN(= 녹조 아님)
+            ndci = np.clip(ndci, -1.0, 1.0)
+            draft = np.where(water & valid, ndci, np.nan).astype(np.float32)
+
+            base = os.path.join(out_dir, f"IMG_{img.split('_')[-1]}")
+            np.save(base + "_x.npy", stack.astype(np.float16))
+            np.save(base + "_draft.npy", draft)
+            np.save(base + "_valid.npy", valid)
+
+            w = np.isfinite(draft)
+            if w.any():
+                v = draft[w]
+                rng = np.random.RandomState(0)
+                pool.append(v[rng.choice(v.size, min(v.size, 20000), replace=False)])
+            ok += 1
+            report("capture", i, len(captures), f"{img} 처리 중")
+            if i % 20 == 0 or i == len(captures):
+                print(f"  [{i}/{len(captures)}] {img}  물 {100*w.mean():5.1f}%  "
+                      f"({time.time()-t0:.0f}s)")
+        except Exception as e:
+            print(f"  [오류] {img}: {e}")
+            report("capture", i, len(captures), f"{img} 건너뜀 ({e})")
+
+    if not ok:
+        print("!! 처리된 캡처가 없다.")
+        report("error", 0, 0, "처리된 캡처가 없다 (보정 메타 확인 필요)")
+        return
+
+    # ⑤ 붓 기본값 — 팀 NDCI 스케일 (히트맵 0~0.30, 후보 임계 0.10)
+    allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
+    q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
+    meta = {
+        "date": date, "captures": ok, "source": "tools/make_algae_labels.py (v1 팀 방식)",
+        "method": {
+            "radiometric": "BandSensitivity 상대보정 · DLS SpectralIrradiance · GLOBAL_SCALE 1e-5",
+            "align": f"Green 기준 위상상관+ECC · crop {m.ALIGN_CROP}px",
+            "ndci_smooth": "없음 (팀 방식)",
+        },
+        "ndci_water": {f"p{p}": q[p] for p in q},
+        "brush": {
+            "offsets": [0.05, 0.10, 0.15],
+            "base_level": q[50],
+            "scum_level": q[99],
+            "vmin": 0.0, "vmax": 0.30, "threshold": 0.10,
+        },
+    }
+    json.dump(meta, open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=2)
+
+    sz = sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir))
+    print(f"\n[완료] {date}  {ok}캡처  {time.time()-t0:.0f}s  {sz/1e9:.2f}GB → {out_dir}")
+    print(f"  NDCI(물)  p50 {q[50]:+.3f}  p90 {q[90]:+.3f}  p99 {q[99]:+.3f}")
+    print(f"다음:  python tools/webapp.py --root {out_root}")
+    report("done", ok, ok, f"완료 · {ok}캡처 · {sz/1e9:.2f}GB")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="raw 5밴드 TIFF → 라벨링/학습 재료 (v1 팀 방식)")
+    ap.add_argument("dates", nargs="+", help="촬영일 (예: 20220831 20220916)")
+    ap.add_argument("--raw", default=DEFAULT_RAW, help="원본 촬영일 폴더들이 있는 경로")
+    ap.add_argument("--out", default="./dataset", help="출력 루트 (기본 ./dataset)")
+    ap.add_argument("--stride", type=int, default=1, help="N장마다 1장. 프레임 중첩 70~80%%라 3~4 권장")
+    ap.add_argument("--limit", type=int, default=0, help="테스트: 앞 N개만")
+    a = ap.parse_args()
+    for d in a.dates:
+        build_one(d, a.raw, a.out, a.stride, a.limit)
+
+
+if __name__ == "__main__":
+    main()

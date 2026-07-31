@@ -1,73 +1,176 @@
 # -*- coding: utf-8 -*-
-"""학습 데이터셋 로더.
+"""정답 .npy 로더 (docs/DESIGN.md §2·§3).  ※ 수식 코드 없음 — 저장된 정답만 읽는다.
 
-`IMG_XXXX.npz` 는 다음을 담는다:
-  - x   : 5밴드 raw DN, uint16, (5, H, W)  [B, G, R, RedEdge, NIR]
-  - y   : 녹조지수 라벨, float16, (H, W)   (육지 = NaN)
-  - cal : 밴드 경량보정 계수, float32, (5, 2)  [BlackLevel, ExposureTime*gain]
+캡처 하나당:
 
-입력은 밴드 경량 방사보정 rad=(DN-BL)/(exp*gain) 후 SCALE로 [0,~1] 정규화하여
-밴드 게인차를 제거한다. 학습 시 랜덤 패치 크롭 + 뒤집기/90도 회전 증강.
+    IMG_XXXX_x.npy       float16/32 (5, H, W)  반사율 [Blue, Green, Red, RedEdge, NIR]
+    IMG_XXXX_valid.npy   bool       (H, W)     False = 신뢰 불가 (정합 가장자리 등)
+    IMG_XXXX_label.npy   uint8      (H, W)     0=녹조없음 · 1=녹조있음 · 255=학습제외(ignore)
+
+학습 타깃:
+    y    = (label == 1)               녹조 이진
+    mask = valid & (label != 255)     여기서만 손실·평가 (§5)
 """
 import glob
 import os
-from typing import List, Optional
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-SCALE = 3.0e7   # 보정 radiance를 대략 [0,1] 범위로 (BatchNorm이 잔여 스케일 처리)
+IGNORE = 255
 
 
-def normalize(raw: np.ndarray, cal: np.ndarray) -> np.ndarray:
-    """raw DN (5,H,W) + cal (5,2) → 정규화 입력 (5,H,W) float32."""
-    rad = (raw.astype(np.float32) - cal[:, 0][:, None, None]) / cal[:, 1][:, None, None]
-    return np.clip(rad / SCALE, 0.0, 4.0).astype(np.float32)
+# ────────────────────────────── 파일 ──────────────────────────────
+def find_captures(root: str) -> List[str]:
+    return sorted(glob.glob(os.path.join(root, "**", "IMG_*_x.npy"), recursive=True))
 
 
+def sibling(x_path: str, kind: str) -> str:
+    return x_path[: -len("_x.npy")] + f"_{kind}.npy"
+
+
+def date_of(x_path: str) -> str:
+    return os.path.basename(os.path.dirname(x_path))
+
+
+def split_by_date(files: Sequence[str], val_dates: Sequence[str], test_dates: Sequence[str]):
+    """날짜 단위 분할 (docs/DESIGN.md §8). 무작위 분할 금지."""
+    val_dates, test_dates = set(val_dates), set(test_dates)
+    tr, va, te = [], [], []
+    for f in files:
+        d = date_of(f)
+        (te if d in test_dates else va if d in val_dates else tr).append(f)
+    return tr, va, te
+
+
+# ────────────────────────── 채널 표준화 ──────────────────────────
+def compute_stats(files: Sequence[str], max_files: Optional[int] = None
+                  ) -> Tuple[np.ndarray, np.ndarray]:
+    """채널별 mean/std. **학습 날짜에서만·valid 픽셀만** (docs/DESIGN.md §8).
+    체크포인트에 저장해 추론 때 그대로 재사용한다."""
+    use = files if max_files is None else files[:max_files]
+    if not use:
+        raise ValueError("stats를 계산할 파일이 없다")
+    n = np.zeros(5, np.float64); s = np.zeros(5, np.float64); ss = np.zeros(5, np.float64)
+    for f in use:
+        x = np.load(f, mmap_mode="r")
+        v = np.asarray(np.load(sibling(f, "valid"), mmap_mode="r"), bool)
+        for c in range(5):
+            xc = np.asarray(x[c], np.float64)[v]
+            n[c] += xc.size; s[c] += xc.sum(); ss[c] += (xc ** 2).sum()
+    mean = s / np.maximum(n, 1)
+    std = np.sqrt(np.maximum(ss / np.maximum(n, 1) - mean ** 2, 1e-12))
+    return mean.astype(np.float32), std.astype(np.float32)
+
+
+# ────────────────────────────── Dataset ──────────────────────────────
 class GreenAlgaeSet(Dataset):
-    def __init__(self, root: str, patch: Optional[int] = 256, train: bool = True,
-                 files: Optional[List[str]] = None):
-        self.files = files if files is not None else sorted(glob.glob(os.path.join(root, "IMG_*.npz")))
+    """정답 .npy → (x, y, mask).
+
+    패치 샘플링 (docs/DESIGN.md §11):
+        50% 녹조 중심 · 30% 하드 네거티브 중심 · 20% 완전 랜덤
+    하드 네거티브 풀은 학습 루프가 매 에폭 **학습셋** 예측에서 채워 넣는다.
+    """
+
+    def __init__(self, files: Sequence[str], stats: Tuple[np.ndarray, np.ndarray],
+                 patch: Optional[int] = 512, train: bool = True,
+                 patches_per_image: int = 8, p_pos: float = 0.5, p_hard: float = 0.3,
+                 seed: int = 0):
+        self.files = list(files)
+        self.mean = np.asarray(stats[0], np.float32).reshape(5, 1, 1)
+        self.std = np.maximum(np.asarray(stats[1], np.float32), 1e-6).reshape(5, 1, 1)
         self.patch = patch
         self.train = train
+        self.ppi = max(1, patches_per_image) if train else 1
+        self.p_pos, self.p_hard = p_pos, p_hard
+        self.rng = np.random.RandomState(seed)
+        self._pos: Dict[int, np.ndarray] = {}
+        self._hard: Dict[int, np.ndarray] = {}
 
     def __len__(self) -> int:
-        return len(self.files)
+        return len(self.files) * self.ppi
 
-    def __getitem__(self, i: int):
-        d = np.load(self.files[i])
-        x = normalize(d["x"], d["cal"].astype(np.float32))   # (5,H,W)
-        y = d["y"].astype(np.float32)                        # (H,W), NaN=육지
-        mask = np.isfinite(y).astype(np.float32)             # 1=물
-        y = np.nan_to_num(y, nan=0.0)
+    def set_hard_negatives(self, pools: Dict[int, np.ndarray]) -> None:
+        self._hard = {k: np.asarray(v, np.int32) for k, v in pools.items() if len(v)}
 
-        _, H, W = x.shape
+    def _load(self, i: int):
+        f = self.files[i]
+        lp = sibling(f, "label")
+        if not os.path.exists(lp):
+            raise FileNotFoundError(
+                f"라벨이 없다: {lp}\n  라벨링 후 label.npy(uint8 {{0,1,255}})가 있어야 학습한다.")
+        x = np.load(f, mmap_mode="r")
+        label = np.load(lp, mmap_mode="r")
+        valid = np.load(sibling(f, "valid"), mmap_mode="r")
+        return x, label, valid
+
+    def _positives(self, i: int) -> np.ndarray:
+        """녹조(label==1) 좌표 서브샘플 (최대 4096). 없으면 (0,2)."""
+        if i in self._pos:
+            return self._pos[i]
+        _, label, _ = self._load(i)
+        ys, xs = np.nonzero(np.asarray(label) == 1)
+        if len(ys) > 4096:
+            k = self.rng.choice(len(ys), 4096, replace=False)
+            ys, xs = ys[k], xs[k]
+        self._pos[i] = np.stack([ys, xs], 1).astype(np.int32)
+        return self._pos[i]
+
+    def _pick_center(self, i: int, H: int, W: int):
+        r = self.rng.rand()
+        if r < self.p_pos:
+            pos = self._positives(i)
+            if len(pos):
+                return tuple(pos[self.rng.randint(len(pos))])
+        elif r < self.p_pos + self.p_hard:
+            hard = self._hard.get(i)
+            if hard is not None and len(hard):
+                return tuple(hard[self.rng.randint(len(hard))])
+        return self.rng.randint(H), self.rng.randint(W)
+
+    def __getitem__(self, k: int):
+        i = k // self.ppi
+        x_m, label_m, valid_m = self._load(i)
+        _, H, W = x_m.shape
         p = self.patch
-        if self.train and p and H > p and W > p:
-            top = np.random.randint(0, H - p); left = np.random.randint(0, W - p)
-            x = x[:, top:top + p, left:left + p]
-            y = y[top:top + p, left:left + p]; mask = mask[top:top + p, left:left + p]
-            if np.random.rand() < 0.5:
-                x = x[:, :, ::-1].copy(); y = y[:, ::-1].copy(); mask = mask[:, ::-1].copy()
-            if np.random.rand() < 0.5:
-                x = x[:, ::-1, :].copy(); y = y[::-1, :].copy(); mask = mask[::-1, :].copy()
-            k = np.random.randint(0, 4)
-            if k:
-                x = np.rot90(x, k, (1, 2)).copy(); y = np.rot90(y, k).copy(); mask = np.rot90(mask, k).copy()
 
-        return (torch.from_numpy(x),
-                torch.from_numpy(y)[None],      # (1,h,w)
-                torch.from_numpy(mask)[None])   # (1,h,w)
+        if self.train and p and H >= p and W >= p:
+            cy, cx = self._pick_center(i, H, W)
+            top = int(np.clip(cy - p // 2, 0, max(0, H - p)))
+            left = int(np.clip(cx - p // 2, 0, max(0, W - p)))
+            sl = (slice(top, top + p), slice(left, left + p))
+        else:
+            sl = (slice(None), slice(None))
 
+        x = np.asarray(x_m[(slice(None),) + sl], np.float32)
+        label = np.asarray(label_m[sl], np.uint8)
+        valid = np.asarray(valid_m[sl], bool)
 
-def split_files(root: str, val_frac: float = 0.15, seed: int = 0):
-    """캡처 단위 train/val 분할 (픽셀 누수 방지)."""
-    files = sorted(glob.glob(os.path.join(root, "IMG_*.npz")))
-    rng = np.random.RandomState(seed)
-    idx = rng.permutation(len(files))
-    n_val = max(1, int(len(files) * val_frac))
-    val = [files[i] for i in idx[:n_val]]
-    tr = [files[i] for i in idx[n_val:]]
-    return tr, val
+        y = (label == 1).astype(np.float32)              # 녹조 이진
+        mask = valid & (label != IGNORE)                 # 손실·평가 영역 (§5)
+
+        x = (x - self.mean) / self.std                   # 학습 날짜 통계로 표준화
+
+        planes = [y, mask.astype(np.uint8)]
+        if self.train:
+            # ★ 뒤집기·90° 회전만. 밝기·대비·색 지터 금지 — 분광 정보가 곧 신호다 (§11).
+            if self.rng.rand() < 0.5:
+                x = x[:, :, ::-1]; planes = [a[:, ::-1] for a in planes]
+            if self.rng.rand() < 0.5:
+                x = x[:, ::-1, :]; planes = [a[::-1, :] for a in planes]
+            r = self.rng.randint(4)
+            if r:
+                x = np.rot90(x, r, (1, 2)); planes = [np.rot90(a, r) for a in planes]
+        y, mask = planes
+
+        def T(a, dtype):
+            return torch.from_numpy(np.ascontiguousarray(a)).to(dtype)[None]
+
+        return {
+            "x": torch.from_numpy(np.ascontiguousarray(x)).float(),
+            "y": T(y, torch.float32),
+            "mask": T(mask.astype(bool), torch.bool),
+            "idx": i,
+        }
