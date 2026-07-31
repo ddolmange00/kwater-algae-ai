@@ -225,7 +225,7 @@ async function loadCap(i) {
   S.cap.ndci = nd;
   S.undo = []; S.redo = []; S.poly = null; S.path = null;
   $('#sThresh').value = info.threshold;
-  $('#sAlpha').value = Math.round((info.alpha ?? 0.55) * 100);
+  $('#sAlpha').value = Math.round((info.alpha ?? 0.65) * 100);
   S.thresh = info.threshold;
   syncSliders();
   RL.setCapture(S.cap); RR.setCapture(S.cap);

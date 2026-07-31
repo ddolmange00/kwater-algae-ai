@@ -294,7 +294,7 @@ def load_capture(date, cid):
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
             "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계
-            "alpha": br.get("alpha", 0.85),             # 라벨 오버레이 진하기 (0·1·255 3색)
+            "alpha": br.get("alpha", 0.65),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),
         },
     }

@@ -167,7 +167,7 @@ def main():
     ap.add_argument("dates", nargs="+", help="촬영일 (예: 20220831 20220916)")
     ap.add_argument("--raw", default=DEFAULT_RAW, help="원본 촬영일 폴더들이 있는 경로")
     ap.add_argument("--out", default="./dataset", help="출력 루트 (기본 ./dataset)")
-    ap.add_argument("--stride", type=int, default=1, help="N장마다 1장. 프레임 중첩 70~80%라 3~4 권장")
+    ap.add_argument("--stride", type=int, default=1, help="N장마다 1장. 프레임 중첩 70~80%%라 3~4 권장")
     ap.add_argument("--limit", type=int, default=0, help="테스트: 앞 N개만")
     a = ap.parse_args()
     for d in a.dates:
