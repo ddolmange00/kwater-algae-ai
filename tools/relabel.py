@@ -61,6 +61,16 @@ def main():
         if not files:
             print(f"[skip] {d}: x.npy 없음")
             continue
+        # 에디터가 같은 임계로 뜨도록 _meta.json 에도 기록한다. 안 하면 에디터가
+        # 기본 +0.10 으로 뜨고, 그 상태로 저장하면 라벨이 +0.10 기준으로 되돌아간다.
+        mp = os.path.join(a.data, d, "_meta.json")
+        try:
+            import json
+            meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
+            meta.setdefault("brush", {})["threshold"] = round(float(a.thresh), 4)
+            json.dump(meta, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"  [경고] {d}: _meta.json 갱신 실패 ({e})")
         n_yes = n_ig = n_px = 0
         n_noedit = 0
         for f in files:
