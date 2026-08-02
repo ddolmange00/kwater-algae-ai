@@ -41,6 +41,8 @@ COLOR = {"unet": "#2a78d6", "attunet": "#eb6834"}       # 검증된 카테고리
 NAME = {"unet": "UNet", "attunet": "Attention UNet"}
 FP_C, FN_C, TP_C = "#eb6834", "#2a78d6", "#d9d8d4"
 MASK_C = "#e87ba4"                                       # 자연색에 없는 마젠타
+EDGE_C = "#d55181"       # 예측 경계 윤곽선 (진한 마젠타)
+LAND_DIM = 0.35          # 예측 패널에서 육지를 어둡게 (물 위만 밝게 남긴다)
 N_BINS = 512                                             # τ 스윕용 확률 히스토그램
 
 
@@ -61,9 +63,12 @@ def load_run(runs, arch, dev):
 @torch.no_grad()
 def predict(run, x, dev):
     t = torch.from_numpy(np.ascontiguousarray((x - run["mean"]) / run["std"])).float()[None].to(dev)
-    with torch.autocast(dev, dtype=torch.float16, enabled=(dev == "cuda")):
+    # fp16 은 일부 캡처에서 오버플로로 NaN 을 낸다 → 학습과 같은 bf16 (Ampere 이상)
+    amp = torch.bfloat16 if (dev == "cuda" and torch.cuda.is_bf16_supported()) else torch.float32
+    with torch.autocast(dev, dtype=amp, enabled=(dev == "cuda")):
         logit = run["model"](t)
-    return torch.sigmoid(logit.float())[0, 0].cpu().numpy()
+    prob = torch.sigmoid(logit.float())[0, 0].cpu().numpy()
+    return np.nan_to_num(prob, nan=0.0, posinf=1.0, neginf=0.0)
 
 
 def rgb_of(x, lo=2, hi=98):
@@ -77,6 +82,26 @@ def rgb_of(x, lo=2, hi=98):
 def overlay(rgb, mask, color, alpha=0.55):
     img = rgb.copy()
     img[mask] = (1 - alpha) * img[mask] + alpha * hex2rgb(color)
+    return img
+
+
+def land_of(x):
+    """NDWI(G−NIR)/(G+NIR) ≤ 0 → 육지. 전처리·라벨링과 같은 규칙."""
+    g, nir = x[1].astype(np.float32), x[4].astype(np.float32)
+    den = g + nir
+    ndwi = np.where(np.abs(den) > 1e-9, (g - nir) / den, 0.0)
+    return ndwi <= 0.0
+
+
+def mask_panel(rgb, land, mask):
+    """육지는 어둡게, 물은 밝게 깐 위에 마스크를 채움+윤곽선으로 표시.
+    어두운(육지) 영역 위의 마젠타 = 육지를 녹조로 오인한 곳 — 즉시 눈에 띈다."""
+    img = rgb.copy()
+    img[land] *= LAND_DIM
+    img[mask] = (1 - 0.45) * img[mask] + 0.45 * hex2rgb(MASK_C)
+    edge = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_GRADIENT,
+                            np.ones((3, 3), np.uint8)).astype(bool)
+    img[edge] = hex2rgb(EDGE_C)
     return img
 
 
@@ -101,13 +126,16 @@ def to8(img, w):
     return cv2.cvtColor(out, cv2.COLOR_RGB2BGR)
 
 
-def save_jpgs(out, date, cap, rgb, gt, m, preds, stats):
+def save_jpgs(out, date, cap, rgb, land, gt, m, preds, stats):
     panels = [label_panel(to8(rgb, 600), "RGB"),
-              label_panel(to8(overlay(rgb, gt, MASK_C), 600), "ground truth")]
+              label_panel(to8(mask_panel(rgb, land, gt), 600),
+                          "ground truth (land dimmed)")]
     errs = []
     for a in preds:
-        panels.append(label_panel(to8(overlay(rgb, preds[a], MASK_C), 600),
-                                  "%s IoU %.3f" % (NAME[a], stats[a]["iou"])))
+        panels.append(label_panel(
+            to8(mask_panel(rgb, land, preds[a]), 600),
+            "%s IoU %.3f | on-land %.1f%%"
+            % (NAME[a], stats[a]["iou"], 100 * stats[a]["pred_on_land"])))
         errs.append(label_panel(to8(error_img(rgb, preds[a], gt, m), 600),
                                 "%s err (FP orange / FN blue)" % NAME[a]))
     row1 = cv2.hconcat(panels[:2] + [panels[2]])
@@ -115,8 +143,8 @@ def save_jpgs(out, date, cap, rgb, gt, m, preds, stats):
     full = cv2.vconcat([row1, row2])
     cv2.imwrite(os.path.join(out, "full", f"{date}_{cap}.jpg"), full,
                 [cv2.IMWRITE_JPEG_QUALITY, 85])
-    thumb = cv2.hconcat([to8(rgb, 220)] +
-                        [to8(error_img(rgb, preds[a], gt, m), 220) for a in preds])
+    thumb = cv2.hconcat([to8(mask_panel(rgb, land, preds[a]), 220) for a in preds] +
+                        [to8(error_img(rgb, preds[list(preds)[-1]], gt, m), 220)])
     cv2.imwrite(os.path.join(out, "thumb", f"{date}_{cap}.jpg"), thumb,
                 [cv2.IMWRITE_JPEG_QUALITY, 70])
 
@@ -284,13 +312,14 @@ def main():
             lab = np.load(stem + "_label.npy")
             m = np.load(stem + "_valid.npy").astype(bool) & (lab != IGNORE)
             gt = (lab == 1)
+            land = land_of(x)
             preds, stats = {}, {}
             for arch in a.archs:
                 prob = predict(runs[arch], x, dev)
                 if split_of[d] == "val":
                     pm = prob[m]
                     gm = gt[m]
-                    idx = np.minimum((pm * N_BINS).astype(np.int32), N_BINS - 1)
+                    idx = np.clip((pm * N_BINS).astype(np.int32), 0, N_BINS - 1)
                     hist[arch]["pos"] += np.bincount(idx[gm], minlength=N_BINS)
                     hist[arch]["neg"] += np.bincount(idx[~gm], minlength=N_BINS)
                 pred = prob > runs[arch]["tau"]
@@ -298,12 +327,15 @@ def main():
                 fn = int((~pred & gt & m).sum())
                 st = dict(iou=tp / max(tp + fp + fn, 1),
                           precision=tp / max(tp + fp, 1), recall=tp / max(tp + fn, 1),
-                          tp=tp, fp=fp, fn=fn)
+                          tp=tp, fp=fp, fn=fn,
+                          # 예측 픽셀 중 육지(NDWI≤0) 비율 — 라벨 제외(255) 영역까지 포함해
+                          # '육지를 녹조로 찍었나'를 지표 사각지대 없이 잰다
+                          pred_on_land=float((pred & land).sum()) / max(int(pred.sum()), 1))
                 preds[arch], stats[arch] = pred, st
                 rows.append(dict(date=d, split=split_of[d], capture=cap, arch=arch,
                                  algae_frac=float(gt[m].mean()) if m.any() else 0.0, **st))
             if not a.no_images:
-                save_jpgs(a.out, d, cap, rgb_of(x), gt, m, preds, stats)
+                save_jpgs(a.out, d, cap, rgb_of(x), land, gt, m, preds, stats)
             n_done += 1
             if n_done % 50 == 0:
                 print("  %d captures  (%.1fs/capture)" % (n_done, (time.time() - t0) / n_done),
@@ -311,7 +343,7 @@ def main():
 
     # CSV
     cols = ["date", "split", "capture", "arch", "iou", "precision", "recall",
-            "tp", "fp", "fn", "algae_frac"]
+            "tp", "fp", "fn", "algae_frac", "pred_on_land"]
     with open(os.path.join(a.out, "metrics_per_capture.csv"), "w",
               newline="", encoding="utf-8") as fp:
         w = csv.DictWriter(fp, fieldnames=cols)
@@ -357,6 +389,12 @@ def main():
         bi = int(np.argmax(sw["iou"]))
         print("  %-8s best tau %.2f (val IoU %.4f, 학습 시 τ=%.2f)"
               % (arch, sw["tau"][bi], sw["iou"][bi], runs[arch]["tau"]))
+    print("\n=== 육지 오인 (예측 픽셀 중 NDWI 육지 비율) ===")
+    for arch in a.archs:
+        v = [r["pred_on_land"] for r in rows if r["arch"] == arch]
+        n_bad = sum(1 for r in rows if r["arch"] == arch and r["pred_on_land"] > 0.05)
+        print("  %-8s 평균 %.2f%%  중앙값 %.2f%%  최대 %.1f%%  (5%% 초과 캡처 %d개)"
+              % (arch, 100 * np.mean(v), 100 * np.median(v), 100 * np.max(v), n_bad))
     print("\n산출: %s  (%d캡처 · %.1f분)" % (a.out, n_done, (time.time() - t0) / 60))
 
 
