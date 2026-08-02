@@ -265,7 +265,24 @@ async function loadCap(i) {
   buildCapList();
   $('#capName').textContent = `IMG_${cid}`;
   $('#capIdx').textContent = `${S.idx + 1} / ${S.caps.length}`;
+  $('#btnAI').classList.toggle('hidden', !info.ai);      // 평가 이미지 있는 캡처만
+  if (!$('#aiview').classList.contains('hidden')) {
+    if (info.ai) aiShow(); else aiClose();               // 뷰어 열어둔 채 이동하면 따라온다
+  }
   markDirty(false); counts();
+}
+
+/* ══════════ AI 결과 뷰어 (전수 평가 6패널) ══════════ */
+function aiShow() {
+  if (!S.cap || !S.cap.ai) return;
+  $('#aiTitle').textContent = `AI 결과 — ${S.date} · IMG_${S.cap.cid}`;
+  $('#aiImg').src = `/api/aiimg/${S.date}/${S.cap.cid}`;
+  $('#aiImg').classList.remove('zoom');
+  $('#aiview').classList.remove('hidden');
+}
+function aiClose() { $('#aiview').classList.add('hidden'); }
+function aiToggle() {
+  $('#aiview').classList.contains('hidden') ? aiShow() : aiClose();
 }
 
 function buildCapList() {
@@ -723,6 +740,11 @@ function buildUI() {
   $('#btnHelpClose').onclick = () => $('#help').classList.add('hidden');
   $('#help').onclick = e => { if (e.target.id === 'help') $('#help').classList.add('hidden'); };
 
+  $('#btnAI').onclick = aiToggle;
+  $('#btnAIClose').onclick = aiClose;
+  $('#aiview').onclick = e => { if (e.target.id === 'aiview') aiClose(); };
+  $('#aiImg').onclick = () => $('#aiImg').classList.toggle('zoom');
+
   const TOOLKEY = { h: 'hand', b: 'brush', l: 'lasso', p: 'poly', m: 'rect', k: 'fill' };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
@@ -737,7 +759,11 @@ function buildUI() {
     if (k === 'arrowleft') stepCap(-1);
     else if (k === 'arrowright') stepCap(1);
     else if (k === 'enter') closePoly();
-    else if (k === 'escape') { S.poly = null; S.path = null; S.rect0 = null; S.pre = null; render(); }
+    else if (k === 'escape') {
+      if (!$('#aiview').classList.contains('hidden')) return aiClose();
+      S.poly = null; S.path = null; S.rect0 = null; S.pre = null; render();
+    }
+    else if (k === 'v') aiToggle();
     else if (k === '\\') { if (!S.peek) { S.peek = true; render(); } }
     else if (k === 'f') fit();
     else if (k === '?' || k === '/') $('#help').classList.toggle('hidden');

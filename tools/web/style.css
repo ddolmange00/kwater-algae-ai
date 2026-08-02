@@ -315,3 +315,12 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
 .kbadge.over{background:rgba(42,120,214,.16);color:#8cc4ff;border:1px solid rgba(42,120,214,.3)}
 .kbadge.fixed{background:rgba(60,241,92,.12);color:#7fe694;border-color:rgba(60,241,92,.25)}
 .cap-item .kbadge + .n{margin-left:6px}
+
+/* ── AI 결과 뷰어 ── */
+.modal-box.wide{max-width:min(1840px,96vw);width:96vw;padding:16px 18px}
+.ai-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.ai-head b{font-size:14px}
+.ai-scroll{overflow:auto;max-height:calc(94vh - 120px);border-radius:8px;background:#000}
+#aiImg{display:block;width:100%;cursor:zoom-in}
+#aiImg.zoom{width:auto;max-width:none;cursor:zoom-out}
+#aiNote{margin:10px 2px 0;color:var(--txt-3)}

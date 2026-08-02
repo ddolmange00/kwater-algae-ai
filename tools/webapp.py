@@ -55,6 +55,8 @@ ROOT = "./dataset"
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 라벨 의심 목록 (tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
 SUSPECTS = os.path.join(os.path.dirname(HERE), "report", "label_suspects.csv")
+# 전수 평가 리포트 (tools/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
+REPORT = os.path.join(os.path.dirname(HERE), "report")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
 RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
 BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
@@ -320,6 +322,8 @@ def load_capture(date, cid):
             "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계
             "alpha": br.get("alpha", 0.65),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),
+            # AI 결과(6패널: RGB·정답·예측 2·오차맵 2)가 있으면 앱에 'AI 결과' 버튼이 뜬다
+            "ai": os.path.isfile(os.path.join(REPORT, "full", f"{date}_IMG_{cid}.jpg")),
         },
     }
     with _lock:
@@ -398,6 +402,14 @@ class H(BaseHTTPRequestHandler):
                                    "raw_exists": os.path.isdir(RAW)})
             if p == "/api/suspects":
                 return self._json(suspects_list())
+
+            m = re.fullmatch(r"/api/aiimg/(\d+)/(\w+)", p)
+            if m:
+                path = os.path.join(REPORT, "full", f"{m.group(1)}_IMG_{m.group(2)}.jpg")
+                if not os.path.isfile(path):
+                    return self._send(404, b"no ai result", "text/plain")
+                with open(path, "rb") as f:
+                    return self._send(200, f.read(), "image/jpeg")
 
             mj = re.fullmatch(r"/api/job/(\d+)", p)
             if mj:
@@ -484,18 +496,21 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    global ROOT, RAW, SUSPECTS
+    global ROOT, RAW, SUSPECTS, REPORT
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="./dataset", help="전처리 결과가 쌓이는 곳")
     ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로")
     ap.add_argument("--suspects", default=SUSPECTS,
                     help="라벨 의심 CSV (find_label_issues.py 산출)")
+    ap.add_argument("--report", default=REPORT,
+                    help="전수 평가 리포트 폴더 (eval_all.py 산출, full/ 이미지 사용)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
     default_raw = RAW
     ROOT = a.root
     SUSPECTS = a.suspects
+    REPORT = a.report
     os.makedirs(ROOT, exist_ok=True)
 
     # 원본 폴더: --raw 로 명시하면 그게 우선, 아니면 앱에서 고른 걸 기억(_labeler.json).
