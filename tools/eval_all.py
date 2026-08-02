@@ -40,6 +40,7 @@ SURFACE, INK, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e8e7e3"
 COLOR = {"unet": "#2a78d6", "attunet": "#eb6834"}       # 검증된 카테고리 1·2 슬롯
 NAME = {"unet": "UNet", "attunet": "Attention UNet"}
 FP_C, FN_C, TP_C = "#eb6834", "#2a78d6", "#d9d8d4"
+TIE_C = "#6e6e69"        # 모델 대결 산점도의 무승부 (무채색, 대비 4.99:1)
 MASK_C = "#e87ba4"                                       # 자연색에 없는 마젠타
 EDGE_C = "#d55181"       # 예측 경계 윤곽선 (진한 마젠타)
 LAND_DIM = 0.35          # 예측 패널에서 육지를 어둡게 (물 위만 밝게 남긴다)
@@ -225,22 +226,39 @@ def make_figs(rows, sweep, out, archs):
     fig.tight_layout(); fig.savefig(os.path.join(fg, "pr_scatter.png"), dpi=150, facecolor=SURFACE)
     plt.close(fig)
 
-    # UNet vs AttUNet 캡처별 산점도
+    # UNet vs AttUNet 캡처별 산점도 — 승자별로 색을 나눠 어느 모델이 이겼는지 보이게 한다
     if len(archs) == 2:
         a0, a1 = archs
         by_cap = {}
         for r in rows:
             by_cap.setdefault((r["date"], r["capture"]), {})[r["arch"]] = r["iou"]
-        xs = [v[a0] for v in by_cap.values() if len(v) == 2]
-        ys = [v[a1] for v in by_cap.values() if len(v) == 2]
-        fig, ax = new_fig(6.5, 6)
-        ax.plot([0, 1], [0, 1], color="#d9d8d4", lw=1)
-        ax.scatter(xs, ys, s=12, alpha=0.45, color="#4a3aa7", edgecolors="none")
-        win1 = int(np.sum(np.array(ys) > np.array(xs)))
+        pairs = [(v[a0], v[a1]) for v in by_cap.values() if len(v) == 2]
+        xs = np.array([p[0] for p in pairs])
+        ys = np.array([p[1] for p in pairs])
+        d = ys - xs
+        TIE = 0.01                                  # 이 이하 차이는 무승부로 본다
+        grp = [(np.abs(d) <= TIE, TIE_C, "tie (diff <= %.2f)" % TIE),
+               (d < -TIE, COLOR[a0], "%s wins" % NAME[a0]),
+               (d > TIE, COLOR[a1], "%s wins" % NAME[a1])]
+        fig, ax = new_fig(6.8, 6.3)
+        ax.fill_between([0, 1], [0, 1], [1, 1], color=COLOR[a1], alpha=0.045, lw=0)
+        ax.fill_between([0, 1], [0, 0], [0, 1], color=COLOR[a0], alpha=0.045, lw=0)
+        ax.plot([0, 1], [0, 1], color="#b9b8b4", lw=1.2, zorder=2)
+        for m, c, lab in grp:
+            ax.scatter(xs[m], ys[m], s=16, alpha=0.6, color=c, edgecolors="none",
+                       zorder=3, label="%s  (n=%d)" % (lab, int(m.sum())))
+        ax.text(0.04, 0.93, "%s better" % NAME[a1], color=COLOR[a1], fontsize=11.5,
+                weight="bold", ha="left")
+        ax.text(0.62, 0.05, "%s better" % NAME[a0], color=COLOR[a0], fontsize=11.5,
+                weight="bold", ha="right")
         ax.set_xlabel("%s IoU" % NAME[a0], color=MUTED)
         ax.set_ylabel("%s IoU" % NAME[a1], color=MUTED)
-        ax.set_title("Per-capture IoU: %s wins on %d/%d captures above the line"
-                     % (NAME[a1], win1, len(xs)), color=INK, loc="left", pad=10)
+        ax.set_xlim(0, 1.02); ax.set_ylim(0, 1.02)
+        ax.set_title("Per-capture IoU — colour marks the winner", color=INK, loc="left", pad=10)
+        lg = ax.legend(frameon=True, labelcolor=MUTED, fontsize=9.5, loc="lower right",
+                       markerscale=1.6, handletextpad=0.5, borderpad=0.7,
+                       bbox_to_anchor=(1.0, 0.10))
+        lg.get_frame().set(facecolor=SURFACE, edgecolor=GRID, linewidth=1)
         style(ax)
         fig.tight_layout()
         fig.savefig(os.path.join(fg, "model_scatter.png"), dpi=150, facecolor=SURFACE)
