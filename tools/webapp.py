@@ -53,6 +53,8 @@ ALGAE = {
 
 ROOT = "./dataset"
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 라벨 의심 목록 (tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
+SUSPECTS = os.path.join(os.path.dirname(HERE), "report", "label_suspects.csv")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
 RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
 BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
@@ -207,6 +209,28 @@ def start_job(date):
 
     threading.Thread(target=run, daemon=True).start()
     return job_status(date)
+
+
+def suspects_list():
+    """라벨 의심 캡처 목록. '수정됨'은 label.npy 가 CSV 생성 이후에 저장됐는지로 판단."""
+    if not os.path.isfile(SUSPECTS):
+        return {"available": False, "items": []}
+    import csv as _csv
+    csv_mt = os.path.getmtime(SUSPECTS)
+    items = []
+    with open(SUSPECTS, newline="", encoding="utf-8") as f:
+        for r in _csv.DictReader(f):
+            cid = r["capture"].replace("IMG_", "")
+            lp = os.path.join(ROOT, r["date"], f"IMG_{cid}_label.npy")
+            items.append({
+                "date": r["date"], "cid": cid, "kind": r["kind"],
+                "split": r.get("split", ""),
+                "agree": float(r.get("model_agree", 0) or 0),
+                "score": float(r.get("suspect_score", 0) or 0),
+                "fixed": os.path.exists(lp) and os.path.getmtime(lp) > csv_mt,
+            })
+    items.sort(key=lambda v: -v["score"])
+    return {"available": True, "items": items}
 
 
 def _ndci(x):
@@ -372,6 +396,8 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/config":
                 return self._json({"raw": RAW, "root": ROOT,
                                    "raw_exists": os.path.isdir(RAW)})
+            if p == "/api/suspects":
+                return self._json(suspects_list())
 
             mj = re.fullmatch(r"/api/job/(\d+)", p)
             if mj:
@@ -458,15 +484,18 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    global ROOT, RAW
+    global ROOT, RAW, SUSPECTS
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="./dataset", help="전처리 결과가 쌓이는 곳")
     ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로")
+    ap.add_argument("--suspects", default=SUSPECTS,
+                    help="라벨 의심 CSV (find_label_issues.py 산출)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
     default_raw = RAW
     ROOT = a.root
+    SUSPECTS = a.suspects
     os.makedirs(ROOT, exist_ok=True)
 
     # 원본 폴더: --raw 로 명시하면 그게 우선, 아니면 앱에서 고른 걸 기억(_labeler.json).
@@ -482,6 +511,10 @@ def main():
     ds, rw = date_dirs(), raw_dates()
     print("녹조 라벨링 웹앱  —  5밴드 → 녹조 이진(0/1)")
     print("─" * 56)
+    sus = suspects_list()
+    if sus["available"]:
+        left = sum(1 for s in sus["items"] if not s["fixed"])
+        print(f"  [라벨 의심] {len(sus['items'])}개  (미수정 {left})  ← 앱의 '의심' 탭")
     for d in ds:
         print(f"  [라벨링 가능] {d['date']}  {d['captures']:3d}캡처  완료 {d['done']:3d}  "
               f"녹조 {d['algae']:4.1f}% {d['algae_tag']}")

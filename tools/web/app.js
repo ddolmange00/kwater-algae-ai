@@ -44,6 +44,7 @@ const S = {
   peek: false, showOrig: false, dirty: false, undo: [], redo: [],
   view: { x0: 0, y0: 0, scale: 1 }, thresh: 0.10,
   path: null, poly: null, drag: false, pan: null, mouse: null, pre: null,
+  susp: [], capFilter: 'all',          // 라벨 의심 목록 · 캡처 목록 탭 (전체/의심)
 };
 let RL = null, RR = null;
 
@@ -52,20 +53,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const algaeCls = a => a >= 25 ? 'hi' : a >= 8 ? 'mid' : a >= 1 ? 'lo' : 'no';
 
 async function boot() {
-  const [dates, raws] = await Promise.all([
+  const [dates, raws, sus] = await Promise.all([
     fetch('/api/dates').then(r => r.json()).catch(() => []),
     fetch('/api/raw').then(r => r.json()).catch(() => []),
+    fetch('/api/suspects').then(r => r.json()).catch(() => ({ items: [] })),
   ]);
+  S.susp = sus.items || [];
 
   /* ① 전처리 끝난 촬영일 — 누르면 바로 라벨링 */
   const list = $('#dateList'); list.innerHTML = '';
   for (const d of dates) {
+    const ds = S.susp.filter(s => s.date === d.date);
+    const left = ds.filter(s => !s.fixed).length;
     const el = document.createElement('div');
     el.className = 'date-card';
     el.innerHTML = `<div><div class="d">${d.date}</div>
       <div class="m">${d.captures}캡처 · 라벨 완료 <b>${d.done}</b></div></div>
-      <div class="bar"><i style="width:${d.captures ? 100 * d.done / d.captures : 0}%"></i></div>
-      <span class="chip ${algaeCls(d.algae)}">녹조 ${d.algae.toFixed(1)}% · ${d.algae_tag}</span>`;
+      <div class="bar"><i style="width:${d.captures ? 100 * d.done / d.captures : 0}%"></i></div>` +
+      (ds.length ? `<span class="chip sus${left ? '' : ' ok'}">${
+        left ? `의심 ${left}` : '의심 ✓'}</span>` : '') +
+      `<span class="chip ${algaeCls(d.algae)}">녹조 ${d.algae.toFixed(1)}% · ${d.algae_tag}</span>`;
     el.onclick = () => openDate(d.date);
     list.appendChild(el);
   }
@@ -194,14 +201,39 @@ async function pollJob(date, el) {
   }
 }
 
-async function openDate(date) {
+async function openDate(date, cid) {
   S.date = date;
   S.caps = await (await fetch(`/api/captures/${date}`)).json();
   $('#picker').classList.add('hidden');
   $('#work').classList.remove('hidden');
   $('#dateName').textContent = date;
+  const n = S.susp.filter(s => s.date === date).length;
+  $('#segCap').classList.toggle('hidden', !n);
+  $('#nSusDate').textContent = n;
+  if (!n) setCapFilter('all');
   if (!RR) initGL();
-  await loadCap(0);
+  const i = cid ? S.caps.findIndex(c => c.cid === cid) : 0;
+  await loadCap(Math.max(0, i));
+}
+
+/* 이전/다음 — '의심' 탭에서는 의심 캡처 사이만 오간다 */
+function stepCap(dir) {
+  if (S.capFilter !== 'sus') return loadCap(S.idx + dir);
+  const idxs = S.caps.map((c, i) =>
+    S.susp.some(s => s.date === S.date && s.cid === c.cid) ? i : -1).filter(i => i >= 0);
+  if (!idxs.length) return loadCap(S.idx + dir);
+  let k = idxs.findIndex(i => i >= S.idx);
+  if (k < 0) k = 0;
+  if (idxs[k] === S.idx) k += dir; else if (dir < 0) k -= 1;
+  loadCap(idxs[(k + idxs.length) % idxs.length]);
+}
+
+function setCapFilter(v) {
+  S.capFilter = v;
+  document.querySelectorAll('#segCap button')
+    .forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#susNote').classList.toggle('hidden', v !== 'sus');
+  if (S.caps.length) buildCapList();
 }
 
 /* ══════════ 캡처 ══════════ */
@@ -238,10 +270,16 @@ async function loadCap(i) {
 
 function buildCapList() {
   const el = $('#capList'); el.innerHTML = '';
+  const susOf = cid => S.susp.find(s => s.date === S.date && s.cid === cid);
   S.caps.forEach((c, i) => {
+    const su = susOf(c.cid);
+    if (S.capFilter === 'sus' && !su) return;
     const d = document.createElement('div');
     d.className = 'cap-item' + (c.done ? ' done' : '') + (i === S.idx ? ' on' : '');
     d.innerHTML = `<span class="dot"></span><span>IMG_${c.cid}</span>` +
+      (su ? `<span class="kbadge ${su.kind === 'miss_label' ? 'miss' : 'over'}${
+        su.fixed ? ' fixed' : ''}">${su.fixed ? '✓ ' : ''}${
+        su.kind === 'miss_label' ? '누락' : '과다'}</span>` : '') +
       (c.edited ? `<span class="n">${Math.round(c.edited / 1000)}k</span>` : '');
     d.onclick = () => loadCap(i);
     el.appendChild(d);
@@ -601,6 +639,8 @@ async function save(silent) {
   c.saved = true;
   S.caps[S.idx].done = true;
   S.caps[S.idx].edited = c.edit.reduce((a, v) => a + (v > 0 ? 1 : 0), 0);
+  const su = S.susp.find(s => s.date === S.date && s.cid === c.cid);
+  if (su) su.fixed = true;                       // 의심 캡처를 저장하면 ✓ 처리
   markDirty(false); buildCapList();
   if (!silent) toast(`저장됨 · 녹조 ${(+j.counts.yes).toLocaleString()}`);
 }
@@ -655,8 +695,10 @@ function buildUI() {
   $('#sRad').addEventListener('input', () => { syncSliders(); render(); });
   $('#sAlpha').addEventListener('input', () => { syncSliders(); render(); });
   $('#sThresh').addEventListener('input', () => { S.thresh = +$('#sThresh').value; syncSliders(); counts(); render(); });
-  $('#btnPrev').onclick = () => loadCap(S.idx - 1);
-  $('#btnNext').onclick = () => loadCap(S.idx + 1);
+  $('#btnPrev').onclick = () => stepCap(-1);
+  $('#btnNext').onclick = () => stepCap(1);
+  document.querySelectorAll('#segCap button')
+    .forEach(b => b.onclick = () => setCapFilter(b.dataset.v));
   $('#btnSave').onclick = () => save();
   $('#btnUndo').onclick = undo;
   $('#btnRedo').onclick = redo;
@@ -692,8 +734,8 @@ function buildUI() {
       return;
     }
     const k = e.key.toLowerCase();
-    if (k === 'arrowleft') loadCap(S.idx - 1);
-    else if (k === 'arrowright') loadCap(S.idx + 1);
+    if (k === 'arrowleft') stepCap(-1);
+    else if (k === 'arrowright') stepCap(1);
     else if (k === 'enter') closePoly();
     else if (k === 'escape') { S.poly = null; S.path = null; S.rect0 = null; S.pre = null; render(); }
     else if (k === '\\') { if (!S.peek) { S.peek = true; render(); } }

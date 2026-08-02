@@ -188,7 +188,13 @@
       </section>
 
       <section class="sec grow">
-        <h3>캡처 <span class="prog" id="sideProg">0 / 0</span></h3>
+        <h3>캡처 <span class="prog" id="sideProg">0 / 0</span>
+          <span class="seg captabs hidden" id="segCap">
+            <button data-v="all" class="on">전체</button>
+            <button data-v="sus">의심 <b id="nSusDate">0</b></button>
+          </span></h3>
+        <p class="mini sus-note hidden" id="susNote">두 모델은 서로 일치하는데 라벨과 어긋난 캡처.
+          <b>누락</b>=라벨이 안 칠함 · <b>과다</b>=라벨이 너무 칠함. 저장하면 ✓ 처리된다.</p>
         <div class="cap-list" id="capList"></div>
       </section>
     </aside>

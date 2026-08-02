@@ -302,3 +302,16 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
 .slider .hint-inline{margin-left:auto;font-size:10px;color:var(--txt-3)}
 .mini{font-size:10.5px;line-height:1.75;color:var(--txt-3);margin-top:5px}
 .mini b{color:var(--txt-2)}
+
+/* ── 라벨 의심 탭 (find_label_issues.py 산출) ── */
+.chip.sus{background:rgba(232,123,164,.14);color:#f0a0bf;border-color:rgba(232,123,164,.3)}
+.chip.sus.ok{background:rgba(60,241,92,.1);color:#7fe694;border-color:rgba(60,241,92,.2)}
+.captabs{margin-left:auto;font-size:11px}
+.captabs button{height:22px;min-width:0;padding:0 8px;font-size:11px}
+.captabs b{font-weight:700}
+.sus-note{margin:6px 0 2px;line-height:1.5}
+.kbadge{margin-left:auto;padding:2px 7px;border-radius:8px;font-size:10px;font-weight:700;flex:none}
+.kbadge.miss{background:rgba(235,104,52,.16);color:#f5a37f;border:1px solid rgba(235,104,52,.3)}
+.kbadge.over{background:rgba(42,120,214,.16);color:#8cc4ff;border:1px solid rgba(42,120,214,.3)}
+.kbadge.fixed{background:rgba(60,241,92,.12);color:#7fe694;border-color:rgba(60,241,92,.25)}
+.cap-item .kbadge + .n{margin-left:6px}
