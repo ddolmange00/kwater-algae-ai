@@ -5,8 +5,8 @@
     → GeoTIFF(지리참조) + PNG(컬러바·RGB 배경) + 통계(json) 저장 + NDCI 검증.
 
 사용:
-  python scripts/map_scene.py --date 20230814 --ckpt runs/unet64/best.pt
-  python scripts/map_scene.py --date 20230814 --ckpt runs/hrnet/best.pt --tile 768 --tta
+  python v1/scripts/map_scene.py --date 20230814 --ckpt runs/unet64/best.pt
+  python v1/scripts/map_scene.py --date 20230814 --ckpt runs/hrnet/best.pt --tile 768 --tta
 """
 import argparse
 import json

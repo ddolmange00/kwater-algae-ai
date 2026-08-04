@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """raw 낱장 예측 → 겹침 기반 2D 모자이크(전체 맵). All.tif 미사용.
 
-전제: scripts/infer.py 로 preds/<model>/IMG_XXXX_pred.npy (녹조지수, 육지=NaN) 생성됨.
+전제: v1/scripts/infer.py 로 preds/<model>/IMG_XXXX_pred.npy (녹조지수, 육지=NaN) 생성됨.
 흐름: GPS 위치·이웃 → (배치된 이웃과 ORB 매칭으로 정합) → 페더 블렌딩 → 모자이크.
 
 사용:
-  python scripts/infer.py --ckpt runs/unet64/best.pt --data ./dataset/20230814 --out preds/unet64
-  python scripts/mosaic_scene.py --date 20230814 --preds preds/unet64 --model unet64
-  python scripts/mosaic_scene.py --date 20230814 --preds preds/unet64 --model unet64 --no-refine   # GPS만
+  python v1/scripts/infer.py --ckpt runs/unet64/best.pt --data ./dataset/20230814 --out preds/unet64
+  python v1/scripts/mosaic_scene.py --date 20230814 --preds preds/unet64 --model unet64
+  python v1/scripts/mosaic_scene.py --date 20230814 --preds preds/unet64 --model unet64 --no-refine   # GPS만
 """
 import argparse
 import os

@@ -117,9 +117,9 @@ raw → 전처리 → 5밴드 입력 → 모델 → 이진(0/1)
 
 기존은 **2-헤드(물 마스크 + 지수 회귀)** 라, 아래로 단일 이진 헤드로 바꾼다.
 
-- `greenalgae/model.py` — 출력 헤드 **2 → 1** (녹조 로짓만)
-- `greenalgae/losses.py` — 지수 Huber 회귀 **제거**, 이진 BCE+Dice + ignore만
-- `greenalgae/dataset.py` — `y_index`·회귀 타깃 제거 → **단일 이진 타깃 {0,1} + ignore 마스크**.
+- `v1/greenalgae/model.py` — 출력 헤드 **2 → 1** (녹조 로짓만)
+- `v1/greenalgae/losses.py` — 지수 Huber 회귀 **제거**, 이진 BCE+Dice + ignore만
+- `v1/greenalgae/dataset.py` — `y_index`·회귀 타깃 제거 → **단일 이진 타깃 {0,1} + ignore 마스크**.
   라벨은 `label.npy`(uint8 {0,1,255})를 읽는다.
 - 라벨 저장(webapp) — §2 규칙대로 `{0,1,255}` 저장.
 
@@ -160,5 +160,5 @@ raw → 전처리 → 5밴드 입력 → 모델 → 이진(0/1)
 
 ### 코드 구조 (공유 골격, 아키텍처만 토글)
 
-- `greenalgae/model.py` — `arch` 인자로 `unet` / `unet_se` / `unet_att` 전환
-- `scripts/train.py` — `--arch`, 체크포인트 `vN_best.pt`, 결과를 `results/` 표로 누적
+- `v1/greenalgae/model.py` — `arch` 인자로 `unet` / `unet_se` / `unet_att` 전환
+- `v1/scripts/train.py` — `--arch`, 체크포인트 `vN_best.pt`, 결과를 `results/` 표로 누적

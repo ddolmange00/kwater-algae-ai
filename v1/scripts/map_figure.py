@@ -2,7 +2,7 @@
 """매핑 결과 표출용 합성 그림: 자연색 RGB | 녹조지수 분포 + 히스토그램.
 
 map_scene.py 산출(GeoTIFF)과 원본 All.tif로 전문가용 2패널 그림을 만든다.
-사용: python scripts/map_figure.py --date 20230814 --model unet64
+사용: python v1/scripts/map_figure.py --date 20230814 --model unet64
 """
 import argparse
 import os

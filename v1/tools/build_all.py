@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """날짜별 일괄 파이프라인: 전처리 → 검증 → edit 합류 → 재라벨 → (통과 시) raw 삭제.
 
-    python tools/build_all.py --thresh -0.03
+    python v1/tools/build_all.py --thresh -0.03
 
 각 날짜마다:
   1) preprocess.py 로 raw → dataset/<date>/ (x, valid, draft, meta)
@@ -23,7 +23,8 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+V1 = os.path.dirname(HERE)                 # v1/ — 코드 루트
+ROOT = os.path.dirname(V1)                 # 리포 루트 — data/·dataset/ 은 버전 공용
 sys.path.insert(0, HERE)
 from relabel import relabel_capture  # noqa: E402
 

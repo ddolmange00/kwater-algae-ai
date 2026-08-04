@@ -16,29 +16,38 @@
 
 ## 폴더
 
+코드는 **버전별로 나뉜다.** v1은 동결된 현행 파이프라인, v2는 절대 반사율 기반 전처리다.
+둘 다 같은 `data/`(raw)를 읽는다.
+
 | 경로 | 내용 |
 |---|---|
-| `tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) |
-| `greenalgae/` | 모델·데이터셋·손실 (정답 `.npy`만 읽는다. 수식·TIFF 안 읽음) |
-| `scripts/` | 학습(`train.py`) · 추론(`infer.py`) |
-| `dataset/` | 전처리 출력 (촬영일별 `IMG_*_x/draft/valid.npy`) |
-| `docs/DESIGN.md` | 설계 문서 (이 프로젝트의 기준) |
+| `v1/tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) |
+| `v1/greenalgae/` | 모델·데이터셋·손실 (정답 `.npy`만 읽는다. 수식·TIFF 안 읽음) |
+| `v1/scripts/` | 학습(`train.py`) · 추론(`infer.py`) |
+| `v2/` | 절대 반사율 전처리 — 정식 방사보정 + 반사판 + 표면반사 보정 ([`v2/README.md`](v2/README.md)) |
+| `data/` | 원본 raw (버전 공용, git 제외) |
+| `dataset/` | v1 전처리 출력 (촬영일별 `IMG_*_x/draft/valid.npy`) |
+| `manifests/` | 캡처 매니페스트 CSV |
+| `docs/DESIGN.md` | v1 설계 문서 |
 
 ## 전처리 (v1 팀 방식)
 
 방사보정(BandSensitivity·DLS) · Green 기준 정합(위상상관+ECC, 40px crop) · NDCI 초안 생성.
 
 ```bash
-python tools/preprocess.py 20220831 20220916 --out ./dataset --stride 4
+python v1/tools/preprocess.py 20220831 20220916 --out ./dataset --stride 4
 # 또는 전처리.bat 20220831
 ```
 
 출력: `dataset/<date>/IMG_XXXX_x.npy` (5,H,W 반사율) · `_draft.npy` (NDCI) · `_valid.npy` · `_meta.json`
 
+> ⚠ v1의 반사율은 **상대반사율**이다. 밴드 내 비율(NDCI·NDWI)에는 문제없지만 절대값은
+> 물리량이 아니다. 근거와 대안은 [`v2/README.md`](v2/README.md).
+
 ## 라벨링
 
 ```bash
-python tools/webapp.py --root ./dataset      # 또는 라벨링.bat
+python v1/tools/webapp.py --root ./dataset      # 또는 라벨링.bat
 ```
 
 라벨 3-상태 (`docs/DESIGN.md` §2): **경계=ignore · 육지=0 · 물에서 NDCI 임계 위=1 / 아래=0**.
@@ -47,8 +56,8 @@ python tools/webapp.py --root ./dataset      # 또는 라벨링.bat
 ## 학습 / 추론
 
 ```bash
-python scripts/train.py     # 날짜 단위 분할, 표준화 통계는 체크포인트에 저장
-python scripts/infer.py     # 5밴드 → 이진 → 이진 × NDCI → 지수맵
+python v1/scripts/train.py     # 날짜 단위 분할, 표준화 통계는 체크포인트에 저장
+python v1/scripts/infer.py     # 5밴드 → 이진 → 이진 × NDCI → 지수맵
 ```
 
 ## 환경

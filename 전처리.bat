@@ -29,6 +29,6 @@ if "%DATE%"=="" (
   exit /b 1
 )
 
-"%PY%" tools\preprocess.py %DATE% --out .\dataset --stride %STRIDE%
+"%PY%" v1\tools\preprocess.py %DATE% --out .\dataset --stride %STRIDE%
 echo.
 pause

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """학습 결과 그림 생성 (docs/DESIGN.md §5·§11).
 
-    python tools/make_result_figs.py --data <DATA> --runs runs --out figs \
+    python v1/tools/make_result_figs.py --data <DATA> --runs runs --out figs \
         --val-dates 20220920 20230910
 
 만드는 것 (figs/):

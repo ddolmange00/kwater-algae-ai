@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""한 촬영일의 모든 캡처를 자연색 RGB PNG 로 일괄 합성.
 
-    python tools/make_rgb_batch.py 20220812 --out dataset/rgb
+    python v1/tools/make_rgb_batch.py 20220812 --out dataset/rgb
 
-offset 은 팀 검증 파이프라인(tools/make_algae_labels.py)을 그대로 재사용해 두 층 모두 처리한다:
+offset 은 팀 검증 파이프라인(v1/tools/make_algae_labels.py)을 그대로 재사용해 두 층 모두 처리한다:
   ① 캡처 매칭 offset — 밴드 간 파일번호 어긋남 → 촬영시각 그룹핑 (build_index)
                         + 지상 패널/잔여 프레임 자동 제외 (drop_panels)
   ② 밴드 정합 offset — 렌즈별 물리적 어긋남 → Green 기준 위상상관+ECC 워프 + 40px crop

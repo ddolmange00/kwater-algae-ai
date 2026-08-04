@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """학습용 dataset/ → Hugging Face dataset repo 업로드.
 
-    python tools/upload_dataset_hf.py --dry-run     # 올라갈 목록/용량만
-    python tools/upload_dataset_hf.py               # 실제 업로드
+    python v1/tools/upload_dataset_hf.py --dry-run     # 올라갈 목록/용량만
+    python v1/tools/upload_dataset_hf.py               # 실제 업로드
 
 학습에 필요한 것만 올린다: IMG_*_{x,valid,edit,label}.npy + _meta.json.
  - _draft.npy(NDCI 초안)는 라벨링 UI 전용 → 제외 (약 14GB 절약)

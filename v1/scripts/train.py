@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """학습 (docs/DESIGN.md §5·§8·§11).  ※ 수식 없음 — 정답 .npy 만 읽는다.
 
-    python scripts/train.py --data ./dataset --arch unet \
+    python v1/scripts/train.py --data ./dataset --arch unet \
         --val-dates 20221013 --test-dates 20221021 --out runs/v1
 
 버전 로드맵 (§11): --arch unet(v1) / unet_se(v2) / attunet(v3). 다른 건 다 고정하고
@@ -217,7 +217,7 @@ def main():
             print(f"  하드 네거티브 {tot:,}점 / {len(hard_pools)}파일 → 다음 에폭 풀")
 
     print(f"\nbest val IoU {best_iou:.4f} → {os.path.join(a.out, 'best.pt')}")
-    print("※ test 날짜는 scripts/infer.py --eval 에서 '마지막에 한 번만' 연다.")
+    print("※ test 날짜는 v1/scripts/infer.py --eval 에서 '마지막에 한 번만' 연다.")
 
 
 if __name__ == "__main__":

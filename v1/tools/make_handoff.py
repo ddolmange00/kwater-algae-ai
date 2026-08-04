@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 r"""팀원 전달용 압축파일 만들기 — 도구만 (원본은 팀원이 이미 갖고 있는 경우).
 
-    python tools/make_handoff.py                 # ./녹조라벨링_도구.zip
-    python tools/make_handoff.py --out D:\보낼것.zip
+    python v1/tools/make_handoff.py                 # ./녹조라벨링_도구.zip
+    python v1/tools/make_handoff.py --out D:\보낼것.zip
 
-담기는 것 (약 150KB):
+담기는 것 (약 150KB) — ※ 아래는 zip 내부 구조라 v1/ 접두가 없다:
     라벨링_시작.bat   더블클릭 실행 — Python·패키지 확인/설치 후 웹앱 실행
     읽어보세요.txt    팀원용 안내 (전처리 → 라벨링 → 결과 보내기)
     tools/            webapp.py · preprocess.py · make_algae_labels.py · web/
@@ -16,7 +16,7 @@ import os
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))      # 리포 루트 (v1/tools → v1 → 리포)
 PKG = "녹조라벨링_도구"
 
 TOOL_FILES = ["webapp.py", "preprocess.py", "make_algae_labels.py"]

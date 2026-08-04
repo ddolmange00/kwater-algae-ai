@@ -2,10 +2,10 @@
 """추론 + 최종 평가 (docs/DESIGN.md §6·§11).  ※ 수식은 모델 밖에서만 등장한다.
 
     # 추론만
-    python scripts/infer.py --ckpt runs/v1/best.pt --data ./dataset/20221021 --out preds/v1 --tta
+    python v1/scripts/infer.py --ckpt runs/v1/best.pt --data ./dataset/20221021 --out preds/v1 --tta
 
     # 테스트 날짜 최종 평가 (label.npy 필요) — ★ 마지막에 딱 한 번만
-    python scripts/infer.py --ckpt runs/v1/best.pt --data ./dataset/20221021 --out preds/v1 --tta --eval
+    python v1/scripts/infer.py --ckpt runs/v1/best.pt --data ./dataset/20221021 --out preds/v1 --tta --eval
 
 흐름 (§6):  5밴드 → 모델(이진 0/1) → binary × NDCI → 지수맵
     NDCI 는 **원본 반사율에서** 계산한다: (RedEdge − Red)/(RedEdge + Red)  (NDWI 안 씀)

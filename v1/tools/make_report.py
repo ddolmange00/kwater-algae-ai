@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """eval_all.py 산출물 → 자체 완결 HTML 리포트 (report/index.html).
 
-    python tools/make_report.py --report report
+    python v1/tools/make_report.py --report report
 
 브라우저로 열면: 요약 표 + 분포 그림 + 전체 캡처 썸네일 그리드.
 날짜/분할 필터, IoU·FP·FN 정렬, 클릭하면 6패널 원본(full/) 새 탭.

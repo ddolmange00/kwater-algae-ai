@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""라벨링 웹앱 — 서버 (docs/DESIGN.md §2·§3).
 
-    python tools/webapp.py                    # 브라우저가 자동으로 열린다
-    python tools/webapp.py --port 8800
+    python v1/tools/webapp.py                    # 브라우저가 자동으로 열린다
+    python v1/tools/webapp.py --port 8800
 
 라벨은 3-상태다 (docs/DESIGN.md §2). 사람은 최소한만 칠하고, 물의 녹조 유무는
 NDCI 임계값이 자동으로 정한다.
@@ -53,9 +53,9 @@ ALGAE = {
 
 ROOT = "./dataset"
 HERE = os.path.dirname(os.path.abspath(__file__))
-# 라벨 의심 목록 (tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
+# 라벨 의심 목록 (v1/tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
 SUSPECTS = os.path.join(os.path.dirname(HERE), "report", "label_suspects.csv")
-# 전수 평가 리포트 (tools/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
+# 전수 평가 리포트 (v1/tools/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
 REPORT = os.path.join(os.path.dirname(HERE), "report")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
 RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")

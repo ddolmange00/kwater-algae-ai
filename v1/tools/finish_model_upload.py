@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """서버가 올린 모델을 로컬로 받고 repo 를 정리한다 (로컬 PC 에서 실행).
 
-    python tools/finish_model_upload.py
+    python v1/tools/finish_model_upload.py
 
 서버 업로드가 어느 경로로 됐든 알아서 처리한다:
   - <arch>/best.pt 가 있으면            → 그대로 다운로드
@@ -24,7 +24,8 @@ from huggingface_hub import HfApi, hf_hub_download
 
 REPO = "Haejyn/kwater-drone-algae-models"
 ARCHS = ["unet", "attunet"]
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+V1 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # v1/ — greenalgae import 용
+ROOT = os.path.dirname(V1)                                          # 리포 루트 — runs/ 는 버전 공용
 
 
 def fetch(api, repo_path, dst):
@@ -81,7 +82,7 @@ def main():
 
         # 로드 검증
         import torch
-        sys.path.insert(0, ROOT)
+        sys.path.insert(0, V1)
         from greenalgae.model import get_model
         ck = torch.load(dst, map_location="cpu", weights_only=False)
         m = get_model(ck.get("arch", a), 5, ck.get("base", 32))
@@ -90,8 +91,8 @@ def main():
               f"tau {ck.get('tau', 0.5):.2f}")
 
     print("\n전부 완료. 다음:")
-    print("  python tools/eval_all.py --data ./dataset --runs runs --out report")
-    print("  python tools/make_report.py --report report")
+    print("  python v1/tools/eval_all.py --data ./dataset --runs runs --out report")
+    print("  python v1/tools/make_report.py --report report")
 
 
 if __name__ == "__main__":

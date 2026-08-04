@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""전처리 비교 이미지 만들기 (한 캡처 → 낱장 5개).
 
-    python tools/make_compare_fig.py 20220812 0098
-    python tools/make_compare_fig.py 20220812 0098 --out "C:\Users\UserK\Desktop\chla_전처리비교"
+    python v1/tools/make_compare_fig.py 20220812 0098
+    python v1/tools/make_compare_fig.py 20220812 0098 --out "C:\Users\UserK\Desktop\chla_전처리비교"
 
 만들어지는 것 (낱장 PNG):
     1_raw_RGB        방사보정 X · 정합 O   — 정합만 맞춘 센서 원신호
@@ -11,7 +11,7 @@ r"""전처리 비교 이미지 만들기 (한 캡처 → 낱장 5개).
     4_전처리_NDWI     물 지수 (파랑=물, 빨강=육지)
     5_전처리_NDCI+NDWI  NDCI ∩ 물(NDWI>0)  — 실제로 쓰는 형태
 
-방사보정·정합·지수는 팀 검증 모듈(tools/make_algae_labels.py)을 그대로 호출한다.
+방사보정·정합·지수는 팀 검증 모듈(v1/tools/make_algae_labels.py)을 그대로 호출한다.
 """
 import argparse
 import os
