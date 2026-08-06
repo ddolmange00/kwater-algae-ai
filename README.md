@@ -12,17 +12,20 @@
 ```
 학습:  raw 5밴드 → 전처리 → 라벨링 → 학습
 추론:  raw 5밴드 → 전처리 → 모델(이진) → 이진 × NDCI → 지수맵
+지도:  지수맵(프레임별) → 모자이크 → 좌표 붙은 분포도 한 장
 ```
 
 ## 폴더
 
 | 경로 | 내용 |
 |---|---|
-| `tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) |
+| `tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) · 모자이크(`mosaic.py`) |
 | `greenalgae/` | 모델·데이터셋·손실 (정답 `.npy`만 읽는다. 수식·TIFF 안 읽음) |
 | `scripts/` | 학습(`train.py`) · 추론(`infer.py`) |
 | `dataset/` | 전처리 출력 (촬영일별 `IMG_*_x/draft/valid.npy`) |
+| `mosaic/` | 모자이크 출력 (촬영일별 GeoTIFF · 매칭/포즈 캐시) |
 | `docs/DESIGN.md` | 설계 문서 (이 프로젝트의 기준) |
+| `docs/MOSAIC.md` | 모자이크 설계 근거 (비행 기하 실측값 · 왜 GPS로는 못 붙이는가) |
 
 ## 전처리 (v1 팀 방식)
 
@@ -50,6 +53,21 @@ python tools/webapp.py --root ./dataset      # 또는 라벨링.bat
 python scripts/train.py     # 날짜 단위 분할, 표준화 통계는 체크포인트에 저장
 python scripts/infer.py     # 5밴드 → 이진 → 이진 × NDCI → 지수맵
 ```
+
+## 모자이크 (프레임 → 지도)
+
+프레임은 74%씩 겹치고 어디를 찍었는지 모른다. 겹침을 **중앙값**으로 합치면 태양반사가
+지워지고, 좌표가 붙은 분포도 한 장이 나온다. 근거는 [`docs/MOSAIC.md`](docs/MOSAIC.md).
+
+```bash
+python tools/mosaic.py 20221013 --out ./mosaic --cell 1.0            # NDCI 지도
+python tools/mosaic.py 20221013 --source heat --preds preds/v1       # 모델 결과 지도
+```
+
+출력: `mosaic/<date>/<source>_median.tif` (GeoTIFF, EPSG:32652) · `_count.tif` · `_median.png`
+
+> 짐벌이 없어 GPS+자세만으로는 못 붙인다(지상오차 91~181m). 상대기하는 SIFT 매칭 +
+> 번들조정이 정하고, GPS는 결과를 지도에 올리는 앵커로만 쓴다.
 
 ## 환경
 
