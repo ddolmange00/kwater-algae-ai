@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
-"""dataset/ 실측 통계 → dataset/README.md (Hugging Face 데이터셋 카드).
+"""실측 통계 → dataset/README.md (Hugging Face 데이터셋 카드).
 
     python v1/tools/make_dataset_card.py
 
-라벨이 바뀌면 녹조 비율도 바뀐다. 카드를 손으로 고치면 반드시 어긋나므로
-데이터에서 직접 뽑아 쓴다.
+repo 에는 22일이 다 올라가 있지만 로컬 dataset/ 에는 학습용만 남아 있을 수 있다.
+그래서 dataset/ 과 dataset_archive/ 를 **둘 다** 훑어 카드에는 전부 적는다.
+어느 촬영일이 어느 그룹인지는 `_label_provenance.json` 이 정한다.
+
+라벨이 바뀌면 녹조 비율도 바뀐다. 카드를 손으로 고치면 반드시 어긋나므로 데이터에서 뽑는다.
 """
 import argparse
 import glob
@@ -44,12 +47,32 @@ tags:
 
 `{legacy}` 는 지우지 않고 남겨둔 예전 상태다. 학습에는 넣지 않는다.
 
+## ★ 학습에 쓰는 촬영일은 일부다
+
+`main` 에는 {n_all}일 {c_all:,}캡처가 전부 들어 있지만, **라벨 이력이 다르다.**
+`_label_provenance.json` 이 이를 그룹으로 나누고, `training.use_groups` 가 학습 대상을 정한다.
+
+{group_table}
+
+기본값은 `use_groups = {use_groups}` 다 — 팀원이 **전 캡처를 열어본** 촬영일만 쓴다.
+수정되지 않은 캡처도 "검수 통과"다: 팀원A 매니페스트는 `labeled 170 / included 64 /
+unchanged 106` 처럼 **본 개수와 고친 개수를 따로** 적는다.
+
 ```python
 from huggingface_hub import snapshot_download
+import json, os
 
-train = snapshot_download("{repo}", repo_type="dataset")                      # main = 학습용
-old   = snapshot_download("{repo}", repo_type="dataset", revision="{legacy}") # 예전 라벨
+# ① 메타만 받아서 어느 촬영일이 필요한지 읽는다
+root = snapshot_download("{repo}", repo_type="dataset", allow_patterns=["*.json", "*.md"])
+prov = json.load(open(os.path.join(root, "_label_provenance.json"), encoding="utf-8"))
+dates = sorted(d for g in prov["training"]["use_groups"] for d in prov["groups"][g]["dates"])
+
+# ② 그 촬영일만 받는다 ({c_use:,}캡처 · 약 {gb_use:.1f} GiB)
+path = snapshot_download("{repo}", repo_type="dataset",
+                         allow_patterns=[f"{{d}}/*" for d in dates] + ["*.json", "*.md"])
 ```
+
+저장소의 `v1/tools/fetch_dataset.py` 가 이 두 단계를 그대로 한다.
 
 ## 파일 구성
 
@@ -98,54 +121,87 @@ FOOT = """
 K-water 대청호 회남수역 드론 관측. 라벨은 팀에서 직접 검수했다.
 """
 
+LABEL = {"reviewed": "재검수", "new_unreviewed": "신규", "not_reviewed": "미검수"}
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="./dataset")
-    ap.add_argument("--repo", default="Haejyn/kwater-drone-multispectral-chla-mapping")
-    ap.add_argument("--legacy", default="legacy-v1")
-    a = ap.parse_args()
 
-    man_p = os.path.join(a.data, "_relabel_manifest.json")
-    man = json.load(open(man_p, encoding="utf-8")) if os.path.exists(man_p) else {}
-    touched = set(man.get("dates", {}))
-
-    rows, threshes = [], set()
-    for d in sorted(x for x in os.listdir(a.data) if x.isdigit() and len(x) == 8):
-        labs = sorted(glob.glob(os.path.join(a.data, d, "IMG_*_label.npy")))
+def scan(root):
+    """<root>/<날짜>/ 를 훑어 (캡처수, 녹조%, 제외%, 임계값) 를 낸다."""
+    out, ths = {}, set()
+    if not os.path.isdir(root):
+        return out, ths
+    for d in sorted(x for x in os.listdir(root) if x.isdigit() and len(x) == 8):
+        labs = sorted(glob.glob(os.path.join(root, d, "IMG_*_label.npy")))
         if not labs:
             continue
-        mp = os.path.join(a.data, d, "_meta.json")
+        mp = os.path.join(root, d, "_meta.json")
         if os.path.exists(mp):
             t = json.load(open(mp, encoding="utf-8")).get("brush", {}).get("threshold")
             if t is not None:
-                threshes.add(round(float(t), 4))
+                ths.add(round(float(t), 4))
         yes = ig = px = 0
         for p in labs:
             l = np.load(p)
             yes += int((l == 1).sum()); ig += int((l == 255).sum()); px += l.size
-        rows.append((d, len(labs), 100.0 * yes / max(px - ig, 1), 100.0 * ig / px,
-                     len(man.get("dates", {}).get(d, {}).get("captures", []))))
-        print(f"  {d}: {len(labs):4d}캡처 녹조 {rows[-1][2]:5.2f}% 제외 {rows[-1][3]:4.1f}%")
+        out[d] = (len(labs), 100.0 * yes / max(px - ig, 1), 100.0 * ig / px)
+        print(f"  {d}: {len(labs):4d}캡처 녹조 {out[d][1]:5.2f}% 제외 {out[d][2]:4.1f}%")
+    return out, ths
 
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default="./dataset")
+    ap.add_argument("--archive", default="./dataset_archive")
+    ap.add_argument("--repo", default="Haejyn/kwater-drone-multispectral-chla-mapping")
+    ap.add_argument("--legacy", default="legacy-v1")
+    a = ap.parse_args()
+
+    prov = json.load(open(os.path.join(a.data, "_label_provenance.json"), encoding="utf-8"))
+    man_p = os.path.join(a.data, "_relabel_manifest.json")
+    man = json.load(open(man_p, encoding="utf-8")) if os.path.exists(man_p) else {}
+
+    print("=== dataset/ ===")
+    s1, t1 = scan(a.data)
+    print("=== dataset_archive/ ===")
+    s2, t2 = scan(a.archive)
+    stat = {**s2, **s1}
+    threshes = t1 | t2
     if len(threshes) != 1:
-        print(f"\n[!] 임계값이 하나가 아니다: {sorted(threshes)} — 카드를 쓰기 전에 통일할 것")
+        print(f"\n[!] 임계값이 하나가 아니다: {sorted(threshes)} — 통일 후 다시 실행할 것")
         return
-    thresh = f"{next(iter(threshes)):+.2f}".replace("+", "+")
+    thresh = "%+.2f" % next(iter(threshes))
 
-    body = ["| 촬영일 | 캡처 | 녹조 비율 | 학습제외 | 재라벨 수정 |",
-            "|---|---:|---:|---:|---:|"]
-    for d, n, y, g, fixed in rows:
-        body.append(f"| `{d}` | {n} | {y:.2f}% | {g:.1f}% | "
-                    f"{str(fixed) + '캡처' if fixed else '—'} |")
-    tot = sum(r[1] for r in rows)
-    body.append(f"| **합계** | **{tot}** | | | **{sum(r[4] for r in rows)}캡처** |")
+    grp_of = {d: g for g, v in prov["groups"].items() for d in v["dates"]}
+    use = prov["training"]["use_groups"]
+    val, test = prov["training"]["val"], prov["training"]["test"]
 
-    txt = (HEAD.format(repo=a.repo, legacy=a.legacy, thresh=thresh)
+    gt = ["| 그룹 | 촬영일 | 캡처 | 학습 | 설명 |", "|---|---:|---:|:---:|---|"]
+    for g, v in prov["groups"].items():
+        gt.append(f"| `{g}` | {len(v['dates'])} | {v['captures']:,} | "
+                  f"{'**쓴다**' if g in use else '안 쓴다' } | {v['desc']} |")
+    c_use = sum(prov["groups"][g]["captures"] for g in use)
+    c_all = sum(v["captures"] for v in prov["groups"].values())
+    n_all = sum(len(v["dates"]) for v in prov["groups"].values())
+
+    body = ["| 촬영일 | 이력 | 캡처 | 녹조 비율 | 학습제외 | 분할 | 재검수 수정 |",
+            "|---|:---:|---:|---:|---:|:---:|---:|"]
+    for d in sorted(stat):
+        n, y, ig = stat[d]
+        g = grp_of.get(d, "?")
+        sp = "val" if d in val else "test" if d in test else ("train" if g in use else "—")
+        fx = len(man.get("dates", {}).get(d, {}).get("captures", []))
+        body.append(f"| `{d}` | {LABEL.get(g, g)} | {n} | {y:.2f}% | {ig:.1f}% | "
+                    f"{sp} | {str(fx) + '개' if fx else '—'} |")
+    body.append(f"| **합계** | | **{sum(v[0] for v in stat.values())}** | | | | "
+                f"**{sum(v['updated'] for v in man.get('dates', {}).values())}개** |")
+
+    txt = (HEAD.format(repo=a.repo, legacy=a.legacy, thresh=thresh,
+                       group_table="\n".join(gt), use_groups=use,
+                       n_all=n_all, c_all=c_all, c_use=c_use, gb_use=c_use * 13.1 / 1024)
            + "\n".join(body) + "\n" + FOOT)
     out = os.path.join(a.data, "README.md")
     open(out, "w", encoding="utf-8").write(txt)
-    print(f"\n{len(rows)}개 촬영일 · {tot}캡처 · 임계 {thresh} · 재라벨 {len(touched)}일")
+    print(f"\n{len(stat)}개 촬영일 · {sum(v[0] for v in stat.values())}캡처 · 임계 {thresh}")
+    print(f"학습 대상 그룹 {use} → {c_use:,}캡처")
     print(f"→ {out}")
 
 
