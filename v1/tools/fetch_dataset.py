@@ -38,6 +38,8 @@ def main():
                     help="쓸 그룹 (기본: provenance 의 training.use_groups)")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out-path", default=None, help="받은 경로를 적을 파일")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="어느 촬영일을 받을지만 보고 멈춘다 (메타 몇 KB 만 받는다)")
     a = ap.parse_args()
 
     from huggingface_hub import snapshot_download
@@ -77,6 +79,10 @@ def main():
     print(f"  val   {val}")
     print(f"  test  {test}")
     print(f"\n임계값 {prov['threshold']:+.2f} · {prov['training']['why']}\n")
+
+    if a.dry_run:
+        print("--dry-run: 여기까지. 실제 데이터는 받지 않았다.")
+        return
 
     # ② 고른 촬영일만
     path = snapshot_download(a.repo, repo_type="dataset", revision=a.revision,
