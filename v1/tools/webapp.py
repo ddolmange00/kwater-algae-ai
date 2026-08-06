@@ -42,6 +42,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
+# 데이터셋 공통 NDCI 임계값. _meta.json 에 값이 없을 때만 쓰는 최후 기본값이며,
+# v1/tools/preprocess.py 의 NDCI_THRESH 와 반드시 같아야 한다.
+NDCI_THRESH = -0.03
 
 # K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (참고용).
 ALGAE = {
@@ -319,7 +322,10 @@ def load_capture(date, cid):
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
-            "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계
+            # 촬영일별 NDCI 임계. 메타에 없으면 데이터셋 공통값으로 연다 — 여기 기본값이
+            # 실제 라벨과 다르면, 한 캡처만 저장해도 그 날짜 라벨이 통째로 이 값 기준으로
+            # 다시 만들어진다. 오류 없이 조용히 어긋나므로 절대 임의 값을 두면 안 된다.
+            "threshold": br.get("threshold", NDCI_THRESH),
             "alpha": br.get("alpha", 0.65),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),
             # AI 결과(6패널: RGB·정답·예측 2·오차맵 2)가 있으면 앱에 'AI 결과' 버튼이 뜬다

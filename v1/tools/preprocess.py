@@ -32,6 +32,14 @@ import make_algae_labels as m   # 팀 전처리 (방사보정·정합·지수) �
 # 원본 데이터 기본 경로 (프로젝트 루트의 촬영일 폴더). --raw 로 덮어쓸 수 있다.
 DEFAULT_RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
 
+# 데이터셋 전체가 쓰는 NDCI 임계값. 새 촬영일의 _meta.json 에 이 값이 박힌다.
+#
+# ★ 여기를 팀 기본값(+0.10)으로 두면 안 된다. 라벨은 (x, edit, 임계값)으로 결정되는데,
+#   메타에 +0.10 이 적혀 있으면 편집기가 +0.10 으로 열리고, 그 상태로 한 캡처만 저장해도
+#   그 날짜 라벨이 통째로 +0.10 기준으로 되돌아간다. 오류도 경고도 없이 조용히 어긋난다.
+#   실제로 20220920 이 이렇게 0.02 로 틀어진 적이 있다.
+NDCI_THRESH = -0.03
+
 # 촬영일별 녹조 강도 (참고용 · K-water greenalgae.tif 기준)
 ALGAE = {
     "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
@@ -134,7 +142,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
         report("error", 0, 0, "처리된 캡처가 없다 (보정 메타 확인 필요)")
         return
 
-    # ⑤ 붓 기본값 — 팀 NDCI 스케일 (히트맵 0~0.30, 후보 임계 0.10)
+    # ⑤ 붓 기본값 — 히트맵은 팀 NDCI 스케일(0~0.30), 임계는 데이터셋 공통값
     allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
     q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
     meta = {
@@ -149,7 +157,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
             "offsets": [0.05, 0.10, 0.15],
             "base_level": q[50],
             "scum_level": q[99],
-            "vmin": 0.0, "vmax": 0.30, "threshold": 0.10,
+            "vmin": 0.0, "vmax": 0.30, "threshold": NDCI_THRESH,
         },
     }
     json.dump(meta, open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8"),
