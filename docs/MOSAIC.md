@@ -7,7 +7,7 @@
 겹친 값을 중앙값으로 합치면 소수 프레임에만 나타나는 태양반사(sun glint)가 통계적으로 지워진다.
 진짜 문제는 겹침이 아니라 **각 프레임을 지도 위 어디에 놓을지**였다.
 
-구현: [`tools/mosaic.py`](../tools/mosaic.py)
+구현: [`v1/tools/mosaic.py`](../v1/tools/mosaic.py)
 
 ---
 
@@ -24,7 +24,7 @@
 | 중복도 (5m 격자) | **평균 9겹 · 중앙 11겹 · 최대 18겹** · 1겹뿐인 면적 5.6% |
 
 > 원본에는 2019년 잔여 프레임 3장과 지상 패널 촬영이 섞여 있다. 안 거르면 GPS 범위가
-> 28 km로 튄다. `tools/preprocess.py`와 같은 규칙(촬영시각 120초 갭)으로 분리한다.
+> 28 km로 튄다. `v1/tools/preprocess.py`와 같은 규칙(촬영시각 120초 갭)으로 분리한다.
 
 ## 2. GPS + 자세 메타로 직접 붙이는 건 불가능하다
 
@@ -127,16 +127,16 @@ raw 5밴드 → 전처리 → 모델(이진) → 이진 × NDCI → _heat.npy  (
 
 ```bash
 # NDCI 지도 (모델 없이도 됨)
-python tools/mosaic.py 20221013 --out ./mosaic --cell 1.0
+python v1/tools/mosaic.py 20221013 --out ./mosaic --cell 1.0
 
 # 모델 결과 지도
 python scripts/infer.py --ckpt runs/v1/best.pt --data ./dataset/20221013 --out preds/v1 --tta
-python tools/mosaic.py 20221013 --source heat --preds preds/v1
+python v1/tools/mosaic.py 20221013 --source heat --preds preds/v1
 
 # 단계별 (매칭 결과는 캐시된다)
-python tools/mosaic.py 20221013 --stage match     # matches.npz
-python tools/mosaic.py 20221013 --stage solve     # poses.npz
-python tools/mosaic.py 20221013 --stage render
+python v1/tools/mosaic.py 20221013 --stage match     # matches.npz
+python v1/tools/mosaic.py 20221013 --stage solve     # poses.npz
+python v1/tools/mosaic.py 20221013 --stage render
 ```
 
 출력: `mosaic/<date>/<source>_median.tif` (GeoTIFF, EPSG:32652 UTM 52N) ·
@@ -174,11 +174,11 @@ python tools/mosaic.py 20221013 --stage render
 ## 9. 외주 정사영상과의 대조
 
 `Analysis/All.tif`가 같은 구역의 Metashape 정사영상이라 독립 기준으로 쓸 수 있다.
-`tools/mosaic_check.py` 가 이 대조를 자동화한다.
+`v1/tools/mosaic_check.py` 가 이 대조를 자동화한다.
 
 ```bash
-python tools/mosaic.py 20221013 --stage render --source ndwi     # 대조에 필요
-python tools/mosaic_check.py 20221013 --png mosaic/20221013/check.png
+python v1/tools/mosaic.py 20221013 --stage render --source ndwi     # 대조에 필요
+python v1/tools/mosaic_check.py 20221013 --png mosaic/20221013/check.png
 ```
 
 측정 결과:

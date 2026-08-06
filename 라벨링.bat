@@ -11,7 +11,7 @@ title 녹조 라벨링 서버  (이 창을 닫으면 종료)
 set PY=.venv\Scripts\python.exe
 if not exist "%PY%" set PY=python.exe
 
-"%PY%" tools\webapp.py %*
+"%PY%" v1\tools\webapp.py %*
 
 echo.
 echo 서버가 종료됐다.

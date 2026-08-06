@@ -12,9 +12,14 @@ requires-python = ">=3.10"
 dependencies = ["torch>=2.2", "numpy"]
 
 [project.optional-dependencies]
-viz = ["matplotlib"]                    # scripts/infer.py --png
-tools = ["tifffile", "imagecodecs"]     # tools/ 전처리 (raw TIFF · LZW GeoTIFF)
+viz = ["matplotlib"]                    # v1/scripts/infer.py --png
+tools = ["tifffile", "imagecodecs"]     # v1/tools/ 전처리 (raw TIFF · LZW GeoTIFF)
 hub = ["huggingface_hub"]               # notebooks/18 — 체크포인트 배포
+v2 = ["tifffile", "imagecodecs", "rasterio", "opencv-python"]   # v2/ 절대보정·정합 검증
 
+# 코드는 v1/ · v2/ 로 나뉜다. 설치형 패키지는 v1 의 greenalgae 만 (모델·학습 진입점).
+# v1/tools · v1/scripts · v2/ 는 설치 없이 파일 경로로 직접 실행한다
+# (각 스크립트가 자기 부모 디렉터리를 sys.path 에 넣는다).
 [tool.setuptools]
 packages = ["greenalgae"]
+package-dir = {"" = "v1"}
