@@ -215,10 +215,7 @@ def load_capture(date, cid):
         lo, hi = (np.percentile(a, [2, 98]) if a.size else (0.0, 1.0))
         st_lo.append(float(lo)); st_hi.append(float(hi))
 
-    meta = {}
-    mp = os.path.join(ROOT, date, "_meta.json")
-    if os.path.exists(mp):
-        meta = json.load(open(mp, encoding="utf-8"))
+    meta = _read_meta(date)
     br = meta.get("brush", {})
 
     rec = {
@@ -231,9 +228,12 @@ def load_capture(date, cid):
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
-            "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계
+            "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계 (= 위쪽 경계)
             "alpha": br.get("alpha", 0.85),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),
+            # 슬라이더 값이 '상위 몇 %' 인지 화면에 보여주기 위한 분위수 표 (재현 가능성)
+            "ndciQ": meta.get("ndci_q", {}),
+            "pHi": br.get("p_hi", 95), "pLo": br.get("p_lo", 85),
         },
     }
     with _lock:
@@ -243,21 +243,84 @@ def load_capture(date, cid):
     return rec
 
 
+def _read_meta(date):
+    """<촬영일>/_meta.json — 판정 기준(분위수 표·임계)이 들어 있다. 없으면 빈 dict."""
+    mp = os.path.join(ROOT, date, "_meta.json")
+    if not os.path.exists(mp):
+        return {}
+    try:
+        return json.load(open(mp, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _quantile_of(meta, value):
+    """그 촬영일 물 화소 NDCI 분포에서 value 가 몇 분위인지 (0~100). 없으면 None."""
+    qq = meta.get("ndci_q")
+    if not qq:
+        return None
+    items = sorted((int(p), v) for p, v in qq.items())
+    for p, v in items:
+        if value <= v:
+            return float(p)
+    return 100.0
+
+
+def _quantile_at(meta, pct):
+    """분위수 pct 에 해당하는 NDCI 값. 없으면 None."""
+    qq = meta.get("ndci_q")
+    if not qq:
+        return None
+    p = int(round(min(99, max(1, pct))))
+    return float(qq[str(p)])
+
+
 def save_capture(date, cid, edit, thresh):
-    """edit + NDCI 임계값 → label.npy (uint8 {0,1,255}) + edit.npy."""
+    """edit + 이중 임계 → label.npy (uint8 {0,1,255}) + edit.npy.
+
+    판정 기준 (문서/설계/라벨링_임계기준_20260809.md)
+    ------------------------------------------------
+        상위 (100-p_hi)% 이상  → 녹조 (1)
+        하위 p_lo% 이하        → 녹조 아님 (0)
+        그 사이                → 학습 제외 (255)
+
+    경계를 정확히 어디에 그을지 모른다는 것을 인정하고, **모르는 구간은 학습시키지 않는다.**
+    이러면 임계값 선택에 대한 민감도 자체가 줄어든다.
+
+    슬라이더가 정하는 것은 위쪽 임계(thresh) 하나뿐이고, 아래쪽 임계는
+    "같은 분위수에서 (p_hi - p_lo) 만큼 내려간 지점" 으로 자동으로 따라간다.
+    → 사람이 슬라이더를 만져도 두 경계의 간격은 규칙으로 고정된다.
+    """
     st = os.path.join(ROOT, date, f"IMG_{cid}")
     x = np.load(st + "_x.npy").astype(np.float32)
     valid = np.load(st + "_valid.npy").astype(bool)
     ndci = _ndci(x)
 
+    meta = _read_meta(date)
+    br = meta.get("brush", {})
+    p_hi, p_lo = br.get("p_hi", 95), br.get("p_lo", 85)
+
+    # 위 임계(thresh)가 실제로 몇 분위인지 되짚고, 그만큼 내려간 지점을 아래 임계로 쓴다.
+    pct_hi = _quantile_of(meta, thresh)
+    t_lo = None
+    if pct_hi is not None:
+        t_lo = _quantile_at(meta, pct_hi - (p_hi - p_lo))
+
     # 자동 판정 = 7px 박스평균 NDCI 가 임계 위 + 잔알갱이 정리 (algae_rule = SSOT).
     # 화소별 원본 NDCI 로 바로 자르면 잡음 때문에 깨끗한 물에 초록 점이 뿌려진다.
     # 판정 영역은 '육지로 칠하지 않은 유효화소' — 구멍 메우기가 육지로 새지 않게 한다.
     region = (edit != 1) & valid
-    label = algae_rule.algae_mask(ndci, region, thresh).astype(np.uint8)
-    label[edit == 1] = 0                          # 녹조 없음
-    label[edit == 2] = 1                          # 녹조 있음
-    label[edit == 3] = IGNORE                     # 학습 제외
+    hi = algae_rule.algae_mask(ndci, region, thresh)
+
+    label = np.zeros(valid.shape, np.uint8)
+    if t_lo is not None and t_lo < thresh:
+        mid = algae_rule.algae_mask(ndci, region, t_lo)   # 아래 임계까지 넓힌 마스크
+        label[mid] = IGNORE                               # 애매 구간 → 학습 제외
+    label[hi] = 1                                         # 확실한 녹조 (애매보다 우선)
+
+    label[edit == 1] = 0                          # 사람이 칠한 '녹조 없음' (육지·오탐 등)
+    label[edit == 2] = 1                          # 사람이 칠한 '녹조 있음'
+    label[edit == 3] = IGNORE                     # 사람이 칠한 '학습 제외'
     label[~valid] = IGNORE                        # 무효 → 제외
 
     np.save(st + "_label.npy", label.astype(np.uint8))

@@ -27,6 +27,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import algae_rule               # 자동 판정 규칙 SSOT (평활·조각정리) — 분위수 계산에 같이 쓴다
 import make_algae_labels as m   # 팀 전처리 (방사보정·정합·지수) — 그대로 재사용
 from algae_dates import ALGAE   # 촬영일별 녹조 강도 (24일 전수, 실측)
 
@@ -37,6 +38,13 @@ PROJ = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DEFAULT_RAW = os.environ.get("ALGAE_FRAMES") or os.path.join(PROJ, "data", "01_raw")
 # 전처리 결과가 쌓이는 곳. --out 으로 덮어쓸 수 있다.
 DEFAULT_OUT = os.path.join(PROJ, "data", "02_interim")
+
+# 라벨 판정 기준 (분위수) — 근거 = 문서/설계/라벨링_임계기준_20260809.md
+#   그 촬영일 물 화소 NDCI 에서
+#     상위 (100-P_HI)% 이상  → 녹조 (1)
+#     하위 P_LO% 이하        → 녹조 아님 (0)
+#     그 사이                → 학습 제외 (255)   ← 경계가 불확실한 구간은 학습시키지 않는다
+P_HI, P_LO = 95, 85
 
 
 def build_one(date, raw, out_root, stride, limit, progress=None):
@@ -142,20 +150,18 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
         report("error", 0, 0, "처리된 캡처가 없다 (보정 메타 확인 필요)")
         return
 
-    # ⑤ 붓 기본값
+    # ⑤ 붓 기본값 — 분위수 기준 (절대 NDCI 값이 아니라 "그 날 물 화소 상위 N%")
     allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
-    q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
+    qgrid = {p: float(np.percentile(allv, p)) for p in range(1, 100)}
+    q = {p: qgrid[p] for p in (5, 25, 50, 75, 90, 95, 99)}
 
-    # 임계 기본값 = 그 촬영일 물 화소 NDCI 의 p90 (상위 10% 가 후보로 시작).
-    #
-    # 구 버전은 0.10 고정이었는데, 프레임 NDCI 의 기준선이 촬영일마다 크게 움직인다
-    # (실측: 20230814 는 p90 = -0.049, 20220831 은 p90 = +0.148).
-    # 고정 임계면 어떤 날은 자동판정이 거의 안 뜨고 어떤 날은 물 전체가 초록이 된다.
-    # p90 에서 시작하면 어느 날이든 "상위 10% 가 후보" 로 출발하고,
-    # 화면을 보며 슬라이더로 조절한 값은 _meta.json 에 촬영일별로 저장된다.
-    #
-    # 히트맵 표시 범위도 그 날 분포에 맞춘다 (구 버전은 0~0.30 고정).
-    thr0 = round(q[90], 4)
+    # 왜 절대 임계를 안 쓰나 — 근거는 문서/설계/라벨링_임계기준_20260809.md
+    #  · 촬영일 간 반사도 드리프트가 크다 (프레임 NDCI p90 이 -0.038 ~ +0.309)
+    #  · 지난 라운드 역산 결과 실제로 쓰인 임계가 -0.100 ~ +0.330 (상위 1.1% ~ 57.1%)
+    #    = 같은 '녹조' 라벨이 날마다 50배 다른 면적을 가리켰다
+    #  · K-water 공식 설명서에도 "몇 이상이 녹조"라는 기준이 없다
+    # → 절대값 대신 분위수로 고정하고, 경계가 불확실한 구간은 아예 학습에서 뺀다.
+    thr0 = round(qgrid[P_HI], 4)          # 상위 (100-P_HI)% 이상 = 녹조
     vmin, vmax = round(q[50], 4), round(max(q[99], q[90] + 0.05), 4)
     meta = {
         "date": date, "captures": ok, "source": "tools/make_algae_labels.py (v1 팀 방식)",
@@ -165,11 +171,13 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
             "ndci_smooth": "없음 (팀 방식)",
         },
         "ndci_water": {f"p{p}": q[p] for p in q},
+        "ndci_q": {str(p): round(qgrid[p], 5) for p in qgrid},   # 임계 ↔ 분위수 역변환용
         "brush": {
             "offsets": [0.05, 0.10, 0.15],
             "base_level": q[50],
             "scum_level": q[99],
             "vmin": vmin, "vmax": vmax, "threshold": thr0,
+            "p_hi": P_HI, "p_lo": P_LO,     # 녹조 기준 / 비녹조 기준 (분위수)
         },
     }
     json.dump(meta, open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8"),
@@ -183,6 +191,68 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     report("done", ok, ok, f"완료 · {ok}캡처 · {sz/1e9:.2f}GB")
 
 
+def rebuild_meta(date, out_root, keep_threshold=False):
+    """이미 만들어 둔 _draft.npy 로 _meta.json 만 다시 쓴다 (전처리 재실행 없이 기준만 갱신).
+
+    기본은 **임계를 P_HI 분위수로 통일**한다 — 촬영일마다 다른 값이 남아 있으면
+    분위수 기준을 도입한 의미가 없다(그게 바로 고치려던 문제다).
+    `keep_threshold=True` 면 기존 값을 보존한다(구 라벨 재현이 필요할 때만).
+    """
+    d = os.path.join(out_root, date)
+    drafts = sorted(f for f in os.listdir(d) if f.endswith("_draft.npy")) \
+        if os.path.isdir(d) else []
+    if not drafts:
+        print(f"  [건너뜀] {date}: _draft.npy 가 없다")
+        return
+
+    # 분위수는 **저장 때와 같은 평활을 거친 NDCI** 로 잰다.
+    # 저장 경로(algae_rule.algae_mask)가 7px 박스평균을 먼저 걸기 때문에,
+    # 원본 NDCI 로 p95 를 잡으면 평활이 극값을 깎아 실제 면적이 5% 에 한참 못 미친다
+    # (실측: 20230904 에서 물 기준 0.72%). "상위 5%" 라고 말하려면 실제로 5% 여야 한다.
+    rng = np.random.RandomState(0)
+    pool = []
+    for f in drafts:
+        a = np.load(os.path.join(d, f))
+        w = np.isfinite(a)
+        if not w.any():
+            continue
+        sm = algae_rule.box_blur(np.where(w, a, 0.0).astype(np.float32))
+        v = sm[w]
+        if v.size:
+            pool.append(v[rng.choice(v.size, min(v.size, 20000), replace=False)])
+    if not pool:
+        print(f"  [건너뜀] {date}: 물 화소가 없다")
+        return
+
+    allv = np.concatenate(pool)
+    qgrid = {p: float(np.percentile(allv, p)) for p in range(1, 100)}
+    q = {p: qgrid[p] for p in (5, 25, 50, 75, 90, 95, 99)}
+
+    mp = os.path.join(d, "_meta.json")
+    meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {"date": date}
+    br = meta.setdefault("brush", {})
+    kept = br.get("threshold") if keep_threshold else None
+    prev = br.get("threshold")                       # 기록용 (무엇을 덮었는지 남긴다)
+    meta["captures"] = len(drafts)
+    meta["ndci_water"] = {f"p{p}": q[p] for p in q}
+    meta["ndci_q"] = {str(p): round(qgrid[p], 5) for p in qgrid}
+    br.update(base_level=q[50], scum_level=q[99],
+              vmin=round(q[50], 4), vmax=round(max(q[99], q[90] + 0.05), 4),
+              p_hi=P_HI, p_lo=P_LO)
+    br["threshold"] = kept if kept is not None else round(qgrid[P_HI], 4)
+    br.setdefault("offsets", [0.05, 0.10, 0.15])
+    if prev is not None and kept is None and abs(prev - br["threshold"]) > 1e-9:
+        meta["threshold_replaced"] = {"old": prev, "new": br["threshold"],
+                                      "reason": f"분위수 기준 p{P_HI} 로 통일"}
+    json.dump(meta, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+    pct = 100.0 * float((allv > br["threshold"]).mean())
+    old = f"  (구 {prev:+.4f} → 교체)" if prev is not None and kept is None \
+          and abs(prev - br["threshold"]) > 1e-9 else ""
+    print(f"  {date}  임계 {br['threshold']:+.4f} = 상위 {pct:4.1f}% · "
+          f"제외 p{P_LO}~p{P_HI}  캡처 {len(drafts)}{old}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="raw 5밴드 TIFF → 라벨링/학습 재료 (v1 팀 방식)")
     ap.add_argument("dates", nargs="+", help="촬영일 (예: 20220831 20220916)")
@@ -190,9 +260,19 @@ def main():
     ap.add_argument("--out", default=DEFAULT_OUT, help="출력 루트 (기본 data/02_interim)")
     ap.add_argument("--stride", type=int, default=1, help="N장마다 1장. 프레임 중첩 70~80%라 3~4 권장")
     ap.add_argument("--limit", type=int, default=0, help="테스트: 앞 N개만")
+    ap.add_argument("--meta-only", action="store_true",
+                    help="영상은 그대로 두고 _meta.json(판정 기준)만 다시 계산")
+    ap.add_argument("--keep-threshold", action="store_true",
+                    help="--meta-only 시 기존 임계값을 보존 (기본은 p%d 로 통일)" % P_HI)
     a = ap.parse_args()
-    for d in a.dates:
-        build_one(d, a.raw, a.out, a.stride, a.limit)
+    dates = a.dates
+    if dates == ["all"]:
+        dates = sorted(x for x in os.listdir(a.out) if os.path.isdir(os.path.join(a.out, x)))
+    for d in dates:
+        if a.meta_only:
+            rebuild_meta(d, a.out, keep_threshold=a.keep_threshold)
+        else:
+            build_one(d, a.raw, a.out, a.stride, a.limit)
 
 
 if __name__ == "__main__":

@@ -182,6 +182,10 @@ async function loadCap(i) {
   $('#sThresh').value = info.threshold;
   $('#sAlpha').value = Math.round((info.alpha ?? 0.55) * 100);
   S.thresh = info.threshold;
+  // 판정 기준 — 절대 NDCI 값이 아니라 '그 날 물 화소 상위 몇 %' 로 읽는다
+  S.ndciQ = info.ndciQ || {};
+  S.pHi = info.pHi ?? 95;
+  S.pLo = info.pLo ?? 85;
   syncSliders();
   RL.setCapture(S.cap); RR.setCapture(S.cap);
   fit();
@@ -590,6 +594,19 @@ function syncSliders() {
   $('#vAlpha').textContent = $('#sAlpha').value;
   const th = +$('#sThresh').value;
   $('#vThresh').textContent = (th >= 0 ? '+' : '') + th.toFixed(3);
+  $('#vPct').textContent = pctLabel(th);
+}
+
+// 임계값이 그 촬영일 물 화소에서 '상위 몇 %' 인지 — 절대값은 날마다 기준선이 달라
+// 그대로는 비교가 안 된다. 분위수로 보여야 촬영일 사이에서 같은 뜻이 된다.
+function pctLabel(th) {
+  const q = S.ndciQ;
+  if (!q || !Object.keys(q).length) return '';
+  let p = 100;
+  for (let i = 1; i <= 99; i++) { if (th <= q[String(i)]) { p = i; break; } }
+  const top = 100 - p;                       // 상위 몇 %
+  const lo = Math.max(0, top + (S.pHi - S.pLo));   // 제외 구간의 아래 끝
+  return `상위 ${top.toFixed(0)}% · 제외 ${top.toFixed(0)}~${lo.toFixed(0)}%`;
 }
 
 function buildUI() {
