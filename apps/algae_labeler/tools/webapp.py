@@ -46,18 +46,16 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
 
-# K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (참고용).
-ALGAE = {
-    "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
-    "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
-    "20221019": (8.9, "약함"), "20221005": (5.7, "약함"), "20220819": (2.0, "약함"),
-    "20221021": (0.7, "없음"), "20220812": (0.3, "없음"), "20221017": (0.1, "없음"),
-}
+from algae_dates import ALGAE     # 촬영일별 녹조 강도 (24일 전수, 실측) — 목록 정렬용
 
-ROOT = "./dataset"
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 프로젝트 루트 = tools/ → algae_labeler/ → apps/ → <루트>
+PROJ = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+
+# 전처리 결과가 쌓이는 곳 (--root 로 바꿀 수 있다).
+ROOT = os.path.join(PROJ, "data", "02_interim")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
-RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
+RAW = os.environ.get("ALGAE_FRAMES") or os.path.join(PROJ, "data", "01_raw")
 BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
 
 _cache = {}
@@ -382,8 +380,8 @@ class H(BaseHTTPRequestHandler):
 def main():
     global ROOT, RAW
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="./dataset", help="전처리 결과가 쌓이는 곳")
-    ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로")
+    ap.add_argument("--root", default=ROOT, help="전처리 결과가 쌓이는 곳 (기본 data/02_interim)")
+    ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로 (기본 data/01_raw)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()

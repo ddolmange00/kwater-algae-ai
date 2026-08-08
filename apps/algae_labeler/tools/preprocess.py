@@ -28,17 +28,15 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import make_algae_labels as m   # 팀 전처리 (방사보정·정합·지수) — 그대로 재사용
+from algae_dates import ALGAE   # 촬영일별 녹조 강도 (24일 전수, 실측)
 
-# 원본 데이터 기본 경로 (프로젝트 루트의 촬영일 폴더). --raw 로 덮어쓸 수 있다.
-DEFAULT_RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
+# 프로젝트 루트 = tools/ → algae_labeler/ → apps/ → <루트>
+PROJ = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
-# 촬영일별 녹조 강도 (참고용 · K-water greenalgae.tif 기준)
-ALGAE = {
-    "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
-    "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
-    "20221019": (8.9, "약함"), "20221005": (5.7, "약함"), "20220819": (2.0, "약함"),
-    "20221021": (0.7, "없음"), "20220812": (0.3, "없음"), "20221017": (0.1, "없음"),
-}
+# 원본 촬영일 폴더가 있는 곳. --raw 로 덮어쓸 수 있다.
+DEFAULT_RAW = os.environ.get("ALGAE_FRAMES") or os.path.join(PROJ, "data", "01_raw")
+# 전처리 결과가 쌓이는 곳. --out 으로 덮어쓸 수 있다.
+DEFAULT_OUT = os.path.join(PROJ, "data", "02_interim")
 
 
 def build_one(date, raw, out_root, stride, limit, progress=None):
@@ -106,6 +104,16 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
             stack = np.stack([refl[b] for b in m.BANDS]).astype(np.float32)
             valid = (stack.min(0) > 0) & np.all(np.isfinite(stack), 0)
 
+            # float16(최대 65504) 저장이라 값이 크면 조용히 inf 가 된다.
+            # 실제로 20230814·20230816 이 메타 이상으로 1e10 규모가 나와 전 화소가 inf 였고,
+            # valid 는 float32 기준이라 True 로 남아 "정상처럼 보이는 깨진 데이터"가 됐다.
+            # 조용히 넘기지 말고 여기서 잡는다 (메타 보정은 make_algae_labels._fix_sens).
+            if valid.any() and not np.isfinite(stack.astype(np.float16))[:, valid].all():
+                mx = float(stack[:, valid].max())
+                print(f"  [건너뜀] {img}: 반사율이 float16 범위를 넘는다 (최대 {mx:.4g}). "
+                      f"메타(BandSensitivity·SpectralIrradiance) 확인 필요")
+                continue
+
             # _draft : NDCI. 물 & 유효 화소만, 나머지는 NaN(= 녹조 아님)
             ndci = np.clip(ndci, -1.0, 1.0)
             draft = np.where(water & valid, ndci, np.nan).astype(np.float32)
@@ -134,9 +142,21 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
         report("error", 0, 0, "처리된 캡처가 없다 (보정 메타 확인 필요)")
         return
 
-    # ⑤ 붓 기본값 — 팀 NDCI 스케일 (히트맵 0~0.30, 후보 임계 0.10)
+    # ⑤ 붓 기본값
     allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
     q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
+
+    # 임계 기본값 = 그 촬영일 물 화소 NDCI 의 p90 (상위 10% 가 후보로 시작).
+    #
+    # 구 버전은 0.10 고정이었는데, 프레임 NDCI 의 기준선이 촬영일마다 크게 움직인다
+    # (실측: 20230814 는 p90 = -0.049, 20220831 은 p90 = +0.148).
+    # 고정 임계면 어떤 날은 자동판정이 거의 안 뜨고 어떤 날은 물 전체가 초록이 된다.
+    # p90 에서 시작하면 어느 날이든 "상위 10% 가 후보" 로 출발하고,
+    # 화면을 보며 슬라이더로 조절한 값은 _meta.json 에 촬영일별로 저장된다.
+    #
+    # 히트맵 표시 범위도 그 날 분포에 맞춘다 (구 버전은 0~0.30 고정).
+    thr0 = round(q[90], 4)
+    vmin, vmax = round(q[50], 4), round(max(q[99], q[90] + 0.05), 4)
     meta = {
         "date": date, "captures": ok, "source": "tools/make_algae_labels.py (v1 팀 방식)",
         "method": {
@@ -149,7 +169,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
             "offsets": [0.05, 0.10, 0.15],
             "base_level": q[50],
             "scum_level": q[99],
-            "vmin": 0.0, "vmax": 0.30, "threshold": 0.10,
+            "vmin": vmin, "vmax": vmax, "threshold": thr0,
         },
     }
     json.dump(meta, open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8"),
@@ -158,6 +178,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     sz = sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir))
     print(f"\n[완료] {date}  {ok}캡처  {time.time()-t0:.0f}s  {sz/1e9:.2f}GB → {out_dir}")
     print(f"  NDCI(물)  p50 {q[50]:+.3f}  p90 {q[90]:+.3f}  p99 {q[99]:+.3f}")
+    print(f"  임계 기본값 {thr0:+.4f} (그 날 p90) · 히트맵 {vmin:+.3f}~{vmax:+.3f}")
     print(f"다음:  python tools/webapp.py --root {out_root}")
     report("done", ok, ok, f"완료 · {ok}캡처 · {sz/1e9:.2f}GB")
 
@@ -166,7 +187,7 @@ def main():
     ap = argparse.ArgumentParser(description="raw 5밴드 TIFF → 라벨링/학습 재료 (v1 팀 방식)")
     ap.add_argument("dates", nargs="+", help="촬영일 (예: 20220831 20220916)")
     ap.add_argument("--raw", default=DEFAULT_RAW, help="원본 촬영일 폴더들이 있는 경로")
-    ap.add_argument("--out", default="./dataset", help="출력 루트 (기본 ./dataset)")
+    ap.add_argument("--out", default=DEFAULT_OUT, help="출력 루트 (기본 data/02_interim)")
     ap.add_argument("--stride", type=int, default=1, help="N장마다 1장. 프레임 중첩 70~80%라 3~4 권장")
     ap.add_argument("--limit", type=int, default=0, help="테스트: 앞 N개만")
     a = ap.parse_args()

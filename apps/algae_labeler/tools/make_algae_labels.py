@@ -107,6 +107,42 @@ def norm_band(name):
     return table.get(k)
 
 
+# ── BandSensitivity 이상값 보정 ────────────────────────────────────────────
+# 20230814·20230816 두 촬영일만 메타의 BandSensitivity 가 정상값의 약 3.6e9 배로
+# 기록돼 있다 (Blue 1.70e+09 vs 정상 0.441). 그대로 쓰면 반사율이 1e10 규모가 되어
+# float16 저장에서 전 화소가 inf 가 되고, 밴드마다 배율이 달라 NDCI 까지 틀어진다.
+#
+# BandSensitivity 는 카메라 고유 방사보정 계수라 촬영일이 달라도 같아야 한다.
+# 실제로 정상 촬영일들은 연도별로 완전히 같은 값을 쓴다 (실측, 24일 전수):
+#     2022 (10일): 0.409 0.467 0.194 0.179 0.359      ※ 20220812 만 0.424 0.480 0.205 0.191 0.381
+#     2023  (9일): 0.441 0.514 0.227 0.200 0.387
+# → 이상값이 감지되면 같은 연도의 정상 계수로 대체한다.
+SENS_NORMAL = {
+    "2022": {"Blue": 0.409, "Green": 0.467, "Red": 0.194, "RedEdge": 0.179, "NIR": 0.359},
+    "2023": {"Blue": 0.441, "Green": 0.514, "Red": 0.227, "RedEdge": 0.200, "NIR": 0.387},
+}
+SENS_MAX = 1e3           # 정상은 0.1~1.0 — 이 값을 넘으면 메타 오류로 본다
+_sens_warned = set()
+
+
+def _fix_sens(sens, band_name, ts, path):
+    """BandSensitivity 가 비정상이면 같은 연도의 정상 계수로 바꾼다."""
+    if sens is None or sens <= SENS_MAX:
+        return sens
+    year = (ts or "")[:4]
+    table = SENS_NORMAL.get(year)
+    fixed = table.get(band_name) if (table and band_name) else None
+    key = (year, band_name)
+    if key not in _sens_warned:
+        _sens_warned.add(key)
+        if fixed:
+            print(f"  [메타보정] {year} {band_name}: BandSensitivity {sens:.4g} "
+                  f"→ {fixed} (같은 연도 정상 촬영일 값)")
+        else:
+            print(f"  !! BandSensitivity 이상({sens:.4g}) 인데 대체할 정상 계수가 없다: {path}")
+    return fixed if fixed else sens
+
+
 def read_meta(path):
     """픽셀은 읽지 않고 메타만 (밴드 검사용 · 빠름)."""
     with tifffile.TiffFile(path) as t:
@@ -126,10 +162,12 @@ def read_meta(path):
         iso = iso[0] if isinstance(iso, (tuple, list)) else iso
         bl  = p.tags["BlackLevel"].value[0] if "BlackLevel" in p.tags else 0.0
         ts = "%s.%s" % (ex.get("DateTimeOriginal", ""), str(ex.get("SubsecTime", ""))[:6])
+        name = gx("BandName", str)
         return dict(
             E=gx("SpectralIrradiance"),          # DLS 밴드 조도
-            sens=gx("BandSensitivity"),          # 방사 보정계수 a1
-            name=gx("BandName", str),            # 메타 밴드명 (1순위 신뢰 대상)
+            # 방사 보정계수 a1 — 메타 이상값은 같은 연도 정상 계수로 대체 (SENS_NORMAL 주석 참조)
+            sens=_fix_sens(gx("BandSensitivity"), norm_band(name or ""), ts, path),
+            name=name,                           # 메타 밴드명 (1순위 신뢰 대상)
             wl=gx("CentralWavelength"),          # 중심파장 (참고 · 교차검증용)
             ts=ts if ts.strip(". ") else None,   # 촬영시각 (캡처 그룹핑 키 — 파일번호보다 신뢰)
             te=te, iso=iso, bl=bl,

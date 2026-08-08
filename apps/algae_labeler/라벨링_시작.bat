@@ -1,78 +1,29 @@
 @echo off
-setlocal enabledelayedexpansion
+chcp 65001 >nul
 cd /d "%~dp0"
-title ³ìÁ¶ ¶óº§¸µ
+title ë…¹ì¡° ë¼ë²¨ë§
 
 echo ==========================================
-echo    ³ìÁ¶ ¶óº§¸µ µµ±¸
+echo    ë…¹ì¡° ë¼ë²¨ë§
 echo ==========================================
 echo.
 
-rem ---- Python È®ÀÎ ----
-set "PY="
-where python >nul 2>nul && set "PY=python"
-if not defined PY where py >nul 2>nul && set "PY=py"
+rem í”„ë¡œì íŠ¸ ê°€ìƒí™˜ê²½ì„ ë¨¼ì € ì“´ë‹¤. ì—†ìœ¼ë©´ ì‹œìŠ¤í…œ python.
+set "PY=..\..\.venv\Scripts\python.exe"
+if not exist "%PY%" (
+  set "PY="
+  where python >nul 2>nul && set "PY=python"
+  if not defined PY where py >nul 2>nul && set "PY=py"
+)
 if not defined PY (
-  echo [!] Python ÀÌ ¼³Ä¡µÅ ÀÖÁö ¾Ê½À´Ï´Ù.
-  echo.
-  echo     1^) https://www.python.org/downloads/ Á¢¼Ó
-  echo     2^) ³ë¶õ Download ¹öÆ°À¸·Î ¼³Ä¡
-  echo     3^) ¼³Ä¡ Ã¹ È­¸é¿¡¼­ "Add python.exe to PATH" ¸¦ ²À Ã¼Å©
-  echo     4^) ¼³Ä¡°¡ ³¡³ª¸é ÀÌ ÆÄÀÏÀ» ´Ù½Ã ´õºíÅ¬¸¯
-  echo.
+  echo [!] Python ì„ ì°¾ì§€ ëª»í–ˆìŠµë‹ˆë‹¤.
+  echo     í”„ë¡œì íŠ¸ ë£¨íŠ¸ì—ì„œ  uv sync  ë¥¼ ë¨¼ì € ì‹¤í–‰í•˜ì„¸ìš”.
   pause
   exit /b 1
 )
 
-rem ---- ÇÊ¿äÇÑ ÆĞÅ°Áö È®ÀÎ / ¼³Ä¡ ----
-%PY% -c "import numpy, tifffile, cv2, PIL" >nul 2>nul
-if errorlevel 1 (
-  echo [¼³Ä¡] Ã³À½ ½ÇÇàÀÌ¶ó ÇÊ¿äÇÑ ÇÁ·Î±×·¥À» ¹Ş½À´Ï´Ù. ¸î ºĞ °É¸³´Ï´Ù...
-  echo.
-  %PY% -m pip install --upgrade pip
-  %PY% -m pip install numpy tifffile opencv-python pillow
-  %PY% -c "import numpy, tifffile, cv2, PIL" >nul 2>nul
-  if errorlevel 1 (
-    echo.
-    echo [!] ¼³Ä¡¿¡ ½ÇÆĞÇß½À´Ï´Ù. ÀÎÅÍ³İ ¿¬°áÀ» È®ÀÎÇÏ°í ´Ù½Ã ½ÇÇàÇÏ¼¼¿ä.
-    pause
-    exit /b 1
-  )
-  echo.
-  echo [¼³Ä¡ ¿Ï·á]
-  echo.
-)
-
-rem ---- ¿øº» »çÁø Æú´õ Ã£±â ----
-set "RAW="
-for /d %%D in ("*´ÙÁßºĞ±¤¿µ»ó*") do set "RAW=%cd%\%%D"
-if not defined RAW for /d %%D in ("..\*´ÙÁßºĞ±¤¿µ»ó*") do set "RAW=%%~fD"
-if not defined RAW if exist "¿øº»" set "RAW=%cd%\¿øº»"
-
-if not defined RAW (
-  echo ¿øº» »çÁø Æú´õ¸¦ Ã£Áö ¸øÇß½À´Ï´Ù.
-  echo.
-  echo   20220812 °°Àº '³¯Â¥ Æú´õ'µéÀÌ µé¾îÀÖ´Â Æú´õ¸¦
-  echo   Å½»ö±â¿¡¼­ ²ø¾î´Ù ÀÌ Ã¢¿¡ ³õ°í Enter ¸¦ ´©¸£¼¼¿ä.
-  echo.
-  set /p "RAW=¿øº» Æú´õ: "
-)
-set "RAW=!RAW:"=!"
-
-if not exist "!RAW!" (
-  echo.
-  echo [!] Æú´õ¸¦ Ã£À» ¼ö ¾ø½À´Ï´Ù: !RAW!
-  pause
-  exit /b 1
-)
-
-echo  ¿øº» Æú´õ : !RAW!
-echo  °á°ú Æú´õ : %cd%\dataset
-echo.
-echo  Àá½Ã µÚ ºê¶ó¿ìÀú¿¡ ¶óº§¸µ È­¸éÀÌ ¿­¸³´Ï´Ù.
-echo  ** ¶óº§¸µÇÏ´Â µ¿¾È ÀÌ °ËÀº Ã¢À» ²ôÁö ¸¶¼¼¿ä **
-echo.
-
-%PY% tools\webapp.py --root "%cd%\dataset" --raw "!RAW!"
+rem ì›ë³¸ í´ë”ì™€ ê²°ê³¼ í´ë”ëŠ” tools\webapp.py ê°€ í”„ë¡œì íŠ¸ êµ¬ì¡°ì—ì„œ ìë™ìœ¼ë¡œ ì¡ëŠ”ë‹¤.
+rem   ì›ë³¸ = data\01_raw      ê²°ê³¼ = data\02_interim
+"%PY%" tools\webapp.py
 echo.
 pause
