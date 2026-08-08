@@ -17,6 +17,16 @@ __pycache__/
 # data/ 는 통째로 제외. 안내용 README 만 저장소에 둔다.
 data/*
 !data/README.md
+# 분석 문서는 데이터가 아니라 결과물 — 버전 관리한다 (모델 .pt 는 계속 제외)
+!data/05_models/
+data/05_models/*
+!data/05_models/1차_학습결과/
+data/05_models/1차_학습결과/*
+!data/05_models/1차_학습결과/*.md
+!data/05_models/1차_학습결과/평가/
+data/05_models/1차_학습결과/평가/*
+!data/05_models/1차_학습결과/평가/*.json
+!data/05_models/1차_학습결과/평가/*.csv
 *.npy
 *.tar.gz
 *.egg

@@ -1,0 +1,60 @@
+{
+  "summary": {
+    "20220831": {
+      "captures": 37,
+      "water_frac_mean": 0.5249,
+      "rule_algae_frac_mean": 0.0459,
+      "unet_algae_frac_mean": 0.2448,
+      "unet_iou_vs_rule": 0.2122,
+      "unet_dice_vs_rule": 0.2988,
+      "attunet_algae_frac_mean": 0.2676,
+      "attunet_iou_vs_rule": 0.2061,
+      "attunet_dice_vs_rule": 0.2898,
+      "model_agreement_iou": 0.8656
+    },
+    "20230919": {
+      "captures": 59,
+      "water_frac_mean": 0.5482,
+      "rule_algae_frac_mean": 0.0043,
+      "unet_algae_frac_mean": 0.0518,
+      "unet_iou_vs_rule": 0.0652,
+      "unet_dice_vs_rule": 0.1106,
+      "attunet_algae_frac_mean": 0.0468,
+      "attunet_iou_vs_rule": 0.0784,
+      "attunet_dice_vs_rule": 0.1302,
+      "model_agreement_iou": 0.7598
+    }
+  },
+  "tau_sensitivity": {
+    "0.1": {
+      "unet": 0.13149,
+      "attunet": 0.13189
+    },
+    "0.2": {
+      "unet": 0.1283,
+      "attunet": 0.12868
+    },
+    "0.3": {
+      "unet": 0.12617,
+      "attunet": 0.12655
+    },
+    "0.4": {
+      "unet": 0.12439,
+      "attunet": 0.12482
+    },
+    "0.5": {
+      "unet": 0.12275,
+      "attunet": 0.12322
+    },
+    "0.6": {
+      "unet": 0.12108,
+      "attunet": 0.12163
+    },
+    "0.7": {
+      "unet": 0.1192,
+      "attunet": 0.11987
+    }
+  },
+  "rule_thresh": 0.1,
+  "min_water": 0.05
+}

@@ -92,14 +92,12 @@ kwater-algae-ai/
 │   ├── skills/algae-detection/SKILL.md   # 녹조 파이프라인 스킬
 │   └── agents/                # 서브에이전트 4종
 ├── src/                       # ★ 파이프라인 코드
-│   ├── models/                #   U-Net·AttentionUNet + train_unet.py (순수 PyTorch)
-│   ├── scripts/               #   전처리·학습·맵핑 (train_smp.py = smp 기반) + chla_v2/
+│   ├── scripts/               #   전처리·학습·맵핑 + chla_v2/
 │   ├── kwater_refl/           #   반사율 보정 패키지 + STEP0~4 실행 bat
 │   ├── analysis/              #   분석 실험 스크립트 (_paths.py 로 루트 자동 계산)
 │   └── 환경테스트.py
-├── apps/                      # 사람이 쓰는 웹 도구
-│   ├── region_labeler/        #   물·육지·제외 영역 라벨러
-│   └── algae_labeler/         #   녹조 유/무 라벨러 (구 녹조라벨링_도구)
+├── apps/
+│   └── algae_labeler/         #   녹조 유/무 라벨러 (유일한 라벨링 도구)
 ├── 문서/
 │   ├── 설계/ 분석/ 기획·발표/
 │   ├── CV학습참고서/           #   11챕터 학습서 + Colab 실습
