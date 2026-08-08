@@ -70,3 +70,7 @@ Thumbs.db
 .obsidian/
 .vscode/
 *.swp
+
+# 라벨 원본 압축 (data/04_labels 에 풀어서 쓴다)
+/*_라벨링_*.zip
+/22,23년도 라벨링 수정 팀원B.zip
