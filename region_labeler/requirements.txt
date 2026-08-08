@@ -1,0 +1,7 @@
+flask
+numpy
+rasterio
+pillow
+scikit-image
+scipy
+tifffile

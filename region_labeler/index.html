@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영역 라벨러 · 물 · 육지 · 제외</title>
+<style>
+:root{
+  --bg:#0c0f13; --panel:#141a21; --panel2:#1a212b; --sunk:#0f141a;
+  --line:#222c37; --line2:#2c3946;
+  --ink:#e8eef5; --dim:#8a97a7; --faint:#586472;
+  --water:#27c4d6; --land:#d6a75f; --ignore:#f0603f;
+  --accent:#27c4d6;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:var(--sans);user-select:none;-webkit-user-select:none;overflow:hidden}
+button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none}
+
+/* ── 레이아웃 ── */
+#app{display:grid;grid-template-columns:1fr 312px;grid-template-rows:52px 4px 1fr;height:100%}
+header{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 16px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+#strip{grid-column:1/3;display:flex;gap:2px;padding:0 2px;background:var(--panel);
+  border-bottom:1px solid var(--line);overflow:hidden}
+#strip i{flex:1;min-width:2px;height:4px;background:var(--line2);cursor:pointer;transition:background .15s}
+#strip i.done{background:var(--water)}
+#strip i.cur{background:var(--ink)}
+main{position:relative;background:var(--bg);overflow:hidden}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px}
+
+/* ── 헤더 ── */
+.brand{font-weight:650;letter-spacing:.2px;font-size:14px;display:flex;align-items:center;gap:9px}
+.brand b{color:var(--water)}
+.badge{font-family:var(--mono);font-size:10px;color:var(--dim);border:1px solid var(--line2);
+  padding:2px 6px;border-radius:5px;text-transform:uppercase;letter-spacing:.5px}
+.nav{margin-left:auto;display:flex;align-items:center;gap:8px}
+.nav .frm{font-family:var(--mono);font-size:13px;min-width:172px;text-align:center;color:var(--ink)}
+.nav .frm .idx{color:var(--faint)}
+.iconbtn{width:32px;height:32px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);
+  display:grid;place-items:center;font-size:15px;transition:.12s}
+.iconbtn:hover{border-color:var(--accent);color:var(--accent)}
+.done-c{font-family:var(--mono);font-size:12px;color:var(--dim);margin-left:4px}
+.done-c b{color:var(--ink)}
+
+/* ── 워크스페이스 ── */
+#viewport{position:absolute;inset:0;overflow:hidden;cursor:crosshair}
+#wrap{position:absolute;left:0;top:0;transform-origin:0 0}
+#wrap canvas{position:absolute;left:0;top:0;display:block;image-rendering:pixelated}
+#cursor{position:fixed;border:1.5px solid #fff;border-radius:50%;pointer-events:none;
+  mix-blend-mode:difference;display:none;z-index:5}
+.hud{position:absolute;left:14px;bottom:12px;display:flex;gap:8px;align-items:center;
+  font-family:var(--mono);font-size:11px;color:var(--dim);background:rgba(12,15,19,.72);
+  border:1px solid var(--line);border-radius:8px;padding:6px 10px;backdrop-filter:blur(6px)}
+.hud b{color:var(--ink)}
+.zc{width:22px;height:22px;border-radius:5px;background:var(--panel2);border:1px solid var(--line2);
+  display:grid;place-items:center;font-size:13px}
+.hint{position:absolute;right:14px;bottom:12px;font-size:11px;color:var(--faint);
+  background:rgba(12,15,19,.72);border:1px solid var(--line);border-radius:8px;padding:6px 10px;
+  max-width:340px;line-height:1.5;backdrop-filter:blur(6px)}
+.hint b{color:var(--dim)}
+
+/* ── 우측 레일 ── */
+.sec{margin-bottom:16px}
+.sec>h4{margin:0 0 9px;font-size:10.5px;font-weight:600;letter-spacing:1.3px;text-transform:uppercase;
+  color:var(--faint);display:flex;align-items:center;gap:7px}
+.sec>h4::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* 클래스 칩 */
+.chip{display:flex;align-items:center;gap:10px;width:100%;padding:9px 11px;border-radius:9px;
+  background:var(--panel2);border:1px solid var(--line);margin-bottom:6px;transition:.12s;text-align:left}
+.chip:hover{border-color:var(--line2)}
+.chip.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--panel2))}
+.chip .dot{width:15px;height:15px;border-radius:5px;background:var(--c);flex:none;
+  box-shadow:0 0 0 1px rgba(255,255,255,.12) inset}
+.chip .nm{font-size:13px;font-weight:550}
+.chip .nm small{display:block;font-weight:400;color:var(--faint);font-size:10.5px;margin-top:1px}
+.chip .pct{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--dim)}
+.chip .k{font-family:var(--mono);font-size:10px;color:var(--faint);border:1px solid var(--line2);
+  border-radius:4px;padding:1px 5px}
+
+/* 구성 바 */
+.compo{display:flex;height:7px;border-radius:4px;overflow:hidden;margin:2px 0 4px;background:var(--sunk)}
+.compo>span{transition:width .18s}
+
+/* 도구 / 세그먼트 */
+.seg{display:flex;gap:4px;background:var(--sunk);border:1px solid var(--line);border-radius:9px;padding:4px}
+.seg button{flex:1;padding:8px 4px;border-radius:6px;font-size:12.5px;color:var(--dim);transition:.12s;
+  display:flex;flex-direction:column;align-items:center;gap:3px}
+.seg button .k{font-family:var(--mono);font-size:9px;color:var(--faint)}
+.seg button.on{background:var(--panel2);color:var(--ink);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.seg button.on{outline:1px solid var(--accent);outline-offset:-1px}
+
+.row{display:flex;gap:8px;margin-top:8px}
+.btn{flex:1;padding:8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);
+  font-size:12.5px;color:var(--dim);display:flex;align-items:center;justify-content:center;gap:6px;transition:.12s}
+.btn:hover{border-color:var(--line2);color:var(--ink)}
+.btn.primary{background:var(--accent);color:#04252a;border-color:transparent;font-weight:650}
+.btn.primary:hover{filter:brightness(1.08)}
+
+.field{margin-top:10px}
+.field label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-bottom:6px}
+.field label b{font-family:var(--mono);color:var(--ink);font-weight:500}
+input[type=range]{width:100%;-webkit-appearance:none;height:4px;border-radius:2px;background:var(--line2);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:var(--ink);cursor:pointer;border:2px solid var(--panel)}
+.check{display:flex;align-items:center;gap:9px;margin-top:11px;font-size:12.5px;color:var(--dim);cursor:pointer}
+.check input{accent-color:var(--accent);width:15px;height:15px}
+.vis{display:flex;gap:6px}
+.visb{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 4px;border-radius:8px;
+  background:var(--sunk);border:1px solid var(--line);color:var(--dim);font-size:12.5px;transition:.12s}
+.visb i{width:11px;height:11px;border-radius:3px;background:var(--c);opacity:.35;transition:.12s}
+.visb.on{color:var(--ink);border-color:var(--line2)}
+.visb.on i{opacity:1}
+.visb:not(.on){text-decoration:line-through}
+#helpbtn{width:32px;height:32px;border-radius:7px;border:1px solid var(--line2);background:var(--panel2);
+  display:grid;place-items:center;font-size:14px;color:var(--dim)}
+#helpbtn:hover{color:var(--accent);border-color:var(--accent)}
+#help{position:fixed;inset:0;background:rgba(6,8,11,.74);backdrop-filter:blur(3px);z-index:20;display:none;
+  align-items:center;justify-content:center}
+#help.show{display:flex}
+#helpcard{background:var(--panel);border:1px solid var(--line2);border-radius:14px;max-width:580px;width:90%;
+  max-height:86vh;overflow-y:auto;padding:24px 30px 30px;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+#helpcard h2{margin:0;font-size:18px}
+#helpcard .sub{color:var(--dim);font-size:12.5px;margin:3px 0 6px}
+#helpcard h3{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent);margin:20px 0 8px}
+#helpcard p,#helpcard li{font-size:13.5px;line-height:1.7;color:var(--ink)}
+#helpcard ul{margin:0;padding-left:18px}
+#helpcard b{color:#fff}
+#helpcard kbd{font-family:var(--mono);font-size:11px;background:var(--sunk);border:1px solid var(--line2);
+  border-radius:4px;padding:1px 6px;color:var(--dim)}
+#helpcard .close{float:right;color:var(--dim);cursor:pointer;font-size:22px;line-height:1;margin:-2px -6px 0 0}
+#helpcard .sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:3px}
+
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel2);
+  border:1px solid var(--line2);border-radius:9px;padding:9px 15px;font-size:12.5px;color:var(--ink);
+  box-shadow:0 8px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(-4px)}
+#toast.warn{border-color:var(--ignore);color:#ffd9cf}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><b>◆</b> 영역 라벨러 <span class="badge" id="mode">–</span></div>
+    <div class="nav">
+      <button class="iconbtn" id="prev" title="이전 (←)">‹</button>
+      <div class="frm"><span id="fname">–</span> <span class="idx" id="fidx"></span></div>
+      <button class="iconbtn" id="next" title="다음·저장 (→)">›</button>
+      <span class="done-c">완료 <b id="doneN">0</b>/<span id="totN">0</span></span>
+      <button id="helpbtn" title="사용법 (H)">?</button>
+    </div>
+  </header>
+  <div id="strip"></div>
+
+  <main>
+    <div id="viewport">
+      <div id="wrap">
+        <canvas id="photo"></canvas>
+        <canvas id="ov"></canvas>
+      </div>
+    </div>
+    <div id="cursor"></div>
+    <div class="hud">
+      <button class="zc" id="zout">−</button><b id="zlbl">100%</b><button class="zc" id="zin">+</button>
+      <span style="color:var(--faint)">맞춤</span><button class="zc" id="zfit" style="width:auto;padding:0 7px;font-size:11px">⊡</button>
+    </div>
+    <div class="hint" id="hint"></div>
+  </main>
+
+  <aside>
+    <div class="sec">
+      <h4>무엇을 칠할까</h4>
+      <button class="chip on" id="cl0" style="--c:var(--water)">
+        <span class="dot"></span><span class="nm">물<small>녹조를 판정할 영역</small></span>
+        <span class="pct" id="p0">–</span><span class="k">1</span></button>
+      <button class="chip" id="cl1" style="--c:var(--land)">
+        <span class="dot"></span><span class="nm">육지·숲<small>정답 0 · 음성 예시</small></span>
+        <span class="pct" id="p1">–</span><span class="k">2</span></button>
+      <button class="chip" id="cl2" style="--c:var(--ignore)">
+        <span class="dot"></span><span class="nm">제외<small>그림자·애매 · 학습서 뺌</small></span>
+        <span class="pct" id="p2">–</span><span class="k">3</span></button>
+      <div class="compo"><span id="b0" style="background:var(--water)"></span><span id="b1" style="background:var(--land)"></span><span id="b2" style="background:var(--ignore)"></span></div>
+    </div>
+
+    <div class="sec">
+      <h4>어떻게 칠할까</h4>
+      <div class="seg" id="tools">
+        <button data-t="brush" class="on">붓<span class="k">B</span></button>
+        <button data-t="fill">채우기<span class="k">F</span></button>
+        <button data-t="poly">선긋기<span class="k">G</span></button>
+        <button data-t="erase">지우개<span class="k">E</span></button>
+      </div>
+      <div class="field" id="sizeField">
+        <label>붓 크기 <b id="szv">36</b></label>
+        <input type="range" id="size" min="4" max="400" value="36">
+      </div>
+      <div class="row">
+        <button class="btn" id="undo">↶ 되돌리기</button>
+        <button class="btn" id="redo">↷ 다시</button>
+      </div>
+      <div class="row"><button class="btn" id="copy">⧉ 이전 프레임 복사 <span style="color:var(--faint);font-family:var(--mono);font-size:10px">C</span></button></div>
+    </div>
+
+    <div class="sec">
+      <h4>보기</h4>
+      <div class="seg" id="bgseg">
+        <button data-bg="rgb" class="on">사진(RGB)</button>
+        <button data-bg="ndci">NDCI 녹조</button>
+      </div>
+      <div class="field">
+        <label>색 진하기 <b id="opv">60%</b></label>
+        <input type="range" id="opacity" min="0" max="100" value="60">
+      </div>
+      <div class="field">
+        <label>보이기 <span style="color:var(--faint)">(끄면 그 색 숨김 · 자유 조합)</span></label>
+        <div class="vis" id="vis">
+          <button class="visb on" data-v="0" style="--c:var(--water)"><i></i>물</button>
+          <button class="visb on" data-v="1" style="--c:var(--land)"><i></i>육지</button>
+          <button class="visb on" data-v="2" style="--c:var(--ignore)"><i></i>제외</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h4>저장</h4>
+      <button class="btn primary" id="save" style="width:100%;padding:10px">저장하기 <span style="opacity:.6;font-family:var(--mono);font-size:10px">S</span></button>
+      <p style="font-size:11px;color:var(--faint);line-height:1.55;margin:9px 2px 0">
+        틀린 곳은 지우지 말고 <b style="color:var(--dim)">맞는 색으로 덧칠</b>하세요. ‘다음 ›’은 자동 저장하고 넘어갑니다.</p>
+    </div>
+  </aside>
+</div>
+<div id="help"><div id="helpcard">
+  <span class="close" id="helpx">×</span>
+  <h2>영역 라벨러 사용법</h2>
+  <div class="sub">사람이 물·육지·제외를 그리면, 물 영역 안에서 지수로 녹조 농도가 자동 계산됩니다.</div>
+
+  <h3>세 가지 색의 뜻</h3>
+  <ul>
+    <li><span class="sw" style="background:var(--water)"></span><b>물</b> — 녹조를 판정할 영역. 여기 안에서만 녹조를 찾습니다. (기본값)</li>
+    <li><span class="sw" style="background:var(--land)"></span><b>육지·숲</b> — 정답 0(녹조 없음)으로 <b>학습</b>합니다. 빼면 안 됩니다.</li>
+    <li><span class="sw" style="background:var(--ignore)"></span><b>제외</b> — 그림자·애매한 곳. 학습에서 <b>뺍니다</b>. 억지 판단보다 제외가 낫습니다.</li>
+  </ul>
+
+  <h3>도구</h3>
+  <ul>
+    <li><b>붓</b> <kbd>B</kbd> — 드래그해 칠하기. 크기는 슬라이더 또는 <kbd>[</kbd> <kbd>]</kbd></li>
+    <li><b>채우기</b> <kbd>F</kbd> — 이어진 같은 색 영역을 클릭 한 번에 바꿈</li>
+    <li><b>선긋기</b> <kbd>G</kbd> — 클릭으로 꼭짓점, <b>더블클릭</b>으로 완성·채움 (<kbd>Esc</kbd> 취소, 우클릭 점 취소)</li>
+    <li><b>지우개</b> <kbd>E</kbd> — <b>물로 되돌립니다</b>(기본 상태). ‘제외’와 다릅니다 — 제외는 학습에서 빼는 색이고, 지우개는 칠을 지워 물로 만듭니다.</li>
+  </ul>
+  <p style="color:var(--dim)">틀린 곳은 지울 필요 없이 <b>맞는 색으로 덧칠</b>하면 덮어써집니다. 되돌리기 <kbd>⌘Z</kbd>.</p>
+
+  <h3>보기 (칠한 것 확인)</h3>
+  <ul>
+    <li><b>색 진하기</b> — 0이면 사진만, 올리면 칠한 색이 진하게</li>
+    <li><b>보이기 물/육지/제외</b> — 각각 켜고 끕니다. 예: 육지만 보려면 물·제외를 끄기 · 물+제외만 보기 등 <b>자유 조합</b></li>
+    <li><b>배경</b> — 판단 어려우면 NDCI로 바꾸면 녹조가 밝게 뜹니다</li>
+  </ul>
+
+  <h3>진행</h3>
+  <ul>
+    <li><b>이전 프레임 복사</b> <kbd>C</kbd> — 앞 장 영역을 그대로 가져와 조금만 수정 (연속 촬영에 가장 빠름)</li>
+    <li><kbd>←</kbd> <kbd>→</kbd> 이동(자동 저장) · <kbd>S</kbd> 저장 · 상단 막대 클릭으로 점프</li>
+    <li>휠 확대/축소 · Shift(또는 Space)+드래그 이동 · ⊡ 화면 맞춤</li>
+  </ul>
+  <p style="color:var(--faint)">저장하면 원본과 분리된 출력 폴더에 <b>_region.png</b>(0물/1육지/2제외)·<b>_refl.tif</b>·<b>_rgb.png</b>가 함께 생겨, 팀 파이프라인(make_target.py)이 바로 농도 정답을 만듭니다.</p>
+</div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const CLS = { WATER:0, LAND:1, IGNORE:2 };
+const COLOR = [[39,196,214],[214,167,95],[240,96,63]];   // 물/육지/제외
+const BASE_A = [95,205,225];                             // 클래스별 기본 알파(진하기 슬라이더에 곱함)
+const HINTS = {
+  brush:"<b>붓</b> — 드래그해 칠하기 · <b>[</b> <b>]</b> 크기 · 색이 겹치면 나중 색으로 덮임",
+  fill :"<b>채우기</b> — 같은 색으로 이어진 영역을 클릭 한 번에 바꿈",
+  poly :"<b>선긋기</b> — 클릭으로 꼭짓점 → <b>더블클릭</b>(또는 Enter)로 완성·채움. 굵기 무관(영역을 채움) · Esc 취소",
+  erase:"<b>지우개</b> — 드래그하면 '물'로 되돌림 (제외와 다름 — 제외는 학습에서 빼는 색)",
+};
+
+let count=0, idx=0, names=[], done=[];
+let W=0, H=0, mask=null, ovImg=null;
+let tool="brush", cls=0, brush=36, opacity=.60, bg="rgb";
+let visible=[true,true,true];               // 물·육지·제외 각각 보이기(자유 조합)
+let scale=1, ox=0, oy=0, drawVal=0;
+let undoStack=[], redoStack=[], poly=[], dirty=false;
+
+const $ = s=>document.querySelector(s);
+const vp=$("#viewport"), wrap=$("#wrap"), photo=$("#photo"), ov=$("#ov");
+const px=photo.getContext("2d"), ox2=ov.getContext("2d");
+const cursorEl=$("#cursor"), toastEl=$("#toast");
+
+/* ── 유틸 ── */
+let toastT;
+function toast(m,warn){toastEl.textContent=m;toastEl.className="show"+(warn?" warn":"");
+  clearTimeout(toastT);toastT=setTimeout(()=>toastEl.className="",warn?5000:2200);}
+function applyTf(){wrap.style.transform=`translate(${ox}px,${oy}px) scale(${scale})`;$("#zlbl").textContent=Math.round(scale*100)+"%";}
+function b64(u8){let s="";const C=0x8000;for(let i=0;i<u8.length;i+=C)s+=String.fromCharCode.apply(null,u8.subarray(i,i+C));return btoa(s);}
+
+/* ── 렌더 ── */
+function scheduleRender(){ if(dirty)return; dirty=true; requestAnimationFrame(render); }
+function render(){
+  dirty=false;
+  const d=ovImg.data;
+  for(let i=0,j=0;i<mask.length;i++,j+=4){
+    const c=mask[i];
+    if(!visible[c]){ d[j+3]=0; continue; }
+    const col=COLOR[c], a=Math.round(BASE_A[c]*opacity);
+    d[j]=col[0]; d[j+1]=col[1]; d[j+2]=col[2]; d[j+3]=a;
+  }
+  ox2.putImageData(ovImg,0,0);
+  frac();
+}
+function frac(){
+  if(!mask) return;
+  let n0=0,n1=0,n2=0;
+  for(let i=0;i<mask.length;i++){const c=mask[i];if(c===0)n0++;else if(c===1)n1++;else n2++;}
+  const t=mask.length||1, f=[n0/t,n1/t,n2/t];
+  for(let k=0;k<3;k++){$("#p"+k).textContent=(f[k]*100).toFixed(0)+"%";$("#b"+k).style.width=(f[k]*100)+"%";}
+}
+
+/* ── 스냅샷/되돌리기 ── */
+function snap(){ undoStack.push(mask.slice()); if(undoStack.length>30)undoStack.shift(); redoStack.length=0; }
+function undo(){ if(!undoStack.length)return toast("되돌릴 것이 없습니다");
+  redoStack.push(mask.slice()); mask=undoStack.pop(); scheduleRender(); }
+function redo(){ if(!redoStack.length)return toast("다시 실행할 것이 없습니다");
+  undoStack.push(mask.slice()); mask=redoStack.pop(); scheduleRender(); }
+
+/* ── 좌표 ── */
+function ptc(e){ const r=ov.getBoundingClientRect();
+  return [Math.floor((e.clientX-r.left)/scale), Math.floor((e.clientY-r.top)/scale)]; }
+
+/* ── 붓 ── */
+function stampDisc(cx,cy,r,val){
+  const r2=r*r, x0=Math.max(0,cx-r|0), x1=Math.min(W-1,cx+r|0), y0=Math.max(0,cy-r|0), y1=Math.min(H-1,cy+r|0);
+  for(let y=y0;y<=y1;y++){const dy=y-cy; for(let x=x0;x<=x1;x++){const dx=x-cx; if(dx*dx+dy*dy<=r2) mask[y*W+x]=val;}}
+}
+function stampLine(x0,y0,x1,y1,r,val){
+  const dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;
+  let err=dx-dy,x=x0,y=y0;
+  for(;;){ stampDisc(x,y,r,val); if(x===x1&&y===y1)break; const e2=2*err;
+    if(e2>-dy){err-=dy;x+=sx;} if(e2<dx){err+=dx;y+=sy;} }
+}
+
+/* ── 채우기(정수 마스크 flood fill) ── */
+function bucket(sx,sy){
+  const from=mask[sy*W+sx]; if(from===cls)return toast("이미 같은 종류입니다");
+  const st=[sy*W+sx]; let n=0;
+  while(st.length){ const p=st.pop(); if(mask[p]!==from)continue; mask[p]=cls; n++;
+    const x=p%W; if(x>0)st.push(p-1); if(x<W-1)st.push(p+1); if(p>=W)st.push(p-W); if(p<mask.length-W)st.push(p+W); }
+  if(n>mask.length*0.7){ toast("⚠ 경계에 틈이 있어 넓게 번졌습니다. 되돌렸어요 — 선을 이어주세요",true); undo(); return; }
+  scheduleRender(); toast((n/mask.length*100).toFixed(1)+"% 칠함");
+}
+
+/* ── 선긋기(폴리곤) 스캔라인 채움 ── */
+function fillPoly(pts){
+  let ymin=H,ymax=0; for(const[,y]of pts){ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);}
+  ymin=Math.max(0,ymin|0); ymax=Math.min(H-1,ymax|0);
+  for(let y=ymin;y<=ymax;y++){ const xs=[];
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){ const[xi,yi]=pts[i],[xj,yj]=pts[j];
+      if((yi>y)!==(yj>y)){ xs.push(xi+(y-yi)/(yj-yi)*(xj-xi)); } }
+    xs.sort((a,b)=>a-b);
+    for(let k=0;k+1<xs.length;k+=2){ const a=Math.max(0,Math.ceil(xs[k])),b=Math.min(W-1,Math.floor(xs[k+1]));
+      for(let x=a;x<=b;x++) mask[y*W+x]=cls; } }
+}
+function polyPreview(){
+  scheduleRender();
+  requestAnimationFrame(()=>{ if(tool!=="poly"||!poly.length)return;
+    ox2.save();
+    if(poly.length>=3){                                   // 채워질 영역 옅게 미리보기
+      ox2.beginPath(); ox2.moveTo(poly[0][0],poly[0][1]);
+      for(const[x,y]of poly)ox2.lineTo(x,y); ox2.closePath();
+      const col=COLOR[cls]; ox2.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},.28)`; ox2.fill();
+    }
+    ox2.strokeStyle="#fff"; ox2.lineWidth=Math.max(1.5,2.5/scale);
+    ox2.beginPath(); ox2.moveTo(poly[0][0],poly[0][1]); for(const[x,y]of poly)ox2.lineTo(x,y); ox2.stroke();
+    const r=Math.max(3,4.5/scale);
+    for(const[x,y]of poly){ox2.fillStyle="#fff";ox2.beginPath();ox2.arc(x,y,r,0,7);ox2.fill();} ox2.restore(); });
+}
+
+/* ── 포인터 ── */
+let drawing=false,last=null;
+vp.addEventListener("pointerdown",e=>{
+  if(e.button===1||e.button===2||e.shiftKey||spaceDown){ startPan(e); return; }
+  const [x,y]=ptc(e); if(x<0||y<0||x>=W||y>=H)return;
+  if(tool==="brush"||tool==="erase"){ snap(); drawing=true; drawVal=(tool==="erase")?CLS.WATER:cls;
+    last=[x,y]; stampDisc(x,y,brush/2,drawVal); scheduleRender(); }
+  else if(tool==="fill"){ snap(); bucket(x,y); }
+  else if(tool==="poly"){ poly.push([x,y]); polyPreview(); }
+});
+vp.addEventListener("pointermove",e=>{
+  moveCursor(e);
+  if(!drawing)return; const [x,y]=ptc(e); stampLine(last[0],last[1],x,y,brush/2,drawVal); last=[x,y]; scheduleRender();
+});
+window.addEventListener("pointerup",()=>{ drawing=false; last=null; });
+vp.addEventListener("dblclick",()=>{ if(tool==="poly"&&poly.length>=3){ snap(); fillPoly(poly); poly=[]; scheduleRender(); } });
+vp.addEventListener("contextmenu",e=>e.preventDefault());
+
+/* 커서 링 */
+function moveCursor(e){
+  if(tool==="fill"){cursorEl.style.display="none";return;}
+  const d=brush*scale; cursorEl.style.display="block";
+  cursorEl.style.width=cursorEl.style.height=d+"px";
+  cursorEl.style.left=(e.clientX-d/2)+"px"; cursorEl.style.top=(e.clientY-d/2)+"px";
+}
+vp.addEventListener("pointerleave",()=>cursorEl.style.display="none");
+
+/* 팬/줌 */
+let spaceDown=false;
+function startPan(e){ const s={x:e.clientX,y:e.clientY,ox,oy};
+  const mv=ev=>{ox=s.ox+ev.clientX-s.x;oy=s.oy+ev.clientY-s.y;applyTf();};
+  const up=()=>{removeEventListener("pointermove",mv);removeEventListener("pointerup",up);};
+  addEventListener("pointermove",mv);addEventListener("pointerup",up); }
+vp.addEventListener("wheel",e=>{ e.preventDefault();
+  const r=vp.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  const f=e.deltaY<0?1.12:1/1.12, ns=Math.min(12,Math.max(.08,scale*f));
+  ox=mx-(mx-ox)*(ns/scale); oy=my-(my-oy)*(ns/scale); scale=ns; applyTf();
+},{passive:false});
+function fit(){ if(!W)return; const r=vp.getBoundingClientRect();
+  if(r.width<10||r.height<10){ requestAnimationFrame(fit); return; }   // 레이아웃 완성 전이면 재시도
+  scale=Math.min(r.width/W,r.height/H)*0.96; ox=(r.width-W*scale)/2; oy=(r.height-H*scale)/2; applyTf(); }
+addEventListener("resize",()=>{ if(W)fit(); });
+$("#zin").onclick=()=>{scale=Math.min(12,scale*1.2);applyTf();};
+$("#zout").onclick=()=>{scale=Math.max(.08,scale/1.2);applyTf();};
+$("#zfit").onclick=fit;
+
+/* ── 프레임 로드/저장 ── */
+async function setBg(){ const im=new Image();
+  im.onload=()=>{ if(photo.width!==im.width){photo.width=im.width;photo.height=im.height;} px.drawImage(im,0,0); };
+  im.src=`/api/base/${idx}?bg=${bg}&t=`+Date.now(); }
+
+async function loadFrame(i,{copyPrevMask=null}={}){
+  idx=i;
+  const im=new Image();
+  await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src=`/api/base/${idx}?bg=${bg}&t=`+Date.now();});
+  W=im.width;H=im.height;
+  photo.width=ov.width=W; photo.height=ov.height=H; px.drawImage(im,0,0);
+  ovImg=ox2.createImageData(W,H);
+  if(copyPrevMask&&copyPrevMask.length===W*H){ mask=copyPrevMask.slice(); }
+  else{ const r=await fetch(`/api/region/${idx}?t=`+Date.now()); const buf=new Uint8Array(await r.arrayBuffer());
+        mask=(buf.length===W*H)?buf.slice():new Uint8Array(W*H); }
+  undoStack=[];redoStack=[];poly=[];
+  $("#fname").textContent=names[idx]; $("#fidx").textContent=`${idx+1} / ${count}`;
+  markStrip(); render(); requestAnimationFrame(fit);
+}
+async function save(silent){
+  const fd={idx,w:W,h:H,mask:b64(mask)};
+  const r=await fetch("/api/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(fd)});
+  const j=await r.json();
+  if(!j.ok){toast("저장 실패: "+(j.err||""),true);return false;}
+  if(!done[idx]){done[idx]=true;refreshDone();}
+  markStrip();
+  if(!silent){const f=j.frac.map(v=>(v*100).toFixed(0));toast(`저장됨 · 물 ${f[0]}% 육지 ${f[1]}% 제외 ${f[2]}%`);}
+  return true;
+}
+async function go(d){ await save(true); const n=Math.min(count-1,Math.max(0,idx+d)); if(n!==idx)loadFrame(n); }
+async function copyPrev(){ if(idx===0)return toast("이전 프레임이 없습니다");
+  const r=await fetch(`/api/region/${idx-1}?t=`+Date.now()); const buf=new Uint8Array(await r.arrayBuffer());
+  if(buf.length!==W*H)return toast("크기가 달라 복사 불가",true);
+  snap(); mask=buf.slice(); scheduleRender(); toast("이전 프레임 영역을 복사했습니다"); }
+
+/* ── 진행 스트립 ── */
+function markStrip(){ const s=$("#strip"); if(s.children.length!==count){ s.innerHTML="";
+    for(let k=0;k<count;k++){const b=document.createElement("i");b.onclick=()=>go(k-idx);s.appendChild(b);} }
+  [...s.children].forEach((b,k)=>{ b.className=(done[k]?"done":"")+(k===idx?" cur":""); }); }
+function refreshDone(){ $("#doneN").textContent=done.filter(Boolean).length; }
+
+/* ── 컨트롤 배선 ── */
+function selCls(c){ cls=c; ["cl0","cl1","cl2"].forEach((id,k)=>$("#"+id).classList.toggle("on",k===c));
+  if(onlySel)scheduleRender(); }
+function selTool(t){
+  if(tool==="poly" && t!=="poly" && poly.length>=3){ snap(); fillPoly(poly); }  // 미완성 폴리곤은 버리지 말고 완성
+  poly=[]; tool=t;
+  [...$("#tools").children].forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+  $("#hint").innerHTML=HINTS[t]; scheduleRender();
+}
+$("#cl0").onclick=()=>selCls(0); $("#cl1").onclick=()=>selCls(1); $("#cl2").onclick=()=>selCls(2);
+[...$("#tools").children].forEach(b=>b.onclick=()=>selTool(b.dataset.t));
+[...$("#bgseg").children].forEach(b=>b.onclick=()=>{bg=b.dataset.bg;
+  [...$("#bgseg").children].forEach(x=>x.classList.toggle("on",x===b)); setBg();});
+$("#size").oninput=e=>{brush=+e.target.value;$("#szv").textContent=brush;};
+$("#opacity").oninput=e=>{opacity=e.target.value/100;$("#opv").textContent=e.target.value+"%";scheduleRender();};
+[...$("#vis").children].forEach(b=>b.onclick=()=>{const v=+b.dataset.v;visible[v]=!visible[v];
+  b.classList.toggle("on",visible[v]);scheduleRender();});
+const helpEl=$("#help");
+$("#helpbtn").onclick=()=>helpEl.classList.add("show");
+$("#helpx").onclick=()=>helpEl.classList.remove("show");
+helpEl.onclick=e=>{if(e.target===helpEl)helpEl.classList.remove("show");};
+$("#undo").onclick=undo; $("#redo").onclick=redo; $("#copy").onclick=copyPrev;
+$("#save").onclick=()=>save(false); $("#prev").onclick=()=>go(-1); $("#next").onclick=()=>go(1);
+
+window.addEventListener("keydown",e=>{
+  if(e.key===" "){spaceDown=true;}
+  const k=e.key.toLowerCase();
+  if((e.metaKey||e.ctrlKey)&&k==="z"){e.preventDefault();e.shiftKey?redo():undo();return;}
+  if((e.metaKey||e.ctrlKey)&&k==="y"){e.preventDefault();redo();return;}
+  if(e.key==="1")selCls(0);else if(e.key==="2")selCls(1);else if(e.key==="3")selCls(2);
+  else if(k==="b")selTool("brush");else if(k==="f")selTool("fill");else if(k==="g")selTool("poly");
+  else if(k==="e")selTool("erase");
+  else if(k==="h")helpEl.classList.toggle("show");
+  else if(k==="c")copyPrev();
+  else if(k==="s"){e.preventDefault();save(false);}
+  else if(e.key==="Enter"){ if(tool==="poly"&&poly.length>=3){snap();fillPoly(poly);poly=[];scheduleRender();} }
+  else if(e.key==="Escape"){ if(helpEl.classList.contains("show"))helpEl.classList.remove("show");
+    else{poly=[];scheduleRender();} }
+  else if(e.key==="ArrowLeft")go(-1);else if(e.key==="ArrowRight")go(1);
+  else if(e.key==="[")$("#size").value=brush=Math.max(4,brush-8),$("#szv").textContent=brush;
+  else if(e.key==="]")$("#size").value=brush=Math.min(400,brush+8),$("#szv").textContent=brush;
+});
+window.addEventListener("keyup",e=>{if(e.key===" ")spaceDown=false;});
+
+/* ── 시작 ── */
+selTool("brush");
+fetch("/api/list").then(r=>r.json()).then(j=>{
+  count=j.count; names=j.names; done=j.done.slice(); idx=0;
+  $("#totN").textContent=count; $("#mode").textContent=j.mode; refreshDone();
+  if(!count){toast("프레임을 찾지 못했습니다",true);return;}
+  const first=done.findIndex(x=>!x); loadFrame(first<0?0:first);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" width="100%" preserveAspectRatio="xMidYMid meet" font-family="'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa5b1"/>
+    </marker>
+    <marker id="arRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c1442e"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="800" fill="#ffffff"/>
+
+  <!-- 제목 -->
+  <text x="50" y="52" font-size="15" fill="#7b8794" letter-spacing="3">K-WATER 무인드론 녹조탐지 AI · 한 장 요약</text>
+  <text x="50" y="97" font-size="33" font-weight="700" fill="#12263f">가장 심한 구역을 놓치지 않는 것 — 그것이 이 과제의 전부</text>
+  <line x1="50" y1="122" x2="1550" y2="122" stroke="#e3e8ee" stroke-width="1"/>
+
+  <!-- ① -->
+  <rect x="50" y="152" width="280" height="248" rx="10" fill="#fbfcfd" stroke="#d8dee6"/>
+  <circle cx="80" cy="184" r="15" fill="#12263f"/>
+  <text x="80" y="190" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <text x="106" y="190" font-size="20" font-weight="700" fill="#12263f">현장 실태</text>
+  <text x="74" y="230" font-size="16" fill="#3e4c59">대청호 녹조가</text>
+  <text x="74" y="256" font-size="16" fill="#3e4c59">수면 전역으로 확산</text>
+  <text x="74" y="296" font-size="14" fill="#7b8794">· 촬영일 12일 중</text>
+  <text x="74" y="318" font-size="14" fill="#7b8794">  녹조 강도 0.1 % ~ 37.8 %</text>
+  <text x="74" y="340" font-size="14" fill="#7b8794">· 수면 응집(스컴) 다수 관측</text>
+  <rect x="74" y="358" width="150" height="24" rx="4" fill="#eef2f6"/>
+  <text x="84" y="375" font-size="12" fill="#52606d">드론 5밴드 촬영자료</text>
+
+  <!-- ② -->
+  <rect x="355" y="152" width="280" height="248" rx="10" fill="#fbfcfd" stroke="#d8dee6"/>
+  <circle cx="385" cy="184" r="15" fill="#12263f"/>
+  <text x="385" y="190" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <text x="411" y="190" font-size="20" font-weight="700" fill="#12263f">대응 조건</text>
+  <text x="379" y="230" font-size="16" fill="#3e4c59">넓은 구역 · 적은 인력</text>
+  <text x="379" y="256" font-size="16" font-weight="700" fill="#12263f">→ 심한 곳부터 투입</text>
+  <text x="379" y="296" font-size="14" fill="#7b8794">· 전역 순찰은 물리적 불가</text>
+  <text x="379" y="318" font-size="14" fill="#7b8794">· 우선순위 없으면</text>
+  <text x="379" y="340" font-size="14" fill="#7b8794">  순찰 자체가 낭비</text>
+  <rect x="379" y="358" width="176" height="24" rx="4" fill="#eef2f6"/>
+  <text x="389" y="375" font-size="12" fill="#52606d">필요한 것 = 심각도 순위</text>
+
+  <!-- ③ 핵심 문제 -->
+  <rect x="660" y="152" width="280" height="248" rx="10" fill="#fdf6f4" stroke="#c1442e" stroke-width="2"/>
+  <circle cx="690" cy="184" r="15" fill="#c1442e"/>
+  <text x="690" y="190" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <text x="716" y="190" font-size="20" font-weight="700" fill="#c1442e">현행의 한계</text>
+  <text x="684" y="230" font-size="16" fill="#3e4c59">지수 기반 분포도가</text>
+  <text x="684" y="256" font-size="16" font-weight="700" fill="#c1442e">스컴을 육지로 오인</text>
+  <line x1="684" y1="274" x2="916" y2="274" stroke="#eccec6"/>
+  <text x="684" y="302" font-size="15" font-weight="700" fill="#c1442e">= 가장 심한 구역이</text>
+  <text x="684" y="324" font-size="15" font-weight="700" fill="#c1442e">   지도에서 누락</text>
+  <text x="684" y="356" font-size="13" fill="#8c5a4e">우선순위를 매기려 만든 지도가</text>
+  <text x="684" y="376" font-size="13" fill="#8c5a4e">1순위를 빠뜨리는 구조적 실패</text>
+
+  <!-- ④ -->
+  <rect x="965" y="152" width="280" height="248" rx="10" fill="#f4faf6" stroke="#2e7d4f" stroke-width="2"/>
+  <circle cx="995" cy="184" r="15" fill="#2e7d4f"/>
+  <text x="995" y="190" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <text x="1021" y="190" font-size="20" font-weight="700" fill="#2e7d4f">우리 해법</text>
+  <text x="989" y="230" font-size="16" fill="#3e4c59">지수식 대신</text>
+  <text x="989" y="256" font-size="16" font-weight="700" fill="#2e7d4f">AI 학습으로 판별</text>
+  <text x="989" y="296" font-size="14" fill="#5c7266">· 라벨 단계에서 육지 제외</text>
+  <text x="989" y="318" font-size="14" fill="#5c7266">· 모델이 수면 내 스컴 분리</text>
+  <text x="989" y="340" font-size="14" fill="#5c7266">· 5밴드 반사율 입력</text>
+  <rect x="989" y="358" width="196" height="24" rx="4" fill="#e4f0e9"/>
+  <text x="999" y="375" font-size="12" fill="#2e7d4f">화소 단위 정답 5,000장 구축</text>
+
+  <!-- ⑤ -->
+  <rect x="1270" y="152" width="280" height="248" rx="10" fill="#f4faf6" stroke="#2e7d4f" stroke-width="2"/>
+  <circle cx="1300" cy="184" r="15" fill="#2e7d4f"/>
+  <text x="1300" y="190" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <text x="1326" y="190" font-size="20" font-weight="700" fill="#2e7d4f">최종 산출</text>
+  <text x="1294" y="230" font-size="16" font-weight="700" fill="#2e7d4f">심각 구역 정확 선별</text>
+  <text x="1294" y="256" font-size="16" fill="#3e4c59">→ 인력 · 예산 우선 배치</text>
+  <text x="1294" y="296" font-size="14" fill="#5c7266">· 구역 간 상대 심각도 순위</text>
+  <text x="1294" y="318" font-size="14" fill="#5c7266">· 스컴 발생 구역 식별</text>
+  <text x="1294" y="340" font-size="14" fill="#5c7266">· 순찰 · 방제 근거 제공</text>
+  <rect x="1294" y="358" width="176" height="24" rx="4" fill="#e4f0e9"/>
+  <text x="1304" y="375" font-size="12" fill="#2e7d4f">= 인력효율 극대화</text>
+
+  <!-- 화살표 -->
+  <line x1="336" y1="276" x2="349" y2="276" stroke="#9aa5b1" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="641" y1="276" x2="654" y2="276" stroke="#9aa5b1" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="946" y1="276" x2="959" y2="276" stroke="#c1442e" stroke-width="2" marker-end="url(#arRed)"/>
+  <line x1="1251" y1="276" x2="1264" y2="276" stroke="#2e7d4f" stroke-width="2" marker-end="url(#ar)"/>
+
+  <!-- 근거 -->
+  <rect x="50" y="432" width="890" height="180" rx="10" fill="#fbfcfd" stroke="#d8dee6"/>
+  <text x="76" y="466" font-size="13" fill="#7b8794" letter-spacing="2">왜 지수식으로는 못 고치는가 — 실측 근거</text>
+  <text x="76" y="502" font-size="17" font-weight="700" fill="#12263f">동일 영상 세 화소의 NDCI 비교 — 육지가 녹조보다 높음</text>
+
+  <rect x="76" y="522" width="250" height="66" rx="6" fill="#f4faf6" stroke="#cfe3d7"/>
+  <text x="92" y="546" font-size="13" fill="#5c7266">녹조 화소</text>
+  <text x="92" y="574" font-size="23" font-weight="700" fill="#2e7d4f">+0.168</text>
+  <text x="196" y="574" font-size="12" fill="#7b8794">정상 탐지</text>
+
+  <rect x="342" y="522" width="250" height="66" rx="6" fill="#f5f8fb" stroke="#d3dde7"/>
+  <text x="358" y="546" font-size="13" fill="#52606d">물 · 녹조 아님</text>
+  <text x="358" y="574" font-size="23" font-weight="700" fill="#3d6ea8">−0.030</text>
+  <text x="462" y="574" font-size="12" fill="#7b8794">정상 탐지</text>
+
+  <rect x="608" y="522" width="306" height="66" rx="6" fill="#fdf6f4" stroke="#e8c4ba"/>
+  <text x="624" y="546" font-size="13" fill="#8c5a4e">육지 (숲)</text>
+  <text x="624" y="574" font-size="23" font-weight="700" fill="#c1442e">+0.260</text>
+  <text x="728" y="568" font-size="12" font-weight="700" fill="#c1442e">녹조보다 높음 → 오탐</text>
+  <text x="728" y="584" font-size="11" fill="#8c5a4e">임계값을 조정해도 이 순서는 불변</text>
+
+  <!-- 검증 상태 -->
+  <rect x="965" y="432" width="585" height="180" rx="10" fill="#fbfcfd" stroke="#d8dee6"/>
+  <text x="991" y="466" font-size="13" fill="#7b8794" letter-spacing="2">근거 상태 구분</text>
+
+  <rect x="991" y="486" width="533" height="52" rx="6" fill="#f4faf6" stroke="#cfe3d7"/>
+  <text x="1007" y="508" font-size="13" font-weight="700" fill="#2e7d4f">검증됨</text>
+  <text x="1007" y="528" font-size="13" fill="#5c7266">지수만으로 육지·녹조 분리 불가 (위 실측값) · 라벨 5,000장 구축 완료</text>
+
+  <rect x="991" y="548" width="533" height="52" rx="6" fill="#fffbf2" stroke="#e8d5ab"/>
+  <text x="1007" y="570" font-size="13" font-weight="700" fill="#a8791f">검증 예정</text>
+  <text x="1007" y="590" font-size="13" fill="#8a6f3d">현행 알고리즘의 실제 스컴 오인 빈도 · 모델 성능(IoU) — 직접 실행해 확인</text>
+
+  <!-- 하단 -->
+  <line x1="50" y1="648" x2="1550" y2="648" stroke="#e3e8ee"/>
+  <text x="50" y="684" font-size="16" fill="#3e4c59">
+    <tspan font-weight="700" fill="#12263f">한 줄 정리</tspan>
+    <tspan dx="14">녹조 최심각 구역(스컴) → 현행 지수식에서 육지로 분류 → 지도에서 누락</tspan>
+  </text>
+  <text x="50" y="712" font-size="16" fill="#3e4c59">
+    <tspan dx="86">해당 오탐 제거 = 본 AI의 존재 이유 · 곧 인력효율</tspan>
+  </text>
+  <text x="50" y="758" font-size="12" fill="#9aa5b1">팀 기전기전 · 2026-08-08 · 수치 출처 = 중간발표(2026-08-01) 실측 · 조류경보 법정기준은 세포수(cells/mL)로 본 지표와 다름</text>
+</svg>
