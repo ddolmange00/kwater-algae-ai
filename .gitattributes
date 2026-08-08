@@ -1,0 +1,17 @@
+# 배치파일은 반드시 CRLF — LF 로 체크아웃되면 cmd 가 파싱에 실패한다.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 셸 스크립트는 LF
+*.sh text eol=lf
+
+# 바이너리 (줄바꿈 변환 금지)
+*.tif binary
+*.tiff binary
+*.png binary
+*.jpg binary
+*.xlsx binary
+*.pptx binary
+*.docx binary
+*.pdf binary
+*.npy binary

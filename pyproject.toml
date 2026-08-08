@@ -3,17 +3,49 @@ name = "kwater-algae"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-    "folium>=0.20.0",
+    # ── 지리·영상 ──────────────────────────────────────────
+    "rasterio>=1.4.4",
     "geopandas>=1.1.3",
+    "shapely>=2.1.2",
+    "folium>=0.20.0",
+    "tifffile>=2025.1.10",        # 라벨러·전처리에서 5밴드 tif 입출력
+    "opencv-python>=4.13.0.92",
+    "pillow>=12.2.0",
+    # ── 수치·표 ────────────────────────────────────────────
+    "numpy>=2.4.6",
+    "pandas>=3.0.3",
+    "scipy>=1.15.0",
+    "scikit-image>=0.25.0",       # 밴드 정렬(phase_cross_correlation)·형태학 연산
+    "scikit-learn>=1.6.0",        # Chl-a 회귀·LOFO-CV
+    "joblib>=1.4.2",              # 학습된 회귀모델 저장/로드
+    "openpyxl>=3.1.5",
+    # ── 시각화·노트북 ──────────────────────────────────────
+    "matplotlib>=3.11.0",
     "ipykernel>=7.3.0",
     "jupyter>=1.1.1",
-    "matplotlib>=3.11.0",
-    "numpy>=2.4.6",
-    "opencv-python>=4.13.0.92",
-    "openpyxl>=3.1.5",
-    "pandas>=3.0.3",
-    "pillow>=12.2.0",
+    # ── 웹 라벨러 ──────────────────────────────────────────
+    "flask>=3.1.0",
+    # ── 기타 ───────────────────────────────────────────────
     "pyyaml>=6.0.3",
-    "rasterio>=1.4.4",
-    "shapely>=2.1.2",
 ]
+
+# 딥러닝은 별도 그룹. 설치·갱신은  uv sync --extra dl
+# (RTX 5070 Ti = Blackwell(sm_120) → CUDA 12.8+ 빌드가 아니면 GPU 인식 실패)
+[project.optional-dependencies]
+dl = [
+    "torch>=2.7.0",
+    "torchvision>=0.22.0",
+    "segmentation-models-pytorch>=0.4.0",
+    "albumentations>=2.0.0",
+]
+
+# torch·torchvision 만 PyTorch 공식 CUDA 12.8 인덱스에서 받는다.
+# explicit=true → 여기 지정한 패키지만 이 인덱스를 쓰고, 나머지는 PyPI 그대로.
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

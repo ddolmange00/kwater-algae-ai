@@ -3,9 +3,9 @@
   "configurations": [
     {
       "name": "viewer",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8770", "--directory", "제작 자료/뷰어_2023-08-14"],
-      "port": 8770
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8900", "--directory", "data/03_derived/뷰어"],
+      "port": 8900
     }
   ]
 }

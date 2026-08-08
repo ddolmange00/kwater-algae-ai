@@ -1,7 +1,8 @@
 # CLAUDE.md — K-water 드론 녹조 탐지 AI 프로젝트
 
 > 이 파일은 Claude가 이 프로젝트에서 작업할 때 항상 따라야 하는 메인 지침입니다.
-> 상세 도메인·로드맵은 `제작 자료/녹조탐지_CV_사전준비_종합가이드.md` 참조.
+> 환경 세팅·실행 명령은 [README.md](README.md), 상세 설계·분석은 `문서/설계/`·`문서/분석/` 참조.
+> (구 `제작 자료/녹조탐지_CV_사전준비_종합가이드.md` 는 저장소에 존재하지 않는다 — 드라이브에만 있음.)
 
 ## 응답 원칙 (가장 중요)
 
@@ -57,7 +58,9 @@
 - 손실: **Dice + Focal(또는 BCE)** (녹조 픽셀 소수 → 클래스 불균형).
 - 평가지표: **녹조 클래스 IoU + Recall + Precision**(+보조 Dice). pixel accuracy는 불균형에서 무의미.
 - 실험관리: **Weights & Biases(W&B)**. 데이터는 Git에 넣지 않는다(Drive/DVC).
-- GPU: Kaggle Notebooks(주 30h) 1순위, Colab 보조.
+- GPU 3단: **로컬**(RTX 5070 Ti Laptop 12GB·RAM 31GB) = 빠른 반복·전처리 검증·소규모 학습·데모 / **학교 GPU 대여** = 5000장 본 학습·하이퍼파라미터 스윕 / **Kaggle·Colab** = 백업.
+  - 구 계획의 "Kaggle 주 30h 1순위"는 폐기 — 그 할당량을 전제로 실험 횟수·범위를 줄이지 않는다.
+  - 새 병목은 연산이 아니라 **환경 재현**(로컬↔학교 GPU 패키지 버전)과 데이터 반입이다. 경로는 `ALGAE_FRAMES` 등 환경변수로, 하드코딩 금지.
 
 ## 반드시 피할 함정
 
@@ -78,18 +81,40 @@
 
 ## 디렉토리 구조
 
+> 2026-08-08 재정리. **코드 폴더는 영문, 문서 폴더는 한글** 원칙.
+
 ```
-한국수자원공사프로젝트/
+kwater-algae-ai/
+├── README.md                  # 저장소 진입점 — 환경 세팅·실행 명령
 ├── CLAUDE.md                  # (이 파일) 메인 지침
+├── .gitattributes             # *.bat 은 CRLF 강제 (LF 면 cmd 파싱 실패)
 ├── .claude/
 │   ├── skills/algae-detection/SKILL.md   # 녹조 파이프라인 스킬
 │   └── agents/                # 서브에이전트 4종
-├── 공식 자료/                  # K-water 요약서·일정
-├── 제작 자료/                  # 종합가이드·CV학습참고서·방향제시
-│   ├── 녹조탐지_CV_사전준비_종합가이드.md   ★ 도메인·선행연구·로드맵 본문
-│   └── CV학습참고서/           # 11챕터 학습서 + Colab 실습
-└── 메모/, 수업자료/
+├── src/                       # ★ 파이프라인 코드
+│   ├── models/                #   U-Net·AttentionUNet + train_unet.py (순수 PyTorch)
+│   ├── scripts/               #   전처리·학습·맵핑 (train_smp.py = smp 기반) + chla_v2/
+│   ├── kwater_refl/           #   반사율 보정 패키지 + STEP0~4 실행 bat
+│   ├── analysis/              #   분석 실험 스크립트 (_paths.py 로 루트 자동 계산)
+│   └── 환경테스트.py
+├── apps/                      # 사람이 쓰는 웹 도구
+│   ├── region_labeler/        #   물·육지·제외 영역 라벨러
+│   └── algae_labeler/         #   녹조 유/무 라벨러 (구 녹조라벨링_도구)
+├── 문서/
+│   ├── 설계/ 분석/ 기획·발표/
+│   ├── CV학습참고서/           #   11챕터 학습서 + Colab 실습
+│   └── 참고자료/2018_낙동강/
+├── 회의록/                     # 멘토·K-water 미팅, 수업 메모 (구 메모/·수업자료/)
+├── 자료/                       # chla_실측.csv · 데이터 인벤토리 · 발표그림
+├── notebooks/
+└── data/                      # ★ git 추적 제외. 대용량 영상·라벨 (구조는 data/README.md)
 ```
+
+**경로 규약**
+- 코드는 `PROJ = <루트>` 기준. `src/scripts/*.py` 는 `os.path.dirname` **3번**, `src/analysis/*.py` 는 `from _paths import ROOT`.
+- 파생 산출물은 전부 `data/03_derived/` 로 나간다 (구 `제작 자료/` 출력 경로는 폐기).
+- 원본 프레임 위치는 환경변수 `ALGAE_FRAMES` 로 덮어쓸 수 있다 (기본 `data/01_raw/`).
+- 구 `공식 자료/` 폴더는 `data/01_raw/` 로 통합. 오래된 분석 보고서의 경로 표기는 정리 이전 기준이다.
 
 ## 서브에이전트 활용 (`.claude/agents/`)
 
