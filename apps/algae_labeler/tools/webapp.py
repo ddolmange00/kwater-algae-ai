@@ -217,9 +217,13 @@ def load_capture(date, cid):
 
     meta = _read_meta(date)
     br = meta.get("brush", {})
+    # 화면 전송 스케일은 촬영일별 (기본 4.0/65535).
+    # 20230814·20230816 은 DLS 조도가 100배 작게 기록돼 반사율이 40~100배 크다.
+    # 기본값 그대로면 Blue·Green 이 100% 포화돼 0 이 되고 Red 만 남아 화면이 검붉어진다(실측).
+    scale = float(meta.get("band_scale") or BAND_SCALE)
 
     rec = {
-        "x": np.clip(x / BAND_SCALE, 0, 65535).astype("<u2"),   # (5,H,W) uint16
+        "x": np.clip(x / scale, 0, 65535).astype("<u2"),        # (5,H,W) uint16
         # 0/255 로 보낸다. 셰이더 uValid 는 R8(UNORM)이라 바이트 1은 1/255=0.004 로 읽혀
         # `valid < 0.5` 에 걸려 유효 픽셀까지 30%로 어두워졌다(전체 화면이 어둡던 원인).
         # 255 로 보내면 유효=1.0, 무효=0.0 로 정확히 구분된다.
@@ -227,7 +231,7 @@ def load_capture(date, cid):
         "edit": edit,
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
-            "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
+            "bandScale": scale, "stretchLo": st_lo, "stretchHi": st_hi,
             "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계 (= 위쪽 경계)
             "alpha": br.get("alpha", 0.85),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),

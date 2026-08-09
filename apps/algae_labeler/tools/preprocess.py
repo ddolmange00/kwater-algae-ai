@@ -299,8 +299,24 @@ def rebuild_meta(date, out_root, keep_threshold=False):
     qgrid = {p: float(np.percentile(allv, p)) for p in range(1, 100)}
     q = {p: qgrid[p] for p in (5, 25, 50, 75, 90, 95, 99)}
 
+    # 화면 전송 스케일 — webapp 이 x/band_scale 을 0~65535 uint16 으로 잘라 보낸다.
+    # 기본 4.0/65535 는 반사율이 0~4 라는 가정인데, 20230814·20230816 은 DLS 조도가
+    # 100배 작게 기록돼 값이 40~100배 크다(중앙 16.9·28.8). 그대로 두면 Blue·Green 이
+    # 100% 포화돼 0 이 되고 Red 만 남아 **화면이 검붉게** 나온다(실측).
+    # NDCI 는 비율이라 라벨에는 영향이 없으므로 표시 스케일만 촬영일별로 맞춘다.
+    hi = []
+    for f in [drafts[i] for i in np.linspace(0, len(drafts) - 1, min(6, len(drafts))).astype(int)]:
+        xp = os.path.join(d, f[:-len("_draft.npy")] + "_x.npy")
+        vp = os.path.join(d, f[:-len("_draft.npy")] + "_valid.npy")
+        if os.path.exists(xp) and os.path.exists(vp):
+            a = np.load(xp).astype(np.float32)[:, np.load(vp).astype(bool)]
+            if a.size:
+                hi.append(float(np.quantile(a, 0.999)))
+    band_scale = max(4.0, (max(hi) * 1.2) if hi else 4.0) / 65535.0
+
     mp = os.path.join(d, "_meta.json")
     meta = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {"date": date}
+    meta["band_scale"] = band_scale
     br = meta.setdefault("brush", {})
     kept = br.get("threshold") if keep_threshold else None
     prev = br.get("threshold")                       # 기록용 (무엇을 덮었는지 남긴다)
