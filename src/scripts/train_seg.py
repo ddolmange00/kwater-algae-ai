@@ -48,10 +48,18 @@ IGNORE = 255
 class AlgaeSet(Dataset):
     """memmap 패키지에서 512 크롭 한 장. 녹조가 있으면 절반 확률로 그 주변을 뽑는다."""
 
-    def __init__(self, root, split, size=512, channels=6, pos_ratio=0.5, train=True):
+    def __init__(self, root, split, size=512, channels=6, pos_ratio=0.5, train=True,
+                 labels="y.u8"):
         self.idx = json.load(open(os.path.join(root, "index.json"), encoding="utf-8"))
         n, c, h, w = (self.idx["shape"][k] for k in ("n", "c", "h", "w"))
         self.root = root
+        # 라벨 파일을 바꿔 끼울 수 있다 — 임계 4벌 비교(y_p95/p90/p85/p80.u8)용.
+        # x.f16 은 그대로 공유하므로 55GB 를 다시 만들거나 보내지 않는다.
+        self.labels = labels
+        lp = os.path.join(root, labels)
+        if not os.path.exists(lp):
+            raise FileNotFoundError(f"라벨 파일이 없다: {lp}\n"
+                                    f"  4벌 만들기 = python src/scripts/make_threshold_variants.py")
         # memmap 은 여기서 열지 않는다. Windows 의 DataLoader 는 워커를 spawn 으로 띄우면서
         # Dataset 을 pickle 하는데, 열린 memmap 은 pickle 이 안 돼 OSError(22) 로 죽는다.
         # (Linux 는 fork 라 문제가 안 드러난다 — 서버에서만 되고 로컬에서 안 되는 함정)
@@ -82,7 +90,7 @@ class AlgaeSet(Dataset):
         """워커 프로세스 안에서 처음 쓸 때 연다."""
         if self.x is None:
             self.x = np.load(os.path.join(self.root, "x.f16"), mmap_mode="r")
-            self.y = np.load(os.path.join(self.root, "y.u8"), mmap_mode="r")
+            self.y = np.load(os.path.join(self.root, self.labels), mmap_mode="r")
 
     def __len__(self):
         return len(self.rows)
@@ -203,6 +211,8 @@ def main():
     ap.add_argument("--data", required=True, help="make_dataset.py 가 만든 폴더")
     ap.add_argument("--out", default="runs")
     ap.add_argument("--name", default="base_6ch")
+    ap.add_argument("--labels", default="y.u8",
+                    help="라벨 파일 (임계 4벌 비교: y_p95.u8 / y_p90.u8 / y_p85.u8 / y_p80.u8)")
     ap.add_argument("--channels", type=int, default=6,
                     help="프레임 데이터셋(저장 5ch) = 5 또는 6(+NDCI) · "
                          "타일 데이터셋(저장 7ch) = 7(5밴드+NDCI+NDWI) / 6 / 5")
@@ -223,8 +233,8 @@ def main():
     torch.manual_seed(a.seed); np.random.seed(a.seed); random.seed(a.seed)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    tr = AlgaeSet(a.data, "train", a.size, a.channels, train=True)
-    va = AlgaeSet(a.data, "val", a.size, a.channels, train=False)
+    tr = AlgaeSet(a.data, "train", a.size, a.channels, train=True, labels=a.labels)
+    va = AlgaeSet(a.data, "val", a.size, a.channels, train=False, labels=a.labels)
     sp = tr.idx["split_dates"]
     print(f"데이터  {a.data}")
     print(f"        train {len(tr):,} · val {len(va):,} 프레임")
