@@ -199,6 +199,36 @@ def utm52n(lat, lon):
     return E, N
 
 
+def utm52n_np(lat, lon):
+    """utm52n 의 배열판 (벡터화). 래스터 재표본처럼 화소 단위로 변환할 때 쓴다."""
+    a, f = 6378137.0, 1 / 298.257223563
+    e2, n = f * (2 - f), f / (2 - f)
+    k0, lon0 = 0.9996, math.radians(129.0)
+    A = a / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64)
+    al = [n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16,
+          13 * n ** 2 / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240]
+    ph, la = np.radians(lat), np.radians(lon)
+    t = np.sinh(np.arctanh(np.sin(ph)) -
+                math.sqrt(e2) * np.arctanh(math.sqrt(e2) * np.sin(ph)))
+    xi = np.arctan(t / np.cos(la - lon0))
+    eta = np.arctanh(np.sin(la - lon0) / np.sqrt(1 + t * t))
+    E = 500000 + k0 * A * (eta + sum(al[j] * np.cos(2 * (j + 1) * xi) *
+                                     np.sinh(2 * (j + 1) * eta) for j in range(3)))
+    N = k0 * A * (xi + sum(al[j] * np.sin(2 * (j + 1) * xi) *
+                           np.cosh(2 * (j + 1) * eta) for j in range(3)))
+    return E, N
+
+
+def read_geokeys(page):
+    """GeoTIFF 태그 → (x0, y_top, sx, sy). 좌상단 픽셀의 바깥 모서리와 픽셀 크기.
+
+    write_geotiff 의 짝. 여러 도구가 같은 3줄을 복사하고 있어서 여기로 모았다.
+    """
+    sx, sy, _ = page.tags[33550].value
+    tp = page.tags[33922].value
+    return tp[3], tp[4], sx, sy
+
+
 def camera_model(meta):
     """XMP → (K, dist). dist 는 OpenCV 순서 (k1,k2,p1,p2,k3)."""
     fpx = meta["f_mm"] / PIXEL_PITCH_MM

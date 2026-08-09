@@ -103,6 +103,19 @@ python v1/tools/sfm.py 20221013 --stage render --source ndci --wgs84
 `--source` 는 `ndci`(모델 없이 가능) · `ndwi` · `rgb` · `heat`/`prob`/`mask`(모델 추론 결과,
 `--preds preds/v1` 과 같이 씀).
 
+## 3b. 발표용 분포도
+
+값 래스터 위에 원본 지형을 배경으로 깔아 위치가 읽히게 한다.
+
+```bash
+python v1/tools/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
+python v1/tools/make_map.py 20221013                           # 연속 컬러바
+python v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
+```
+
+출력: `map_<source>.png` · `map_<source>_rgb.tif` (지오레퍼런싱 8bit RGB).
+색 규칙과 등급 구간의 함정은 `docs/MOSAIC.md` §12.
+
 ## 4. 모델 결과 지도 (선택)
 
 ```bash
