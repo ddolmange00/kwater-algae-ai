@@ -267,7 +267,7 @@ def main():
             with torch.autocast("cuda", dtype=torch.float16, enabled=dev.type == "cuda"):
                 loss = crit(model(xb), yb)
             scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
-            tot += float(loss) * xb.size(0); n += xb.size(0)
+            tot += loss.detach().item() * xb.size(0); n += xb.size(0)
         sched.step()
 
         m = evaluate(model, dl_va, dev, limit=a.smoke)

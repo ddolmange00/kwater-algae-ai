@@ -26,7 +26,8 @@ PROJ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT = os.path.join(PROJ, "data", "06_dataset", "algae_v1")
 
 GZ_TARGETS = ["y.u8"]                              # gzip 해서 보낼 것
-RAW_TARGETS = ["x.f16", "index.json", "hf_cache.zip"]  # 그대로 보낼 것 (없으면 건너뜀)
+# 그대로 보낼 것 (없으면 건너뜀). stats.f32 를 빼면 학습이 느린 경로로 돈다 (실측 2배).
+RAW_TARGETS = ["x.f16", "index.json", "stats.f32", "hf_cache.zip"]
 CHECKFILE = "MANIFEST.json"
 WEIGHTS_ZIP = "hf_cache.zip"
 
