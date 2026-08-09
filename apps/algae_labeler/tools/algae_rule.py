@@ -81,25 +81,35 @@ IGNORE = 255
 #   - 확실한 물    → 판정 영역 (NDCI 가 녹조를 정한다)
 #   - 그 사이      → edit=3 (학습 제외) — 애매한 경계는 아예 학습에서 뺀다
 #
-# 파라미터는 실측으로 정했다. 지표 = "녹조로 판정된 화소의 NDWI 중앙" 과
-# "물 전체의 NDWI 중앙" 의 격차 — 작을수록 물 한가운데를 잡는다는 뜻이다.
+# ── 설계 이력 (실패를 남겨 둔다. 같은 길을 다시 가지 않기 위해) ──────────────
 #
-#   물임계  육지임계  완충 |  제외X%   녹조%   격차
-#   +0.10   -0.10     0  |   1.9%   1.58%   0.147   ← 녹조가 물가에 몰린다 (초판, 틀렸음)
-#   +0.25   -0.30     0  |   7.3%   1.46%   0.089
-#   +0.25   -0.30     4  |  20.8%   1.18%   0.055   ← 채택
-#   +0.30   -0.35     6  |  39.5%   0.95%   0.047   ← 과하다
+# ① 물임계 ±0.10, 완충 없음 → **물가를 따라 녹조 띠**가 생겼다.
+#    얕은 물·젖은 땅·수변 식생이 물로 잡히고 그곳 NDCI 가 높아서.
+# ② 물임계 +0.25 / 육지 -0.30, 완충 4~6 → 띠는 줄었으나 **제외가 20~24%** 로 폭증.
+#    NDWI 가 -0.30~+0.25 인 회색지대가 화면의 19.4% 나 됐다(실측).
+#    임계로 회색지대를 만든 것 자체가 잘못이었다.
+# ③ NDWI=0 단일 경계 + 침식만 → 제외는 2~5% 로 해결됐으나 **녹조가 다시 물가로**.
+#    침식을 12px 까지 늘려도 안 고쳐졌다.
 #
-# 초판(±0.10, 완충 없음)은 얕은 물·젖은 땅·수변 식생까지 물로 잡았고, 그곳 NDCI 가
-# 높아 **물가를 따라 녹조 띠가 생겼다**(시각 검증에서 발견). 수치만 봤으면 놓쳤다.
-# 완충대가 늘면 학습 화소는 줄지만 그건 '제외'라 오염이 아니다 — 경계 오판이 훨씬 해롭다.
-WATER_HI = +0.25      # 이 위는 확실한 물 (물 NDWI 중앙이 +0.37~+0.47)
-LAND_LO = -0.30      # 이 아래는 확실한 육지 (스컴은 -0.2~0 이라 육지로 안 가게)
-BUFFER = 6           # 물이 경계에서 물러나는 폭. 물가 얕은 곳을 판정에서 뺀다
-LAND_BUFFER = 2      # 육지는 조금만 물러난다 (육지 판정은 안전한 쪽이라 넓게 둬도 된다)
+# → ①②③ 이 다 실패한 진짜 이유: **"물의 상위 N%" 라는 상대 기준 자체**였다.
+#   녹조가 없는 프레임에서도 억지로 N% 를 칠하니, 물 안에서 그나마 밝은 곳
+#   (= 물가 전이대)이 선택된다. 완충을 아무리 늘려도 고쳐질 문제가 아니다.
+#
+# ── 그래서 물리적 하한을 넣는다 ────────────────────────────────────────
+#
+#   NDCI > 0  ⟺  RedEdge > Red  ⟺  클로로필 반응이 있다
+#
+# 이건 촬영일과 무관한 절대 기준이다. 이 하한을 걸면 촬영일이 스스로 갈린다(실측,
+# 물 안쪽 기준 NDCI>0 비율):
+#     20230904 55.0% · 20230907 53.3% · 20220831 55.2%   ← 녹조 있는 날
+#     20230816  1.1% · 20231009  1.3% · 20221005  1.6%   ← 녹조 없는 날
+# 40배 차이가 난다. "상위 5% 고정" 은 이 차이를 뭉개고 모든 날에 똑같이 5% 를 칠했다.
+WATER_LO = 0.0        # NDWI 가 이 위면 물 (통상 기준). 회색지대를 임계로 만들지 않는다
+NDCI_MIN = 0.0        # ★ 물리적 하한 — 이 아래는 어떤 경우에도 녹조가 아니다
+BUFFER = 8            # 물이 경계에서 물러나는 폭. 이 띠만 '제외'가 된다
 HOLE_MAX = 200000     # 물에 둘러싸인 이 크기 이하 구멍은 물로 편입 (스컴 보호)
 LAND_HOLE_MAX = 500000  # 육지 안의 구멍(숲 그늘·건물)은 크게 메워 통째로 육지로 만든다
-LAND_MIN = 2000       # 이보다 작은 육지 조각은 확정하지 않고 애매로 둔다
+LAND_MIN = 2000       # 이보다 작은 육지 조각은 확정하지 않는다
 
 
 def _fill_holes(mask, max_area):
@@ -131,28 +141,26 @@ def auto_edit(ndwi, valid):
     편입된 곳은 그대로 NDCI 판정을 받으므로, 진짜 스컴이면 녹조로 잡히고
     모래톱처럼 NDCI 가 낮으면 0 이 된다.
     """
-    water = _fill_holes(ndwi > WATER_HI, HOLE_MAX)     # 물 안의 스컴 섬 살리기
-    land = ndwi < LAND_LO
+    water = _fill_holes(ndwi > WATER_LO, HOLE_MAX)     # 물 안의 스컴 섬 살리기
+    land = ~water
 
     if cv2 is not None:
         # 육지는 통째로 채운다. 숲 그늘·건물처럼 NDWI 가 애매한 화소가 육지 안에
         # 점점이 흩어져 있는데, 그걸 그대로 두면 제외(X)가 20~34% 까지 부푼다(실측).
-        # 육지 덩어리 안의 구멍은 전부 메워 하나의 육지로 만든다.
-        land = _fill_holes(land & ~water, LAND_HOLE_MAX)
-        land = _drop_small(land, LAND_MIN) & ~water    # 자잘한 조각은 확정하지 않는다
+        land = _drop_small(_fill_holes(land, LAND_HOLE_MAX), LAND_MIN) & ~water
 
-        if BUFFER > 0:
-            # 경계 완충 — 물·육지 양쪽에서 물러난다. 그 사이는 전부 '제외'가 된다.
-            # 이게 없으면 물가 얕은 곳이 물로 잡혀 녹조 띠가 생긴다(실측).
-            kw = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * BUFFER + 1,) * 2)
-            water = cv2.erode(water.astype(np.uint8), kw).astype(bool)
-            kl = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * LAND_BUFFER + 1,) * 2)
-            land = cv2.erode(land.astype(np.uint8), kl).astype(bool)
+    core = water
+    if cv2 is not None and BUFFER > 0:
+        # 물만 경계에서 물러난다. **물러난 띠만** 제외가 된다.
+        # 육지는 물러나지 않는다 — 육지를 '녹조 없음' 으로 두는 건 안전한 판정이라
+        # 굳이 뺄 이유가 없다(②에서 이걸 뺐다가 제외가 20% 로 폭증했다).
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * BUFFER + 1,) * 2)
+        core = cv2.erode(water.astype(np.uint8), k).astype(bool)
 
     edit = np.zeros(ndwi.shape, np.uint8)
-    edit[~water & ~land] = 3                      # 애매한 경계 → 학습 제외
-    edit[land] = 1                                # 확실한 육지 → 녹조 없음
-    edit[water] = 0                               # 확실한 물 → 자동 판정에 맡긴다
+    edit[land] = 1                                # 육지 → 녹조 없음
+    edit[water & ~core] = 3                       # 물가 완충 띠만 → 학습 제외
+    edit[core] = 0                                # 물 안쪽 → 자동 판정 대상
     edit[~valid] = 3                              # 무효 화소는 무조건 제외
     return edit
 
@@ -171,11 +179,22 @@ def compute_label(ndci, valid, edit, thresh, t_lo=None):
     몰라서, 목표 5% 로 맞춘 임계가 실제로는 1.6% 를 냈다(실측). 다시 갈라놓지 말 것.
     """
     region = (edit != 1) & valid            # 사람이 '녹조 없음' 칠한 곳은 자동판정에서 뺀다
+
+    # ★ 물리적 하한 — NDCI ≤ 0 은 RedEdge ≤ Red, 즉 클로로필 반응이 없다는 뜻이다.
+    #   어떤 상대 기준(상위 N%)을 쓰든 여기는 녹조가 아니다.
+    #   이 하한이 없으면 녹조가 없는 프레임에서도 억지로 N% 를 칠하게 되고,
+    #   그러면 물 안에서 그나마 밝은 곳(= 물가 전이대)이 선택된다(실측으로 확인).
+    thresh = max(float(thresh), NDCI_MIN)
     hi = algae_mask(ndci, region, thresh)
 
     label = np.zeros(valid.shape, np.uint8)
-    if t_lo is not None and t_lo < thresh:
-        label[algae_mask(ndci, region, t_lo)] = IGNORE      # 애매 구간
+    if t_lo is not None:
+        # 애매 구간도 **하한 위에서만** 잡는다.
+        # 하한 아래까지 내리면 NDCI 가 음수인 깨끗한 물이 통째로 '애매'가 되어
+        # 제외가 27% 까지 부푼다(실측: 20231012 IMG_0254 에서 애매만 23%p).
+        t_lo = max(float(t_lo), NDCI_MIN)
+        if t_lo < thresh:
+            label[algae_mask(ndci, region, t_lo)] = IGNORE
     label[hi] = 1                                           # 확실한 녹조가 우선
 
     label[edit == 1] = 0
