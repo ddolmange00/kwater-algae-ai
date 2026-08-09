@@ -74,6 +74,88 @@ def algae_mask(ndci, region, thresh):
 
 IGNORE = 255
 
+# ── 자동 초안 (사람 손을 최소화한다) ──────────────────────────────────────
+# NDWI 는 물과 육지를 아주 뚜렷하게 가른다 (실측 24일: 육지 -0.5~-0.7, 물 +0.4~+0.7,
+# |NDWI|<0.1 인 애매대는 화면의 2.1% 뿐). 그래서 육지 칠하기는 자동화할 수 있다.
+#   - 확실한 육지  → edit=1 (녹조 없음)
+#   - 확실한 물    → 판정 영역 (NDCI 가 녹조를 정한다)
+#   - 그 사이      → edit=3 (학습 제외) — 애매한 경계는 아예 학습에서 뺀다
+#
+# 파라미터는 실측으로 정했다. 지표 = "녹조로 판정된 화소의 NDWI 중앙" 과
+# "물 전체의 NDWI 중앙" 의 격차 — 작을수록 물 한가운데를 잡는다는 뜻이다.
+#
+#   물임계  육지임계  완충 |  제외X%   녹조%   격차
+#   +0.10   -0.10     0  |   1.9%   1.58%   0.147   ← 녹조가 물가에 몰린다 (초판, 틀렸음)
+#   +0.25   -0.30     0  |   7.3%   1.46%   0.089
+#   +0.25   -0.30     4  |  20.8%   1.18%   0.055   ← 채택
+#   +0.30   -0.35     6  |  39.5%   0.95%   0.047   ← 과하다
+#
+# 초판(±0.10, 완충 없음)은 얕은 물·젖은 땅·수변 식생까지 물로 잡았고, 그곳 NDCI 가
+# 높아 **물가를 따라 녹조 띠가 생겼다**(시각 검증에서 발견). 수치만 봤으면 놓쳤다.
+# 완충대가 늘면 학습 화소는 줄지만 그건 '제외'라 오염이 아니다 — 경계 오판이 훨씬 해롭다.
+WATER_HI = +0.25      # 이 위는 확실한 물 (물 NDWI 중앙이 +0.37~+0.47)
+LAND_LO = -0.30      # 이 아래는 확실한 육지 (스컴은 -0.2~0 이라 육지로 안 가게)
+BUFFER = 6           # 물이 경계에서 물러나는 폭. 물가 얕은 곳을 판정에서 뺀다
+LAND_BUFFER = 2      # 육지는 조금만 물러난다 (육지 판정은 안전한 쪽이라 넓게 둬도 된다)
+HOLE_MAX = 200000     # 물에 둘러싸인 이 크기 이하 구멍은 물로 편입 (스컴 보호)
+LAND_HOLE_MAX = 500000  # 육지 안의 구멍(숲 그늘·건물)은 크게 메워 통째로 육지로 만든다
+LAND_MIN = 2000       # 이보다 작은 육지 조각은 확정하지 않고 애매로 둔다
+
+
+def _fill_holes(mask, max_area):
+    """mask 에 둘러싸인 max_area 이하 구멍을 메운다. cv2 없으면 원본 그대로."""
+    if cv2 is None:
+        return mask
+    holes = ~mask
+    n, lab, st, _ = cv2.connectedComponentsWithStats(holes.astype(np.uint8), 4)
+    fill = np.zeros(n, bool)
+    for i in range(1, n):
+        # 화면 가장자리에 닿은 구멍은 '바깥'이므로 메우지 않는다
+        x, y, w, h, area = st[i]
+        touches_edge = (x == 0 or y == 0 or x + w >= mask.shape[1] or y + h >= mask.shape[0])
+        fill[i] = (area <= max_area) and not touches_edge
+    return mask | fill[lab]
+
+
+def auto_edit(ndwi, valid):
+    """NDWI + 유효화소 → 초기 edit (0 자동판정 / 1 녹조없음 / 3 학습제외).
+
+    사람이 육지를 일일이 칠하지 않아도 되게 하는 초안이다.
+    작업의 약 절반이 육지 칠하기였고(실측 49%), 그중 93% 가 물 밖이었다.
+
+    스컴 보호
+    ---------
+    수면에 뜬 짙은 녹조(스컴)는 NIR 반사가 급증해 **NDWI 가 낮아진다** → 육지로 오분류된다.
+    실측상 자동 녹조 판정 화소의 4.5~12.3% 가 물마스크 밖이었다.
+    그래서 **물에 둘러싸인 구멍은 물로 편입**한다(`_fill_holes`) — 스컴 섬이 살아남는다.
+    편입된 곳은 그대로 NDCI 판정을 받으므로, 진짜 스컴이면 녹조로 잡히고
+    모래톱처럼 NDCI 가 낮으면 0 이 된다.
+    """
+    water = _fill_holes(ndwi > WATER_HI, HOLE_MAX)     # 물 안의 스컴 섬 살리기
+    land = ndwi < LAND_LO
+
+    if cv2 is not None:
+        # 육지는 통째로 채운다. 숲 그늘·건물처럼 NDWI 가 애매한 화소가 육지 안에
+        # 점점이 흩어져 있는데, 그걸 그대로 두면 제외(X)가 20~34% 까지 부푼다(실측).
+        # 육지 덩어리 안의 구멍은 전부 메워 하나의 육지로 만든다.
+        land = _fill_holes(land & ~water, LAND_HOLE_MAX)
+        land = _drop_small(land, LAND_MIN) & ~water    # 자잘한 조각은 확정하지 않는다
+
+        if BUFFER > 0:
+            # 경계 완충 — 물·육지 양쪽에서 물러난다. 그 사이는 전부 '제외'가 된다.
+            # 이게 없으면 물가 얕은 곳이 물로 잡혀 녹조 띠가 생긴다(실측).
+            kw = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * BUFFER + 1,) * 2)
+            water = cv2.erode(water.astype(np.uint8), kw).astype(bool)
+            kl = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * LAND_BUFFER + 1,) * 2)
+            land = cv2.erode(land.astype(np.uint8), kl).astype(bool)
+
+    edit = np.zeros(ndwi.shape, np.uint8)
+    edit[~water & ~land] = 3                      # 애매한 경계 → 학습 제외
+    edit[land] = 1                                # 확실한 육지 → 녹조 없음
+    edit[water] = 0                               # 확실한 물 → 자동 판정에 맡긴다
+    edit[~valid] = 3                              # 무효 화소는 무조건 제외
+    return edit
+
 
 def compute_label(ndci, valid, edit, thresh, t_lo=None):
     """edit + 이중 임계 → 최종 label (uint8 {0,1,255}).  **라벨 생성의 SSOT.**

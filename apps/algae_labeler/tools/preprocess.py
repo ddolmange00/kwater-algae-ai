@@ -260,6 +260,44 @@ def calibrate_threshold(d, drafts, target_pct, lo=-0.6, hi=0.9):
     return t, frac(t), len(samples)
 
 
+def _ndwi_full(x):
+    g, n = x[1], x[4]
+    den = g + n
+    out = np.zeros_like(den, np.float32)
+    m = np.abs(den) > 1e-9
+    out[m] = (g[m] - n[m]) / den[m]
+    return np.clip(out, -1.0, 1.0)
+
+
+def make_auto_edit(date, out_root, force=False):
+    """NDWI 로 확실한 물/육지를 갈라 초기 `_edit.npy` 를 깔아 둔다 (사람 손 최소화).
+
+    사람이 하던 일의 절반이 육지 칠하기였고(실측 49%, 그중 93% 가 물 밖), NDWI 는
+    물과 육지를 뚜렷이 가른다(육지 -0.5~-0.7, 물 +0.4~+0.7, 애매대는 2.1% 뿐).
+    → 육지는 자동으로 `edit=1`, 애매한 경계는 `edit=3`, 확실한 물만 판정에 남긴다.
+
+    ⚠️ **이걸 깔면 판정 영역이 바뀌므로 임계를 다시 캘리브레이션해야 한다.**
+    안 하면 기존 임계가 안 맞아 녹조가 0% 로 나온다(실측). 그래서 이 함수를 쓴 뒤에는
+    반드시 `rebuild_meta` 가 이어서 돈다.
+
+    이미 사람이 만든 `_edit.npy` 는 건드리지 않는다 (force=True 일 때만 덮어쓴다).
+    """
+    d = os.path.join(out_root, date)
+    if not os.path.isdir(d):
+        return 0, 0
+    made = skipped = 0
+    for f in sorted(x for x in os.listdir(d) if x.endswith("_x.npy")):
+        base = os.path.join(d, f[:-len("_x.npy")])
+        if os.path.exists(base + "_edit.npy") and not force:
+            skipped += 1
+            continue
+        x = np.load(base + "_x.npy").astype(np.float32)
+        valid = np.load(base + "_valid.npy").astype(bool)
+        np.save(base + "_edit.npy", algae_rule.auto_edit(_ndwi_full(x), valid))
+        made += 1
+    return made, skipped
+
+
 def rebuild_meta(date, out_root, keep_threshold=False):
     """이미 만들어 둔 _draft.npy 로 _meta.json 만 다시 쓴다 (전처리 재실행 없이 기준만 갱신).
 
@@ -363,12 +401,21 @@ def main():
                     help="영상은 그대로 두고 _meta.json(판정 기준)만 다시 계산")
     ap.add_argument("--keep-threshold", action="store_true",
                     help="--meta-only 시 기존 임계값을 보존 (기본은 p%d 로 통일)" % P_HI)
+    ap.add_argument("--auto-edit", action="store_true",
+                    help="NDWI 로 물/육지를 갈라 초기 edit 을 깔고 임계를 다시 캘리브레이션")
+    ap.add_argument("--force", action="store_true",
+                    help="--auto-edit 시 사람이 만든 edit 도 덮어쓴다 (주의)")
     a = ap.parse_args()
     dates = a.dates
     if dates == ["all"]:
         dates = sorted(x for x in os.listdir(a.out) if os.path.isdir(os.path.join(a.out, x)))
     for d in dates:
-        if a.meta_only:
+        if a.auto_edit:
+            made, skipped = make_auto_edit(d, a.out, force=a.force)
+            print(f"  {d}  자동 edit {made}장 생성 · 기존 {skipped}장 유지")
+            if made:                       # 판정 영역이 바뀌었으니 임계를 다시 잡는다
+                rebuild_meta(d, a.out)
+        elif a.meta_only:
             rebuild_meta(d, a.out, keep_threshold=a.keep_threshold)
         else:
             build_one(d, a.raw, a.out, a.stride, a.limit)
