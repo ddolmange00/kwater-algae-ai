@@ -1,9 +1,26 @@
 # Hugging Face 데이터셋 업로드 가이드 (팀원용)
 
+> ## ⚠️ 이 문서는 역할이 끝났다
+>
+> 팀원 라벨 zip 을 모으는 절차였고, 그 작업은 2026-08-06 에 끝났다
+> (`v1/tools/merge_relabel.py` 로 병합). 지금 이 repo 의 `main` 은 **학습셋**이라
+> 여기에 zip 을 올리면 루트에 수 GB 가 얹히고, 서버가 학습 전에 그걸 같이 내려받는다.
+>
+> **새 라벨이 오면 이렇게 한다:**
+> ```bash
+> python v1/tools/merge_relabel.py <받은 zip> ...          # 먼저 시험실행
+> python v1/tools/merge_relabel.py <받은 zip> ... --apply  # edit 반영 + -0.03 재라벨
+> python v1/tools/make_dataset_card.py                     # 카드 갱신
+> python v1/tools/upload_dataset_hf.py --data ./dataset --freeze-as <이전상태이름>
+> ```
+> `--freeze-as` 가 올리기 전에 현재 `main` 을 브랜치+태그로 박제하므로 이전 라벨은 남는다.
+>
+> 아래는 당시 절차 그대로다.
+
 촬영일자별 zip을 팀 공용 dataset repo에 올리는 방법.
 
 - **repo**: https://huggingface.co/datasets/Haejyn/kwater-drone-multispectral-chla-mapping
-- **업로드 노트북**: `notebooks/upload_dataset_to_hf.ipynb`
+- **업로드 노트북**: `notebooks/_archive/upload_dataset_to_hf.ipynb` (보관)
 - **파일 규칙**: 촬영일자 이름의 zip 하나 (예: `20231015.zip`, 최대 50GB)
 
 ## 업로드 방법 (노트북)

@@ -12,6 +12,7 @@
 ```
 학습:  raw 5밴드 → 전처리 → 라벨링 → 학습
 추론:  raw 5밴드 → 전처리 → 모델(이진) → 이진 × NDCI → 지수맵
+지도:  지수맵(프레임별) → 모자이크 → 좌표 붙은 분포도 한 장
 ```
 
 ## 폴더
@@ -21,14 +22,16 @@
 
 | 경로 | 내용 |
 |---|---|
-| `v1/tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) |
+| `v1/tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) · 모자이크(`mosaic.py`) |
 | `v1/greenalgae/` | 모델·데이터셋·손실 (정답 `.npy`만 읽는다. 수식·TIFF 안 읽음) |
 | `v1/scripts/` | 학습(`train.py`) · 추론(`infer.py`) |
 | `v2/` | 절대 반사율 전처리 — 정식 방사보정 + 반사판 + 표면반사 보정 ([`v2/README.md`](v2/README.md)) |
 | `data/` | 원본 raw (버전 공용, git 제외) |
 | `dataset/` | v1 전처리 출력 (촬영일별 `IMG_*_x/draft/valid.npy`) |
+| `mosaic/` | 모자이크 출력 (촬영일별 GeoTIFF · 매칭/포즈 캐시) |
 | `manifests/` | 캡처 매니페스트 CSV |
 | `docs/DESIGN.md` | v1 설계 문서 |
+| `docs/MOSAIC.md` | 모자이크 설계 근거 (비행 기하 실측값 · 왜 GPS로는 못 붙이는가) |
 
 ## 전처리 (v1 팀 방식)
 
@@ -59,6 +62,29 @@ python v1/tools/webapp.py --root ./dataset      # 또는 라벨링.bat
 python v1/scripts/train.py     # 날짜 단위 분할, 표준화 통계는 체크포인트에 저장
 python v1/scripts/infer.py     # 5밴드 → 이진 → 이진 × NDCI → 지수맵
 ```
+
+## 모자이크 (프레임 → 지도)
+
+프레임은 74%씩 겹치고 어디를 찍었는지 모른다. 겹침을 **중앙값**으로 합치면 태양반사가
+지워지고, 좌표가 붙은 분포도 한 장이 나온다. 근거는 [`docs/MOSAIC.md`](docs/MOSAIC.md).
+
+```bash
+# 권장 — 6dof SfM (정확한 판). 외주 정사영상 대비 국소 어긋남 중앙 4.5 m
+python v1/tools/sfm.py 20221013 --out ./sfm --wgs84
+python v1/tools/sfm.py 20221013 --stage render --source heat --preds preds/v1
+
+# 평면 호모그래피판 (빠르지만 국소 30 m). 남겨둔 이유는 docs/MOSAIC.md §10
+python v1/tools/mosaic.py 20221013 --out ./mosaic --cell 1.0
+```
+
+출력: `sfm/<date>/<source>_sfm.tif` (EPSG:32652) · `_wgs84.tif` (EPSG:4326) ·
+`_count.tif` (중복도) · `.png` (퀵룩)
+
+> 짐벌이 없어 GPS+자세만으로는 못 붙인다(지상오차 91~181m). 상대기하는 SIFT 매칭 +
+> 번들조정이 정하고, GPS는 카메라 중심을 구속해 축척과 절대위치를 잡는다.
+> 겹침(중앙 11겹)은 문제가 아니라 자산이다 — 중앙값으로 합치면 태양반사가 지워진다.
+
+검증: `v1/tools/mosaic_check.py`(수치) · `v1/tools/mosaic_fig.py`(외주와 시각 비교)
 
 ## 환경
 
