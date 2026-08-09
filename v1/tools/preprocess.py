@@ -29,8 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import make_algae_labels as m   # 팀 전처리 (방사보정·정합·지수) — 그대로 재사용
 
-# 원본 데이터 기본 경로 (프로젝트 루트의 촬영일 폴더). --raw 로 덮어쓸 수 있다.
-DEFAULT_RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
+# 원본 데이터 기본 경로 (저장소 루트의 촬영일 폴더). --raw 로 덮어쓸 수 있다.
+#   v1/tools/ 로 옮겨졌으므로 두 단계 위가 루트다. raw 가 data/ 로 이사 중이라 있는 쪽을 쓴다.
+ROOT = os.path.dirname(os.path.dirname(HERE))
+DEFAULT_RAW = next((c for c in (os.path.join(ROOT, "data"),
+                                os.path.join(ROOT, "(대청회남) 2022년 다중분광영상"))
+                    if os.path.isdir(c)), os.path.join(ROOT, "data"))
 
 # 데이터셋 전체가 쓰는 NDCI 임계값. 새 촬영일의 _meta.json 에 이 값이 박힌다.
 #

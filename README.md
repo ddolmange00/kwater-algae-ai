@@ -69,14 +69,22 @@ python v1/scripts/infer.py     # 5밴드 → 이진 → 이진 × NDCI → 지�
 지워지고, 좌표가 붙은 분포도 한 장이 나온다. 근거는 [`docs/MOSAIC.md`](docs/MOSAIC.md).
 
 ```bash
-python v1/tools/mosaic.py 20221013 --out ./mosaic --cell 1.0          # NDCI 지도
-python v1/tools/mosaic.py 20221013 --source heat --preds preds/v1     # 모델 결과 지도
+# 권장 — 6dof SfM (정확한 판). 외주 정사영상 대비 국소 어긋남 중앙 4.5 m
+python v1/tools/sfm.py 20221013 --out ./sfm --wgs84
+python v1/tools/sfm.py 20221013 --stage render --source heat --preds preds/v1
+
+# 평면 호모그래피판 (빠르지만 국소 30 m). 남겨둔 이유는 docs/MOSAIC.md §10
+python v1/tools/mosaic.py 20221013 --out ./mosaic --cell 1.0
 ```
 
-출력: `mosaic/<date>/<source>_median.tif` (GeoTIFF, EPSG:32652) · `_count.tif` · `_median.png`
+출력: `sfm/<date>/<source>_sfm.tif` (EPSG:32652) · `_wgs84.tif` (EPSG:4326) ·
+`_count.tif` (중복도) · `.png` (퀵룩)
 
 > 짐벌이 없어 GPS+자세만으로는 못 붙인다(지상오차 91~181m). 상대기하는 SIFT 매칭 +
-> 번들조정이 정하고, GPS는 결과를 지도에 올리는 앵커로만 쓴다.
+> 번들조정이 정하고, GPS는 카메라 중심을 구속해 축척과 절대위치를 잡는다.
+> 겹침(중앙 11겹)은 문제가 아니라 자산이다 — 중앙값으로 합치면 태양반사가 지워진다.
+
+검증: `v1/tools/mosaic_check.py`(수치) · `v1/tools/mosaic_fig.py`(외주와 시각 비교)
 
 ## 환경
 

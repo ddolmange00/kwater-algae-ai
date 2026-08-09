@@ -1,22 +1,29 @@
 # 서버(RTX 6000 Ada / A10)용. CUDA 버전에 맞는 torch 를 먼저 설치할 것:
 #   pip install torch --index-url https://download.pytorch.org/whl/cu124
 #   pip install -e .
+#
+# 매핑(mosaic/sfm)만 돌린다면 torch 는 필요 없다. docs/REPRODUCE.md 참고.
 
-# 코어 (greenalgae/ · scripts/) — 수식도 TIFF 도 읽지 않는다. 정답 .npy 만 읽는다.
+# 코어 (v1/greenalgae/ · v1/scripts/) — 수식도 TIFF 도 읽지 않는다. 정답 .npy 만 읽는다.
 torch>=2.2
-numpy
+numpy>=1.24
 
-# scripts/infer.py --png
-matplotlib
+# v1/scripts/infer.py --png · 퀵룩 그림
+matplotlib>=3.7
 
-# tools/ 전처리 (raw TIFF · LZW GeoTIFF)
-tifffile
+# v1/tools/ 전처리 (raw TIFF · LZW GeoTIFF · GeoTIFF 지오태그 직접 기록)
+tifffile>=2023.7.10
 imagecodecs
 
-# tools/preprocess.py 밴드정합(위상상관·ECC) · tools/mosaic.py 특징점 매칭
-opencv-python
-# tools/mosaic.py 번들조정 (희소 최소제곱)
-scipy
+# v1/tools/preprocess.py 밴드정합(위상상관·ECC)
+# v1/tools/mosaic.py  특징점 매칭 (SIFT·RANSAC)
+# v1/tools/sfm.py     에센셜 행렬·recoverPose
+#   ※ 4.8 미만은 recoverPose(E, pts1, pts2, K) 오버로드 동작이 달라 쓰지 말 것.
+#     검증 환경: 5.0.0
+opencv-python>=4.8
+
+# v1/tools/mosaic.py · sfm.py 번들조정 (희소 최소제곱 least_squares + jac_sparsity)
+scipy>=1.10
 
 # notebooks/18 — 체크포인트 HF 배포
 huggingface_hub

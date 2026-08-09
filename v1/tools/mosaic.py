@@ -43,17 +43,42 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))   # v1/tools/ → 저장소 루트
-DEFAULT_RAW = os.path.join(ROOT, "(대청회남) 2022년 다중분광영상")
 
+
+def _default_raw():
+    """원본 raw 폴더. 이사 중이라(루트 → data/) 있는 쪽을 쓴다."""
+    for c in (os.path.join(ROOT, "data"),
+              os.path.join(ROOT, "(대청회남) 2022년 다중분광영상")):
+        if os.path.isdir(c):
+            return c
+    return os.path.join(ROOT, "data")
+
+
+DEFAULT_RAW = _default_raw()
+
+SEED = 0                   # RANSAC/LMEDS 는 OpenCV 전역 RNG 를 쓴다. 고정하지 않으면 같은
+                           #   입력이라도 실행할 때마다 inlier 집합이 미세하게 달라져 포즈가
+                           #   재현되지 않는다. 매칭/초기화 진입점마다 cv2.setRNGSeed(SEED).
 PANEL_GAP_SEC = 120        # 이 간격 이상 떨어진 캡처 덩어리는 비행 본체가 아니다 (지상 패널)
 MIN_FLIGHT_ALT = 300.0     # 이보다 낮은 GPS 고도는 지상 촬영으로 본다 (비행 중앙 ~478m)
 PIXEL_PITCH_MM = 3.75e-3   # RedEdge-M 화소 피치
 EPSG_UTM52N = 32652
 
-SIGMA_MATCH = 0.5          # 매칭점 재투영 오차 표준편차 (m) — 영상 기하를 신뢰한다
-SIGMA_GPS = 100.0          # GPS prior 표준편차 (m) — 약하게. 기울기 때문에 GPS 위치는
+SIGMA_MATCH_PX = 2.0       # 매칭점 재투영 오차 표준편차 (**픽셀**). 미터로 재면 안 된다 —
+                           #   지도를 통째로 줄이면 미터 잔차도 같이 줄어 옵티마이저에게 '축소
+                           #   유인'이 생긴다. 실제로 20221021 이 축척 375 대신 265에 눌러앉았다.
+                           #   프레임의 지상축척으로 나눠 픽셀로 환산하면 축척에 불변이 되고,
+                           #   SIFT 정확도가 원래 픽셀 단위라 통계적으로도 이쪽이 맞다.
+SIGMA_GPS = 100.0          # GPS 절대위치 prior 표준편차 (m) — 약하게. 기울기 때문에 GPS 위치는
                            #   광축이 수면에 닿는 점과 최대 ~180m 어긋난다. 절대위치를 맞추는
-                           #   용도가 아니라 사영 드리프트(bowl 현상)만 억제하는 용도다.
+                           #   용도가 아니라 전역 평행이동 게이지를 잡는 용도다.
+SIGMA_GPS_REL = 60.0       # GPS 상대변위 표준편차 (m) — 약하게. 처음엔 "기울기는 인접 프레임에서
+                           #   상쇄된다"고 보고 15m로 걸었는데 틀렸다. Roll 이 프레임마다 ±9° 흔들려
+                           #   광축점 차이에 실측 66m 잡음이 들어간다. 잡음 수준에 맞춰 느슨히 둔다.
+SIGMA_SCALE = 12.0         # 프레임 지상축척 prior 표준편차 (m) — ★ 축척을 잡는 건 이 항이다.
+WATER_H = 100.0            # 수면의 타원체고 (m). 대청호 상시만수위 EL 76.5 + 지오이드 약 24.
+                           #   AGL_i = GPS고도_i − WATER_H 가 그 프레임의 지상축척이어야 한다.
+                           #   20221013 을 이 항 없이 풀었을 때 나온 374.6 m/단위와 일치한다(검증).
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -235,6 +260,7 @@ def build_matches(frames, scale=0.5, nfeat=3000, ratio=0.75, ransac=3.0,
       · GPS 근접 (반경 gps_radius)   — 측선 간 루프. 이게 있어야 사영 드리프트가 닫힌다.
     """
     import cv2
+    cv2.setRNGSeed(SEED)                       # RANSAC 재현성
     n = len(frames)
     K, dist = camera_model(frames[0])
 
@@ -336,6 +362,7 @@ def spanning_init(n, pairs):
     트리에 안 붙는 프레임은 None 으로 두고 이후 단계에서 뺀다.
     """
     import cv2
+    cv2.setRNGSeed(SEED)                       # LMEDS 재현성
     adj = {}
     for k, (i, j, a, b) in enumerate(pairs):
         M, _ = cv2.estimateAffinePartial2D(a.reshape(-1, 1, 2), b.reshape(-1, 1, 2),
@@ -406,14 +433,69 @@ def similarity_to_gps(H, frames, idx):
     return [None if h is None else M @ h for h in H]
 
 
+def frame_gsd(Hs):
+    """이미지 중심(정규화 원점)에서의 지상 축척 = √|det J|. (Hs: (n,3,3), h33=1)"""
+    j11 = Hs[:, 0, 0] - Hs[:, 0, 2] * Hs[:, 2, 0]
+    j12 = Hs[:, 0, 1] - Hs[:, 0, 2] * Hs[:, 2, 1]
+    j21 = Hs[:, 1, 0] - Hs[:, 1, 2] * Hs[:, 2, 0]
+    j22 = Hs[:, 1, 1] - Hs[:, 1, 2] * Hs[:, 2, 1]
+    return np.sqrt(np.abs(j11 * j22 - j12 * j21) + 1e-12)
+
+
+def normalize_scale(H, frames, idx, water_h=WATER_H):
+    """프레임별 지상축척을 AGL 로 맞춘다 — 번들 **전에** 신장트리의 축척 기울기를 없앤다.
+
+    왜 필요한가: 전역 사영 변환은 매칭 잔차의 게이지 자유도다. 매칭점들이 겹쳐 있는 한
+    모자이크를 통째로 사영 왜곡해도 잔차가 안 늘어난다. 그래서 신장트리가 축척 기울기를
+    안고 출발하면 번들이 그걸 고칠 이유가 없다 (20221021: 축척 산포 240 m 로 출발해
+    번들 후에도 257 m 로 남았다).
+
+    고도는 비행 내내 거의 일정하므로(표준편차 3 m) 모든 프레임의 지상축척은 AGL 이어야
+    한다. 각 프레임을 자기 중심 기준으로 t_i/s_i 배 해서 강제로 맞춘다.
+    """
+    Hs = np.stack([H[i] / H[i][2, 2] for i in idx])
+    s = frame_gsd(Hs)
+    t = np.array([frames[i]["alt"] - water_h for i in idx])
+    k = t / np.maximum(s, 1e-9)
+    out = list(H)
+    for n, i in enumerate(idx):
+        c = apply_H(Hs[n], np.zeros((1, 2)))[0]        # 이 프레임의 광축 지상점
+        S = np.eye(3)
+        S[0, 0] = S[1, 1] = k[n]
+        S[:2, 2] = c * (1 - k[n])                      # c 를 고정한 채 확대/축소
+        out[i] = S @ Hs[n]
+    s2 = frame_gsd(np.stack([out[i] / out[i][2, 2] for i in idx]))
+    print(f"[축척정규화] 지상축척 중앙 {np.median(s):.1f} → {np.median(s2):.1f} m "
+          f"(목표 {np.median(t):.1f})   산포(p90−p10) "
+          f"{np.percentile(s,90)-np.percentile(s,10):.1f} → "
+          f"{np.percentile(s2,90)-np.percentile(s2,10):.1f} m")
+    return out
+
+
 def bundle(H, frames, pairs, idx, weights=None, sigma_gps=SIGMA_GPS,
+           sigma_rel=SIGMA_GPS_REL, sigma_scale=SIGMA_SCALE, water_h=WATER_H,
            max_nfev=300, verbose=2):
     """프레임별 호모그래피를 매칭점 재투영오차로 동시 최적화한다.
 
     파라미터: 프레임당 8개 (h33=1 로 정규화).
-    잔차:  매칭점  (H_i·a - H_j·b) / SIGMA_MATCH   ← 상대 기하는 전적으로 여기서 나온다
-           GPS     (H_i·0 - gps_i) / sigma_gps      ← 약하게. 게이지를 잡고 사영 드리프트
-                                                       (bowl 현상)만 억제하는 용도다.
+    잔차 네 종류:
+      ① 매칭점    (H_i·a − H_j·b) / gsd_i · f_px / SIGMA_MATCH_PX   ← **픽셀** 단위로 잰다
+      ② 지상축척  (√|det J_i| − AGL_i) / sigma_scale     ★ 축척을 잡는 건 이 항이다
+      ③ GPS 상대  ((c_i−c_j) − (g_i−g_j)) / sigma_rel     형상 보조 (잡음이 커서 약하게)
+      ④ GPS 절대  (c_i − g_i) / sigma_gps                 전역 평행이동 게이지만
+
+    ②가 왜 필요한가 — 매칭점 잔차만으로는 모자이크의 **축척이 결정되지 않는다**.
+    전체를 0.6배로 줄여도, 심지어 사영 왜곡을 먹여도 매칭 잔차는 0이다. 신장트리 체인이
+    축척 기울기를 안고 출발하면 그대로 굳는다 (20221021: 축척이 375 대신 221로 나왔고
+    프레임 188장 중 74장이 풋프린트 면적 검사에 걸렸다).
+
+    GPS 로 잡으려면? 짐벌이 없어 광축점이 GPS 와 70~180 m 어긋난다. 인접 프레임끼리
+    차분하면 상쇄될 줄 알았는데 아니었다 — Roll 이 프레임마다 ±9° 흔들려 차분에도 실측
+    66 m 잡음이 남는다. 그래서 ③은 축척을 잡기엔 너무 무디다.
+
+    대신 **기울기와 무관한 양**을 쓴다: 프레임의 지상 축척(이미지 중심에서 정규화 1단위가
+    지상 몇 m인가)은 AGL 과 같아야 하고, AGL 은 프레임마다 GPS 고도에서 바로 나온다
+    (고도 표준편차 3 m). 기울기는 이 값을 1/cos 만큼만 바꿔 수 % 수준이다.
     """
     from scipy.optimize import least_squares
     from scipy.sparse import csr_matrix
@@ -424,10 +506,19 @@ def bundle(H, frames, pairs, idx, weights=None, sigma_gps=SIGMA_GPS,
     if weights is None:
         weights = [np.ones(len(a)) for _, _, a, _ in pairs]
 
-    gps = np.array([utm52n(frames[i]["lat"], frames[i]["lon"]) for i in idx])
+    gps_abs = np.array([utm52n(frames[i]["lat"], frames[i]["lon"]) for i in idx])
+
+    # ★ 국소 좌표계로 옮긴다. UTM 절대좌표를 그대로 쓰면 h13≈372,000 · h23≈4,034,000 이라
+    #   h11≈375 · h31≈1e-5 와 9자리 넘게 차이나고, 신뢰영역 최적화가 사실상 못 움직인다
+    #   (300회를 다 쓰고도 optimality 1.7e6, 축척이 265에 눌러앉았다). 중심을 빼면 ±1km 라
+    #   조건수가 3~4자리 좋아진다. 끝나고 다시 더한다.
+    ctr = gps_abs.mean(0)
+    gps = gps_abs - ctr
+    T_in = np.eye(3)
+    T_in[:2, 2] = -ctr
 
     # h33=1 로 정규화 (신장트리 체인의 곱은 h33 이 1이 아니다)
-    H0 = np.stack([H[i] / H[i][2, 2] for i in idx])
+    H0 = np.stack([T_in @ (H[i] / H[i][2, 2]) for i in idx])
     scale = np.abs(H0[:, :2, :2]).mean()               # h31,h32 를 다른 항과 비슷한 크기로
 
     # 매칭점을 하나의 평평한 배열로 — resid 를 완전 벡터화해야 번들이 현실적인 시간에 끝난다
@@ -435,8 +526,20 @@ def bundle(H, frames, pairs, idx, weights=None, sigma_gps=SIGMA_GPS,
     B = np.concatenate([b for _, _, _, b in pairs])
     PI = np.concatenate([np.full(len(a), pos[i]) for i, _, a, _ in pairs])
     PJ = np.concatenate([np.full(len(a), pos[j]) for _, j, a, _ in pairs])
-    WT = np.concatenate(weights) / SIGMA_MATCH
+    f_px = camera_model(frames[idx[0]])[0][0, 0]       # 초점거리 (px) — 미터→픽셀 환산에 쓴다
+    WT = np.concatenate(weights) * (f_px / SIGMA_MATCH_PX)
     npt = len(A)
+
+    # GPS 상대변위 구속 — 쌍마다 하나씩 (잡음 66m 라 약하게만)
+    RI = np.array([pos[i] for i, _, _, _ in pairs])
+    RJ = np.array([pos[j] for _, j, _, _ in pairs])
+    GD = gps[RI] - gps[RJ]                             # 관측된 GPS 베이스라인
+    npr = len(RI)
+
+    # 지상축척 구속 — 프레임별 AGL (GPS 타원체고 − 수면 타원체고)
+    AGL = np.array([frames[i]["alt"] - water_h for i in idx])
+    print(f"[번들] 지상축척 prior: AGL 중앙 {np.median(AGL):.1f} m "
+          f"(수면 타원체고 {water_h:.0f} m 가정) ± {sigma_scale:.0f} m")
 
     P0 = np.concatenate([H0[:, 0, :3], H0[:, 1, :3], H0[:, 2, :2] * scale], axis=1)
 
@@ -456,44 +559,62 @@ def bundle(H, frames, pairs, idx, weights=None, sigma_gps=SIGMA_GPS,
         return ((Hs[P, 0, 0] * x + Hs[P, 0, 1] * y + Hs[P, 0, 2]) / w,
                 (Hs[P, 1, 0] * x + Hs[P, 1, 1] * y + Hs[P, 1, 2]) / w)
 
+    _gsd = frame_gsd
+
     def resid(p):
         Hs = unpack(p)
         ax, ay = _proj(Hs, PI, A)
         bx, by = _proj(Hs, PJ, B)
         cx, cy = _proj(Hs, np.arange(m), np.zeros((m, 2)))
-        return np.concatenate([(ax - bx) * WT, (ay - by) * WT,
-                               (cx - gps[:, 0]) / sigma_gps,
-                               (cy - gps[:, 1]) / sigma_gps])
+        gsd = _gsd(Hs)
+        w = WT / gsd[PI]                                             # 미터 → 픽셀 (축척 불변)
+        return np.concatenate([
+            (ax - bx) * w, (ay - by) * w,                            # ① 매칭점 (픽셀)
+            (gsd - AGL) / sigma_scale,                               # ② 지상축척 (축척 고정)
+            (cx[RI] - cx[RJ] - GD[:, 0]) / sigma_rel,                # ③ GPS 상대
+            (cy[RI] - cy[RJ] - GD[:, 1]) / sigma_rel,
+            (cx - gps[:, 0]) / sigma_gps,                            # ④ GPS 절대
+            (cy - gps[:, 1]) / sigma_gps])
 
-    # 야코비안 희소구조: 매칭 잔차는 두 프레임(16열), GPS 잔차는 한 프레임(8열)에만 의존
-    def _rows(r0_, cols):
-        rr = np.repeat(np.arange(len(cols[0])) + r0_, len(cols))
-        cc = np.concatenate([c[:, None] for c in cols], 1).ravel()
-        return rr, cc
-
+    # 야코비안 희소구조. 잔차 블록별로 어느 프레임 파라미터에 의존하는지:
+    #   ① 매칭   두 프레임 (16열)   ② GPS상대  두 프레임 (16열)   ③ GPS절대  한 프레임 (8열)
     ci8 = (PI[:, None] * 8 + np.arange(8)).ravel()
     cj8 = (PJ[:, None] * 8 + np.arange(8)).ravel()
+    ri8 = (RI[:, None] * 8 + np.arange(8)).ravel()
+    rj8 = (RJ[:, None] * 8 + np.arange(8)).ravel()
     ck8 = (np.arange(m)[:, None] * 8 + np.arange(8)).ravel()
-    rows = np.concatenate([
-        np.repeat(np.arange(npt), 16),                            # dx  ← i,j
-        np.repeat(np.arange(npt, 2 * npt), 16),                   # dy  ← i,j
-        np.repeat(np.arange(2 * npt, 2 * npt + m), 8),            # gps x
-        np.repeat(np.arange(2 * npt + m, 2 * npt + 2 * m), 8)])   # gps y
     ij16 = np.concatenate([ci8.reshape(-1, 8), cj8.reshape(-1, 8)], 1).ravel()
-    cols = np.concatenate([ij16, ij16, ck8, ck8])
-    S = csr_matrix((np.ones(len(rows), np.int8), (rows, cols)),
-                   shape=(2 * npt + 2 * m, m * 8))
+    rr16 = np.concatenate([ri8.reshape(-1, 8), rj8.reshape(-1, 8)], 1).ravel()
+
+    o1 = 2 * npt                    # ② 지상축척  (m 행, 프레임당 8열)
+    o2 = o1 + m                     # ③ GPS 상대  (2·npr 행, 쌍당 16열)
+    o3 = o2 + 2 * npr               # ④ GPS 절대  (2·m 행, 프레임당 8열)
+    o4 = o3 + 2 * m
+    rows = np.concatenate([
+        np.repeat(np.arange(0, npt), 16),                          # ① dx
+        np.repeat(np.arange(npt, 2 * npt), 16),                    # ① dy
+        np.repeat(np.arange(o1, o1 + m), 8),                       # ② 축척
+        np.repeat(np.arange(o2, o2 + npr), 16),                    # ③ dx
+        np.repeat(np.arange(o2 + npr, o2 + 2 * npr), 16),          # ③ dy
+        np.repeat(np.arange(o3, o3 + m), 8),                       # ④ x
+        np.repeat(np.arange(o3 + m, o3 + 2 * m), 8)])              # ④ y
+    cols = np.concatenate([ij16, ij16, ck8, rr16, rr16, ck8, ck8])
+    S = csr_matrix((np.ones(len(rows), np.int8), (rows, cols)), shape=(o4, m * 8))
 
     def report(p, tag):
-        """가중치를 뺀 '진짜' 재투영오차(미터)와 GPS 잔차를 따로 본다."""
+        """가중치를 뺀 '진짜' 잔차들을 미터로 따로 본다."""
         Hs = unpack(p)
         ax, ay = _proj(Hs, PI, A)
         bx, by = _proj(Hs, PJ, B)
         e = np.hypot(ax - bx, ay - by)
         cx, cy = _proj(Hs, np.arange(m), np.zeros((m, 2)))
         g = np.hypot(cx - gps[:, 0], cy - gps[:, 1])
+        r = np.hypot(cx[RI] - cx[RJ] - GD[:, 0], cy[RI] - cy[RJ] - GD[:, 1])
+        s = _gsd(Hs)
         print(f"   {tag}  재투영 중앙 {np.median(e):6.2f} m  p90 {np.percentile(e,90):7.2f} m"
-              f"   |  GPS 잔차 중앙 {np.median(g):6.1f} m")
+              f"  |  지상축척 중앙 {np.median(s):6.1f} m (목표 {np.median(AGL):.0f}) "
+              f"산포 {np.percentile(s,90)-np.percentile(s,10):5.1f}"
+              f"  |  GPS절대 {np.median(g):5.1f} m  GPS상대 {np.median(r):5.1f} m")
 
     print(f"[번들] 프레임 {m}장 · 쌍 {len(pairs)} · 매칭점 {npt} · 파라미터 {m*8}")
     report(P0.ravel(), "초기")
@@ -505,9 +626,11 @@ def bundle(H, frames, pairs, idx, weights=None, sigma_gps=SIGMA_GPS,
     print(f"[번들] 완료 {time.time()-t0:.0f}s")
     report(sol.x, "조정후")
 
+    T_out = np.eye(3)
+    T_out[:2, 2] = ctr                                  # 국소 → UTM 절대좌표로 복귀
     out = [None] * len(H)
     for k, i in enumerate(idx):
-        out[i] = Hs[k]
+        out[i] = T_out @ Hs[k]
     return out
 
 
@@ -674,9 +797,21 @@ def render(frames, H, idx, source, dataset_dir, preds_dir, cell, tile=384, cache
     Hg = int(math.ceil((y1 - y0) / cell))
     print(f"[렌더] 격자 {Wg} x {Hg} @ {cell} m  ({(x1-x0)/1000:.2f} x {(y1-y0)/1000:.2f} km)")
 
-    probe, _ = load_value(frames[idx[0]], source, dataset_dir, preds_dir)
+    # 값 맵은 프레임마다 있을 수도 없을 수도 있다 (dataset 이 전처리 도중이거나 stride 로 건너뛴 경우).
+    # 첫 프레임만 보고 포기하지 말고 전체를 훑어 실제로 쓸 수 있는 프레임을 센다.
+    have = [i for i in idx
+            if os.path.exists(os.path.join(dataset_dir, f"{frames[i]['name']}_x.npy"))
+            or (preds_dir and os.path.exists(
+                os.path.join(preds_dir, f"{frames[i]['name']}_{source}.npy")))]
+    if not have:
+        raise SystemExit(f"'{source}' 값 맵을 하나도 못 찾았다. --dataset / --preds 를 확인할 것.")
+    if len(have) < len(idx):
+        print(f"   값 맵 없는 프레임 {len(idx)-len(have)}장 제외 → {len(have)}장으로 합성")
+    idx = have
+    probe = next((v for v in (load_value(frames[i], source, dataset_dir, preds_dir)[0]
+                              for i in idx) if v is not None), None)
     if probe is None:
-        raise SystemExit(f"'{source}' 값 맵을 못 찾았다. --source / --preds 를 확인할 것.")
+        raise SystemExit(f"'{source}' 값 맵을 읽지 못했다. --source 를 확인할 것.")
     nb = 1 if probe.ndim == 2 else probe.shape[2]
 
     out = np.full((Hg, Wg, nb), np.nan, np.float32)
@@ -833,7 +968,14 @@ def main():
     ap.add_argument("--gps-radius", type=float, default=250.0, help="측선 간 후보쌍 반경 (m)")
     ap.add_argument("--shore-tau", type=float, default=150.0,
                     help="물가 가중치 감쇠 (px). 0 이면 끔")
-    ap.add_argument("--sigma-gps", type=float, default=SIGMA_GPS)
+    ap.add_argument("--sigma-gps", type=float, default=SIGMA_GPS,
+                    help="GPS 절대위치 prior 표준편차 (m) — 약하게")
+    ap.add_argument("--sigma-rel", type=float, default=SIGMA_GPS_REL,
+                    help="GPS 상대변위 표준편차 (m)")
+    ap.add_argument("--sigma-scale", type=float, default=SIGMA_SCALE,
+                    help="프레임 지상축척 prior 표준편차 (m) — 모자이크 축척을 잡는 항")
+    ap.add_argument("--water-h", type=float, default=WATER_H,
+                    help="수면 타원체고 (m). AGL = GPS고도 − 이 값")
     ap.add_argument("--max-iter", type=int, default=300, help="번들조정 최대 반복")
     ap.add_argument("--area-lo", type=float, default=0.6,
                     help="렌더에서 뺄 프레임 기준 — 풋프린트 면적비 하한")
@@ -866,12 +1008,14 @@ def main():
         if a.stage in ("all", "solve") or not os.path.exists(pp):
             H, root, idx = spanning_init(len(frames), pairs)
             H = similarity_to_gps(H, frames, idx)
+            H = normalize_scale(H, frames, idx, a.water_h)   # 축척 기울기 제거 (번들 전)
             w = shore_weights(frames, pairs, ds_dir, a.shore_tau)
             if w is not None:
                 pos = set(idx)
                 w = [wi for (i, j, _, _), wi in zip(pairs, w) if i in pos and j in pos]
             H = bundle(H, frames, pairs, idx, weights=w, sigma_gps=a.sigma_gps,
-                       max_nfev=a.max_iter)
+                       sigma_rel=a.sigma_rel, sigma_scale=a.sigma_scale,
+                       water_h=a.water_h, max_nfev=a.max_iter)
             H = similarity_to_gps(H, frames, idx)      # 조정 후 지도에 다시 앉힌다
             np.savez(pp, H=np.stack([H[i] for i in idx]), idx=np.array(idx))
         if a.stage == "solve":
