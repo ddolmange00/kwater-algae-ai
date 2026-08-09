@@ -468,7 +468,30 @@ def main():
     print("─" * 56)
     print(f"  {url}   (Ctrl+C 로 종료)")
 
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    # 포트가 이미 쓰이면(앞서 켠 창을 안 닫았을 때) 조용히 죽지 말고 다음 포트로 옮긴다.
+    # 실제로 bat 을 두 번 눌렀다가 아무 메시지 없이 종료돼 원인을 찾기 어려웠다.
+    #
+    # ⚠️ Windows 주의: HTTPServer 는 allow_reuse_address = 1 이 기본이라
+    #    **이미 LISTEN 중인 포트에도 바인딩이 '성공'** 한다(리눅스와 동작이 다르다).
+    #    그러면 서버가 뜬 것처럼 보이는데 요청은 먼저 뜬 쪽만 받는다 = 조용한 고장.
+    #    끄지 않으면 아래 충돌 감지가 통째로 무력화된다.
+    class _Server(ThreadingHTTPServer):
+        allow_reuse_address = False
+
+    srv = None
+    for port in range(a.port, a.port + 20):
+        try:
+            srv = _Server(("127.0.0.1", port), H)
+            break
+        except OSError:
+            print(f"  (포트 {port} 은 이미 사용 중 — 다음 포트를 시도한다)")
+    if srv is None:
+        print("!! 쓸 수 있는 포트를 못 찾았다. 앞서 켠 검은 창들을 닫고 다시 실행할 것.")
+        return
+    if port != a.port:
+        url = f"http://127.0.0.1:{port}/"
+        print(f"  → {url} 로 열었다")
+
     if not a.no_open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
