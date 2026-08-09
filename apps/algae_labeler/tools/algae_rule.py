@@ -70,3 +70,34 @@ def clean(mask, region):
 def algae_mask(ndci, region, thresh):
     """NDCI(원본) + 판정영역 + 임계 → 정리된 녹조 마스크."""
     return clean(box_blur(np.clip(ndci, -1.0, 1.0)) > thresh, region)
+
+
+IGNORE = 255
+
+
+def compute_label(ndci, valid, edit, thresh, t_lo=None):
+    """edit + 이중 임계 → 최종 label (uint8 {0,1,255}).  **라벨 생성의 SSOT.**
+
+        상위 임계(thresh) 위   → 녹조 (1)
+        아래 임계(t_lo) 위     → 학습 제외 (255)   경계가 불확실한 구간
+        그 아래                → 녹조 아님 (0)
+        사람이 칠한 것이 우선   → edit 1/2/3 = 0 / 1 / 255
+
+    저장(webapp.save_capture)과 임계 캘리브레이션(preprocess.calibrate_threshold)이
+    **둘 다 이 함수를 쓴다.** 따로 구현했다가 어긋난 적이 있다 —
+    `edit==3` 이 판정영역에는 들어가는데 최종 라벨에선 255 로 덮이는 것을 캘리브레이션이
+    몰라서, 목표 5% 로 맞춘 임계가 실제로는 1.6% 를 냈다(실측). 다시 갈라놓지 말 것.
+    """
+    region = (edit != 1) & valid            # 사람이 '녹조 없음' 칠한 곳은 자동판정에서 뺀다
+    hi = algae_mask(ndci, region, thresh)
+
+    label = np.zeros(valid.shape, np.uint8)
+    if t_lo is not None and t_lo < thresh:
+        label[algae_mask(ndci, region, t_lo)] = IGNORE      # 애매 구간
+    label[hi] = 1                                           # 확실한 녹조가 우선
+
+    label[edit == 1] = 0
+    label[edit == 2] = 1
+    label[edit == 3] = IGNORE
+    label[~valid] = IGNORE
+    return label

@@ -186,9 +186,78 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     sz = sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir))
     print(f"\n[완료] {date}  {ok}캡처  {time.time()-t0:.0f}s  {sz/1e9:.2f}GB → {out_dir}")
     print(f"  NDCI(물)  p50 {q[50]:+.3f}  p90 {q[90]:+.3f}  p99 {q[99]:+.3f}")
-    print(f"  임계 기본값 {thr0:+.4f} (그 날 p90) · 히트맵 {vmin:+.3f}~{vmax:+.3f}")
+
+    # 위에서 쓴 thr0(분포에서 뗀 p95)은 **임시값**이다.
+    # 분포 분위수를 그대로 쓰면 실제 면적이 목표에 못 미친다(실측 1.3%) — 재는 경로와
+    # 적용 경로가 다르기 때문. 곧바로 캘리브레이션해 실제 5% 가 되는 임계로 덮는다.
+    print("  임계 캘리브레이션 중…")
+    rebuild_meta(date, out_root)
     print(f"다음:  python tools/webapp.py --root {out_root}")
     report("done", ok, ok, f"완료 · {ok}캡처 · {sz/1e9:.2f}GB")
+
+
+CAL_FRAMES = 24       # 캘리브레이션 표본 프레임 수 (프레임 간 편차가 커서 6장으로는 촬영일을 대표 못 한다 — 실측)
+CAL_ITER = 11         # 이분 탐색 횟수
+
+
+def _ndci_full(x):
+    """전체 화소 NDCI — 저장 경로(webapp._ndci)와 같은 계산."""
+    r, re_ = x[2], x[3]
+    den = re_ + r
+    out = np.zeros_like(den, np.float32)
+    m = np.abs(den) > 1e-9
+    out[m] = (re_[m] - r[m]) / den[m]
+    return np.clip(out, -1.0, 1.0)
+
+
+def calibrate_threshold(d, drafts, target_pct, lo=-0.6, hi=0.9):
+    """물 화소 중 녹조로 판정되는 비율이 `target_pct`(%) 가 되는 임계를 찾는다.
+
+    분포에서 분위수를 떼어 쓰지 않고 **저장 때와 똑같이**
+    (전체 화소 NDCI → 7px 평활 → 임계 → 조각정리) 돌려서 실제 면적을 잰다.
+    그래야 "상위 5%" 가 말뿐이 아니라 실제 5% 가 된다.
+    """
+    idx = np.linspace(0, len(drafts) - 1, min(CAL_FRAMES, len(drafts))).astype(int)
+    samples = []
+    for i in idx:
+        base = os.path.join(d, drafts[i][:-len("_draft.npy")])
+        if not (os.path.exists(base + "_x.npy") and os.path.exists(base + "_valid.npy")):
+            continue
+        water = np.isfinite(np.load(base + "_draft.npy"))
+        if water.sum() < 5000:
+            continue
+        x = np.load(base + "_x.npy").astype(np.float32)
+        valid = np.load(base + "_valid.npy").astype(bool)
+        ep = base + "_edit.npy"
+        edit = (np.load(ep).astype(np.uint8) if os.path.exists(ep)
+                else np.zeros(valid.shape, np.uint8))
+        # 분모 = 실제로 녹조/비녹조가 갈릴 수 있는 곳
+        #   (물 ∩ 유효 ∩ 사람이 '없음'·'제외'로 확정하지 않은 곳)
+        denom = water & valid & (edit != 1) & (edit != 3)
+        if denom.sum() < 5000:
+            continue
+        samples.append((_ndci_full(x), valid, edit, denom))
+    if not samples:
+        return None
+
+    def frac(t):
+        """임계 t 로 저장했을 때 실제 라벨에서 녹조가 되는 비율 (%).
+
+        `algae_rule.compute_label` 을 그대로 호출한다 — 저장 경로와 같은 함수다.
+        따로 계산했다가 `edit==3` 처리가 빠져 5% 목표가 1.6% 로 나온 적이 있다.
+        """
+        got = [(algae_rule.compute_label(nd, v, e, float(t))[m] == 1).mean()
+               for nd, v, e, m in samples]
+        return 100.0 * float(np.mean(got))
+
+    for _ in range(CAL_ITER):                     # 임계 ↑ → 면적 ↓ (단조)
+        mid = (lo + hi) / 2
+        if frac(mid) > target_pct:
+            lo = mid
+        else:
+            hi = mid
+    t = round((lo + hi) / 2, 4)
+    return t, frac(t), len(samples)
 
 
 def rebuild_meta(date, out_root, keep_threshold=False):
@@ -205,10 +274,12 @@ def rebuild_meta(date, out_root, keep_threshold=False):
         print(f"  [건너뜀] {date}: _draft.npy 가 없다")
         return
 
-    # 분위수는 **저장 때와 같은 평활을 거친 NDCI** 로 잰다.
-    # 저장 경로(algae_rule.algae_mask)가 7px 박스평균을 먼저 걸기 때문에,
-    # 원본 NDCI 로 p95 를 잡으면 평활이 극값을 깎아 실제 면적이 5% 에 한참 못 미친다
-    # (실측: 20230904 에서 물 기준 0.72%). "상위 5%" 라고 말하려면 실제로 5% 여야 한다.
+    # 분위수 표는 참고용(화면 표시)으로만 쓰고, **임계는 실제 결과로 캘리브레이션**한다.
+    #
+    # 분포에서 p95 를 떼어 그대로 쓰면 실제 면적이 목표에 한참 못 미쳤다(실측 1.3%).
+    # 임계를 재는 경로(물 화소만)와 적용하는 경로(육지 포함 전체를 평활 → 조각정리)가
+    # 미묘하게 달라서 생기는 차이다. 그래서 "상위 5%" 라고 말하려면
+    # **적용 경로를 그대로 돌려 실제로 5% 가 되는 임계를 찾아야** 한다 (calibrate_threshold).
     rng = np.random.RandomState(0)
     pool = []
     for f in drafts:
@@ -239,18 +310,30 @@ def rebuild_meta(date, out_root, keep_threshold=False):
     br.update(base_level=q[50], scum_level=q[99],
               vmin=round(q[50], 4), vmax=round(max(q[99], q[90] + 0.05), 4),
               p_hi=P_HI, p_lo=P_LO)
-    br["threshold"] = kept if kept is not None else round(qgrid[P_HI], 4)
     br.setdefault("offsets", [0.05, 0.10, 0.15])
-    if prev is not None and kept is None and abs(prev - br["threshold"]) > 1e-9:
-        meta["threshold_replaced"] = {"old": prev, "new": br["threshold"],
-                                      "reason": f"분위수 기준 p{P_HI} 로 통일"}
+    if kept is not None:
+        br["threshold"] = kept
+        print(f"  {date}  임계 {kept:+.4f} (기존값 보존)  캡처 {len(drafts)}")
+    else:
+        cal = calibrate_threshold(d, drafts, 100 - P_HI)          # 목표 = 물 화소의 5%
+        cal_lo = calibrate_threshold(d, drafts, 100 - P_LO)       # 목표 = 물 화소의 15%
+        if cal is None:
+            print(f"  [건너뜀] {date}: 캘리브레이션 표본을 못 만들었다")
+            return
+        t, got, n = cal
+        br["threshold"] = t
+        meta["threshold_calibrated"] = {
+            "value": t, "target_pct": 100 - P_HI, "measured_pct": round(got, 2),
+            "lo_value": cal_lo[0] if cal_lo else None,
+            "lo_target_pct": 100 - P_LO,
+            "lo_measured_pct": round(cal_lo[1], 2) if cal_lo else None,
+            "probe_frames": n, "prev": prev,
+            "method": "저장 경로(전체 NDCI→7px 평활→임계→조각정리) 그대로 이분 탐색",
+        }
+        print(f"  {date}  임계 {t:+.4f} → 물 기준 {got:4.1f}% (목표 {100-P_HI}%) · "
+              f"아래 임계 {cal_lo[0]:+.4f} → {cal_lo[1]:4.1f}% (목표 {100-P_LO}%) · "
+              f"표본 {n}장 · 캡처 {len(drafts)}")
     json.dump(meta, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-
-    pct = 100.0 * float((allv > br["threshold"]).mean())
-    old = f"  (구 {prev:+.4f} → 교체)" if prev is not None and kept is None \
-          and abs(prev - br["threshold"]) > 1e-9 else ""
-    print(f"  {date}  임계 {br['threshold']:+.4f} = 상위 {pct:4.1f}% · "
-          f"제외 p{P_LO}~p{P_HI}  캡처 {len(drafts)}{old}")
 
 
 def main():

@@ -300,28 +300,22 @@ def save_capture(date, cid, edit, thresh):
     br = meta.get("brush", {})
     p_hi, p_lo = br.get("p_hi", 95), br.get("p_lo", 85)
 
-    # 위 임계(thresh)가 실제로 몇 분위인지 되짚고, 그만큼 내려간 지점을 아래 임계로 쓴다.
-    pct_hi = _quantile_of(meta, thresh)
+    # 아래 임계 결정
+    #  · 슬라이더를 건드리지 않았으면 → 캘리브레이션된 값을 그대로 쓴다 (가장 정확)
+    #  · 사람이 움직였으면 → 그 값이 몇 분위인지 되짚고 (p_hi-p_lo) 만큼 내린 지점
+    cal = meta.get("threshold_calibrated") or {}
     t_lo = None
-    if pct_hi is not None:
-        t_lo = _quantile_at(meta, pct_hi - (p_hi - p_lo))
+    if cal.get("lo_value") is not None and abs(thresh - br.get("threshold", 1e9)) < 1e-9:
+        t_lo = float(cal["lo_value"])
+    else:
+        pct_hi = _quantile_of(meta, thresh)
+        if pct_hi is not None:
+            t_lo = _quantile_at(meta, pct_hi - (p_hi - p_lo))
 
-    # 자동 판정 = 7px 박스평균 NDCI 가 임계 위 + 잔알갱이 정리 (algae_rule = SSOT).
-    # 화소별 원본 NDCI 로 바로 자르면 잡음 때문에 깨끗한 물에 초록 점이 뿌려진다.
-    # 판정 영역은 '육지로 칠하지 않은 유효화소' — 구멍 메우기가 육지로 새지 않게 한다.
-    region = (edit != 1) & valid
-    hi = algae_rule.algae_mask(ndci, region, thresh)
-
-    label = np.zeros(valid.shape, np.uint8)
-    if t_lo is not None and t_lo < thresh:
-        mid = algae_rule.algae_mask(ndci, region, t_lo)   # 아래 임계까지 넓힌 마스크
-        label[mid] = IGNORE                               # 애매 구간 → 학습 제외
-    label[hi] = 1                                         # 확실한 녹조 (애매보다 우선)
-
-    label[edit == 1] = 0                          # 사람이 칠한 '녹조 없음' (육지·오탐 등)
-    label[edit == 2] = 1                          # 사람이 칠한 '녹조 있음'
-    label[edit == 3] = IGNORE                     # 사람이 칠한 '학습 제외'
-    label[~valid] = IGNORE                        # 무효 → 제외
+    # 라벨 생성은 algae_rule.compute_label 하나로 통일한다 (SSOT).
+    # 여기에 따로 구현하면 캘리브레이션 경로와 어긋난다 — 실제로 어긋나서 목표 5% 가
+    # 1.6% 로 나온 적이 있다(edit==3 처리 누락).
+    label = algae_rule.compute_label(ndci, valid, edit, thresh, t_lo)
 
     np.save(st + "_label.npy", label.astype(np.uint8))
     np.save(st + "_edit.npy", edit.astype(np.uint8))
