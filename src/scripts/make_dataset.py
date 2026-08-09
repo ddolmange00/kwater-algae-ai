@@ -97,6 +97,21 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     px, py = os.path.join(a.out, "x.f16"), os.path.join(a.out, "y.u8")
 
+    # --labels-only 는 y 만 새로 쓴다. 그런데 프레임이 하나라도 늘거나 줄면
+    # 그 지점부터 x 와 y 의 짝이 한 칸씩 밀린다 — **오류 없이 조용히** 틀린 학습이 된다
+    # (train_seg.py 가 같은 인덱스 j 로 x·y 양쪽을 읽는다).
+    # 그러니 여기서 막는다.
+    if a.labels_only:
+        if not os.path.exists(px):
+            print(f"[중단] x.f16 이 없다: {px}\n       --labels-only 없이 전체를 만들 것.")
+            sys.exit(1)
+        nx = np.load(px, mmap_mode="r").shape[0]
+        if nx != n:
+            print(f"[중단] 프레임 수가 x.f16 과 다르다 — x {nx:,} vs 지금 {n:,}\n"
+                  f"       라벨만 갈아끼우면 x-y 짝이 어긋나 조용히 틀린 학습이 된다.\n"
+                  f"       --labels-only 없이 전체를 다시 만들 것.")
+            sys.exit(1)
+
     xm = None if a.labels_only else np.lib.format.open_memmap(
         px, mode="w+", dtype=np.float16, shape=(n, C, H, W))
     ym = np.lib.format.open_memmap(py, mode="w+", dtype=np.uint8, shape=(n, H, W))

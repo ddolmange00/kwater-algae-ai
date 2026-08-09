@@ -20,12 +20,15 @@ NDCI 임계값이 자동으로 정한다.
 의존성 없음 (stdlib http.server). numpy 만 쓴다.
 """
 import argparse
+import collections
 import json
 import mimetypes
 import os
 import re
+import shutil
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,10 +59,17 @@ PROJ = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 ROOT = os.path.join(PROJ, "data", "02_interim")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
 RAW = os.environ.get("ALGAE_FRAMES") or os.path.join(PROJ, "data", "01_raw")
+# 격자 검수용 썸네일·의심도 색인 (make_review_index.py 산출물, --review 로 바꿀 수 있다).
+REVIEW = os.path.join(PROJ, "data", "03_derived", "review")
 BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
 
 _cache = {}
 _lock = threading.Lock()
+
+# 촬영일별 캡처 목록 캐시 — capture_list 는 캡처마다 _edit.npy 를 mmap 로드해서
+# 268캡처에 1.7초가 걸린다(실측). 격자→상세 점프마다 이걸 물면 왕복이 끊긴다.
+_caps = {}
+_caps_lock = threading.Lock()
 
 # 전처리 작업 상태 {촬영일: {state, stage, done, total, msg, error}}
 _jobs = {}
@@ -177,6 +187,10 @@ def date_dirs():
 
 
 def capture_list(date):
+    with _caps_lock:
+        got = _caps.get(date)
+    if got is not None:
+        return got
     p = os.path.join(ROOT, date)
     caps = sorted(f[4:-6] for f in os.listdir(p)
                   if f.startswith("IMG_") and f.endswith("_x.npy"))
@@ -189,7 +203,18 @@ def capture_list(date):
             e = np.load(st + "_edit.npy", mmap_mode="r")
             n_edit = int((np.asarray(e) > 0).sum())
         out.append({"cid": c, "done": done, "edited": n_edit})
+    with _caps_lock:
+        _caps[date] = out
     return out
+
+
+def _caps_touch(date, cid, n_edit):
+    """저장으로 바뀐 캡처 1건만 캐시에서 갱신한다 (목록 전체를 다시 읽지 않는다)."""
+    with _caps_lock:
+        for r in _caps.get(date, ()):
+            if r["cid"] == cid:
+                r["done"], r["edited"] = True, int(n_edit)
+                break
 
 
 def load_capture(date, cid):
@@ -232,7 +257,13 @@ def load_capture(date, cid):
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": scale, "stretchLo": st_lo, "stretchHi": st_hi,
-            "threshold": br.get("threshold", 0.10),     # 촬영일별 NDCI 임계 (= 위쪽 경계)
+            # 촬영일별 NDCI 임계 (= 위쪽 경계).
+            # ★ NDCI_MIN 하한을 반드시 먹인다. 안 먹이면 화면과 저장이 다른 것을 그린다 —
+            #   보정임계가 하한 포화(-0.5996)인 7개 촬영일(1,491프레임, 28.7%)에서
+            #   셰이더가 `ndci > -0.5996` 으로 칠해 호수 전체가 초록이 된다.
+            #   실측: 20231009 화면 68.3% vs 저장 0.52% (화소 일치 32.2%).
+            #   저장 경로(algae_rule.compute_label)만 max(thresh,0) 을 걸고 있었다.
+            "threshold": max(br.get("threshold", 0.10), algae_rule.NDCI_MIN),
             "alpha": br.get("alpha", 0.85),             # 라벨 오버레이 진하기 (0·1·255 3색)
             "saved": os.path.exists(st + "_label.npy"),
             # 슬라이더 값이 '상위 몇 %' 인지 화면에 보여주기 위한 분위수 표 (재현 가능성)
@@ -326,9 +357,13 @@ def save_capture(date, cid, edit, thresh):
     _persist_threshold(date, thresh)
     with _lock:
         _cache.pop((date, cid), None)
+    _caps_touch(date, cid, int((edit > 0).sum()))
     return {"ok": True, "counts": {
         "yes": int((label == 1).sum()), "no": int((label == 0).sum()),
-        "ig": int((label == IGNORE).sum())}}
+        "ig": int((label == IGNORE).sum())},
+        # 라벨이 바뀌면 격자 썸네일도 그 자리에서 다시 만든다. 안 하면 격자가
+        # 고치기 전 그림을 계속 보여준다(생산자만 고치고 소비자를 안 고친 경우).
+        "review": review_refresh(date, cid)}
 
 
 def _persist_threshold(date, thresh):
@@ -340,6 +375,262 @@ def _persist_threshold(date, thresh):
         json.dump(meta, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+# ────────────────────── 격자 검수 (5,200장 전수 육안) ──────────────────────
+# 색인·썸네일을 만드는 쪽 = tools/make_review_index.py (전량 94초 · 썸네일 32MB).
+# 여기는 그 산출물을 읽어서 격자 화면에 먹이고, 사람 판정을 받아 적는 소비자다.
+#
+#   review_index.json   5,200 프레임 × 지표 72열 (3.3MB)  → 격자가 쓰는 9열만 남겨 보낸다
+#   thumbs/…/<cid>.<서명>.webp                            → 파일명에 라벨 서명이 박혀 있다
+#   review_state.json   사람 판정 {촬영일/cid: 1정상 2문제}   ← 이 서버가 쓴다
+#   _patch.json         저장 후 다시 만든 프레임의 새 서명   ← 이 서버가 쓴다
+#
+# _patch.json 이 필요한 이유: 라벨을 고치면 썸네일 파일명(서명)이 바뀌는데
+# review_index.json 은 그대로다. 패치를 겹쳐 주지 않으면 새로고침한 브라우저가
+# 지워진 옛 파일을 불러 404 를 본다.
+_rev = {"key": None, "data": None, "npx": 880 * 1200}
+_rev_lock = threading.Lock()
+
+REV_IDX = "review_index.json"
+REV_STATE = "review_state.json"
+REV_PATCH = "_patch.json"
+
+
+def _rev_json(name, dv=None, strict=False):
+    """검수 관련 json 읽기.
+
+    strict=True 면 **파싱 실패를 삼키지 않고 올린다.** 판정 파일에는 반드시 이걸 쓴다 —
+    한 번 못 읽고 {} 로 넘어가면 다음 저장이 새 배치만 남겨 **여태 한 검수가 통째로 사라진다.**
+    "파일이 없다"(정상, 첫 실행)와 "파일이 깨졌다"(사고)는 다른 사건이다.
+    """
+    p = os.path.join(REVIEW, name)
+    if not os.path.exists(p):
+        return {} if dv is None else dv
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        if strict:
+            raise
+        return {} if dv is None else dv
+
+
+def _rev_write(name, obj, backup=False):
+    """원자적 저장 — 판정이 반쪽만 적힌 파일로 남지 않게.
+
+    tmp 이름에 pid·스레드를 박는다. 고정 이름이면 창을 두 개 띄웠을 때
+    서로의 tmp 를 덮어써 Windows 에서 PermissionError(WinError 32) 로 **전부 실패**한다
+    (실측: 6스레드 x 30건 = 180회 전부 저장 실패).
+    """
+    os.makedirs(REVIEW, exist_ok=True)
+    p = os.path.join(REVIEW, name)
+    if backup and os.path.exists(p):
+        try:
+            shutil.copyfile(p, p + ".bak")      # 덮어쓰기 직전 마지막 성공본을 남긴다
+        except OSError:
+            pass
+    tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, allow_nan=False)
+    os.replace(tmp, p)
+
+
+def _slim(r, npx):
+    """격자 한 칸이 쓰는 것만. 5,200행이라 키를 짧게 둔다 (3.3MB → 0.8MB).
+
+        d 촬영일 · c cid · t 썸네일 파일명 · n 녹조화소 · g 제외화소 · pa 녹조비율 · pi 제외비율
+        ax 주축코드(C1~C7, 왜 의심되는지) · dp 오염px · o 의심도 순서(1이 가장 의심)
+
+    n·g 는 화소 수를 정수로 보낸다 — 브라우저에서 비율×면적으로 되계산하면 반올림 때문에
+    몇 px 씩 어긋난다 (실측: pi 를 5자리로 줄이면 751,788, 실제는 751,786).
+    썸네일 URL = /api/review/thumb/<d>/<t>  (파일명에 라벨 서명이 박혀 있다)
+    """
+    ax = r.get("주축") or ""
+    pi = float(r.get("p_ignore") or 0.0)
+    return {"d": r["date"], "c": r["cid"], "t": r.get("thumb", "").rsplit("/", 1)[-1],
+            "n": int(r.get("n_algae") or 0), "g": int(round(pi * npx)),
+            "pa": round(float(r.get("p_algae") or 0.0), 6), "pi": round(pi, 5),
+            "ax": ax.split("_")[0], "dp": int(r.get("오염px") or 0),
+            "o": int(r.get("검수순서") or 0)}
+
+
+def _is_stale(s):
+    """썸네일이 지금 디스크의 라벨보다 옛것인가.
+
+    이 앱 안에서 저장하면 save_capture → review_refresh 가 곧바로 다시 만든다.
+    하지만 밖에서 라벨을 쓰는 경로가 있다 — restore_labels.py(shutil.copy2),
+    import_label_zips.py, 그리고 옛 코드로 띄워 둔 다른 창. 그쪽으로 라벨이 바뀌면
+    격자는 **아무 표시 없이 고치기 전 그림**을 계속 보여준다(조용한 거짓 정상).
+    썸네일 파일명에 라벨의 크기·mtime 이 박혀 있으므로 그것과 대조해 잡아낸다.
+    비교는 '더 최신인가(>)' 가 아니라 '같은가(==)' 여야 한다 — copy2·zip 복원은
+    mtime 을 과거로 되돌리기 때문이다.
+    5,200장 os.stat = 0.5초, 색인 캐시가 살아 있는 동안 한 번만 돈다.
+    """
+    try:
+        st = os.stat(os.path.join(ROOT, s["d"], f"IMG_{s['c']}_label.npy"))
+    except OSError:
+        return False                      # 라벨 자체가 없으면 여기서 판단하지 않는다
+    return not s["t"].endswith(f"-{st.st_size}-{st.st_mtime_ns}.webp")
+
+
+def review_index():
+    """색인(slim) — 원본 json 이나 패치의 mtime 이 바뀌면 다시 만든다."""
+    ip, pp = os.path.join(REVIEW, REV_IDX), os.path.join(REVIEW, REV_PATCH)
+    key = (os.path.getmtime(ip) if os.path.exists(ip) else 0,
+           os.path.getmtime(pp) if os.path.exists(pp) else 0)
+    with _rev_lock:
+        if _rev["key"] == key and _rev["data"] is not None:
+            return _rev["data"]
+    raw = _rev_json(REV_IDX)
+    frames = raw.get("프레임") or []
+    if not frames:
+        data = {"있음": False, "프레임": [], "촬영일": [], "축": {},
+                "안내": f"검수 색인이 없다. 먼저 만들 것:\n"
+                        f"  uv run python apps/algae_labeler/tools/make_review_index.py --workers 12\n"
+                        f"  (전량 약 95초 · 썸네일 32MB → {REVIEW})"}
+    else:
+        patch = _rev_json(REV_PATCH)
+        hw = raw.get("프레임크기") or [880, 1200]
+        npx = int(hw[0]) * int(hw[1])
+        thumbs = os.path.join(REVIEW, "thumbs")
+        rows, dead = [], []
+        for r in frames:
+            s = _slim(r, npx)
+            k = s["d"] + "/" + s["c"]
+            q = patch.get(k)
+            if q:                      # 저장으로 라벨이 바뀐 프레임 = 새 썸네일·새 수치
+                # ★ 패치가 가리키는 썸네일이 실제로 있는지 본다.
+                #   색인을 다시 만들면 옛 서명 파일이 지워지는데 패치는 그대로 남아,
+                #   격자가 없는 파일을 불러 404(깨진 그림)를 낸다 — 게다가 수치도 옛값이다.
+                #   패치가 죽었으면 색인 값을 쓴다(색인이 방금 다시 만들어진 쪽이므로 최신이다).
+                t = q.get("t")
+                if t and os.path.exists(os.path.join(thumbs, s["d"], t)):
+                    s.update(q)
+                else:
+                    dead.append(k)
+            rows.append(s)
+        if dead:                       # 죽은 패치는 지운다 (다음 요청부터 검사 비용 0)
+            with _rev_lock:
+                cur = _rev_json(REV_PATCH)
+                for k in dead:
+                    cur.pop(k, None)
+                _rev_write(REV_PATCH, cur)
+            print(f"  [검수] 죽은 패치 {len(dead)}건 정리 (썸네일이 없어진 항목)")
+        _rev["npx"] = npx
+        data = {"있음": True, "생성시각": raw.get("생성시각"), "프레임화소": npx,
+                "옛썸네일": 0,
+                "축": raw.get("축", {}), "촬영일": raw.get("촬영일", []),
+                "썸네일": raw.get("썸네일", {}), "프레임": rows}
+    with _rev_lock:
+        _rev["key"], _rev["data"] = key, data
+    return data
+
+
+def review_index_live():
+    """색인 + **매 요청마다** 다시 도는 옛그림 검사.
+
+    검사를 색인 캐시 안에 넣었더니 잡히지 않았다(실측): 캐시 열쇠가 review_index.json·
+    _patch.json 의 mtime 이라, 밖에서 라벨만 바뀐 경우 캐시가 그대로 살아 '옛썸네일 0' 을
+    답했다 — 막으려던 조용한 거짓 정상을 그대로 재현한 셈이다. 그래서 스캔은 캐시 밖에서 돈다
+    (5,200 os.stat = 0.05~0.5초, 화면 열 때 한 번).
+    """
+    data = review_index()
+    if not data.get("있음"):
+        return data
+    stale = 0
+    for s in data["프레임"]:
+        old = _is_stale(s)
+        if old:
+            s["old"] = 1
+            stale += 1
+        else:
+            s.pop("old", None)
+    data["옛썸네일"] = stale
+    return data
+
+
+def review_refresh(date, cid):
+    """저장 직후 그 프레임의 썸네일·지표만 다시 만들고 패치에 적는다.
+
+    순위(검수순서)는 다시 매기지 않는다 — 검수 도중에 순서가 흔들리면 어디까지
+    봤는지 알 수 없게 된다. 순위를 갱신하려면 make_review_index.py 를 다시 돌린다.
+    """
+    if not os.path.exists(os.path.join(REVIEW, REV_IDX)):
+        return None
+    try:
+        sys.path.insert(0, HERE)
+        import make_review_index as mri     # 지연 임포트 — cv2 없이도 라벨링은 된다
+    except Exception:
+        return None
+    try:
+        mri.SRC, mri.OUT = ROOT, REVIEW
+        r = mri.work((date, cid, mri.date_threshold(date),
+                      mri.TW, mri.TH, "grid", mri.QUALITY, True))
+        if not r.get("ok"):
+            return None
+        row, npx = r["row"], _rev["npx"]
+        pi = float(row.get("p_ignore") or 0.0)
+        q = {"t": row["thumb"].rsplit("/", 1)[-1], "n": int(row.get("n_algae") or 0),
+             "g": int(round(pi * npx)),
+             "pa": round(float(row.get("p_algae") or 0.0), 6), "pi": round(pi, 5)}
+        with _rev_lock:
+            patch = _rev_json(REV_PATCH)
+            patch[f"{date}/{cid}"] = q
+            _rev_write(REV_PATCH, patch)
+            _rev["key"] = None            # 다음 조회 때 다시 만든다
+        return q
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return None
+
+
+def review_state(strict=False):
+    st = _rev_json(REV_STATE, strict=strict)
+    return st if isinstance(st.get("판정"), dict) else {"판정": {}}
+
+
+def review_state_merge(items):
+    """판정 병합 저장. 값 1=정상 · 2=문제 · 3=고침완료 · 0(또는 없음)=판정 지움.
+
+    **반드시 잠금 안에서 읽고-고치고-쓴다.** 잠금 없이 하면 창을 두 개 띄웠을 때
+    서로의 판정을 덮어쓴다 (실측: 8스레드 x 40건 = 320건 중 **40건만 저장, 280건 유실**).
+
+    `3=고침완료` 는 문제로 찍고 상세에서 고친 뒤 누르는 값이다. 이게 없으면
+    '문제만' 필터에 고친 것과 안 고친 것이 섞여 어디까지 했는지 알 수 없다.
+    """
+    with _rev_lock:
+        try:
+            st = review_state(strict=True)
+        except Exception as ex:
+            # 여태 한 검수를 조용히 지우느니 저장을 거부한다.
+            return {"ok": False, "error":
+                    f"판정 파일을 읽을 수 없다 ({ex}). 덮어쓰지 않고 멈춘다. "
+                    f"{os.path.join(REVIEW, REV_STATE)}(.bak) 을 확인할 것."}
+        j = st["판정"]
+        for k, v in (items or {}).items():
+            if not re.fullmatch(r"\d+/\w+", str(k)):
+                continue
+            v = int(v)
+            if v in (1, 2, 3):
+                j[k] = v
+            else:
+                j.pop(k, None)
+        st["판정"] = j
+        st["갱신"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        _rev_write(REV_STATE, st, backup=True)
+    c = collections.Counter(j.values())
+    return {"ok": True, "정상": c[1], "문제": c[2], "고침": c[3], "검수": len(j)}
+
+
+def review_thumb(date, name):
+    """썸네일 파일 그대로. 파일명에 라벨 서명이 있어 영구 캐시가 안전하다."""
+    base = os.path.abspath(os.path.join(REVIEW, "thumbs"))
+    p = os.path.abspath(os.path.join(base, date, name))
+    if not p.startswith(base + os.sep) or not os.path.exists(p):
+        return None
+    with open(p, "rb") as f:
+        return f.read()
 
 
 # ────────────────────────── HTTP ──────────────────────────
@@ -373,6 +664,18 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/raw":
                 return self._json(raw_dates())
 
+            # ── 격자 검수 ──
+            if p == "/api/review/index":
+                return self._json(review_index_live())
+            if p == "/api/review/state":
+                return self._json(review_state())
+            mt = re.fullmatch(r"/api/review/thumb/(\d+)/([\w.\-]+\.webp)", p)
+            if mt:
+                body = review_thumb(*mt.groups())
+                if body is None:
+                    return self._send(404, b"no thumb", "text/plain")
+                return self._send(200, body, "image/webp", cache=True)
+
             mj = re.fullmatch(r"/api/job/(\d+)", p)
             if mj:
                 return self._json(job_status(mj.group(1)))
@@ -395,11 +698,28 @@ class H(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send(500, str(ex).encode(), "text/plain")
 
+    def _body(self):
+        n = int(self.headers.get("Content-Length", 0))
+        buf = b""
+        while len(buf) < n:
+            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
     def do_POST(self):
         path = self.path.split("?")[0]
         mp = re.fullmatch(r"/api/preprocess/(\d+)", path)
         if mp:
             return self._json(start_job(mp.group(1)))
+
+        if path == "/api/review/state":
+            try:
+                items = json.loads(self._body().decode("utf-8") or "{}")
+            except Exception as ex:
+                return self._send(400, str(ex).encode(), "text/plain")
+            return self._json(review_state_merge(items.get("판정") or {}))
 
         m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/save", path)
         if not m:
@@ -411,13 +731,7 @@ class H(BaseHTTPRequestHandler):
             mm = re.search(r"thresh=([-\d.]+)", q[1])
             if mm:
                 thresh = float(mm.group(1))
-        n = int(self.headers.get("Content-Length", 0))
-        buf = b""
-        while len(buf) < n:
-            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
-            if not chunk:
-                break
-            buf += chunk
+        buf = self._body()
         try:
             info = load_capture(date, cid)["info"]
             H_, W_ = info["h"], info["w"]
@@ -439,14 +753,16 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    global ROOT, RAW
+    global ROOT, RAW, REVIEW
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=ROOT, help="전처리 결과가 쌓이는 곳 (기본 data/02_interim)")
     ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로 (기본 data/01_raw)")
+    ap.add_argument("--review", default=REVIEW,
+                    help="격자 검수 색인·썸네일 (기본 data/03_derived/review)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
-    ROOT, RAW = a.root, a.raw
+    ROOT, RAW, REVIEW = a.root, a.raw, a.review
     os.makedirs(ROOT, exist_ok=True)
 
     # 전처리된 데이터가 없어도 서버는 뜬다 — 앱 첫 화면에서 원본을 골라 전처리할 수 있다.
@@ -460,6 +776,17 @@ def main():
         if not r["preprocessed"]:
             print(f"  [전처리 필요] {r['date']}  원본 {r['raw_captures']:3d}장  "
                   f"녹조 {r['algae']:4.1f}% {r['algae_tag']}")
+    ri = review_index_live()
+    if ri.get("있음"):
+        n1 = sum(1 for v in review_state()["판정"].values() if v == 1)
+        nj = len(review_state()["판정"])
+        print(f"  [격자 검수]  프레임 {len(ri['프레임']):,}장  ·  검수 {nj:,} (정상 {n1:,} · 문제 {nj-n1:,})")
+        if ri.get("옛썸네일"):
+            print(f"  !! 썸네일 {ri['옛썸네일']:,}장이 지금 저장된 라벨보다 옛것이다 "
+                  f"(이 앱 밖에서 라벨이 바뀜). 다시 만들 것:")
+            print(f"     uv run python apps/algae_labeler/tools/make_review_index.py --workers 12")
+    else:
+        print("  [격자 검수]  색인 없음 — make_review_index.py 를 먼저 돌릴 것")
     if not ds and not rw:
         print(f"  !! 전처리된 데이터도 원본 폴더도 없다.")
         print(f"     결과 폴더: {os.path.abspath(ROOT)}")

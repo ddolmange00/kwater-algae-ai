@@ -15,6 +15,18 @@
     <p class="sub">5밴드로 <b>녹조 있다/없다</b>를 배우게 할 정답을 만든다.<br>
       물의 녹조 유무는 <b>NDCI 임계값</b>이 자동으로 정하고, 사람은 <b>경계·육지·놓친 곳</b>만 칠한다.</p>
 
+    <section class="pick-sec" id="secReview">
+      <h2 class="pick-h">라벨 검수 <em>자동 라벨을 눈으로 훑어 걸러낸다</em></h2>
+      <div class="date-card review-card" id="cardReview">
+        <div>
+          <div class="d">격자 검수 <span class="kbd-inline">G</span></div>
+          <div class="m" id="reviewSub">색인 확인 중…</div>
+        </div>
+        <div class="bar"><i id="reviewBar" style="width:0%"></i></div>
+        <span class="chip lo" id="reviewChip">—</span>
+      </div>
+    </section>
+
     <section class="pick-sec hidden" id="secReady">
       <h2 class="pick-h">라벨링 가능 <span class="pick-n" id="nReady"></span></h2>
       <div id="dateList" class="date-list"></div>
@@ -40,6 +52,7 @@
       <div class="t1" id="capName">—</div>
       <div class="t2"><span id="dateName">—</span> · <span id="capIdx">—</span></div>
     </div>
+    <button class="pill ghost" id="btnGrid" title="격자 검수로 (G)">격자</button>
     <div class="nav-group">
       <button class="pill ghost" id="btnPrev" title="이전 (←)">
         <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
@@ -170,6 +183,7 @@
             <div><b>학습 제외</b> <span id="cntIg">0</span>
               <em>label = <b>255</b> · 경계·무효 → 학습·평가에서 <b>빠진다</b></em></div></div>
         </div>
+        <p class="mini saved-note hidden" id="savedNote"></p>
       </section>
 
       <section class="sec">
@@ -186,6 +200,74 @@
       </section>
     </aside>
   </div>
+</div>
+
+<!-- ══════════ 격자 검수 ══════════ -->
+<div id="grid" class="screen hidden">
+
+  <header class="topbar">
+    <button class="icon-btn" id="gBack" title="촬영일 선택으로 (Esc)">
+      <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+    <div class="title">
+      <div class="t1">격자 검수</div>
+      <div class="t2" id="gCount">—</div>
+    </div>
+
+    <div class="gsel">
+      <label>정렬</label>
+      <select id="gSort" class="select">
+        <option value="sus">의심도순 (기본)</option>
+        <option value="date">촬영일순</option>
+        <option value="algae">녹조 많은 순</option>
+      </select>
+    </div>
+    <div class="gsel">
+      <label>촬영일</label>
+      <select id="gDate" class="select"></select>
+    </div>
+    <div class="gsel">
+      <label>상태</label>
+      <select id="gFilt" class="select">
+        <option value="all">전체</option>
+        <option value="todo">미검수만</option>
+        <option value="bad">문제만</option>
+        <option value="ok">정상만</option>
+      </select>
+    </div>
+    <div class="gsel">
+      <label>크기</label>
+      <select id="gSize" class="select">
+        <option value="120">작게</option>
+        <option value="150">조금 작게</option>
+        <option value="180" selected>기본</option>
+        <option value="240">크게</option>
+        <option value="300">아주 크게</option>
+      </select>
+    </div>
+
+    <div class="spacer"></div>
+    <button class="pill" id="gAllOk" title="이 페이지의 미검수를 전부 정상으로 (Shift+Space)">페이지 전부 정상</button>
+    <button class="icon-btn" id="gUndo" title="판정 되돌리기 (Ctrl+Z)">
+      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button>
+    <button class="icon-btn" id="gHelp" title="도움말 (?)">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
+  </header>
+
+  <div class="gprog">
+    <div class="gbar"><i id="gBar"></i><b id="gBarBad"></b></div>
+    <div class="gptxt" id="gProg">—</div>
+  </div>
+  <div class="gstale hidden" id="gStale"></div>
+
+  <div class="grid-wrap" id="gridWrap"></div>
+
+  <footer class="statusbar gfoot">
+    <button class="pill ghost" id="gPrev" title="이전 페이지 (PageUp)">‹ 이전</button>
+    <span class="gpage" id="gPage">—</span>
+    <button class="pill ghost" id="gNext" title="다음 페이지 (PageDown)">다음 ›</button>
+    <span class="spacer"></span>
+    <span class="ghint">클릭 = 정상 · <b>Space</b> 정상+다음 · <b>2</b> 문제 · <b>Enter</b> 상세 열기 · <b>0</b> 판정 지움</span>
+  </footer>
 </div>
 
 <!-- 도움말 -->
@@ -238,6 +320,31 @@
       <div><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd><span>되돌리기 / 다시</span></div>
       <div><kbd>Ctrl+S</kbd><span>저장</span></div>
     </div>
+
+    <h2 style="margin-top:22px">격자 검수 — 5,200장 전수 훑기</h2>
+    <p class="mini" style="margin:0 0 12px">썸네일은 <b>저장된 라벨(_label.npy)</b> 그대로다.
+      초록=녹조 · 마젠타 윤곽=녹조 경계 · 흐린 흰색=학습 제외.
+      기본 정렬은 <b>의심도순</b>이라 <b>앞쪽이 문제일 확률이 높고 뒤로 갈수록 확인만</b> 하면 된다.
+      판정은 서버에 바로 저장돼 <b>껐다 켜도 이어서</b> 한다.</p>
+    <div class="keys">
+      <div><kbd>G</kbd><span>격자 열기 / 편집 화면으로 돌아가기</span></div>
+      <div><kbd>← → ↑ ↓</kbd><span>칸 이동 (페이지 경계에서 자동으로 넘어간다)</span></div>
+      <div><kbd>Space</kbd><span><b>정상</b> 표시하고 다음 칸으로 — 이게 주력 키다</span></div>
+      <div><kbd>1 / 2 / 0</kbd><span>정상 · 문제 · 판정 지움</span></div>
+      <div><kbd>Shift+Space</kbd><span>이 페이지의 <b>미검수 전부</b>를 정상으로</span></div>
+      <div><kbd>Enter</kbd><span>이 프레임을 <b>편집 화면</b>에서 연다 (붓으로 고친다)</span></div>
+      <div><kbd>PageUp / PageDown</kbd><span>이전 · 다음 페이지</span></div>
+      <div><kbd>Ctrl+Z</kbd><span>판정 되돌리기 (일괄 표시도 한 번에)</span></div>
+      <div><kbd>Esc</kbd><span>격자 닫기</span></div>
+    </div>
+    <div class="tip">
+      <b>C1~C7 배지</b> = 왜 의심되는지. C1 물가띠 · C2 고립물체(섬) · C3 가장자리 · C4 파편 ·
+      C5 경계선 · C6 제외과다(정반사) · C7 불안정. <b>배지가 없으면 어느 축에도 안 걸린 프레임</b>이다.<br>
+      편집 화면에서 라벨을 고쳐 저장하면 <b>그 칸의 썸네일이 곧바로 다시 만들어진다</b>.
+      단 <b>순서는 그대로</b>다 — 검수 도중 순위가 흔들리면 어디까지 봤는지 알 수 없기 때문이다.
+      순위를 다시 매기려면 <code>make_review_index.py</code> 를 다시 돌린다.
+    </div>
+
     <button class="pill primary" id="btnHelpClose">닫기</button>
   </div>
 </div>

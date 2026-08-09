@@ -6,6 +6,13 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8900", "--directory", "data/03_derived/뷰어"],
       "port": 8900
+    },
+    {
+      "name": "labeler",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "python", "apps/algae_labeler/tools/webapp.py", "--port", "8790", "--no-open"],
+      "port": 8790,
+      "url": "http://127.0.0.1:8790"
     }
   ]
 }

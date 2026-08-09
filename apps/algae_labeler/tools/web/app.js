@@ -44,6 +44,8 @@ const S = {
   peek: false, showOrig: false, dirty: false, undo: [], redo: [],
   view: { x0: 0, y0: 0, scale: 1 }, thresh: 0.10,
   path: null, poly: null, drag: false, pan: null, mouse: null, pre: null,
+  mode: 'picker',        // picker | work | grid — 단축키가 이걸로 갈린다
+  from: 'picker',        // 편집 화면을 어디서 열었나 (돌아갈 곳)
 };
 let RL = null, RR = null;
 
@@ -92,6 +94,8 @@ async function boot() {
   }
   $('#nRaw').textContent = raws.length ? `${raws.length}개` : '';
   $('#secRaw').classList.toggle('hidden', !raws.length);
+
+  reviewCard();
 
   const empty = !dates.length && !raws.length;
   $('#pickEmpty').classList.toggle('hidden', !empty);
@@ -150,13 +154,28 @@ async function pollJob(date, el) {
 }
 
 async function openDate(date) {
-  S.date = date;
-  S.caps = await (await fetch(`/api/captures/${date}`)).json();
+  S.from = 'picker';
+  await openWork(date, null);
+}
+
+/* 편집 화면 열기 — 촬영일 선택·격자 양쪽에서 쓴다.
+   ★ 순서가 중요하다: #work 를 먼저 보이고 나서 loadCap 을 부른다.
+     fit() 이 wrapR.clientWidth 를 읽는데 display:none 이면 0 이 들어와 뷰가 깨진다. */
+async function openWork(date, cid) {
+  await loadReview().catch(() => {});     // 저장된 라벨 수치를 옆에 띄우기 위해 (1회만 로드)
+  if (S.date !== date || !S.caps.length) {
+    S.date = date;
+    S.caps = await (await fetch(`/api/captures/${date}`)).json();
+  }
+  let i = 0;
+  if (cid) { const k = S.caps.findIndex(c => c.cid === cid); if (k >= 0) i = k; }
+  S.mode = 'work';
   $('#picker').classList.add('hidden');
+  $('#grid').classList.add('hidden');
   $('#work').classList.remove('hidden');
   $('#dateName').textContent = date;
   if (!RR) initGL();
-  await loadCap(0);
+  await loadCap(i);
 }
 
 /* ══════════ 캡처 ══════════ */
@@ -210,6 +229,394 @@ function buildCapList() {
   // 선택 캡처를 목록 '안에서만' 스크롤 (scrollIntoView 는 패널 전체를 밀어 붓 팔레트를 가린다)
   const on = el.querySelector('.on');
   if (on) el.scrollTop = Math.max(0, on.offsetTop - el.clientHeight / 2 + on.offsetHeight / 2);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   격자 검수 — 5,200장 전수 육안
+
+   한 장씩 열면 장당 5초라도 8시간이다. 그래서 여기서는
+     ① 저장된 라벨을 그린 썸네일(180×132 webp)을 한 화면에 수십 장 깔고
+     ② Space 한 번에 '정상 + 다음' 으로 넘기고
+     ③ 이상한 것만 Enter 로 편집 화면에 열어 붓으로 고친다.
+
+   썸네일·의심도 순서는 make_review_index.py 가 미리 만들어 둔 것을 그대로 쓴다.
+   판정은 서버(review_state.json)에 바로 적혀 껐다 켜도 이어서 한다.
+   ══════════════════════════════════════════════════════════════ */
+const AXTXT = {
+  C1: '물가 띠 — 물/육지 경계에 붙은 실선',
+  C2: '고립 물체 — 물 한가운데 섬을 녹조로 찍었을 가능성',
+  C3: '가장자리 — 정합 crop 잔재가 녹조로',
+  C4: '파편 — 1~2px 실오라기·잔조각',
+  C5: '경계선 — 임계 바로 위라 근거가 약함',
+  C6: '제외 과다 — 정반사·헤이즈 의심',
+  C7: '불안정 — 조각정리가 많이 버림',
+};
+
+const G = {
+  all: [], map: {}, view: [], dates: [], judge: {},
+  page: 0, per: 120, cur: 0, size: 180,
+  sort: 'sus', date: '', filt: 'all',
+  undo: [], pend: {}, tmr: null, loaded: false,
+  seen: new Set(), seenTmr: 0, seenBound: 0,   // 화면에 통째로 뜬 적 있는 타일 (Shift+Space 가 이것만 처리)
+};
+const gKey = f => f.d + '/' + f.c;
+const gPct = v => (v * 100 < 0.01 && v > 0) ? '<0.01%' : (v * 100).toFixed(2) + '%';
+
+async function loadReview() {
+  if (G.loaded) return true;
+  const [idx, st] = await Promise.all([
+    fetch('/api/review/index').then(r => r.json()).catch(() => ({})),
+    fetch('/api/review/state').then(r => r.json()).catch(() => ({ 판정: {} })),
+  ]);
+  if (!idx['있음']) { G.note = idx['안내'] || '검수 색인이 없다'; return false; }
+  G.all = idx['프레임']; G.dates = idx['촬영일'] || []; G.stale = idx['옛썸네일'] || 0;
+  G.judge = st['판정'] || {};
+  G.map = {};
+  G.all.forEach(f => G.map[gKey(f)] = f);
+  G.loaded = true;
+  return true;
+}
+
+async function openGrid() {
+  if (S.dirty) await save(true);
+  if (!await loadReview()) return toast(G.note || '검수 색인이 없다');
+  S.mode = 'grid';
+  $('#picker').classList.add('hidden');
+  $('#work').classList.add('hidden');
+  $('#grid').classList.remove('hidden');
+  if (!$('#gDate').options.length) {
+    const sel = $('#gDate');
+    sel.add(new Option(`전체 (${G.all.length.toLocaleString()}장)`, ''));
+    for (const d of G.dates) sel.add(new Option(`${d.date} · ${d.frames}장`, d.date));
+  }
+  gridBuild();
+}
+
+function closeGrid() {
+  gFlush();
+  S.mode = 'picker';
+  $('#grid').classList.add('hidden');
+  $('#picker').classList.remove('hidden');
+  boot();
+}
+
+/* 필터·정렬 적용 → 현재 보고 있는 목록(G.view) 재계산 */
+function gridBuild(keepKey) {
+  const j = G.judge;
+  G.view = G.all.filter(f => {
+    if (G.date && f.d !== G.date) return false;
+    const v = j[gKey(f)] || 0;
+    return G.filt === 'all' ? true : G.filt === 'todo' ? !v : G.filt === 'ok' ? v === 1 : v === 2;
+  });
+  if (G.sort === 'date') G.view.sort((a, b) => a.d === b.d ? (a.c < b.c ? -1 : 1) : (a.d < b.d ? -1 : 1));
+  else if (G.sort === 'algae') G.view.sort((a, b) => b.pa - a.pa);
+  else G.view.sort((a, b) => a.o - b.o);
+
+  G.per = G.size >= 240 ? 60 : 120;
+  let cur = 0;
+  if (keepKey) { const k = G.view.findIndex(f => gKey(f) === keepKey); if (k >= 0) cur = k; }
+  G.cur = Math.min(Math.max(cur, 0), Math.max(0, G.view.length - 1));
+  G.page = Math.floor(G.cur / G.per);
+  gridRender();
+}
+
+function gridRender() {
+  const wrap = $('#gridWrap');
+  wrap.style.setProperty('--tw', G.size + 'px');
+  const nPage = Math.max(1, Math.ceil(G.view.length / G.per));
+  G.page = Math.min(Math.max(G.page, 0), nPage - 1);
+  const a = G.page * G.per, b = Math.min(a + G.per, G.view.length);
+
+  let h = '';
+  for (let i = a; i < b; i++) {
+    const f = G.view[i], v = G.judge[gKey(f)] || 0;
+    const tip = `${f.d} / IMG_${f.c}\n녹조 ${f.n.toLocaleString()}px` +
+      ` (학습화소의 ${(f.pa * 100).toFixed(2)}%)\n학습 제외 ${(f.pi * 100).toFixed(1)}%\n` +
+      (f.ax ? `의심 축 ${f.ax} — ${AXTXT[f.ax]}\n` : '어느 축에도 안 걸림\n') +
+      `의심도 ${f.o.toLocaleString()}위 / 5,200`;
+    h += `<div class="tile${v ? ' j' + v : ''}${i === G.cur ? ' cur' : ''}${f.old ? ' old' : ''}"
+      data-i="${i}" data-k="${gKey(f)}" title="${tip}${f.old ? '\n⚠ 이 그림은 지금 저장된 라벨보다 옛것이다' : ''}">
+      <img class="th" loading="lazy" width="180" height="132" alt=""
+           src="/api/review/thumb/${f.d}/${f.t}">
+      ${f.ax ? `<span class="tax ${f.ax}">${f.ax}</span>` : ''}
+      ${f.old ? '<span class="told" title="라벨이 밖에서 바뀌었다">옛그림</span>' : ''}
+      <span class="tjm">${v === 1 ? '✓' : v === 2 ? '!' : ''}</span>
+      <div class="tbar"><b>${f.d}</b><span>${f.c}</span>
+        <em title="녹조 화소 ${f.n.toLocaleString()}">${gPct(f.pa)}</em></div>
+      <div class="tact">
+        <button data-j="1" title="정상 (1)">정상</button>
+        <button data-j="2" title="문제 (2)">문제</button>
+        <button data-j="9" title="편집 화면에서 열기 (Enter)">열기</button>
+      </div></div>`;
+  }
+  wrap.innerHTML = h || '<div class="gempty">이 조건에 맞는 프레임이 없다.</div>';
+  if (!G.seenBound) {                    // 스크롤할 때마다 '본 것' 을 갱신 (한 번만 붙인다)
+    G.seenBound = 1;
+    wrap.addEventListener('scroll', gridSeenSoon, { passive: true });
+    addEventListener('resize', gridSeenSoon);
+  }
+
+  // 밖에서 라벨이 바뀐 프레임이 있으면 숨기지 말고 말한다 (조용한 옛그림 방지)
+  const sw = $('#gStale');
+  sw.classList.toggle('hidden', !G.stale);
+  if (G.stale) sw.innerHTML = `⚠ <b>${G.stale.toLocaleString()}장</b>의 썸네일이 지금 저장된 라벨보다 옛것이다` +
+    ` (이 앱 밖에서 라벨이 바뀌었다 — 옛 창·restore_labels.py·zip 반입).` +
+    ` 그 칸에는 <b>옛그림</b> 표시가 붙는다. 다시 만들려면:` +
+    ` <code>uv run python apps/algae_labeler/tools/make_review_index.py --workers 12</code>`;
+
+  $('#gPage').textContent = `${G.page + 1} / ${nPage} 페이지  ·  ${(a + 1).toLocaleString()}–${b.toLocaleString()} / ${G.view.length.toLocaleString()}`;
+  $('#gCount').textContent = `${G.view.length.toLocaleString()}장 표시  ·  전체 ${G.all.length.toLocaleString()}장`;
+  gridProg();
+  gridScrollCur();
+  gridMarkSeen();          // 지금 화면에 뜬 것을 즉시 '봤다' 로 기록
+}
+
+function gridProg() {
+  const tot = G.all.length || 1;
+  let ok = 0, bad = 0;
+  for (const k in G.judge) { if (G.judge[k] === 1) ok++; else if (G.judge[k] === 2) bad++; }
+  const done = ok + bad;
+  $('#gBar').style.width = (100 * ok / tot) + '%';
+  $('#gBarBad').style.width = (100 * bad / tot) + '%';
+  $('#gProg').innerHTML = `검수 <b>${done.toLocaleString()}</b> / ${tot.toLocaleString()}` +
+    ` (${(100 * done / tot).toFixed(1)}%)　·　정상 ${ok.toLocaleString()}　·　` +
+    `<i class="bad">문제 ${bad.toLocaleString()}</i>　·　남은 ${(tot - done).toLocaleString()}장`;
+}
+
+function gridScrollCur() {
+  const el = $('#gridWrap').querySelector('.tile.cur');
+  if (!el) return;
+  const w = $('#gridWrap'), top = el.offsetTop, bot = top + el.offsetHeight;
+  if (top < w.scrollTop) w.scrollTop = top - 8;
+  else if (bot > w.scrollTop + w.clientHeight) w.scrollTop = bot - w.clientHeight + 8;
+}
+
+function gridCols() {
+  const c = getComputedStyle($('#gridWrap')).gridTemplateColumns;
+  return Math.max(1, (c || '').split(' ').filter(s => s).length);
+}
+
+/* 커서 이동 — 페이지 경계를 넘으면 페이지도 같이 넘어간다 */
+function gridMove(d) {
+  if (!G.view.length) return;
+  const n = Math.min(Math.max(G.cur + d, 0), G.view.length - 1);
+  if (n === G.cur) return;
+  const oldPage = Math.floor(G.cur / G.per);
+  G.cur = n;
+  const p = Math.floor(n / G.per);
+  if (p !== oldPage) { G.page = p; return gridRender(); }
+  const w = $('#gridWrap');
+  w.querySelectorAll('.tile.cur').forEach(e => e.classList.remove('cur'));
+  const el = w.querySelector(`.tile[data-i="${n}"]`);
+  if (el) el.classList.add('cur');
+  gridScrollCur();
+}
+
+/* 판정 — 값 1정상 2문제 0지움. 서버 저장은 모아서(400ms) 보낸다. */
+function gridJudge(i, v, batch) {
+  const f = G.view[i];
+  if (!f) return;
+  const k = gKey(f), prev = G.judge[k] || 0;
+  if (prev === v) v = 0;                       // 같은 걸 또 누르면 판정 지움
+  if (prev === v) return;
+  if (!batch) G.undo.push([[k, prev]]);
+  else batch.push([k, prev]);
+  gridSet(k, v);
+}
+
+function gridSet(k, v) {
+  if (v) G.judge[k] = v; else delete G.judge[k];
+  G.pend[k] = v;
+  clearTimeout(G.tmr);
+  G.tmr = setTimeout(gFlush, 400);
+  const idx = G.view.findIndex(f => gKey(f) === k);
+  const el = $('#gridWrap').querySelector(`.tile[data-i="${idx}"]`);
+  if (el) {
+    el.classList.remove('j1', 'j2');
+    if (v) el.classList.add('j' + v);
+    el.querySelector('.tjm').textContent = v === 1 ? '✓' : v === 2 ? '!' : '';
+  }
+  gridProg();
+}
+
+/* 화면에 실제로 다 보인 적 있는 타일만 기록한다.
+
+   한 페이지는 120장인데 1920x1080 에서 완전히 보이는 것은 54장뿐이다(실측).
+   페이지 전체를 '정상' 으로 찍으면 **눈에 뜬 적 없는 66장이 검수 완료로 기록된다** —
+   전수 육안 검수라는 전제가 그 자리에서 깨진다. 그래서 본 것만 센다.
+
+   IntersectionObserver 로 만들었다가 위치 계산으로 바꿨다 — 창이 화면에 안 그려지는 상태
+   (원격·백그라운드 탭)에서는 관찰자 콜백이 아예 안 돌아 G.seen 이 영원히 비고,
+   그러면 Shift+Space 가 아무것도 못 한다. 직접 재면 그 조건에서도 정확하다. */
+function gridMarkSeen() {
+  const w = $('#gridWrap');
+  const wr = w.getBoundingClientRect();
+  for (const t of w.querySelectorAll('.tile')) {
+    const r = t.getBoundingClientRect();
+    if (r.top >= wr.top - 1 && r.bottom <= wr.bottom + 1) G.seen.add(t.dataset.k);
+  }
+}
+
+/* 스크롤 중에 매번 재면 무거우니 50ms 로 묶는다.
+   requestAnimationFrame 을 쓰면 안 된다 — 창이 화면에 안 그려질 때 콜백이 통째로 멈춰
+   스크롤해도 '봤다' 가 기록되지 않는다(실측: rAF 판은 스크롤 후에도 54 그대로). */
+function gridSeenSoon() {
+  if (G.seenTmr) return;
+  G.seenTmr = setTimeout(() => { G.seenTmr = 0; gridMarkSeen(); }, 50);
+}
+
+function gridPageOk() {
+  gridMarkSeen();          // ★ 누르는 그 순간의 화면을 먼저 반영한다.
+                           //   스크롤 이벤트에만 기대면 이벤트가 안 오는 환경에서
+                           //   '스크롤했는데도 안 본 것으로 남는' 반대 오류가 난다.
+  const a = G.page * G.per, b = Math.min(a + G.per, G.view.length);
+  const batch = [];
+  let unseen = 0;
+  for (let i = a; i < b; i++) {
+    const k = gKey(G.view[i]);
+    if (G.judge[k] || 0) continue;
+    if (!G.seen.has(k)) { unseen++; continue; }       // 아직 눈에 안 뜬 것은 건드리지 않는다
+    batch.push([k, 0]); gridSet(k, 1);
+  }
+  if (!batch.length) {
+    return toast(unseen ? `아직 화면에 안 뜬 ${unseen}장이 남았다 — 스크롤해서 보고 다시 누를 것`
+                        : '이 페이지는 이미 다 봤다');
+  }
+  G.undo.push(batch);
+  toast(`${batch.length}장 정상 표시` + (unseen ? ` · 안 본 ${unseen}장은 남겨뒀다` : ''));
+}
+
+function gridUndo() {
+  const b = G.undo.pop();
+  if (!b) return toast('되돌릴 판정이 없다');
+  for (const [k, v] of b) gridSet(k, v);
+  toast(`${b.length}건 되돌림`);
+}
+
+async function gFlush() {
+  const items = G.pend;
+  if (!Object.keys(items).length) return;
+  G.pend = {};
+  try {
+    const r = await fetch('/api/review/state',
+      { method: 'POST', body: JSON.stringify({ '판정': items }) });
+    if (!r.ok) throw 0;
+    // 서버가 200 으로 거절할 수 있다 (판정 파일이 깨져 덮어쓰기를 거부한 경우).
+    // 여기서 안 보면 "저장됐다" 고 믿고 8시간을 더 하게 된다.
+    const j = await r.json().catch(() => ({ ok: true }));
+    if (j.ok === false) { alert('판정이 저장되지 않았다\n\n' + (j.error || '')); throw 0; }
+  } catch {
+    // 실패한 것을 되돌려 넣고 **스스로 다시 시도한다**. 재시도 타이머가 없으면
+    // 마지막 판정이 실패했을 때 다음 조작이 있을 때까지 그대로 사라진다.
+    Object.assign(items, G.pend); G.pend = items;      // 나중 값이 이긴다
+    clearTimeout(G.tmr);
+    G.tmr = setTimeout(gFlush, 2000);
+    toast('판정 저장 실패 — 2초 뒤 다시 시도한다');
+  }
+}
+
+/* 저장 후 라벨이 바뀌면 그 칸 썸네일을 새 서명으로 갈아끼운다 (격자가 옛 그림을 안 보게) */
+function gridPatch(date, cid, q) {
+  if (!q) return;
+  const f = G.map[date + '/' + cid];
+  if (!f) return;
+  Object.assign(f, q);
+  const idx = G.view.indexOf(f);
+  const img = idx >= 0 && $('#gridWrap').querySelector(`.tile[data-i="${idx}"] img`);
+  if (img) img.src = `/api/review/thumb/${f.d}/${f.t}`;
+}
+
+function gridKey(e) {
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 'z') { e.preventDefault(); gridUndo(); }
+    return;
+  }
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (e.shiftKey) return gridPageOk();
+    gridJudge(G.cur, 1); return gridMove(1);
+  }
+  if (k === 'arrowright') { e.preventDefault(); return gridMove(1); }
+  if (k === 'arrowleft') { e.preventDefault(); return gridMove(-1); }
+  if (k === 'arrowdown') { e.preventDefault(); return gridMove(gridCols()); }
+  if (k === 'arrowup') { e.preventDefault(); return gridMove(-gridCols()); }
+  if (k === 'pagedown') { e.preventDefault(); G.page++; G.cur = Math.min(G.page * G.per, G.view.length - 1); return gridRender(); }
+  if (k === 'pageup') { e.preventDefault(); G.page--; G.cur = Math.max(G.page * G.per, 0); return gridRender(); }
+  if (k === 'home') { G.page = 0; G.cur = 0; return gridRender(); }
+  if (k === 'end') { G.cur = G.view.length - 1; G.page = Math.floor(G.cur / G.per); return gridRender(); }
+  if (k === 'enter') return gridOpen(G.cur);
+  if (k === '1') return gridJudge(G.cur, 1);
+  if (k === '2') return gridJudge(G.cur, 2);
+  if (k === '0') return gridJudge(G.cur, 0);
+  if (k === 'g' || k === 'escape') return closeGrid();
+  if (k === '?' || k === '/') $('#help').classList.toggle('hidden');
+}
+
+async function gridOpen(i) {
+  const f = G.view[i];
+  if (!f) return;
+  G.cur = i;
+  S.from = 'grid';
+  gFlush();
+  await openWork(f.d, f.c);
+}
+
+function bindGrid() {
+  const wrap = $('#gridWrap');
+  wrap.addEventListener('click', e => {
+    const tile = e.target.closest('.tile');
+    if (!tile) return;
+    const i = +tile.dataset.i;
+    G.cur = i;
+    wrap.querySelectorAll('.tile.cur').forEach(x => x.classList.remove('cur'));
+    tile.classList.add('cur');
+    const btn = e.target.closest('button[data-j]');
+    if (btn) {
+      const j = +btn.dataset.j;
+      return j === 9 ? gridOpen(i) : gridJudge(i, j);
+    }
+    gridJudge(i, 1);            // 그림을 그냥 누르면 = 정상 (대부분이 이 경우다)
+  });
+  wrap.addEventListener('dblclick', e => {
+    const tile = e.target.closest('.tile');
+    if (tile) gridOpen(+tile.dataset.i);
+  });
+
+  const keep = () => G.view.length ? gKey(G.view[G.cur]) : null;
+  const sel = (id, set) => $(id).addEventListener('change', e => {
+    const k = keep(); set(e.target.value); e.target.blur(); gridBuild(k);
+  });
+  sel('#gSort', v => G.sort = v);
+  sel('#gDate', v => G.date = v);
+  sel('#gFilt', v => G.filt = v);
+  sel('#gSize', v => G.size = +v);
+
+  $('#gPrev').onclick = () => { G.page--; G.cur = Math.max(G.page * G.per, 0); gridRender(); };
+  $('#gNext').onclick = () => { G.page++; G.cur = Math.min(G.page * G.per, G.view.length - 1); gridRender(); };
+  $('#gAllOk').onclick = gridPageOk;
+  $('#gUndo').onclick = gridUndo;
+  $('#gBack').onclick = closeGrid;
+  $('#gHelp').onclick = () => $('#help').classList.remove('hidden');
+  $('#cardReview').onclick = openGrid;
+}
+
+/* 촬영일 선택 화면의 검수 진행률 카드 */
+async function reviewCard() {
+  const ok = await loadReview();
+  if (!ok) {
+    $('#reviewSub').textContent = '색인이 없다 — make_review_index.py 를 먼저 돌릴 것';
+    $('#reviewChip').textContent = '준비 안 됨';
+    $('#cardReview').classList.add('off');
+    return;
+  }
+  let done = 0, bad = 0;
+  for (const k in G.judge) { done++; if (G.judge[k] === 2) bad++; }
+  const tot = G.all.length;
+  $('#reviewSub').innerHTML =
+    `${tot.toLocaleString()}장 중 <b>${done.toLocaleString()}</b>장 검수 · 문제 <b>${bad.toLocaleString()}</b>장 · 남은 ${(tot - done).toLocaleString()}장`;
+  $('#reviewBar').style.width = (100 * done / tot) + '%';
+  $('#reviewChip').textContent = `${(100 * done / tot).toFixed(1)}%`;
 }
 
 /* ══════════ 렌더 ══════════ */
@@ -549,6 +956,25 @@ function counts() {
   $('#cntYes').textContent = y.toLocaleString();
   $('#cntNo').textContent = n.toLocaleString();
   $('#cntIg').textContent = g.toLocaleString();
+  savedNote(y, g);
+}
+
+/* 위 숫자는 '화면 오버레이' 기준이라 디스크에 저장된 라벨과 다르다.
+   화면은 (7px 평균 NDCI > 임계) 만 보고, 저장 규칙(algae_rule.compute_label)은 거기에
+   ① 하위 임계 아래위 구간을 255(학습 제외)로 빼고 ② 조각정리(열기·400px 미만 제거)를 더 한다.
+   실측 차이: 20230907/0210 은 화면 제외 0.88% vs 저장 제외 71.19% (화소 일치율 29.4%).
+   격자는 저장된 라벨을 그리므로, 두 화면이 어긋나 보이면 저장된 쪽이 정답이다. */
+function savedNote(y, g) {
+  const el = $('#savedNote');
+  const f = G.map[S.date + '/' + (S.cap && S.cap.cid)];
+  if (!f) return el.classList.add('hidden');
+  const npx = S.cap.w * S.cap.h;
+  const 큰차이 = (Math.abs(f.g - g) + Math.abs(f.n - y)) / npx > 0.05;
+  el.classList.remove('hidden');
+  el.classList.toggle('warn', 큰차이);
+  el.innerHTML = `저장된 라벨(격자·학습이 쓰는 값): 녹조 <b>${f.n.toLocaleString()}</b>` +
+    ` · 제외 <b>${f.g.toLocaleString()}</b> (${(f.pi * 100).toFixed(1)}%)` +
+    (큰차이 ? '<br><b>위 숫자는 화면 오버레이 기준이라 저장값과 다르다</b> — 화면은 하위 임계 구간(255)과 조각정리를 반영하지 않는다. <b>저장된 쪽이 정답</b>이다.' : '');
 }
 async function save(silent) {
   if (!S.cap) return;
@@ -561,6 +987,10 @@ async function save(silent) {
   S.caps[S.idx].done = true;
   S.caps[S.idx].edited = c.edit.reduce((a, v) => a + (v > 0 ? 1 : 0), 0);
   markDirty(false); buildCapList();
+  gridPatch(S.date, c.cid, j.review);     // 격자 썸네일도 새 라벨로 갈아끼운다
+  // 방금 저장으로 G.map 이 갱신됐으니 '저장된 라벨' 안내도 다시 그린다.
+  // 안 그리면 저장 직후에 옛 숫자가 남아, 정답을 알려주는 패널이 거짓을 말한다.
+  savedNote(+j.counts.yes, +j.counts.ig);
   if (!silent) toast(`저장됨 · 녹조 ${(+j.counts.yes).toLocaleString()}`);
 }
 let tT;
@@ -639,8 +1069,11 @@ function buildUI() {
     $('#btnOrig').textContent = S.showOrig ? '라벨 보기' : '원본 보기';
     render();
   };
+  $('#btnGrid').onclick = openGrid;
   $('#btnBack').onclick = async () => {
     if (S.dirty) await save(true);
+    if (S.from === 'grid') return openGrid();          // 격자에서 왔으면 격자로 돌아간다
+    S.mode = 'picker';
     $('#work').classList.add('hidden'); $('#picker').classList.remove('hidden'); boot();
   };
   $('#btnHelp').onclick = () => $('#help').classList.remove('hidden');
@@ -650,6 +1083,13 @@ function buildUI() {
   const TOOLKEY = { h: 'hand', b: 'brush', l: 'lasso', p: 'poly', m: 'rect', k: 'fill' };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    // 격자는 같은 리스너 안에서 갈라낸다. 리스너를 따로 붙이면 ←→ 가 격자 이동과
+    // loadCap 양쪽에 걸려 두 번 발화한다.
+    if (S.mode === 'grid') return gridKey(e);
+    // G = 격자 (Ctrl/⌘ 가 눌렸으면 브라우저 단축키이므로 건드리지 않는다)
+    if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault(); return openGrid();
+    }
     if (e.key === ' ') { S.space = true; e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase();
@@ -674,7 +1114,20 @@ function buildUI() {
     if (e.key === ' ') S.space = false;
     if (e.key === '\\') { S.peek = false; render(); }
   });
-  addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => {
+    // 아직 안 보낸 판정이 있으면 창이 닫히기 전에 보낸다 (fetch 는 이 시점에 취소된다)
+    if (Object.keys(G.pend).length && navigator.sendBeacon)
+      navigator.sendBeacon('/api/review/state', JSON.stringify({ '판정': G.pend }));
+    if (S.dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+  bindGrid();
 }
 
-buildUI(); setBrush('yes'); setTool('brush'); boot();
+buildUI(); setBrush('yes'); setTool('brush');
+// 주소 끝에 #grid 를 붙이면 격자 검수로, #cap=<촬영일>/<cid> 면 그 프레임 편집 화면으로
+// 바로 들어간다 (바탕화면 바로가기·검수 보고서에서 특정 프레임 바로 열기).
+boot().then(() => {
+  if (location.hash === '#grid') return openGrid();
+  const m = location.hash.match(/^#cap=(\d+)\/(\w+)$/);
+  if (m) openWork(m[1], m[2]);
+});

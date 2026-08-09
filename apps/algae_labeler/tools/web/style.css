@@ -290,3 +290,103 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
 .slider .hint-inline{margin-left:auto;font-size:10px;color:var(--txt-3)}
 .mini{font-size:10.5px;line-height:1.75;color:var(--txt-3);margin-top:5px}
 .mini b{color:var(--txt-2)}
+
+/* ══════════════════════════════════════════════════════════════
+   격자 검수 — 5,200장 전수 육안
+   ══════════════════════════════════════════════════════════════ */
+
+/* 촬영일 선택 화면의 진입 카드 */
+.review-card{border-color:rgba(76,141,255,.3);
+  background:linear-gradient(180deg,rgba(76,141,255,.09),transparent),var(--panel)}
+.review-card.off{opacity:.55;cursor:default}
+.review-card .m b{color:var(--accent-hi)}
+.kbd-inline{margin-left:7px;font:700 9px/1 "SF Mono",Consolas,monospace;color:var(--txt-3);
+  padding:3px 6px;border-radius:4px;background:var(--elev);border:1px solid var(--line-2);
+  vertical-align:2px}
+
+#grid{display:flex;flex-direction:column}
+#grid .topbar{gap:10px;overflow:hidden}
+.gsel{display:flex;align-items:center;gap:6px;flex:none}
+.gsel > label{font-size:9px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;
+  color:var(--txt-3);white-space:nowrap}
+.gsel .select{height:28px;font-size:11px;padding:0 25px 0 9px;flex:none;width:auto;min-width:96px}
+
+/* 진행률 띠 */
+.gprog{flex:none;display:flex;align-items:center;gap:16px;padding:9px 16px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+.gbar{flex:1;height:6px;border-radius:3px;background:var(--elev-2);overflow:hidden;display:flex}
+.gbar i,.gbar b{display:block;height:100%;width:0;transition:width .18s var(--ease)}
+.gbar i{background:var(--algae)}
+.gbar b{background:var(--danger)}
+.gptxt{font:11px/1 "SF Mono",Consolas,ui-monospace,monospace;color:var(--txt-2);white-space:nowrap}
+.gptxt b{color:var(--accent-hi);font-weight:700}
+.gptxt i.bad{font-style:normal;color:#ff8a84;font-weight:700}
+
+/* 밖에서 라벨이 바뀐 프레임 경고 */
+.gstale{flex:none;padding:8px 16px;font-size:11.5px;line-height:1.7;color:#e7cf9a;
+  background:rgba(255,176,32,.10);border-bottom:1px solid rgba(255,176,32,.32)}
+.gstale b{color:var(--warn)}
+.gstale code{font:11px "SF Mono",Consolas,monospace;color:var(--txt);background:var(--elev);
+  border:1px solid var(--line-2);border-radius:4px;padding:1px 6px}
+.told{position:absolute;bottom:22px;left:5px;padding:2px 5px;border-radius:4px;pointer-events:none;
+  font:800 9px/1.25 inherit;background:rgba(255,176,32,.92);color:#231800}
+.tile.old{border-color:var(--warn)}
+
+/* 타일 격자 */
+/* 칸 너비를 --tw 로 고정한다(1fr 로 늘이면 그림이 늘어나 잘리거나 왜곡된다 —
+   C3 가장자리 축이 프레임 테두리를 보는 축이라 crop 은 특히 안 된다). */
+.grid-wrap{flex:1;min-height:0;overflow:auto;display:grid;align-content:start;
+  grid-template-columns:repeat(auto-fill,var(--tw,180px));justify-content:start;
+  gap:10px;padding:12px 14px;background:var(--canvas)}
+.gempty{grid-column:1/-1;padding:48px;text-align:center;color:var(--txt-3);font-size:12px}
+
+/* 높이를 px 로 확정한다. aspect-ratio 로 두면 격자 행이 4px(테두리만)로 무너진다 —
+   행 크기를 정하는 시점에는 절대배치된 <img> 가 0 으로 계산되고, 비율로 구한 높이(134px)는
+   그 뒤에 나와 칸끼리 겹친다 (Chrome 실측: 행 4px vs 칸 134.375px).
+   +4px = 테두리 2px×2 (box-sizing:border-box 라 높이에 포함된다). */
+.tile{position:relative;width:var(--tw,180px);
+  height:calc((var(--tw,180px) - 4px) * 132 / 180 + 4px);
+  border-radius:var(--r-sm);overflow:hidden;cursor:pointer;background:#000;
+  border:2px solid var(--line);transition:border-color .1s var(--ease)}
+.tile img{position:absolute;inset:0;display:block;width:100%;height:100%;
+  image-rendering:pixelated}         /* 셰이더의 점샘플과 같은 결로 확대된다 */
+.tile:hover{border-color:var(--line-2)}
+.tile.j1{border-color:rgba(60,241,92,.55)}
+.tile.j1 img{opacity:.42}            /* 본 것은 흐리게 — 남은 것이 눈에 띈다 */
+.tile.j2{border-color:var(--danger)}
+.tile.cur{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+
+.tbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:6px;
+  padding:10px 6px 4px;font:10px/1.3 "SF Mono",Consolas,ui-monospace,monospace;color:#e2e2ea;
+  background:linear-gradient(transparent,rgba(0,0,0,.85) 55%);pointer-events:none}
+.tbar b{font-weight:700}
+.tbar span{color:#a9a9b6}
+.tbar em{margin-left:auto;font-style:normal;font-weight:700;color:var(--algae)}
+
+.tax{position:absolute;top:5px;left:5px;padding:2px 5px;border-radius:4px;pointer-events:none;
+  font:800 9px/1.25 "SF Mono",Consolas,monospace;background:rgba(255,90,82,.88);color:#fff}
+.tax.C1,.tax.C4{background:rgba(255,176,32,.9);color:#231800}
+.tax.C5,.tax.C7{background:rgba(76,141,255,.9);color:#fff}
+.tjm{position:absolute;top:4px;right:5px;font:800 13px/1 inherit;pointer-events:none;
+  text-shadow:0 1px 3px #000;color:var(--algae)}
+.tile.j2 .tjm{color:#ff8a84}
+
+.tact{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+  display:none;justify-content:center;gap:5px}
+.tile:hover .tact{display:flex}
+.tact button{height:24px;padding:0 9px;border:1px solid rgba(255,255,255,.18);border-radius:5px;
+  background:rgba(12,12,16,.88);color:#e8e8ef;font:700 10px/1 inherit;cursor:pointer}
+.tact button:hover{background:var(--accent);border-color:transparent;color:#fff}
+.tact button[data-j="2"]:hover{background:var(--danger)}
+
+/* 저장된 라벨 수치 — 화면 오버레이와 다를 때 경고색 */
+.saved-note{margin-top:10px;padding:9px 11px;border-radius:var(--r-sm);
+  background:var(--panel-2);border:1px solid var(--line);color:var(--txt-2)}
+.saved-note b{color:var(--txt)}
+.saved-note.warn{background:rgba(255,176,32,.10);border-color:rgba(255,176,32,.32);color:#e7cf9a}
+.saved-note.warn b{color:var(--warn)}
+
+.gfoot{gap:10px}
+.gfoot .gpage{font:11px/1 "SF Mono",Consolas,ui-monospace,monospace;color:var(--txt-2)}
+.gfoot .ghint{font-size:11px;color:var(--txt-3)}
+.gfoot .ghint b{color:var(--txt-2);font-weight:700}
