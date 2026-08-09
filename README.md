@@ -93,6 +93,12 @@ RTX 5070 Ti Laptop(11.9GB, sm_120) 인식 · smp U-Net GPU 순전파 정상.
 > 모두 프로젝트 루트에서 실행. 데이터가 `data/` 에 있어야 동작한다.
 
 ```bash
+uv run python src/scripts/build_ortho.py --all --dry         # raw → 정사영상 계획 확인
+```
+```bash
+uv run python src/scripts/build_ortho.py --dates 20220819    # raw → 정사영상 1일 (16~31분)
+```
+```bash
 uv run python src/scripts/build_algae_dataset.py 20220812   # 학습용 타일 생성
 ```
 ```bash
