@@ -59,12 +59,21 @@ class AlgaeSet(Dataset):
         self.rows = [r for r in self.idx["frames"] if r["split"] == split]
         self.size, self.channels, self.pos_ratio, self.train = size, channels, pos_ratio, train
         self.hw = (h, w)
+        self.c_store = c        # 파일에 실제로 저장된 채널 수 (프레임=5 / 타일=7)
 
         # 미리 잰 프레임별 밴드 평균·표준편차. 있으면 **크롭 영역만** 읽는다.
         #   프레임 전체 10.6MB 를 읽어 512 크롭(2.6MB)만 쓰는 게 병목이었다.
         #   만들기 =  python src/scripts/make_dataset.py --stats
         sp = os.path.join(root, "stats.f32")
         self.stats = np.load(sp) if os.path.exists(sp) else None
+        if self.stats is None and self.idx.get("kind") == "tiles":
+            # 타일 데이터셋은 make_tiles.py 가 이미 **장면별**로 정규화해 놨고,
+            # stats.f32(평균0·표준편차1)로 여기서의 재표준화를 끄게 되어 있다.
+            # 그게 없으면 아래 느린 경로가 **타일별**로 다시 표준화해 장면 상대 정보를
+            # 조용히 지워버린다 — 오류 없이 틀린 학습이 되므로 여기서 막는다.
+            raise FileNotFoundError(
+                f"타일 데이터셋인데 stats.f32 가 없다: {sp}\n"
+                f"  make_tiles.py 로 다시 만들 것 (타일별 재표준화는 장면 상대 라벨과 어긋난다)")
         if self.stats is not None and self.stats.shape[0] != n:
             print(f"[경고] stats.f32 행수({self.stats.shape[0]}) != 프레임 수({n}) — 무시하고 전체를 읽는다")
             self.stats = None
@@ -116,9 +125,14 @@ class AlgaeSet(Dataset):
 
         xs = (x - mu) / sd                 # 밴드만 프레임별 표준화 (촬영일 드리프트 흡수)
 
-        if self.channels >= 6:
-            # NDCI 는 **원본 반사율**로 계산하고 표준화하지 않는다 (0 이 물리적 기준).
-            # 크롭에서 계산해도 화소별 연산이라 프레임 전체와 값이 같다.
+        if self.channels < self.c_store:
+            # 저장 채널이 더 많으면 앞에서부터 쓴다 (타일 7ch → 6ch/5ch 비교군)
+            xs = xs[:self.channels]
+        elif self.channels > self.c_store:
+            # 저장 채널이 모자라면 NDCI 를 즉석 계산해 채운다 (5밴드 프레임 데이터셋 경로).
+            # ★ 여기 x 는 **원본 반사율**이어야 한다. 타일 데이터셋(이미 정규화됨)에서는
+            #   c_store=7 이라 이 가지로 들어오지 않는다.
+            # NDCI 는 표준화하지 않는다 (0 이 물리적 기준).
             red, rededge = x[2], x[3]
             den = rededge + red
             ndci = np.zeros_like(den)
@@ -189,7 +203,9 @@ def main():
     ap.add_argument("--data", required=True, help="make_dataset.py 가 만든 폴더")
     ap.add_argument("--out", default="runs")
     ap.add_argument("--name", default="base_6ch")
-    ap.add_argument("--channels", type=int, default=6, choices=[5, 6])
+    ap.add_argument("--channels", type=int, default=6,
+                    help="프레임 데이터셋(저장 5ch) = 5 또는 6(+NDCI) · "
+                         "타일 데이터셋(저장 7ch) = 7(5밴드+NDCI+NDWI) / 6 / 5")
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--bs", type=int, default=16, help="A10 24GB 기준 16~32")
     ap.add_argument("--lr", type=float, default=3e-4)
@@ -213,7 +229,9 @@ def main():
     print(f"데이터  {a.data}")
     print(f"        train {len(tr):,} · val {len(va):,} 프레임")
     print(f"        train {len(sp['train'])}일 · val {sp['val']} · test {sp['test']} (test 는 열지 않는다)")
-    print(f"입력    {a.channels}채널 " + ("(5밴드 + NDCI)" if a.channels == 6 else "(5밴드만)"))
+    names = tr.idx.get("channels")          # 타일 데이터셋은 채널 이름을 index.json 에 적어둔다
+    print(f"입력    {a.channels}채널 " + (str(names[:a.channels]) if names else
+          ("(5밴드 + NDCI)" if a.channels == 6 else "(5밴드만)")))
     print(f"장치    {dev} " + (torch.cuda.get_device_name(0) if dev.type == "cuda" else ""))
 
     import segmentation_models_pytorch as smp
