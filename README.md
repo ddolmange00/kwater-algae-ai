@@ -86,6 +86,23 @@ python v1/tools/mosaic.py 20221013 --out ./mosaic --cell 1.0
 
 검증: `v1/tools/mosaic_check.py`(수치) · `v1/tools/mosaic_fig.py`(외주와 시각 비교)
 
+## 분포도 (발표용 지도)
+
+녹조만 흰 배경에 떠 있으면 "어디인지"가 안 읽힌다. 같은 격자의 RGB 정사영상을 회색조로
+배경에 깔면 호안선·마을·도로가 함께 보인다.
+
+```bash
+python v1/tools/sfm.py 20221013 --stage render --source rgb   # 배경이 먼저 필요
+python v1/tools/make_map.py 20221013                          # 연속 컬러바
+python v1/tools/make_map.py 20221013 --classes                # 등급 범례 + 면적표
+```
+
+출력: `map_<source>.png` (범례·축척·방위·위경도 눈금) · `map_<source>_rgb.tif`
+(지오레퍼런싱 8bit RGB — QGIS·웹지도에 그대로 얹힌다)
+
+> 색 규칙: 배경은 회색조(색이 있으면 = 데이터), 연속 자료는 **단일 색상 램프**.
+> 무지개(turbo/jet)는 밝기가 단조롭지 않아 크기 비교가 깨지므로 쓰지 않는다.
+
 ## 환경
 
 ```bash

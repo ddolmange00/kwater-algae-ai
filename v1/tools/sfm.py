@@ -595,7 +595,7 @@ def write_wgs84(path, arr, x0, y_top, cell, cellsize_deg=None):
     lon = lon0_ + (np.arange(Wo) + .5) * cellsize_deg
     lat = lat1 - (np.arange(Ho) + .5) * dlat
     LO, LA = np.meshgrid(lon, lat)
-    E, N = M.utm52n_np(LA, LO) if hasattr(M, "utm52n_np") else _utm_np(LA, LO)
+    E, N = M.utm52n_np(LA, LO)
     gx = ((E - x0) / cell).astype(np.int32)
     gy = ((y_top - N) / cell).astype(np.int32)
     ok = (gx >= 0) & (gx < Wg) & (gy >= 0) & (gy < Hg)
@@ -615,22 +615,6 @@ def write_wgs84(path, arr, x0, y_top, cell, cellsize_deg=None):
     print(f"[저장] {path}  {out.shape}  (EPSG:4326, {cellsize_deg*3600:.3f}\" ≈ {cell} m)")
 
 
-def _utm_np(lat, lon):
-    a, f = 6378137.0, 1 / 298.257223563
-    e2, n = f * (2 - f), f / (2 - f)
-    k0, lon0 = 0.9996, math.radians(129.0)
-    A = a / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64)
-    al = [n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16,
-          13 * n ** 2 / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240]
-    ph, la = np.radians(lat), np.radians(lon)
-    t = np.sinh(np.arctanh(np.sin(ph)) - math.sqrt(e2) * np.arctanh(math.sqrt(e2) * np.sin(ph)))
-    xi = np.arctan(t / np.cos(la - lon0))
-    eta = np.arctanh(np.sin(la - lon0) / np.sqrt(1 + t * t))
-    E = 500000 + k0 * A * (eta + sum(al[j] * np.cos(2 * (j + 1) * xi) *
-                                     np.sinh(2 * (j + 1) * eta) for j in range(3)))
-    N = k0 * A * (xi + sum(al[j] * np.sin(2 * (j + 1) * xi) *
-                           np.cosh(2 * (j + 1) * eta) for j in range(3)))
-    return E, N
 
 
 # ══════════════════════════════════════════════════════════════════════
