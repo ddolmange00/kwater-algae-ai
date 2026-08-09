@@ -25,6 +25,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -44,17 +45,25 @@ PROBE_FRAMES = 5          # 촬영일당 임계 역산에 쓸 프레임 수 (많
 
 
 def folder_to_date(root_name, rel):
-    """공유 zip 의 폴더 이름 → 촬영일 8자리."""
+    """공유 zip 의 폴더 이름 → 촬영일 8자리.
+
+    실제로 들어온 형태 (사람마다 다르다):
+        2022/0812             → 20220812   (원본 배포본: 연도/월일 2단계)
+        20220831              → 20220831   (그대로)
+        20220920_label        → 20220920   (뒤에 접미사가 붙은 것)
+        20920 / 30904         → 20220920 / 20230904   ('연도 끝자리 + 월일')
+    """
     parts = [p for p in rel.replace("\\", "/").split("/") if p and p != "."]
     if not parts:
         return None
-    if len(parts) == 2 and len(parts[0]) == 4:        # 원본_...: 2022/0812
+    if len(parts) == 2 and len(parts[0]) == 4 and parts[0].isdigit():   # 2022/0812
         return parts[0] + parts[1]
     name = parts[-1]
-    if len(name) == 5 and name.isdigit():             # 수정_...: 20920 / 30904
+    m = re.search(r"(20[12]\d[01]\d[0-3]\d)", name)     # 20220920_label 등
+    if m:
+        return m.group(1)
+    if len(name) == 5 and name.isdigit():               # 20920 / 30904
         return "202" + name[0] + name[1:]
-    if len(name) == 8 and name.isdigit():             # 이미 8자리면 그대로
-        return name
     return None
 
 
