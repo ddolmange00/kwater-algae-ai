@@ -66,6 +66,46 @@ def collect(stride):
     return items
 
 
+def build_stats(out):
+    """프레임별 밴드 평균·표준편차를 미리 재서 stats.f32 로 저장한다.
+
+    왜 필요한가 (실측)
+    -----------------
+    학습은 512 크롭 한 장만 쓰는데, 표준화 통계를 내려고 **프레임 전체(10.6MB)** 를 읽고 있었다.
+    쓰는 건 2.6MB 뿐이라 4배를 버린다. 실제로 이게 병목이었다 —
+    같은 40스텝이 GPU 만 돌리면 10초, 실제 데이터로는 70초.
+
+    통계를 미리 재두면 학습 때 **크롭 영역만** 읽으면 된다.
+    유효화소(라벨 != 255) 기준으로 재야 학습 때와 같은 값이 나온다.
+    """
+    px, py = os.path.join(out, "x.f16"), os.path.join(out, "y.u8")
+    for p in (px, py):
+        if not os.path.exists(p):
+            print(f"[중단] 없다: {p}")
+            sys.exit(1)
+    x = np.load(px, mmap_mode="r")
+    y = np.load(py, mmap_mode="r")
+    n, C_, H_, W_ = x.shape
+    st = np.zeros((n, C_, 2), np.float32)
+    t0 = time.time()
+    for i in range(n):                       # 순차 접근 — 무작위보다 훨씬 빠르다
+        v = np.asarray(y[i]) != 255
+        f = np.asarray(x[i], dtype=np.float32)
+        if not v.any():
+            v = np.ones((H_, W_), bool)
+        b = f[:, v]
+        st[i, :, 0] = b.mean(1)
+        st[i, :, 1] = b.std(1)
+        if (i + 1) % 400 == 0 or i + 1 == n:
+            el = time.time() - t0
+            print(f"  [{i+1:>5}/{n}] {el:6.0f}s  (남은 시간 약 {el/(i+1)*(n-i-1):.0f}s)", flush=True)
+    sp = os.path.join(out, "stats.f32")
+    np.save(sp, st)
+    if not os.path.exists(sp) and os.path.exists(sp + ".npy"):
+        os.replace(sp + ".npy", sp)          # np.save 가 붙이는 확장자를 떼어 이름을 고정
+    print(f"\n[완료] {time.time()-t0:.0f}s · stats.f32 {os.path.getsize(sp)/1e6:.1f} MB  (n={n})")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=OUT_DEFAULT)
@@ -73,8 +113,13 @@ def main():
                     help="촬영일 안에서 N장마다 1장. 1 = 전부 (서버 스토리지 1TB 라 솎을 이유가 없다)")
     ap.add_argument("--labels-only", action="store_true",
                     help="y.u8 만 다시 만든다 (라벨 임계가 바뀌었을 때)")
+    ap.add_argument("--stats", action="store_true",
+                    help="stats.f32 만 만든다 (프레임별 밴드 평균·표준편차 — 학습 로딩 가속용)")
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
+
+    if a.stats:
+        return build_stats(a.out)
 
     items = collect(a.stride)
     n = len(items)

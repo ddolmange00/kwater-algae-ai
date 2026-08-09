@@ -51,11 +51,29 @@ class AlgaeSet(Dataset):
     def __init__(self, root, split, size=512, channels=6, pos_ratio=0.5, train=True):
         self.idx = json.load(open(os.path.join(root, "index.json"), encoding="utf-8"))
         n, c, h, w = (self.idx["shape"][k] for k in ("n", "c", "h", "w"))
-        self.x = np.load(os.path.join(root, "x.f16"), mmap_mode="r")
-        self.y = np.load(os.path.join(root, "y.u8"), mmap_mode="r")
+        self.root = root
+        # memmap 은 여기서 열지 않는다. Windows 의 DataLoader 는 워커를 spawn 으로 띄우면서
+        # Dataset 을 pickle 하는데, 열린 memmap 은 pickle 이 안 돼 OSError(22) 로 죽는다.
+        # (Linux 는 fork 라 문제가 안 드러난다 — 서버에서만 되고 로컬에서 안 되는 함정)
+        self.x = self.y = None
         self.rows = [r for r in self.idx["frames"] if r["split"] == split]
         self.size, self.channels, self.pos_ratio, self.train = size, channels, pos_ratio, train
         self.hw = (h, w)
+
+        # 미리 잰 프레임별 밴드 평균·표준편차. 있으면 **크롭 영역만** 읽는다.
+        #   프레임 전체 10.6MB 를 읽어 512 크롭(2.6MB)만 쓰는 게 병목이었다.
+        #   만들기 =  python src/scripts/make_dataset.py --stats
+        sp = os.path.join(root, "stats.f32")
+        self.stats = np.load(sp) if os.path.exists(sp) else None
+        if self.stats is not None and self.stats.shape[0] != n:
+            print(f"[경고] stats.f32 행수({self.stats.shape[0]}) != 프레임 수({n}) — 무시하고 전체를 읽는다")
+            self.stats = None
+
+    def _open(self):
+        """워커 프로세스 안에서 처음 쓸 때 연다."""
+        if self.x is None:
+            self.x = np.load(os.path.join(self.root, "x.f16"), mmap_mode="r")
+            self.y = np.load(os.path.join(self.root, "y.u8"), mmap_mode="r")
 
     def __len__(self):
         return len(self.rows)
@@ -74,23 +92,33 @@ class AlgaeSet(Dataset):
         return max((H - s) // 2, 0), max((W - s) // 2, 0)      # 검증은 항상 중앙
 
     def __getitem__(self, i):
+        self._open()
         r = self.rows[i]
         j = r["i"]
-        x = np.asarray(self.x[j], dtype=np.float32)            # (5,H,W)
-        y = np.asarray(self.y[j])
+        y = np.asarray(self.y[j])          # 라벨은 1MB 라 통째로 읽어도 싸다 (양성 위치 탐색에 필요)
+        y0, x0 = self._box(y)
+        s = self.size
 
-        # 유효 화소 = 라벨이 255 가 아닌 곳 (255 는 무효·제외를 모두 포함한다)
-        v = y != IGNORE
-        if not v.any():
-            v = np.ones_like(y, bool)
+        if self.stats is not None:
+            # 빠른 길 — 크롭 영역만 디스크에서 읽는다 (10.6MB → 2.6MB)
+            x = np.asarray(self.x[j, :, y0:y0 + s, x0:x0 + s], dtype=np.float32)
+            mu = self.stats[j, :, 0][:, None, None]
+            sd = self.stats[j, :, 1][:, None, None] + 1e-6
+        else:
+            # 느린 길 — stats.f32 가 없으면 예전처럼 전체를 읽어 그 자리에서 잰다
+            xf = np.asarray(self.x[j], dtype=np.float32)
+            v = y != IGNORE
+            if not v.any():
+                v = np.ones_like(y, bool)
+            mu = xf[:, v].mean(1)[:, None, None]
+            sd = xf[:, v].std(1)[:, None, None] + 1e-6
+            x = xf[:, y0:y0 + s, x0:x0 + s]
 
-        # 밴드만 프레임별 표준화. 촬영일 드리프트를 여기서 흡수한다.
-        mu = x[:, v].mean(1)[:, None, None]
-        sd = x[:, v].std(1)[:, None, None] + 1e-6
-        xs = (x - mu) / sd
+        xs = (x - mu) / sd                 # 밴드만 프레임별 표준화 (촬영일 드리프트 흡수)
 
         if self.channels >= 6:
-            # NDCI 는 원본 반사율로 계산하고 **표준화하지 않는다** (0 이 물리적 기준)
+            # NDCI 는 **원본 반사율**로 계산하고 표준화하지 않는다 (0 이 물리적 기준).
+            # 크롭에서 계산해도 화소별 연산이라 프레임 전체와 값이 같다.
             red, rededge = x[2], x[3]
             den = rededge + red
             ndci = np.zeros_like(den)
@@ -98,9 +126,7 @@ class AlgaeSet(Dataset):
             ndci[m] = (rededge[m] - red[m]) / den[m]
             xs = np.concatenate([xs, np.clip(ndci, -1, 1)[None]], 0)
 
-        y0, x0 = self._box(y)
-        s = self.size
-        xc, yc = xs[:, y0:y0 + s, x0:x0 + s], y[y0:y0 + s, x0:x0 + s]
+        xc, yc = xs, y[y0:y0 + s, x0:x0 + s]
         if xc.shape[1] != s or xc.shape[2] != s:
             ph, pw = s - xc.shape[1], s - xc.shape[2]
             xc = np.pad(xc, ((0, 0), (0, ph), (0, pw)))
