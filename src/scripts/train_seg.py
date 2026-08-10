@@ -83,7 +83,18 @@ class AlgaeSet(Dataset):
                 f"타일 데이터셋인데 stats.f32 가 없다: {sp}\n"
                 f"  make_tiles.py 로 다시 만들 것 (타일별 재표준화는 장면 상대 라벨과 어긋난다)")
         if self.stats is not None and self.stats.shape[0] != n:
-            print(f"[경고] stats.f32 행수({self.stats.shape[0]}) != 프레임 수({n}) — 무시하고 전체를 읽는다")
+            msg = (f"stats.f32 행수({self.stats.shape[0]}) != 프레임 수({n}) — "
+                   f"낡은 파일이다: {sp}")
+            if self.idx.get("kind") == "tiles":
+                # ★ 타일에서는 치명적이다. stats 를 버리고 넘어가면 느린 경로가
+                #   **타일별로 다시 표준화**해 장면 상대 정보를 지운다.
+                #   실제로 그렇게 학습된 모델이 추론에서 무너졌다(2026-08-10):
+                #   저장값 p50 +0.45·표준 0.42 → 모델이 본 값 p50 −1.10·표준 4.64.
+                #   경고만 찍고 통과시켰던 게 원인이라 여기서 **중단**한다.
+                raise RuntimeError(
+                    msg + "\n  타일 데이터셋은 장면별 정규화가 이미 끝나 있어 재표준화하면 안 된다.\n"
+                          "  make_tiles.py 를 --force 로 다시 돌려 stats.f32 를 맞출 것.")
+            print(f"[경고] {msg} — 무시하고 전체를 읽는다")
             self.stats = None
 
     def _open(self):
