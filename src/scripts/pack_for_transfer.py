@@ -25,9 +25,16 @@ import time
 PROJ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT = os.path.join(PROJ, "data", "06_dataset", "algae_v1")
 
-GZ_TARGETS = ["y.u8"]                              # gzip 해서 보낼 것
+# gzip 해서 보낼 것 — 라벨은 값이 0/1/255 셋뿐이라 1.9% 로 줄어든다.
+# 임계 4벌(y_p95/p90/p85/p80.u8)도 자동으로 잡는다: 각 5.5GB → 105MB.
+# **x.f16 55GB 는 4벌이 공유하므로 한 번만 보내면 된다.**
+def gz_targets(d):
+    return sorted(f for f in os.listdir(d)
+                  if f.startswith("y") and f.endswith(".u8")) if os.path.isdir(d) else ["y.u8"]
+
 # 그대로 보낼 것 (없으면 건너뜀). stats.f32 를 빼면 학습이 느린 경로로 돈다 (실측 2배).
-RAW_TARGETS = ["x.f16", "index.json", "stats.f32", "hf_cache.zip"]
+RAW_TARGETS = ["x.f16", "index.json", "stats.f32", "variants.json",
+               "threshold_variants.json", "hf_cache.zip"]
 CHECKFILE = "MANIFEST.json"
 WEIGHTS_ZIP = "hf_cache.zip"
 
@@ -94,12 +101,10 @@ def main():
 
     if a.unpack:
         print(f"[복원] {d}")
-        for t in GZ_TARGETS:
-            src = os.path.join(d, t + ".gz")
-            if not os.path.exists(src):
-                print(f"  [없음] {t}.gz — 건너뜀")
-                continue
-            gunz(src, os.path.join(d, t))
+        # 복원은 **받은 .gz 를 기준**으로 한다 (보낸 쪽 목록을 모르므로)
+        for f in sorted(os.listdir(d)):
+            if f.startswith("y") and f.endswith(".u8.gz"):
+                gunz(os.path.join(d, f), os.path.join(d, f[:-3]))
         zp = os.path.join(d, WEIGHTS_ZIP)
         if os.path.exists(zp):
             home = os.path.join(d, "hf_home")
@@ -131,7 +136,8 @@ def main():
 
     # ── 보내는 쪽: 압축 + 검사표 ──────────────────────────────────────────
     print(f"[준비] {d}")
-    for t in GZ_TARGETS:
+    targets = gz_targets(d)          # y.u8 + 임계 4벌(y_p*.u8) 자동 수집
+    for t in targets:
         src = os.path.join(d, t)
         if os.path.exists(src):
             gz(src, src + ".gz")
@@ -159,7 +165,7 @@ def main():
                   "--pretrained none 으로만 학습 가능하다")
 
     files, tot = {}, 0
-    for name in [t + ".gz" for t in GZ_TARGETS] + RAW_TARGETS:
+    for name in [t + ".gz" for t in targets] + RAW_TARGETS:
         p = os.path.join(d, name)
         if not os.path.exists(p):
             continue
