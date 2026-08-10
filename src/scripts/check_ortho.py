@@ -118,14 +118,18 @@ def main():
         r = j["raster"]
         w, h = r["width"], r["height"]
         ar = max(w, h) / min(w, h)
-        rec = j["sfm"]["reconstructed_ratio"]
+        # 재구성률·소요시간은 **없을 수 있다** — 수동으로 만든 산출물은 ODM 로그가 없어
+        # 매니페스트에 null 로 들어간다. 없는 것을 0 으로 읽어 "실패" 로 만들면 안 된다.
+        rec = j.get("sfm", {}).get("reconstructed_ratio")
+        el = (j.get("elapsed_sec") or {}).get("total")
         why = []
         if ar > AR_MAX:
             why.append(f"종횡비 {ar:.2f}")
-        if rec < REC_MIN:
+        if rec is not None and rec < REC_MIN:
             why.append(f"재구성 {rec:.1%}")
-        line = (f'{d:<10}{w:>7}x{h:<6}{ar:>7.2f}{rec:>8.1%}'
-                f'{r["valid_km2"]:>7.2f}{j["elapsed_sec"]["total"]/60:>6.1f}')
+        line = (f'{d:<10}{w:>7}x{h:<6}{ar:>7.2f}'
+                f'{(f"{rec:.1%}" if rec is not None else "—"):>8}'
+                f'{r["valid_km2"]:>7.2f}{(f"{el/60:.1f}" if el else "—"):>6}')
         if a.align:
             g = align_iou(d)
             if g is None:
