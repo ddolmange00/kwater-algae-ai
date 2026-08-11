@@ -111,6 +111,49 @@ ODM_ARGS = [
 # 옵션이 바뀌면 이 문자열도 바뀌므로, 예전 옵션으로 만든 tif 를 구분할 수 있다.
 RECIPE = "odm_camera_fastortho_crop0_v1"
 
+# ── 레시피 실험 (환경변수) ────────────────────────────────────────────────
+# 수면에서 정사영상이 뭉개지는 문제(반변동도 실측: 0.5m 이웃상관이 All.tif 의 2배)를
+# 옵션을 바꿔가며 비교하기 위한 통로다. 산출물 이름이 달라져 **운영본을 덮지 않는다.**
+#
+#     ODM_VARIANT=cutline \
+#     ODM_ARGS_OVERRIDE="--radiometric-calibration camera --fast-orthophoto --crop 0 --orthophoto-cutline" \
+#     uv run python src/scripts/build_ortho.py --dates 20220916
+#         → data/03_derived/ortho_odm/20220916_cutline.tif
+#
+# 아무것도 안 주면 TAG="odm" 이라 기존 동작과 **바이트 단위로 동일**하다.
+TAG = os.environ.get("ODM_VARIANT", "odm").strip() or "odm"
+_override = os.environ.get("ODM_ARGS_OVERRIDE", "").strip()
+if _override:
+    ODM_ARGS = ["--project-path", "/datasets"] + _override.split()
+    RECIPE = f"odm_variant_{TAG}"
+
+# ── 자세 전용 모드 (--pose-only) ───────────────────────────────────────────
+# 우리 파이프라인이 ODM 에서 실제로 쓰는 것은 **SfM 자세뿐**이다.
+# 메쉬·텍스처·DEM·직교보정은 `make_ortho.py` 가 평면 투영으로 대신한다.
+#   → `--end-with opensfm` 으로 그 뒤 단계를 통째로 건너뛴다.
+#   → 산출은 정사영상이 아니라 `data/03_derived/pose/<촬영일>.json` (규격 A) 이다.
+POSE_ARGS = ["--project-path", "/datasets", "--radiometric-calibration", "camera",
+             "--end-with", "opensfm"]
+POSE_RECIPE = "odm_pose_v1"
+POSE_DIR = os.path.join(PROJ, "data", "03_derived", "pose")
+
+# ── 자세 속도 조절 (환경변수) ──────────────────────────────────────────────
+# 실측: `--end-with opensfm` 으로 뒤 단계를 다 잘라도 23.7분이었다(20230914, 265캡처).
+#       메쉬·텍스처·직교보정은 원래 싼 단계이고 **SfM 자체가 병목**이다.
+#       → 줄이려면 SfM 을 손대는 수밖에 없다.
+#
+#   POSE_PRIMARY_ONLY=1   주밴드(Green, `_2`)만 스테이징한다. 이미지가 1/5 로 줄고,
+#                         ODM 의 밴드정합(ECC) 단계가 통째로 사라진다.
+#                         ⚠ 우리는 Green 자세만 쓰고(나머지는 XMP RigRelatives 로 유도),
+#                           밴드정합은 preprocess.py 가 이미 했으므로 잃는 것이 없다.
+#   POSE_QUALITY=medium   `--feature-quality`. 목표 격자가 9.2m 라 cm 급 정확도가 필요 없다.
+#                         ⚠ 낮추면 재구성 실패 위험 — 재구성률·GPS잔차를 보고 정할 것.
+POSE_PRIMARY_ONLY = os.environ.get("POSE_PRIMARY_ONLY", "").strip() in ("1", "true", "yes")
+POSE_QUALITY = os.environ.get("POSE_QUALITY", "").strip()
+if POSE_QUALITY:
+    POSE_ARGS = POSE_ARGS + ["--feature-quality", POSE_QUALITY]
+POSE_PRIMARY_SUFFIX = 2                     # Green — ODM 이 SfM 을 푸는 밴드
+
 
 # ══════════════════════════════════════════════════════════════════════
 # 1. 프레임 수집 — 촬영일이 다른 잔여 프레임 제외
@@ -277,14 +320,14 @@ def unstage(paths, images_dir: str) -> int:
 # ══════════════════════════════════════════════════════════════════════
 # 3. ODM 실행
 # ══════════════════════════════════════════════════════════════════════
-def run_odm(project_dir: str, log_path: str) -> int:
+def _run_odm_args(project_dir: str, log_path: str, args: list) -> int:
     """Docker로 ODM을 돌리고 로그를 파일에 남기면서 진행 단계를 화면에 찍는다.
 
     `-v <project_dir>:/datasets/code` 로 마운트하므로 컨테이너 안에서 프로젝트 이름은
     `code` 가 된다(`--project-path /datasets` 와 짝).
     """
     host = project_dir.replace("\\", "/")
-    cmd = ["docker", "run", "--rm", "-v", f"{host}:/datasets/code", ODM_IMAGE] + ODM_ARGS
+    cmd = ["docker", "run", "--rm", "-v", f"{host}:/datasets/code", ODM_IMAGE] + args
     print("    $ " + " ".join(cmd))
 
     t0 = time.time()
@@ -377,7 +420,7 @@ def describe_tif(path: str) -> dict:
 
 
 def manifest_path(date: str) -> str:
-    return os.path.join(OUT_DIR, f"{date}_odm.json")
+    return os.path.join(OUT_DIR, f"{date}_{TAG}.json")
 
 
 def is_done(date: str) -> bool:
@@ -387,7 +430,7 @@ def is_done(date: str) -> bool:
     피복 66% 짜리 tif 가 같은 이름으로 남아 있으면 조용히 건너뛰게 된다.
     **현재 RECIPE + 현재 ODM_ARGS 로 만들었다는 매니페스트가 같이 있어야** 완료로 본다.
     """
-    tif = os.path.join(OUT_DIR, f"{date}_odm.tif")
+    tif = os.path.join(OUT_DIR, f"{date}_{TAG}.tif")
     man = manifest_path(date)
     if not (os.path.isfile(tif) and os.path.isfile(man)):
         return False
@@ -404,11 +447,138 @@ def is_done(date: str) -> bool:
 # ══════════════════════════════════════════════════════════════════════
 # 5. 촬영일 1개 처리
 # ══════════════════════════════════════════════════════════════════════
+def _rodrigues(rv):
+    import numpy as np
+    rv = np.asarray(rv, float)
+    th = float(np.linalg.norm(rv))
+    if th < 1e-12:
+        return np.eye(3)
+    k = rv / th
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * (K @ K)
+
+
+def extract_pose(project_dir: str, date: str) -> dict:
+    """opensfm/reconstruction.json → 규격 A (data/03_derived/pose/<촬영일>.json).
+
+    같이 저장하는 것
+      · 카메라 내부표정(원근 모델)
+      · 캡처별 회전행렬 R(world→cam)·카메라중심 C  — 로드리게스를 미리 풀어 둔다
+      · reference_lla (국소 ENU 원점)
+      · **z_hint** = 점군 z 분위수 → `make_ortho.py` 가 수면 탐색 범위를 자동으로 잡는 데 쓴다
+        (수위가 촬영일마다 다르므로 범위를 고정하면 다른 날짜에서 빗나간다)
+      · gps_residual = |C − GPS| 분위수 → 자세 품질 판정
+    """
+    import numpy as np
+
+    rp = os.path.join(project_dir, "opensfm", "reconstruction.json")
+    if not os.path.isfile(rp):
+        raise RuntimeError(f"SfM 산출이 없다: {rp}")
+    with open(rp, encoding="utf-8") as f:
+        rec = json.load(f)[0]
+    cam = list(rec["cameras"].values())[0]
+
+    shots, resid, cz = {}, [], []
+    for name, s in rec["shots"].items():
+        R = _rodrigues(s["rotation"])
+        C = -R.T @ np.asarray(s["translation"], float)
+        shots[name] = {"R": [[float(v) for v in row] for row in R],
+                       "C": [float(v) for v in C]}
+        cz.append(float(C[2]))
+        g = s.get("gps_position")
+        if g:
+            resid.append(float(np.linalg.norm(C - np.asarray(g, float))))
+    pts = rec.get("points") or {}
+    pz = np.array([v["coordinates"][2] for v in pts.values()], float) if pts else np.array([])
+
+    q = lambda a, p: (round(float(np.percentile(a, p)), 2) if a.size else None)
+    out = {
+        "date": date, "recipe": POSE_RECIPE,
+        "created_at": _dt.datetime.now().isoformat(timespec="seconds"),
+        "camera": {k: cam[k] for k in ("projection_type", "width", "height",
+                                       "focal", "k1", "k2") if k in cam},
+        "reference_lla": rec["reference_lla"],
+        "shots": shots,
+        "n_shots": len(shots),
+        "camera_z": {"p5": q(np.array(cz), 5), "median": q(np.array(cz), 50),
+                     "p95": q(np.array(cz), 95)},
+        # 수면 탐색 범위 힌트 — 점군 하위 분위수가 수면·저지대에 가깝다
+        "z_hint": {"p1": q(pz, 1), "p5": q(pz, 5), "p25": q(pz, 25), "p50": q(pz, 50),
+                   "n_points": int(pz.size)},
+        "gps_residual_m": {"median": q(np.array(resid), 50), "p90": q(np.array(resid), 90),
+                           "max": q(np.array(resid), 100)} if resid else None,
+    }
+    return out
+
+
+def build_pose_only(date: str, keep_work: bool = False) -> dict:
+    """raw 촬영일 → SfM 자세만 (규격 S0). 정사영상은 make_ortho.py 가 만든다."""
+    t_all = time.time()
+    project_dir = os.path.join(WORK_ROOT, date)
+    images_dir = os.path.join(project_dir, "images")
+
+    print(f"  [1/4] 프레임 수집·검사 …")
+    paths, dropped, fstats = collect_frames(date)
+    print(f"        캡처 {fstats['captures_found']} 중 사용 {fstats['captures_used']}"
+          f" (프레임 {fstats['frames_used']}장)")
+    if fstats["captures_used"] < 20:
+        raise RuntimeError(f"유효 캡처가 {fstats['captures_used']}개뿐 — 중단")
+
+    if os.path.isdir(project_dir):
+        shutil.rmtree(project_dir, ignore_errors=True)
+    use = paths
+    if POSE_PRIMARY_ONLY:
+        use = [p for p in paths
+               if re.search(rf"_{POSE_PRIMARY_SUFFIX}\.tif$", os.path.basename(p), re.I)]
+        print(f"  [2/4] 스테이징 — **주밴드만** (POSE_PRIMARY_ONLY) "
+              f"{len(paths)} → {len(use)}장")
+    else:
+        print(f"  [2/4] 스테이징(하드링크) …")
+    n = stage(use, images_dir)
+    print(f"        {n}개 링크 → {images_dir}")
+
+    print(f"  [3/4] ODM 자세 풀이 (--end-with opensfm) …")
+    t_odm = time.time()
+    log_path = os.path.join(WORK_ROOT, f"{date}_pose.log")
+    rc = _run_odm_args(project_dir, log_path, POSE_ARGS)
+    odm_sec = time.time() - t_odm
+    print(f"        종료코드 {rc} · {odm_sec / 60:.1f}분")
+    if rc != 0:
+        raise RuntimeError(f"ODM 실패 (rc={rc}). 로그: {log_path} · 작업폴더 보존: {project_dir}")
+
+    pose = extract_pose(project_dir, date)
+    stats = read_stats(project_dir)
+    pose["sfm"] = stats
+    pose["elapsed_sec"] = {"odm": round(odm_sec, 1), "total": round(time.time() - t_all, 1)}
+    os.makedirs(POSE_DIR, exist_ok=True)
+    pp = os.path.join(POSE_DIR, f"{date}.json")
+    with open(pp, "w", encoding="utf-8") as f:
+        json.dump(pose, f, ensure_ascii=False)
+    shutil.move(log_path, os.path.join(POSE_DIR, f"{date}.log"))
+
+    print(f"  [4/4] 정리 …")
+    if keep_work:
+        print(f"        --keep → 유지: {project_dir}")
+    else:
+        unstage(use, images_dir)
+        shutil.rmtree(project_dir, ignore_errors=True)
+
+    r = pose.get("gps_residual_m") or {}
+    print(f"  ✅ {pp}  ({os.path.getsize(pp)/1e6:.1f} MB)")
+    print(f"     자세 {pose['n_shots']}장 · 재구성 "
+          f"{stats.get('reconstructed_ratio', 0) * 100:.1f}%"
+          f" · GPS 잔차 중앙 {r.get('median')} m / p90 {r.get('p90')} m")
+    print(f"     카메라 z 중앙 {pose['camera_z']['median']} m · "
+          f"점군 z p5 {pose['z_hint']['p5']} · p50 {pose['z_hint']['p50']} m")
+    print(f"     소요 {odm_sec/60:.1f}분  ← 자세 전용 (전체 파이프라인 대비)")
+    return pose
+
+
 def build_one(date: str, keep_work: bool = False) -> dict:
     t_all = time.time()
     project_dir = os.path.join(WORK_ROOT, date)
     images_dir = os.path.join(project_dir, "images")
-    final_tif = os.path.join(OUT_DIR, f"{date}_odm.tif")
+    final_tif = os.path.join(OUT_DIR, f"{date}_{TAG}.tif")
 
     print(f"  [1/5] 프레임 수집·검사 …")
     paths, dropped, fstats = collect_frames(date)
@@ -434,8 +604,8 @@ def build_one(date: str, keep_work: bool = False) -> dict:
 
     print(f"  [3/5] ODM 실행 (촬영일당 15~35분 소요) …")
     t_odm = time.time()
-    log_path = os.path.join(WORK_ROOT, f"{date}_odm.log")
-    rc = run_odm(project_dir, log_path)
+    log_path = os.path.join(WORK_ROOT, f"{date}_{TAG}.log")
+    rc = _run_odm_args(project_dir, log_path, ODM_ARGS)
     odm_sec = time.time() - t_odm
     print(f"        종료코드 {rc} · {odm_sec / 60:.1f}분")
 
@@ -447,7 +617,7 @@ def build_one(date: str, keep_work: bool = False) -> dict:
     print(f"  [4/5] 산출물 이동·검사 …")
     stats = read_stats(project_dir)
     os.makedirs(OUT_DIR, exist_ok=True)
-    final_log = os.path.join(OUT_DIR, f"{date}_odm.log")
+    final_log = os.path.join(OUT_DIR, f"{date}_{TAG}.log")
     for p in (final_tif, final_log):
         # 덮어쓰기 전에 지운다. shutil.move 는 대상이 있으면 rename 이 실패해
         # 통째로 복사(600MB+)로 폴백하므로 느려진다.
@@ -531,6 +701,9 @@ def main():
     ap.add_argument("--dry", action="store_true", help="계획만 출력하고 끝낸다")
     ap.add_argument("--force", action="store_true", help="이미 만들어졌어도 재생성")
     ap.add_argument("--keep", action="store_true", help="중간산출물(7~10GB)을 지우지 않는다")
+    ap.add_argument("--pose-only", dest="pose_only", action="store_true",
+                    help="SfM 자세만 푼다 (--end-with opensfm). 정사영상은 "
+                         "make_ortho.py 가 만든다. 산출 = pose/<촬영일>.json (규격 A)")
     a = ap.parse_args()
 
     known = set(all_dates())
@@ -539,14 +712,21 @@ def main():
     if bad:
         ap.error(f"raw 폴더에 없는 촬영일: {bad}\n  가능: {sorted(known)}")
 
-    todo = dates if a.force else [d for d in dates if not is_done(d)]
+    if a.pose_only:
+        # 자세 모드의 완료 판정은 정사영상이 아니라 pose/<날짜>.json 이다.
+        todo = dates if a.force else [
+            d for d in dates if not os.path.isfile(os.path.join(POSE_DIR, f"{d}.json"))]
+    else:
+        todo = dates if a.force else [d for d in dates if not is_done(d)]
     skipped = [d for d in dates if d not in todo]
 
     print("=" * 74)
     print(f"raw      : {RAW_DIR}")
     print(f"작업      : {WORK_ROOT}   (촬영일당 7~10GB, 성공 시 삭제)")
-    print(f"산출      : {OUT_DIR}")
-    print(f"옵션      : {' '.join(ODM_ARGS)}   [{RECIPE}]")
+    print(f"산출      : {POSE_DIR if a.pose_only else OUT_DIR}"
+          + ("   (자세 전용 — 정사영상은 make_ortho.py 가 만든다)" if a.pose_only else ""))
+    print(f"옵션      : {' '.join(POSE_ARGS if a.pose_only else ODM_ARGS)}   "
+          f"[{POSE_RECIPE if a.pose_only else RECIPE}]")
     print(f"대상 {len(dates)}일 → 처리 {len(todo)}일 · 건너뜀 {len(skipped)}일")
     if skipped:
         print(f"  건너뜀(이미 완료): {', '.join(skipped)}")
@@ -571,7 +751,7 @@ def main():
         return 0
 
     os.makedirs(WORK_ROOT, exist_ok=True)
-    os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(POSE_DIR if a.pose_only else OUT_DIR, exist_ok=True)
 
     ok, fail, t0 = [], [], time.time()
     for i, d in enumerate(todo, 1):
@@ -579,7 +759,7 @@ def main():
         eta = f" · 남은 예상 {(el / (i - 1)) * (len(todo) - i + 1) / 60:.0f}분" if i > 1 else ""
         print(f"\n{'─' * 74}\n[{i}/{len(todo)}] {d}  (경과 {el / 60:.0f}분{eta})\n{'─' * 74}")
         try:
-            build_one(d, keep_work=a.keep)
+            (build_pose_only if a.pose_only else build_one)(d, keep_work=a.keep)
             ok.append(d)
         except Exception as e:
             print(f"  ❌ 실패: {e}")

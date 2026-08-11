@@ -1,0 +1,7 @@
+{
+  "id": "attunet",
+  "label": "Attention U-Net (1차)",
+  "source": "interim",
+  "range": [0.0, 1.0],
+  "note": "팀 1차 학습 · 5채널 · Attention Gate · mean/std 고정"
+}

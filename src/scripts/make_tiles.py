@@ -216,23 +216,78 @@ def tile_boxes(lab, stride, min_valid):
     return out
 
 
-def plan_scene(date, stride, min_valid):
-    """장면 1개의 라벨·컷값·타일 목록. (--dry 도 여기까지만 돈다)"""
-    with rasterio.open(anal(date, "ndwi_b.tif")) as s:
-        water = s.read(1) > WATER_DN
-    with rasterio.open(anal(date, "greenalgae.tif")) as s:
-        ga = np.nan_to_num(s.read(1), nan=0.0, posinf=0.0, neginf=0.0)
-    if ga.shape != water.shape:
-        raise RuntimeError(f"{date}: greenalgae {ga.shape} != ndwi_b {water.shape}")
-    lab, info = scene_label(ga, water)
-    del ga, water
+# ── 소스 (K-water All.tif / 우리 ODM 정사영상) ────────────────────────────
+ODM_DIR = os.path.join(PROJ, "data", "03_derived", "ortho_odm")
+# 밴드 순서가 소스마다 다르다. **Blue,Green,Red,RedEdge,NIR 순으로 맞춰** 읽는다.
+#   All.tif  1 Blue · 2 Green · 3 Red · 4 RedEdge · 5 NIR
+#   ODM      1 Red  · 2 Green · 3 Blue · 4 NIR    · 5 RedEdge (+6 alpha)
+BAND_ORDER = {"all": [1, 2, 3, 4, 5], "odm": [3, 2, 1, 5, 4]}
+
+
+def source_path(date, source):
+    return (anal(date, "All.tif") if source == "all"
+            else os.path.join(ODM_DIR, f"{date}_odm.tif"))
+
+
+def plan_scene(date, stride, min_valid, source="all"):
+    """장면 1개의 라벨·컷값·타일 목록. (--dry 도 여기까지만 돈다)
+
+    ⚠️ **우리 ODM 격자는 K-water 격자와 다르다**(오프셋 실측 중앙 2.4m).
+    그래서 source="odm" 이면
+      · 물마스크를 **ODM 자체에서** NDWI 로 계산하고 (ndwi_b 를 쓰면 격자가 어긋난다)
+      · 라벨은 K-water 격자에서 만들어 **ODM 격자로 재투영**한다.
+    """
+    if source == "all":
+        with rasterio.open(anal(date, "ndwi_b.tif")) as s:
+            water = s.read(1) > WATER_DN
+        with rasterio.open(anal(date, "greenalgae.tif")) as s:
+            ga = np.nan_to_num(s.read(1), nan=0.0, posinf=0.0, neginf=0.0)
+        if ga.shape != water.shape:
+            raise RuntimeError(f"{date}: greenalgae {ga.shape} != ndwi_b {water.shape}")
+        lab, info = scene_label(ga, water)
+        del ga, water
+    else:
+        from rasterio.warp import reproject
+        from rasterio.enums import Resampling
+        # ① K-water 격자에서 라벨을 만든다 (규약은 동일)
+        with rasterio.open(anal(date, "ndwi_b.tif")) as s:
+            w_kw = s.read(1) > WATER_DN
+        with rasterio.open(anal(date, "greenalgae.tif")) as s:
+            ga = np.nan_to_num(s.read(1), nan=0.0, posinf=0.0, neginf=0.0)
+            g_tr, g_crs = s.transform, s.crs
+        lab_kw, info = scene_label(ga, w_kw)
+        del ga, w_kw
+        # ② ODM 격자로 재투영
+        sp = source_path(date, "odm")
+        with rasterio.open(sp) as s:
+            shp, o_tr, o_crs, ncnt = (s.height, s.width), s.transform, s.crs, s.count
+            g = s.read(2).astype(np.float32)          # ODM 밴드2 = Green
+            n = s.read(4).astype(np.float32)          # ODM 밴드4 = NIR
+            alpha = s.read(ncnt) if ncnt >= 6 else None
+        lab = np.full(shp, IGNORE, np.uint8)
+        reproject(lab_kw, lab, src_transform=g_tr, src_crs=g_crs,
+                  dst_transform=o_tr, dst_crs=o_crs, resampling=Resampling.nearest,
+                  src_nodata=IGNORE, dst_nodata=IGNORE)
+        del lab_kw
+        # ③ ODM 자체 물마스크로 한 번 더 거른다 (재투영 경계의 잡음 제거)
+        d = g + n
+        nd = np.where(np.abs(d) > 1e-9, (g - n) / np.where(d == 0, 1, d), -1.0)
+        w_odm = (nd > 0) & np.isfinite(g) & (g != NODATA)
+        if alpha is not None:
+            w_odm &= alpha > 0
+        lab[~w_odm] = IGNORE
+        info["px_water_odm"] = int(w_odm.sum())
+        info["px_pos"] = int((lab == 1).sum())
+        info["px_valid"] = int((lab != IGNORE).sum())
+        del g, n, d, nd, w_odm
+
     boxes = tile_boxes(lab, stride, min_valid)
     info["tiles"] = len(boxes)
     info["tiles_pos"] = sum(1 for b in boxes if b[3] > 0)
     return lab, info, boxes
 
 
-def scene_bands(date, boxes, lab):
+def scene_bands(date, boxes, lab, source="all"):
     """밴드를 한 장씩 읽어 ① 물화소 p2~p98 을 재고 ② 선택된 타일만 잘라 온다.
 
     All.tif 전체(5밴드 float32 = 약 0.9 GB)를 통째로 안 올리려고 밴드 단위로 돈다.
@@ -240,12 +295,13 @@ def scene_bands(date, boxes, lab):
     """
     q = np.zeros((5, 2), np.float32)
     raw = np.zeros((len(boxes), 5, TILE, TILE), np.float32)
-    with rasterio.open(anal(date, "All.tif")) as s:
+    order = BAND_ORDER[source]               # Blue,Green,Red,RedEdge,NIR 순으로 맞춰 읽는다
+    with rasterio.open(source_path(date, source)) as s:
         if (s.height, s.width) != lab.shape:
-            raise RuntimeError(f"{date}: All.tif {(s.height, s.width)} != 라벨 {lab.shape}")
+            raise RuntimeError(f"{date}: {source} {(s.height, s.width)} != 라벨 {lab.shape}")
         wsub = (lab != IGNORE)[::2, ::2]     # 라벨이 있는 곳 = 물 = 정규화 기준
         for b in range(5):
-            a = s.read(b + 1)
+            a = s.read(order[b])
             v = a[::2, ::2][wsub]
             v = v[np.isfinite(v) & (v != NODATA)]
             q[b] = np.percentile(v, [PCT_LO, PCT_HI]) if v.size else (0.0, 1.0)
@@ -323,15 +379,21 @@ def main():
     ap.add_argument("--viz", type=int, default=0, help="촬영일마다 PNG N장 저장")
     ap.add_argument("--force", action="store_true", help="기존 산출물을 덮어쓴다")
     ap.add_argument("--dry", action="store_true", help="계획만 출력하고 아무것도 쓰지 않는다")
+    ap.add_argument("--source", choices=["all", "odm"], default="all",
+                    help="입력 정사영상. all=K-water All.tif · odm=우리가 raw 로 만든 것. "
+                         "라벨은 어느 쪽이든 K-water greenalgae 기준이며, odm 이면 우리 격자로 재투영한다")
     a = ap.parse_args()
 
     dates = ([d.strip() for d in a.dates.split(",") if d.strip()] if a.dates
              else sorted(d for d in os.listdir(RAW)
                          if d[:2] == "20" and os.path.isdir(os.path.join(RAW, d))))
     for d in dates:
-        for f in ("All.tif", "greenalgae.tif", "ndwi_b.tif"):
+        for f in ("greenalgae.tif", "ndwi_b.tif"):        # 라벨은 항상 K-water 기준
             if not os.path.exists(anal(d, f)):
                 print(f"[중단] 없다: {anal(d, f)}"); sys.exit(1)
+        sp = source_path(d, a.source)
+        if not os.path.exists(sp):
+            print(f"[중단] 없다: {sp}"); sys.exit(1)
 
     idx_path = os.path.join(a.out, "index.json")
     if os.path.exists(idx_path) and not a.dry and not a.force:
@@ -348,7 +410,7 @@ def main():
     t0 = time.time()
     scenes, plans = {}, []
     for d in dates:
-        lab, info, boxes = plan_scene(d, a.stride, a.min_valid)
+        lab, info, boxes = plan_scene(d, a.stride, a.min_valid, a.source)
         info["split"] = split_of(d)
         scenes[d] = info
         plans.append((d, lab, boxes))
@@ -380,7 +442,7 @@ def main():
 
     rows, i = [], 0
     for d, lab, boxes in plans:
-        raw, q = scene_bands(d, boxes, lab)
+        raw, q = scene_bands(d, boxes, lab, a.source)
         x, bad = to_channels(raw, q)
         del raw
         yb = np.stack([lab[y0:y0 + TILE, x0:x0 + TILE] for y0, x0, _, _ in boxes])

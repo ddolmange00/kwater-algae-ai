@@ -202,7 +202,7 @@ def main():
         "stride": a.stride,
         "split_dates": {"val": SPLIT["val"], "test": SPLIT["test"],
                         "train": [d for d in dates if split_of(d) == "train"]},
-        "label_rule": "문서/설계/라벨_공식_SSOT.md (NDWI>0 물 · 8px 완충 · NDCI>0 하한 + 촬영일 상위 5%)",
+        "label_rule": "문서/기획/03_라벨링/현행_라벨링도구/라벨_공식_SSOT.md (NDWI>0 물 · 8px 완충 · NDCI>0 하한 + 촬영일 상위 5%)",
         "note": "x 는 반사율 원본(표준화·NDCI 계산은 학습 때). y 는 0/1/255, 255 는 손실에서 제외할 것.",
         "frames": rows,
     }

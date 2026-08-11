@@ -49,7 +49,7 @@ class AlgaeSet(Dataset):
     """memmap 패키지에서 512 크롭 한 장. 녹조가 있으면 절반 확률로 그 주변을 뽑는다."""
 
     def __init__(self, root, split, size=512, channels=6, pos_ratio=0.5, train=True,
-                 labels="y.u8"):
+                 labels="y.u8", photo_aug=0.0):
         self.idx = json.load(open(os.path.join(root, "index.json"), encoding="utf-8"))
         n, c, h, w = (self.idx["shape"][k] for k in ("n", "c", "h", "w"))
         self.root = root
@@ -66,6 +66,7 @@ class AlgaeSet(Dataset):
         self.x = self.y = None
         self.rows = [r for r in self.idx["frames"] if r["split"] == split]
         self.size, self.channels, self.pos_ratio, self.train = size, channels, pos_ratio, train
+        self.photo_aug = float(photo_aug)
         self.hw = (h, w)
         self.c_store = c        # 파일에 실제로 저장된 채널 수 (프레임=5 / 타일=7)
 
@@ -165,7 +166,7 @@ class AlgaeSet(Dataset):
             xc = np.pad(xc, ((0, 0), (0, ph), (0, pw)))
             yc = np.pad(yc, ((0, ph), (0, pw)), constant_values=IGNORE)
 
-        if self.train:                     # 증강은 뒤집기·회전만 (밝기·색은 표준화 축을 흔든다)
+        if self.train:                     # 기하 증강 — 뒤집기·회전
             if random.random() < 0.5:
                 xc, yc = xc[:, :, ::-1], yc[:, ::-1]
             if random.random() < 0.5:
@@ -173,6 +174,26 @@ class AlgaeSet(Dataset):
             k = random.randrange(4)
             if k:
                 xc, yc = np.rot90(xc, k, (1, 2)), np.rot90(yc, k)
+
+        # ── 광도 증강 (--photo-aug, 기본 0 = 끔) ─────────────────────────────
+        # 왜 필요한가 (2026-08-11 실측): 우리 ODM 정사영상은 **프레임마다 방사 보정이
+        # 어긋나** 모자이크 이음매에서 밝기가 튄다(|∇NDCI| 꼬리비 7.8배 vs All.tif 4.4배).
+        # 광도 증강이 없으면 모델이 그 **촬영일 고유의 프레임 색깔**을 외운다 —
+        # 실제로 ODM 학습에서 학습손실은 내려가는데 val IoU 가 0.19→0.06 으로 무너졌다.
+        # 밴드 채널에 타일마다 gain·offset 을 줘 절대 수준에 기대지 못하게 한다.
+        #
+        # ⚠ 지수 채널(NDCI·NDWI)은 절대 수준이 라벨의 절대 하한(>=10)과 결부돼 있으므로
+        #   같은 세기로 흔들면 그 정보를 지운다 — 1/5 세기로만 흔든다.
+        if self.train and self.photo_aug > 0:
+            p, nb = self.photo_aug, min(5, xc.shape[0])
+            xc = np.array(xc, np.float32, copy=True)
+            xc[:nb] *= (1.0 + np.random.uniform(-p, p, (nb, 1, 1))).astype(np.float32)
+            xc[:nb] += np.random.uniform(-p, p, (nb, 1, 1)).astype(np.float32)
+            if xc.shape[0] > 5:
+                q = p * 0.2
+                xc[5:] = np.clip(
+                    xc[5:] + np.random.uniform(-q, q, (xc.shape[0] - 5, 1, 1)).astype(np.float32),
+                    -1.0, 1.0)
 
         return (torch.from_numpy(np.ascontiguousarray(xc)),
                 torch.from_numpy(np.ascontiguousarray(yc)).long())
@@ -232,9 +253,15 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--encoder", default="resnet34")
+    ap.add_argument("--attention", default="", choices=["", "scse"],
+                    help="scse = Attention U-Net (디코더 주의집중). 기본은 없음(=기존 재현)")
     ap.add_argument("--pretrained", default="imagenet", help="none 이면 scratch")
     ap.add_argument("--workers", type=int, default=8, help="UBAI 는 28코어 배정")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--photo-aug", dest="photo_aug", type=float, default=0.0,
+                    help="광도 증강 세기 (0=끔 · 0.15 권장). 타일마다 밴드에 gain·offset 을 줘 "
+                         "모자이크 이음매의 프레임별 밝기 차이를 외우지 못하게 한다. "
+                         "우리 ODM 정사영상처럼 프레임 간 방사가 어긋난 소스에 쓴다")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--smoke", type=int, default=0,
@@ -244,7 +271,8 @@ def main():
     torch.manual_seed(a.seed); np.random.seed(a.seed); random.seed(a.seed)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    tr = AlgaeSet(a.data, "train", a.size, a.channels, train=True, labels=a.labels)
+    tr = AlgaeSet(a.data, "train", a.size, a.channels, train=True, labels=a.labels,
+                  photo_aug=a.photo_aug)
     va = AlgaeSet(a.data, "val", a.size, a.channels, train=False, labels=a.labels)
     sp = tr.idx["split_dates"]
     print(f"데이터  {a.data}")
@@ -256,10 +284,16 @@ def main():
     print(f"장치    {dev} " + (torch.cuda.get_device_name(0) if dev.type == "cuda" else ""))
 
     import segmentation_models_pytorch as smp
+    # decoder_attention_type="scse" = Attention U-Net (공간·채널 Squeeze-and-Excitation).
+    #   디코더 각 단계에서 "어디를 볼지"를 학습한다. 녹조처럼 화면의 일부만 양성이고
+    #   물가 혼합 화소가 오탐을 만드는 문제에서 도움이 될 수 있는 구조다.
+    #   파라미터는 몇 % 만 늘고 학습 절차는 그대로다.
     model = smp.Unet(encoder_name=a.encoder,
                      encoder_weights=None if a.pretrained == "none" else a.pretrained,
+                     decoder_attention_type=(a.attention or None),
                      in_channels=a.channels, classes=1).to(dev)
-    print(f"모델    smp.Unet({a.encoder}, {a.pretrained}) "
+    print(f"모델    smp.Unet({a.encoder}, {a.pretrained}"
+          f"{', attn=' + a.attention if a.attention else ''}) "
           f"{sum(p.numel() for p in model.parameters())/1e6:.1f}M")
 
     if a.dry:

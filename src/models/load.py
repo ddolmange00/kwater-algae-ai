@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 
@@ -30,6 +31,8 @@ from .algae_unet import AlgaeUNet
 # src/models/load.py → 세 단계 위가 프로젝트 루트
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CKPT_ROOT = os.path.join(_ROOT, "data", "05_models", "1차_학습결과")
+# 판정 레지스트리 — 가중치는 여기로 옮겼다 (`30_unet` 처럼 표시 순서 접두어가 붙는다)
+JUDGE_ROOT = os.path.join(_ROOT, "data", "05_models", "판정")
 
 
 @dataclass
@@ -59,13 +62,30 @@ class LoadedModel:
         return torch.sigmoid(self.model(t))[0, 0].float().cpu().numpy()
 
 
+def _find_ckpt(name: str, which: str, root: str | None) -> str:
+    """체크포인트를 찾는다. 판정 레지스트리로 옮겼어도 옛 이름으로 찾을 수 있게.
+
+    가중치는 `data/05_models/판정/30_unet/` 처럼 **표시 순서 접두어**가 붙은 폴더에 산다.
+    분석 스크립트들은 예전부터 `load_model("unet")` 으로 부르므로 접두어를 무시하고 찾는다.
+    """
+    import glob
+    cands = []
+    if root:
+        cands.append(os.path.join(root, name, f"{which}.pt"))
+    cands.append(os.path.join(CKPT_ROOT, name, f"{which}.pt"))
+    cands += sorted(glob.glob(os.path.join(JUDGE_ROOT, f"*{name}", f"{which}.pt")))
+    for p in cands:
+        if os.path.isfile(p):
+            return p
+    raise FileNotFoundError(f"체크포인트 없음: {name}/{which}.pt — 찾은 곳 {cands}")
+
+
 def load_model(name: str, which: str = "best", device: str = "cuda",
                root: str | None = None) -> LoadedModel:
     """name = 'unet' | 'attunet' · which = 'best' | 'last'"""
-    root = root or CKPT_ROOT
-    path = os.path.join(root, name, f"{which}.pt")
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"체크포인트 없음: {path}")
+    path = _find_ckpt(name, which, root)
+    root = os.path.dirname(os.path.dirname(path))
+    name = os.path.basename(os.path.dirname(path))
 
     # 팀이 만든 신뢰 가능한 파일이라 weights_only=False 로 연다
     # (mean/std 가 numpy 배열이라 weights_only=True 로는 로드되지 않는다)
@@ -76,14 +96,28 @@ def load_model(name: str, which: str = "best", device: str = "cuda",
     model.load_state_dict(ck["model"], strict=True)
     model.eval().to(device)
 
+    # ⚠ 실제 배포본에는 tau·val_dates·test_dates 가 **체크포인트에 없다**
+    #   (키는 model·opt·epoch·best·arch·base·mean·std 뿐 — 2026-08-11 실측).
+    #   임계값은 best.json, 분할은 dataset.json 에 따로 들어 있으므로 거기서 읽는다.
+    #   없으면 조용히 0.5 로 때우지 않고 그 사실이 드러나게 둔다.
+    side = {}
+    for fn in ("best.json", "dataset.json"):
+        fp = os.path.join(root, name, fn)
+        if os.path.isfile(fp):
+            try:
+                side.update(json.load(open(fp, encoding="utf-8")))
+            except Exception:
+                pass
+    tau = ck.get("tau", side.get("tau"))
+
     return LoadedModel(
         model=model,
         mean=np.asarray(ck["mean"], dtype=np.float32),
         std=np.asarray(ck["std"], dtype=np.float32),
-        tau=float(ck["tau"]),
+        tau=(float(tau) if tau is not None else float("nan")),
         arch=ck["arch"],
-        epoch=int(ck["epoch"]),
-        val_iou=float(ck["best"]),
-        val_dates=list(ck["val_dates"]),
-        test_dates=list(ck["test_dates"]),
+        epoch=int(ck.get("epoch", side.get("epoch", -1))),
+        val_iou=float(ck.get("best", side.get("iou", float("nan")))),
+        val_dates=list(ck.get("val_dates", side.get("val", []))),
+        test_dates=list(ck.get("test_dates", side.get("test", []))),
     )
