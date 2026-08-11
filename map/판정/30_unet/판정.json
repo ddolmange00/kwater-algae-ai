@@ -1,0 +1,7 @@
+{
+  "id": "unet",
+  "label": "U-Net (1차)",
+  "source": "interim",
+  "range": [0.0, 1.0],
+  "note": "팀 1차 학습 · 5채널 · mean/std 고정이라 보정 이전 스케일이어야 한다"
+}

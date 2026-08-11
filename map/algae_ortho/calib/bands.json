@@ -1,0 +1,61 @@
+{
+  "_source": "All.tif 대조 · ODM 정사영상 1m 격자 · 공통 물 화소 중앙값",
+  "_method": "map/docs/반사율.md §3-2",
+  "_created": "2026-08-11",
+  "_note": "촬영일별 반사판이 확보되면 panels.json 이 이 파일을 대체한다. 코드는 바뀌지 않는다.",
+  "_regen": "python src/scripts/calib_bands.py --write",
+  "DA05-2124663-MS": {
+    "Blue": 1.3595,
+    "Green": 1.0,
+    "Red": 0.932,
+    "RedEdge": 0.7864,
+    "NIR": 0.7437,
+    "n_dates": 1,
+    "cv": {
+      "Blue": 0.0,
+      "Green": 0.0,
+      "Red": 0.0,
+      "RedEdge": 0.0,
+      "NIR": 0.0
+    },
+    "status": "미확정",
+    "reason": "촬영일 1일 · 최대 변동계수 0.000 (기준 0.1 미만)"
+  },
+  "DA03-2002389-MS": {
+    "Blue": 1.2264,
+    "Green": 1.0,
+    "Red": 0.9234,
+    "RedEdge": 0.8135,
+    "NIR": 0.7599,
+    "n_dates": 11,
+    "cv": {
+      "Blue": 0.059,
+      "Green": 0.0,
+      "Red": 0.1282,
+      "RedEdge": 0.101,
+      "NIR": 0.1066
+    },
+    "status": "미확정",
+    "reason": "촬영일 11일 · 최대 변동계수 0.128 (기준 0.1 미만)"
+  },
+  "DA03-2002341-MS": {
+    "Blue": 1.1185,
+    "Green": 1.0,
+    "Red": 0.9407,
+    "RedEdge": 0.9628,
+    "NIR": 0.9162,
+    "n_dates": 10,
+    "cv": {
+      "Blue": 0.0611,
+      "Green": 0.0,
+      "Red": 0.0642,
+      "RedEdge": 0.0948,
+      "NIR": 0.085
+    },
+    "status": "확정"
+  },
+  "DL03-1651126-SC": {
+    "status": "산출불가",
+    "reason": "RadCal a1 = 0 · BandSensitivity 1.79e9 · DLS 조도 0 (20230814 · 20230816)"
+  }
+}

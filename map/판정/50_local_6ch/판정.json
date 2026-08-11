@@ -1,0 +1,9 @@
+{
+  "id": "local6",
+  "label": "로컬 U-Net (6채널)",
+  "source": "raw",
+  "unit": "",
+  "ramp": "algae",
+  "range": [0.0, 1.0],
+  "note": "smp resnet34 · 6채널(5밴드+NDCI) · 프레임별 표준화라 입력 스케일에 둔감하다"
+}
