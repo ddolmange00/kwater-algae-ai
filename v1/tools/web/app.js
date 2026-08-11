@@ -68,7 +68,8 @@ async function boot() {
     const el = document.createElement('div');
     el.className = 'date-card';
     el.innerHTML = `<div><div class="d">${d.date}</div>
-      <div class="m">${d.captures}캡처 · 라벨 완료 <b>${d.done}</b></div></div>
+      <div class="m">${d.captures}캡처 · 라벨 완료 <b>${d.done}</b>${
+        d.ai ? ` · AI 사전 <b>${d.ai}</b>` : ''}</div></div>
       <div class="bar"><i style="width:${d.captures ? 100 * d.done / d.captures : 0}%"></i></div>` +
       (ds.length ? `<span class="chip sus${left ? '' : ' ok'}">${
         left ? `의심 ${left}` : '의심 ✓'}</span>` : '') +
@@ -211,6 +212,9 @@ async function openDate(date, cid) {
   $('#segCap').classList.toggle('hidden', !n);
   $('#nSusDate').textContent = n;
   if (!n) setCapFilter('all');
+  fetch(`/api/aijob/${date}`).then(r => r.json())
+    .then(j => { if (j.state === 'running' && S.date === date) aiPoll(); })
+    .catch(() => {});                   // 새로고침해도 돌던 추론을 이어서 보여준다
   if (!RR) initGL();
   const i = cid ? S.caps.findIndex(c => c.cid === cid) : 0;
   await loadCap(Math.max(0, i));
@@ -285,6 +289,189 @@ function aiToggle() {
   $('#aiview').classList.contains('hidden') ? aiShow() : aiClose();
 }
 
+/* ══════════ AI 사전 라벨 (육지 = 녹조 없음 · 테두리 = 학습 제외) ══════════
+   모델 값은 육지·테두리에만 쓴다. 물의 녹조 유무는 여기서도 NDCI 임계값이 정한다.
+   서버가 _edit.npy 를 직접 고쳐 쓰므로, 돌리기 전에 저장하고 끝나면 다시 읽는다. */
+/* 모델 목록을 받아 상단 바에 채운다.
+
+   실패를 뭉뚱그리지 않는 게 핵심이다. '모델 없음' 한 줄로 끝내면 옛 서버가 떠 있는
+   건지 · 폴더가 빈 건지 · 체크포인트가 깨진 건지 구분할 수 없다. 원인별로 다른
+   문장을 띄우고, 못 읽는 체크포인트는 목록에 회색으로 남겨 이유를 붙인다. */
+async function aiLoadModels() {
+  if (S.aiLoaded) return;
+  S.aiLoaded = true;
+  const sel = $('#aiModel');
+  sel.innerHTML = '';
+
+  let j = null, err = '';
+  try {
+    const r = await fetch('/api/models');
+    if (r.status === 404)
+      err = '이 서버에는 AI 기능이 없다 — 서버 창을 닫고 라벨링.bat 을 다시 실행할 것.';
+    else if (!r.ok) err = `모델 목록을 못 받았다 (HTTP ${r.status}).`;
+    else j = await r.json();
+  } catch (e) {
+    err = `서버에 연결하지 못했다 (${e.message}) — 라벨링 서버 창이 켜져 있는지 확인할 것.`;
+  }
+  j = j || {};
+  console.log('[AI] /api/models', j);          // 원인 추적용 — F12 콘솔에 원본이 남는다
+
+  const all = j.models || [];
+  const good = all.filter(m => !m.error), bad = all.filter(m => m.error);
+  for (const m of good) {
+    const bits = [m.arch];
+    if (m.iou != null) bits.push(`IoU ${m.iou.toFixed(3)}`);
+    if (m.tau != null) bits.push(`τ ${m.tau}`);
+    const o = new Option(`${m.name} · ${bits.join(' · ')}`, m.path);
+    o.title = m.path;
+    sel.add(o);
+  }
+  for (const m of bad) {                       // 못 읽는 것도 숨기지 않는다
+    const o = new Option(`${m.name} — 읽을 수 없음`, '');
+    o.disabled = true; o.title = m.error;
+    sel.add(o);
+  }
+  const last = localStorage.getItem('aiModel');
+  if (last && good.some(m => m.path === last)) sel.value = last;
+  sel.onchange = () => localStorage.setItem('aiModel', sel.value);
+  if (good.length && !last) localStorage.setItem('aiModel', sel.value);
+
+  const dev = j.device || '';                  // 바에는 GPU/CPU 만 — 장치명은 툴팁으로
+  $('#aiDev').textContent = good.length && dev ? (/^cpu$/i.test(dev) ? 'CPU' : 'GPU') : '';
+  $('#aiDev').title = dev;
+
+  if (!err && !good.length) {
+    if (bad.length) err = `체크포인트를 못 읽는다 — ${bad[0].name}: ${bad[0].error}`;
+    else if (j.error) err = j.error;
+    else err = `모델이 없다 — ${j.dir || 'runs'} 아래 <이름>/best.pt 를 두고 서버를 다시 켤 것.`;
+  } else if (!err && bad.length) {
+    err = `${bad.length}개는 못 읽는다 (${bad.map(m => m.name).join(', ')}) — 나머지는 쓸 수 있다.`;
+  }
+  S.aiErr = err;
+  if (err && !good.length) toast(err);          // 놓칠 수 없게 한 번 띄운다
+  S.aiNone = !good.length;
+  aiNote();
+  aiBusy(false);
+}
+
+/* 바의 안내문 한 줄 — 모델 오류가 있으면 그게 먼저고, 없으면 지금 모드를 설명한다 */
+function aiNote() {
+  const note = $('#aiNote2'), ov = $('#aiMode').value === 'overwrite';
+  const msg = S.aiErr ||
+    (ov ? '덮어쓰기 — 사람이 칠한 라벨을 지우고 AI 결과로 바꾼다 (원본은 .orig.npy 로 백업)'
+        : '육지 = 녹조 없음 · 테두리 = 학습 제외. 녹조는 임계값이 정한다.');
+  note.textContent = msg;
+  note.title = msg;
+  note.classList.toggle('warn', !!(S.aiErr || ov));
+  $('#aibar').classList.toggle('danger', ov && !S.aiErr);
+  $('#btnAIDate').classList.toggle('danger', ov);
+  $('#btnAICap').classList.toggle('danger', ov);
+  // 덮어쓰기는 '이미 라벨된 캡처'를 노리고 쓰는 것 — 건너뛰기와 같이 켤 수 없다
+  $('#aiSkip').disabled = ov;
+  $('#lblSkip').style.opacity = ov ? .35 : 1;
+}
+
+function aiBusy(running) {
+  S.aiRunning = !!running;
+  $('#aibar').classList.toggle('running', !!running);
+  $('#btnAICap').disabled = $('#btnAIDate').disabled = !!(running || S.aiNone);
+}
+
+/* 이 캡처를 추론하는 동안 라벨 화면 위로 스캔 효과를 흘린다 ('샤르르') */
+function aiScan(on) { $('#scan').classList.toggle('on', !!on); }
+function aiFlash() {                     // 새 라벨이 깔리는 순간 한 번 반짝
+  const f = $('#aiFlash');
+  f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  setTimeout(() => f.classList.remove('on'), 950);
+}
+
+async function aiRun(scope) {
+  if (!S.date || !S.cap || S.aiRunning) return;
+  const sel = $('#aiModel');
+  if (!sel.value) return toast('고를 모델이 없다 — runs/<이름>/best.pt 를 확인할 것');
+  const ov = $('#aiMode').value === 'overwrite';
+  if (ov && !confirm(
+      `덮어쓰기 — ${S.date} ${scope === 'cap' ? `IMG_${S.cap.cid} 1장` : `캡처 ${S.caps.length}장`}의 ` +
+      `사람이 칠한 라벨을 AI 결과로 교체한다.\n\n` +
+      `· 사람이 칠한 녹조 있음 / 없음 / 학습 제외 표시가 모두 지워진다\n` +
+      `· 이미 저장된 label.npy 도 새로 만들어진다\n` +
+      `· 원본은 _edit.orig.npy / _label.orig.npy 로 한 번만 백업된다 (복구 가능)\n\n` +
+      `계속할까?`)) return;
+
+  if (S.dirty) await save(true);          // 서버가 edit.npy 를 덮는다 → 먼저 내 것부터 저장
+  const body = {
+    model: sel.value,
+    thresh: S.thresh,                     // 육지 판정 기준 = 지금 화면의 임계값
+    tau: +$('#sAITau').value,             // 모델 확률 칼금 (체크포인트 값 대신 이걸 쓴다)
+    radius: +$('#sAIR').value,
+    overwrite: ov,
+    skip_done: scope === 'date' && $('#aiSkip').checked,
+    save_label: $('#aiLabel').checked,
+  };
+  if (scope === 'cap') body.cid = S.cap.cid;
+  let j;
+  try {
+    j = await fetch(`/api/ai/${S.date}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(r => r.json());
+  } catch { return toast('AI 추론 시작 실패'); }
+  if (j.state === 'busy') return toast(j.msg || '다른 촬영일의 AI 추론이 진행 중이다');
+  aiPoll(scope);
+}
+
+async function aiPoll(scope) {
+  const bar = $('.ai-runbar'), fill = $('#aiRunFill'),
+        pct$ = $('#aiRunPct'), msg$ = $('#aiRunMsg');
+  const date = S.date, cap = scope === 'cap';
+  const t0 = Date.now();
+  $('#aibar').classList.remove('err');
+  aiBusy(true);
+  if (cap) aiScan(true);                  // 캔버스 스캔 (이 캡처)
+  msg$.textContent = cap ? `IMG_${S.cap.cid} 추론 중…` : '모델 올리는 중…';
+  pct$.textContent = '';
+
+  let ok = true;
+  for (;;) {
+    let j;
+    try { j = await fetch(`/api/aijob/${date}`).then(r => r.json()); }
+    catch { await sleep(900); continue; }
+
+    if (j.state === 'error') {
+      $('#aibar').classList.add('err');
+      bar.classList.remove('indet'); fill.style.width = '100%';
+      pct$.textContent = '오류'; msg$.textContent = j.error || j.msg || '';
+      ok = false;
+      break;
+    }
+    // 한 장짜리는 퍼센트가 0→100 으로 튀기만 한다 — 흐르는 막대가 더 정직하다
+    const p = (j.total > 1) ? Math.round(100 * j.done / j.total) : null;
+    bar.classList.toggle('indet', p === null);
+    fill.style.width = (p === null ? 100 : p) + '%';
+    pct$.textContent = p === null ? '' : `${p}%`;
+    msg$.textContent = p === null ? `${j.msg || '준비 중'}…`
+      : `${j.done} / ${j.total}장   ${j.msg || ''}`;
+    if (j.state !== 'running') break;
+    await sleep(cap ? 350 : 700);
+  }
+
+  // 스캔이 깜빡이고 마는 걸 막는다 — 최소 0.8초는 보여 준다
+  if (cap) { await sleep(Math.max(0, 800 - (Date.now() - t0))); aiScan(false); }
+  aiBusy(false);
+  if (!ok || S.date !== date) return;      // 오류이거나 그 사이 날짜를 옮겼으면 그대로
+  S.caps = await (await fetch(`/api/captures/${date}`)).json();
+  await loadCap(S.idx);                    // 서버가 쓴 edit.npy 를 다시 읽어 화면에 반영
+  aiFlash();
+  toast(cap ? 'AI 사전 라벨 완료 — 육지·테두리를 확인할 것'
+            : 'AI 사전 라벨 완료 — 캡처를 넘기며 확인·수정할 것');
+}
+
+async function aiStop() {
+  if (!S.date) return;
+  try { await fetch(`/api/aijob/${S.date}/cancel`, { method: 'POST' }); } catch {}
+  $('#aiRunMsg').textContent = '이 캡처까지만 하고 멈춘다…';
+}
+
 function buildCapList() {
   const el = $('#capList'); el.innerHTML = '';
   const susOf = cid => S.susp.find(s => s.date === S.date && s.cid === cid);
@@ -294,6 +481,7 @@ function buildCapList() {
     const d = document.createElement('div');
     d.className = 'cap-item' + (c.done ? ' done' : '') + (i === S.idx ? ' on' : '');
     d.innerHTML = `<span class="dot"></span><span>IMG_${c.cid}</span>` +
+      (c.ai ? '<span class="kbadge ai">AI</span>' : '') +
       (su ? `<span class="kbadge ${su.kind === 'miss_label' ? 'miss' : 'over'}${
         su.fixed ? ' fixed' : ''}">${su.fixed ? '✓ ' : ''}${
         su.kind === 'miss_label' ? '누락' : '과다'}</span>` : '') +
@@ -690,6 +878,8 @@ function syncSliders() {
   S.radius = +$('#sRad').value;
   $('#vRad').textContent = S.radius;
   $('#vAlpha').textContent = $('#sAlpha').value;
+  $('#vAIR').textContent = $('#sAIR').value;
+  $('#vAITau').textContent = (+$('#sAITau').value).toFixed(2);
   const th = +$('#sThresh').value;
   $('#vThresh').textContent = (th >= 0 ? '+' : '') + th.toFixed(3);
 }
@@ -712,6 +902,20 @@ function buildUI() {
   $('#sRad').addEventListener('input', () => { syncSliders(); render(); });
   $('#sAlpha').addEventListener('input', () => { syncSliders(); render(); });
   $('#sThresh').addEventListener('input', () => { S.thresh = +$('#sThresh').value; syncSliders(); counts(); render(); });
+  $('#sAIR').value = localStorage.getItem('aiRadius') ?? 5;
+  $('#sAIR').addEventListener('input', () => {
+    syncSliders(); localStorage.setItem('aiRadius', $('#sAIR').value);
+  });
+  // τ 는 체크포인트에 든 값(모델마다 다르다) 대신 여기서 정한 값을 쓴다.
+  $('#sAITau').value = localStorage.getItem('aiTau') ?? 0.8;
+  $('#sAITau').addEventListener('input', () => {
+    syncSliders(); localStorage.setItem('aiTau', $('#sAITau').value);
+  });
+  // 모드는 기억하지 않는다 — 덮어쓰기가 켜진 줄 모르고 누르는 사고를 막는다
+  $('#aiMode').onchange = aiNote;
+  $('#btnAICap').onclick = () => aiRun('cap');
+  $('#btnAIDate').onclick = () => aiRun('date');
+  $('#btnAIStop').onclick = aiStop;
   $('#btnPrev').onclick = () => stepCap(-1);
   $('#btnNext').onclick = () => stepCap(1);
   document.querySelectorAll('#segCap button')
@@ -777,6 +981,9 @@ function buildUI() {
     if (e.key === '\\') { S.peek = false; render(); }
   });
   addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  syncSliders(); aiNote();          // 캡처를 열기 전에도 바의 숫자·안내가 맞게 보이도록
 }
 
-buildUI(); setBrush('yes'); setTool('brush'); boot();
+// 모델 목록은 시작하자마자 받아 둔다 — 상단 AI 바에 바로 뜨고, 서버가 torch 를 미리
+// 올려 두므로 첫 추론이 곧장 시작된다. await 안 한다 (몇 초 걸린다).
+buildUI(); setBrush('yes'); setTool('brush'); boot(); aiLoadModels();

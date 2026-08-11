@@ -69,6 +69,45 @@
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
   </header>
 
+  <!-- ══ AI 사전 라벨 바 — 육지·테두리만 모델이 깐다 (docs/DESIGN.md §2.1) ══
+       추론 중에는 이 바가 통째로 진행률 표시로 바뀐다 (.aibar.running). -->
+  <div class="aibar" id="aibar">
+    <span class="ai-tag">✦ AI 사전 라벨</span>
+
+    <div class="ai-ctl">
+      <select id="aiModel" class="select ai-sel" title="추론에 쓸 학습된 모델"></select>
+      <span class="ai-dev" id="aiDev"></span>
+      <span class="ai-sep"></span>
+      <label class="ai-rad" id="lblTau"
+             title="모델 확률이 이 값 이하면 '녹조 아님' = 육지. 높일수록 육지를 넓게 잡는다">
+        τ <input type="range" id="sAITau" min="0.05" max="0.95" step="0.05" value="0.8"><b id="vAITau">0.80</b></label>
+      <label class="ai-rad" title="육지 경계를 원으로 두르는 폭 — 이 띠는 학습에서 빠진다">
+        테두리 <input type="range" id="sAIR" min="0" max="30" value="5"><b id="vAIR">5</b>px</label>
+      <span class="ai-sep"></span>
+      <select id="aiMode" class="select ai-mode"
+              title="기존 라벨을 어떻게 할지 — 덮어쓰기는 사람이 칠한 것을 지운다">
+        <option value="merge">사람 손질 유지</option>
+        <option value="overwrite">AI 결과로 덮어쓰기</option>
+      </select>
+      <label class="chk" id="lblSkip"><input type="checkbox" id="aiSkip" checked><span>라벨된 캡처 건너뛰기</span></label>
+      <label class="chk"><input type="checkbox" id="aiLabel"><span>label.npy 까지 저장</span></label>
+      <span class="ai-note" id="aiNote2"></span>
+      <span class="spacer"></span>
+      <button class="pill ai-btn" id="btnAICap" disabled title="지금 보고 있는 캡처만">이 캡처</button>
+      <button class="pill primary ai-btn" id="btnAIDate" disabled>이 날짜 전체</button>
+    </div>
+
+    <!-- 추론 중 (날짜 전체) — 여기가 '로딩창' -->
+    <div class="ai-run" id="aiRun">
+      <span class="ai-spin"></span>
+      <div class="ai-runbar"><i id="aiRunFill"></i></div>
+      <b class="ai-pct" id="aiRunPct">0%</b>
+      <span class="ai-runtxt" id="aiRunMsg">준비 중…</span>
+      <span class="spacer"></span>
+      <button class="pill ghost ai-btn" id="btnAIStop">중지</button>
+    </div>
+  </div>
+
   <div class="body">
 
     <!-- 도구 레일 -->
@@ -124,7 +163,11 @@
             <button class="pill ghost pane-btn" id="btnOrig" title="원본 이미지 보기 — 라벨 오버레이를 잠깐 끈다 (\\ 키 꾹 눌러도 됨)">원본 보기</button>
             <span class="pane-note" id="hint">여기서 칠한다</span>
           </div>
-          <div class="canvas-wrap" id="wrapR"><canvas id="cvR"></canvas><svg id="ovl" class="ovl"></svg></div>
+          <div class="canvas-wrap" id="wrapR"><canvas id="cvR"></canvas><svg id="ovl" class="ovl"></svg>
+            <!-- AI 가 이 캡처를 추론하는 동안의 스캔 효과 + 끝났을 때의 반짝임 -->
+            <div class="scan" id="scan"><span class="glit"></span><span class="scan-tag">✦ AI 추론 중…</span></div>
+            <div class="aiflash" id="aiFlash"></div>
+          </div>
         </section>
       </div>
       <footer class="statusbar">
@@ -230,6 +273,18 @@
         <p>③ 물은 <b>임계값</b>이 자동 판정 — 초록이 실제 녹조에 맞게 민다.<br>
           ④ 놓친 녹조·스컴은 <b>녹조 있음</b>으로 덧칠한다.</p>
       </div>
+    </div>
+    <div class="tip ai">
+      <b>AI 사전 라벨</b> — 화면 <b>맨 위 보라색 바</b>에서 모델을 고르고 <b>[이 날짜 전체]</b> 를 누르면,
+      모델이 <b>육지</b>를 <b>녹조 없음</b>으로 칠하고 그 <b>테두리</b>를 반경만큼 원으로 둘러
+      <b>학습 제외</b>로 뺀다. <b>녹조는 손대지 않는다</b> — 물은 위 ③ 임계값이 그대로 정한다.
+      사람은 <b>AI 가 놓친 육지</b>와 <b>놓친 녹조</b>만 손보면 된다. 칠한 곳은 다시 돌려도 안 지워진다.<br>
+      <b>τ</b> 는 확률 칼금 — 올리면 육지를 넓게, 내리면 확실한 것만 잡는다 (기본 0.8).
+      모델은 <b>IoU</b> 높은 것을 고르면 된다.<br>
+      모드를 <b>[AI 결과로 덮어쓰기]</b> 로 바꾸면 <b>이미 라벨된 캡처도 AI 결과로 갈아엎는다</b> —
+      사람이 칠한 것이 지워지므로 바가 빨갛게 바뀌고 한 번 더 묻는다.
+      원본은 <code>_edit.orig.npy</code> 로 백업되고,
+      <code>python v1\tools\ai_prefill.py --data &lt;촬영일폴더&gt; --restore</code> 로 되돌린다.
     </div>
     <div class="tip">
       <b>페인트 통(채우기)</b> 은 클릭한 곳과 같은 상태의 연결영역을 한 번에 채운다.
