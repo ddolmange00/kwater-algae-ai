@@ -67,12 +67,27 @@ DEFAULT_MODE = "warp"
 
 
 def read(path, maxdim=2000, mode=DEFAULT_MODE, nearest=False):
-    """(밴드, h, w) float32 배열과 얹을 (w, s, e, n) 경계(EPSG:4326)."""
+    """(밴드, h, w) float32 배열과 얹을 (w, s, e, n) 경계(EPSG:4326).
+
+    ★ 보간 커널이 선명도를 좌우한다. `warp` 는 UTM 격자를 위경도 격자로 다시 표본화하므로
+      (자오선 수렴각 -0.84° 만큼의 회전 포함) 커널이 곧 화질이다. 20230831 실측 —
+      원본 대비 남는 선명도:
+
+          bilinear 2000px  71.3%      cubic 2000px  79.5%      lanczos 2000px  83.7%
+          bilinear 4000px  77.9%      cubic 4000px  87.1%      lanczos 4000px  91.7%
+
+      "지도가 뭉개진다" 는 여기서 온다. 합성(겹친 장수)과는 무관하다 — 같은 지도에서
+      겹침 1~2장과 13장 이상의 선명도가 5.5~6.1 로 사실상 같다.
+
+      (VRT 크기를 목표에 맞춰 잡아 '한 번만 보간' 하게 해도 결과가 같다 — GDAL 이 이미
+       워핑과 축소를 한 번에 처리한다. 남는 변수는 커널과 출력 크기뿐이다.)
+    """
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.warp import transform_bounds
 
-    rs = Resampling.nearest if nearest else Resampling.bilinear
+    # 등급도·겹침장수처럼 값이 범주면 섞으면 안 되므로 nearest. 나머지는 lanczos.
+    rs = Resampling.nearest if nearest else Resampling.lanczos
 
     if mode == "maptool":
         # map/run.py `map_overlay` 그대로 — 워핑 없이, 정수배로 솎아 읽고, 축정렬 상자.
