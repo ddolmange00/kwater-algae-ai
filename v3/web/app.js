@@ -4,6 +4,8 @@
 
 var map, base = {}, curDate = null, layers = [], st = {}, fitted = false;
 var mode = 'warp', shoreM = 0;
+/* 나눠 보기 — 오른쪽에 드론 RGB. sp.f 는 경계의 가로 위치(0~1). */
+var sp = { on: false, f: 0.5, id: null, layer: null, url: null, busy: false };
 
 var MODE_NOTE = {
   warp:    'EPSG:4326 으로 다시 구운 뒤 얹습니다 — 기본값. V-World 위성 타일 대조 실측 '
@@ -60,6 +62,7 @@ function init() {
   $('shore').oninput = function () { $('shore-v').textContent = this.value + ' m'; };
   $('shore').onchange = function () { shoreM = +this.value; redraw(); };
   $('fit').onclick = fit;
+  splitInit();
 
   fetch('/api/dates').then(function (r) { return r.json(); }).then(function (j) {
     if (!j.dates.length) { say('sfm/<YYYYMMDD>/ 아래에 정사영상이 없습니다.'); return; }
@@ -85,6 +88,7 @@ function pickDate(d) {
     if (st[k].url) URL.revokeObjectURL(st[k].url);
   });
   st = {};
+  splitClear();
 
   say('레이어 목록을 읽는 중…');
   fetch('/api/layers?date=' + d).then(function (r) { return r.json(); }).then(function (j) {
@@ -92,6 +96,7 @@ function pickDate(d) {
     buildPanel();
     // 첫 화면 — 정사영상 한 장은 켜 둔다
     if (layers.length) toggle(layers[0].id, true);
+    splitLoad();
     say(layers.length + '개 레이어 · 체크하면 지도에 올라갑니다.');
   });
 }
@@ -159,6 +164,7 @@ function toggle(id, on) {
       if ($('ck-' + id).checked) s.layer.addTo(map);
       if (!fitted) { fitted = true; map.fitBounds(bd, { padding: [24, 24] }); }
       say('올렸습니다.');
+      splitLoad();               // 출처가 바뀌었으면 오른쪽 RGB 도 따라간다
     })
     .catch(function (e) { say('실패: ' + e.message); $('ck-' + id).checked = false; })
     .finally(function () { s.busy = false; $('ly-' + id).classList.remove('busy'); });
@@ -172,8 +178,115 @@ function redraw() {
     if (st[k].url) URL.revokeObjectURL(st[k].url);
     st[k].layer = null; st[k].url = null; st[k].bounds = null;
   });
+  splitClear();
+  splitLoad();
   if (!on.length) { say('방식을 ' + mode + ' 로 바꿨습니다.'); return; }
   on.forEach(function (k) { toggle(k, true); });
+}
+
+/* ── 나눠 보기 ────────────────────────────────────────────────
+   오른쪽 절반만 드론 RGB 로 덮는다. 판정 레이어 위에 와야 하므로 전용 pane 을 쓴다.
+
+   ⚠ clip-path 는 요소 좌표계에서 잰다. pane 은 지도와 함께 끌려다니므로 화면좌표를
+     그대로 쓰면 지도를 움직일 때 경계가 같이 밀린다. 매 프레임 pane 좌표로 환산한다. */
+function splitPane() {
+  if (!map.getPane('rgbSplit')) {
+    var p = map.createPane('rgbSplit');
+    p.style.zIndex = 450;                      // overlayPane(400) 위 · marker(600) 아래
+    p.style.pointerEvents = 'none';
+  }
+  return map.getPane('rgbSplit');
+}
+
+function splitClip() {
+  var w = map.getSize().x, x = Math.round(w * sp.f);
+  $('swipe').style.left = x + 'px';
+  var pane = map.getPane('rgbSplit');
+  if (!pane) return;
+  // 화면 x → pane(레이어) x. 지도를 끌어도 경계가 화면에 고정된다.
+  var lx = map.containerPointToLayerPoint([x, 0]).x;
+  pane.style.clipPath = 'inset(0 0 0 ' + lx + 'px)';
+}
+
+/* 어떤 RGB 를 오른쪽에 둘까 — 지금 켜 둔 판정과 **같은 출처**의 것을 고른다.
+   출처가 다르면 자세·평면이 달라 두 반쪽이 어긋난 그림이 된다. */
+function splitPick() {
+  var rgbs = layers.filter(function (l) { return l.kind === 'rgba' || l.kind === 'rgb'; });
+  if (!rgbs.length) return null;
+  var on = Object.keys(st).filter(function (k) { return st[k].layer; });
+  for (var i = 0; i < on.length; i++) {
+    var src = (layers.find(function (l) { return l.id === on[i]; }) || {}).src;
+    var m = rgbs.find(function (l) { return l.src === src; });
+    if (m) return m.id;
+  }
+  return rgbs[0].id;
+}
+
+function splitClear() {
+  if (sp.layer) { map.removeLayer(sp.layer); sp.layer = null; }
+  if (sp.url) { URL.revokeObjectURL(sp.url); sp.url = null; }
+  sp.id = null;
+}
+
+function splitLoad() {
+  if (!sp.on || !curDate) return;
+  var want = splitPick();
+  if (!want) { $('split-src').textContent = '이 촬영일에는 RGB 가 없습니다.'; return; }
+  if (want === sp.id && sp.layer) { splitClip(); return; }
+  splitClear();
+  sp.id = want;
+  var ly = layers.find(function (l) { return l.id === want; }) || {};
+  $('split-src').textContent = '오른쪽: ' + (ly.label || want);
+  if (sp.busy) return;
+
+  sp.busy = true;
+  fetch('/api/layer?date=' + curDate + '&id=' + want + '&mode=' + mode)
+    .then(function (r) {
+      if (!r.ok) throw new Error('split ' + r.status);
+      var b = JSON.parse(r.headers.get('X-Bounds'));
+      return r.blob().then(function (bl) { return { b: b, u: URL.createObjectURL(bl) }; });
+    })
+    .then(function (o) {
+      if (!sp.on || sp.id !== want) { URL.revokeObjectURL(o.u); return; }
+      sp.url = o.u;
+      sp.layer = L.imageOverlay(o.u, [[o.b[1], o.b[0]], [o.b[3], o.b[2]]],
+                                { pane: 'rgbSplit', interactive: false }).addTo(map);
+      splitClip();
+    })
+    .catch(function (e) { $('split-src').textContent = '오른쪽 RGB 실패: ' + e.message; })
+    .finally(function () { sp.busy = false; });
+}
+
+function splitSet(on) {
+  sp.on = on;
+  $('split').checked = on;
+  $('swipe').hidden = !on;
+  if (!on) { splitClear(); $('split-src').textContent = ''; return; }
+  splitPane();
+  splitClip();          // 그림이 오기 전에도 선은 바로 보이게
+  splitLoad();
+}
+
+function splitInit() {
+  $('split').onchange = function (e) { splitSet(e.target.checked); };
+
+  var bar = $('swipe'), dragging = false;
+  function at(ev) {
+    var r = $('map').getBoundingClientRect();
+    var x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    sp.f = Math.min(0.98, Math.max(0.02, x / r.width));
+    splitClip();
+  }
+  bar.addEventListener('pointerdown', function (ev) {
+    dragging = true; bar.classList.add('drag');
+    bar.setPointerCapture(ev.pointerId); ev.preventDefault();
+  });
+  bar.addEventListener('pointermove', function (ev) { if (dragging) at(ev); });
+  bar.addEventListener('pointerup', function (ev) {
+    dragging = false; bar.classList.remove('drag');
+    try { bar.releasePointerCapture(ev.pointerId); } catch (e) { /* 이미 놓였다 */ }
+  });
+  map.on('move zoom zoomend resize viewreset', splitClip);
 }
 
 /* 물가 편중 — 1.0 이면 편중 없음. map-tool 은 3 이상을 경고로 본다. */

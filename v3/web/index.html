@@ -39,6 +39,17 @@
     </section>
 
     <section>
+      <h2>나눠 보기</h2>
+      <div class="row">
+        <input type="checkbox" id="split">
+        <label class="name" for="split">오른쪽에 드론 RGB</label>
+      </div>
+      <p class="note">가운데 선을 끌면 경계가 움직입니다. 오른쪽은 <strong>판정 없는 실제 색</strong>이라
+        초록으로 뜬 곳이 진짜 녹조인지 바로 대조됩니다.</p>
+      <p class="note" id="split-src"></p>
+    </section>
+
+    <section>
       <h2>올릴 것</h2>
       <div id="layers" class="list"></div>
     </section>
@@ -60,7 +71,9 @@
       <p class="note" id="status">불러오는 중…</p>
     </footer>
   </aside>
-  <div id="map"></div>
+  <div id="map">
+    <div id="swipe" hidden><i></i></div>
+  </div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
