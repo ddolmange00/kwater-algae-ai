@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>녹조 오버레이 — 위성지도 위에 정사영상</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header>
+      <h1>녹조 오버레이</h1>
+      <p class="sub">위성지도 위에 이미 만들어 둔 정사영상만 얹습니다.</p>
+    </header>
+
+    <section>
+      <h2>촬영일</h2>
+      <div id="dates" class="list"></div>
+    </section>
+
+    <section>
+      <h2>배경</h2>
+      <div id="base" class="seg">
+        <button data-b="sat" class="on">위성</button>
+        <button data-b="plain">일반</button>
+        <button data-b="none">없음</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>얹는 방식</h2>
+      <div id="mode" class="seg">
+        <button data-m="warp" class="on">4326 워핑</button>
+        <button data-m="maptool">map-tool</button>
+      </div>
+      <p class="note" id="mode-note"></p>
+    </section>
+
+    <section>
+      <h2>올릴 것</h2>
+      <div id="layers" class="list"></div>
+    </section>
+
+    <section id="shore-sec">
+      <h2>물가 제외</h2>
+      <div class="op">
+        <input id="shore" type="range" min="0" max="30" step="5" value="0">
+        <span id="shore-v">0 m</span>
+      </div>
+      <p class="note">물가 화소는 물·육지가 섞여 RedEdge 가 높아집니다 —
+        오탐인지 실제 연안 녹조인지 가르는 조작입니다.
+        <strong>기본은 0(안 깎음)</strong>이고, 대신 편중을 수치로 보여줍니다.</p>
+      <p class="note" id="shore-stat"></p>
+    </section>
+
+    <footer>
+      <button id="fit">범위 맞추기</button>
+      <p class="note" id="status">불러오는 중…</p>
+    </footer>
+  </aside>
+  <div id="map"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+# -*- coding: utf-8 -*-
+"""GeoTIFF 입출력 — rasterio 를 아는 곳은 여기뿐이다.
+
+쓰기는 `compose/` 가, 읽기는 `overlay/` 가 쓴다. 둘 다 같은 좌표 규약을 따라야 하므로
+한 파일에 둔다.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .paths import UTM, WGS84
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 쓰기 — 합성 결과
+# ══════════════════════════════════════════════════════════════════════
+def write(path, arrays, names, e0, n1, res, crs=UTM, nodata=None):
+    """북향 격자로 저장한다.
+
+    ★ ENU→UTM 아핀이 항등이라 Affine 을 바로 만든다 — `compose/pose.py` 참고.
+      (map-tool 은 여기서 `enu_to_utm_affine`(pyproj)를 쓴다)
+    """
+    import os
+
+    import rasterio
+    from rasterio.transform import Affine
+
+    arr = np.stack([np.asarray(x, np.float32) for x in arrays])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with rasterio.open(path, "w", driver="GTiff",
+                       height=arr.shape[1], width=arr.shape[2], count=arr.shape[0],
+                       dtype="float32", crs=crs,
+                       transform=Affine(res, 0.0, e0, 0.0, -res, n1),
+                       nodata=nodata, compress="deflate", tiled=True,
+                       BIGTIFF="IF_SAFER") as d:
+        d.write(arr)
+        for i, nm in enumerate(names, 1):
+            d.set_band_description(i, nm)
+    return path
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 읽기 — 지도에 얹기 위해
+# ══════════════════════════════════════════════════════════════════════
+# 얹는 방식이 두 가지다. 둘의 차이는 **자오선 수렴각**이다.
+#
+#   원본은 UTM 52N 북향 정렬인데 Leaflet 의 imageOverlay 는 이미지를 위경도 축에
+#   나란한 사각형에 넣는다. 그래서 `maptool` 은 격자북과 진북의 차이만큼 돌아간 채로
+#   놓인다 — 이 지점(127.58°E, 36.43°N) 수렴각 −0.84°, 모서리 32~42 m.
+#   `warp` 는 그걸 없애는 대신 재표본이 한 번 더 들어간다.
+#
+#   ★ 기본값이 `warp` 인 이유 — V-World 위성 타일 대조 실측 (2026-08-12)
+#     육지 질감 블록 49개로 국소 정합을 재고 이상치를 버린 뒤 유사변환 적합:
+#
+#         warp      회전 -0.079°   이동 3.8 m (산포 ±6.2 m — 0 과 구분 안 됨)
+#         maptool   회전 -0.356°
+#
+#     즉 **지리참조 자체는 이미 맞고**(GPS 잔차 중앙 2.1 m 와 같은 급),
+#     남은 어긋남은 얹는 방식이 만든 회전뿐이다. 그래서 그걸 없앤 쪽을 기본으로 둔다.
+#     `maptool` 은 map/ 화면과 픽셀 단위로 같은 그림을 볼 때만 쓴다.
+#
+#   참고 (파이프라인이 만든 ndci_sfm_wgs84.tif 를 정답으로 물마스크 대조)
+#       maptool  IoU 0.860 · 무게중심 5.9 m      warp  IoU 0.982 · 무게중심 0.1 m
+#   회전이라 중심은 제자리고 어긋남은 가장자리에 몰린다.
+MODES = ("maptool", "warp")
+DEFAULT_MODE = "warp"
+
+
+def read(path, maxdim=2000, mode=DEFAULT_MODE, nearest=False):
+    """(밴드, h, w) float32 배열과 얹을 (w, s, e, n) 경계(EPSG:4326)."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.warp import transform_bounds
+
+    rs = Resampling.nearest if nearest else Resampling.bilinear
+
+    if mode == "maptool":
+        # map/run.py `map_overlay` 그대로 — 워핑 없이, 정수배로 솎아 읽고, 축정렬 상자.
+        # ⚠ 정수배라 2811px 는 2811//2000 = 1 → 안 줄어든다. 4000px 를 넘어야 1/2 가 된다.
+        with rasterio.open(path) as s:
+            f = max(max(s.height, s.width) // maxdim, 1)
+            a = s.read(out_shape=(s.count, s.height // f, s.width // f), resampling=rs)
+            b = transform_bounds(s.crs, WGS84, *s.bounds, densify_pts=21)
+        return a.astype(np.float32), b
+
+    from rasterio.vrt import WarpedVRT
+    with rasterio.open(path) as src:
+        if src.crs and src.crs.to_epsg() == 4326:
+            ctx, close = src, False
+        else:
+            ctx, close = WarpedVRT(src, crs=WGS84, resampling=rs), True
+        try:
+            f = max(max(ctx.height, ctx.width) / maxdim, 1.0)
+            h, w = max(int(ctx.height / f), 1), max(int(ctx.width / f), 1)
+            a = ctx.read(out_shape=(ctx.count, h, w), resampling=rs)
+            b = tuple(ctx.bounds)
+        finally:
+            if close:
+                ctx.close()
+    return a.astype(np.float32), b
