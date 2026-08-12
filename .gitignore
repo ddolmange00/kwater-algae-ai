@@ -9,26 +9,42 @@
 !/DATA.md
 !/requirements.txt
 !/pyproject.toml
-!/notebooks/
-!/configs/
 !/docs/
-!/results/
 
-# v1/ — 현행 파이프라인 (전처리 · 라벨링 웹앱 · 모델 · 학습/추론). 동결 대상.
-!/v1/
-# v2/ — 절대 반사율 기반 전처리 (정식 방사보정 + 반사판 + 표면반사 보정).
-!/v2/
-# 버전 폴더 안의 대용량 산출물은 추적 안 함 (전처리로 언제든 재생성).
-/v1/dataset/
-/v1/labeling_kit/
-/v2/dataset/
-/v2/out/
+# ── v3/ — 현행 파이프라인 ────────────────────────────────────────────
+# raw 사진 + 자세 → 정사영상 합성 → 위성지도 위에 얹기.
+!/v3/
+# 구운 정사영상은 추적 안 함 (촬영일당 60MB+ · v3/build.py 로 언제든 재생성).
+/v3/out/
+
+# ── archive/ — 물러난 것들. **삭제가 아니라 이동**이다 ───────────────
+# v1(전처리·라벨링·학습) · v2(절대 반사율) · 옛 산출물. 경위는 archive/README.md.
+# 코드만 추적하고 데이터셋·가중치·보고서는 위 /* 규칙과 아래 확장자 규칙으로 빠진다.
+!/archive/
+/archive/dataset/
+/archive/dataset_pending/
+/archive/dataset_legacy_labels/
+/archive/dataset_archive/
+/archive/runs/
+/archive/report/
+/archive/report_valtest/
+/archive/rgb/
+/archive/_edit_before_20260805relabel/
+/archive/v1/dataset/
+/archive/v1/labeling_kit/
+/archive/v2/dataset/
+/archive/v2/out/
 
 # 캡처 매니페스트 — "이 5개 파일이 한 캡처다" (촬영시각 매칭 결과).
 # 원본은 안 건드리고 이 CSV 로 고정한다. 작고, 감사·재현에 필수라 추적한다. (DATA.md ⑤)
 !/manifests/
 
-# data/ 는 위 /* 에 의해 통째로 제외된다 (원본 + 팀원 인계자료 ~77GB).
+# sfm/ — 자세(poses.npz)와 v1 자체 모자이크 산출. v3 가 읽는 **입력**이라 지우면 안 되지만
+#        용량이 커서 추적하지는 않는다 (v3/pose/sfm.py 로 재생성).
+
+# data/ 는 위 /* 에 의해 통째로 제외된다 (원본 + 팀원 인계자료 ~110GB).
+#   labels_reviewed/  HF 에서 받은 사람 판단 (v3/learn/fetch.py labels)
+#   dataset_v3/       v3 방사보정 학습재료 (v3/learn/build.py) — HF v3-radiometry 로 올라간다
 # 구성·출처는 DATA.md 참고. data/ 안의 PENDING.md 는 로컬 메모라 추적하지 않는다.
 
 # Office 임시 잠금 파일 (pptx/docx 를 열어두면 생긴다)
@@ -41,7 +57,6 @@ __pycache__/
 *.pyo
 *.pt
 *.ckpt
-runs/
 preds/
 .venv/
 .ipynb_checkpoints/
