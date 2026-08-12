@@ -11,27 +11,39 @@
 !/pyproject.toml
 !/docs/
 
+# ── v1/ — 되살린 파이프라인 (전처리 · 라벨링 · 학습) ────────────────
+# 2026-08-13 에 archive/ 에서 루트로 되돌렸다. 왜 물러났었는지는 archive/README.md §1.
+!/v1/
+!/notebooks/
+# 전처리 산출·라벨링 배포꾸러미는 용량이 커서 추적 안 함.
+/v1/dataset/
+/v1/labeling_kit/
+# 루트의 dataset*/ · runs/ · report*/ · rgb/ 도 위 /* 규칙에 걸려 자동으로 빠진다.
+
 # ── v3/ — 현행 파이프라인 ────────────────────────────────────────────
 # raw 사진 + 자세 → 정사영상 합성 → 위성지도 위에 얹기.
 !/v3/
 # 구운 정사영상은 추적 안 함 (촬영일당 60MB+ · v3/build.py 로 언제든 재생성).
 /v3/out/
 
+# ── v4/ — 대응 서비스 ───────────────────────────────────────────────
+# v3 가 구운 산출물을 읽어 색인·경보·지시를 만든다. 코드만 추적한다.
+!/v4/
+# 색인·경보는 v4/build.py 로 다시 구울 수 있고, ops/ 는 현장 상태(샘플 포함)라 추적 안 함.
+/v4/data/
+
+# ── v5/ — v1 반사율 + v3 매핑 ───────────────────────────────────────
+# 임계값 -0.03 과 1차 학습모델을 그대로 쓰려고 방사보정만 v1 로 되돌린 것.
+!/v5/
+# 구운 정사영상과 밴드정합 워프 캐시는 추적 안 함 (v5/build.py 로 재생성).
+/v5/out/
+/v5/out_*/
+/v5/cache/
+
 # ── archive/ — 물러난 것들. **삭제가 아니라 이동**이다 ───────────────
-# v1(전처리·라벨링·학습) · v2(절대 반사율) · 옛 산출물. 경위는 archive/README.md.
-# 코드만 추적하고 데이터셋·가중치·보고서는 위 /* 규칙과 아래 확장자 규칙으로 빠진다.
+# 지금 남은 것은 v2(절대 반사율) · models/(옛 학습 코드) 뿐이다. 경위는 archive/README.md.
+# v1 과 notebooks/ 는 2026-08-13 에 루트로 되돌렸다.
 !/archive/
-/archive/dataset/
-/archive/dataset_pending/
-/archive/dataset_legacy_labels/
-/archive/dataset_archive/
-/archive/runs/
-/archive/report/
-/archive/report_valtest/
-/archive/rgb/
-/archive/_edit_before_20260805relabel/
-/archive/v1/dataset/
-/archive/v1/labeling_kit/
 /archive/v2/dataset/
 /archive/v2/out/
 
