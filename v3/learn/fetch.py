@@ -45,7 +45,7 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
 
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import HfApi, snapshot_download
 
     rev, kinds, marker, dest = WHAT[a.what]
     rev = a.revision or rev
@@ -64,9 +64,31 @@ def main():
     if not os.path.exists(mp):
         raise SystemExit(f"표식이 없다: {marker}\n  리비전을 잘못 잡았다 (지금 {rev}).")
 
+    # ★ 저장소 목록과 대조한다. snapshot_download 가 **exit 0 으로 끝나고도** 파일을
+    #   빠뜨린 적이 있다 (20230922 뒤쪽 68개). 개수만 세면 그대로 학습에 흘러간다.
+    want = {}
+    for f in HfApi().list_repo_files(REPO, repo_type="dataset", revision=rev):
+        d, _, base = f.partition("/")
+        if d in set(REVIEWED_DATES) and base.endswith(".npy") \
+                and base.rsplit("_", 1)[1][:-4] in kinds:
+            want.setdefault(d, set()).add(base)
+
+    miss = {}
+    for d, names in want.items():
+        here = set(os.listdir(os.path.join(dest, d))) if os.path.isdir(os.path.join(dest, d)) else set()
+        gone = sorted(names - here)
+        if gone:
+            miss[d] = gone
+    if miss:
+        for d, g in miss.items():
+            print(f"  {d}: {len(g)}개 없음  {g[:4]}")
+        raise SystemExit(f"\n{sum(len(g) for g in miss.values())}개 파일이 빠졌다 — "
+                         "이 명령을 다시 실행하면 이어받는다.")
+
     n = sum(len([f for f in os.listdir(os.path.join(dest, d)) if f.endswith(f"_{kinds[0]}.npy")])
             for d in REVIEWED_DATES if os.path.isdir(os.path.join(dest, d)))
-    print(f"\n완료 — 촬영일 {len(REVIEWED_DATES)}개 · 캡처 {n}개 · 표식 {marker} 확인")
+    print(f"\n완료 — 촬영일 {len(REVIEWED_DATES)}개 · 캡처 {n}개 · 표식 {marker} 확인 · "
+          f"저장소 목록 대조 통과 ({sum(len(v) for v in want.values())}개 파일)")
     if a.out_path:
         with open(a.out_path, "w", encoding="utf-8") as f:
             f.write(dest)

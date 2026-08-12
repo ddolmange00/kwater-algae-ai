@@ -40,10 +40,18 @@ from v3.paths import (DATASET_DIR, LABEL_DIR, RAW_ROOT, REVIEWED_DATES,
 CROP = 40          # v1 ALIGN_CROP — 정합 워프로 생긴 테두리. 격자를 v1 과 맞추려면 같아야 한다
 IGNORE = 255
 V1_THRESH = -0.03  # v1 데이터셋 전체가 쓴 임계값 (참고용 · 재현 대상은 '비율' 이다)
+NBIN = 40000       # NDCI [-1, 1] 히스토그램 — 칸 하나가 5e-5
 
 
 def ndci(x):
     return (x[3] - x[2]) / np.maximum(x[3] + x[2], 1e-6)
+
+
+def threshold_at(hist, rate):
+    """상위 `rate` 비율이 넘도록 하는 NDCI 값. 히스토그램이라 표본 편향이 없다."""
+    cdf = np.cumsum(hist) / hist.sum()
+    i = int(np.searchsorted(cdf, 1.0 - rate))
+    return float((min(i + 1, NBIN) / (NBIN / 2)) - 1.0)
 
 
 def stems_of(date):
@@ -61,36 +69,48 @@ def read_v3(refl, stem):
     return a[:, CROP:-CROP, CROP:-CROP]
 
 
-def build_date(date, dry=False, log=print):
+def build_date(date, dry=False, relabel=False, log=print):
     from v3.algae_ortho.reflect import Reflectance
 
     stems = stems_of(date)
     if not stems:
         log(f"  {date}: `edit` 가 없다 — v3/learn/fetch.py 를 먼저 돌린다"); return None
-    refl = Reflectance(date, raw_dir=RAW_ROOT)
+    refl = None if relabel else Reflectance(date, raw_dir=RAW_ROOT)
     src, dst = os.path.join(LABEL_DIR, date), os.path.join(DATASET_DIR, date)
     os.makedirs(dst, exist_ok=True)
 
     # ── 1 회차: raw 를 한 번만 읽는다. `x`·`valid` 는 바로 디스크로 (한 날짜 2.8 GB 라
     #    메모리에 들고 있으면 안 된다). 임계값에 필요한 통계만 들고 나온다.
-    keep, auto_pos, auto_n, samp = [], 0, 0, []
-    rng = np.random.RandomState(0)
+    #
+    # ★ 분포는 **표본이 아니라 히스토그램**으로 모은다. 캡처마다 N 개씩 뽑으면 자동영역이
+    #   작은 캡처가 과대 대표되어 임계값이 치우친다 — 실제로 표본 방식은 전 촬영일에서
+    #   임계값을 높게 잡아 녹조 비율이 15.33% → 13.02% 로 깎였다.
+    keep, auto_pos, auto_n = [], 0, 0
+    hist = np.zeros(NBIN, np.int64)
     for st in stems:
         edit = np.load(f"{src}/{st}_edit.npy")
         v1v = np.load(f"{src}/{st}_valid.npy").astype(bool)
         lab1 = np.load(f"{src}/{st}_label.npy")
-        x3 = read_v3(refl, st)
-        if x3 is None:
-            log(f"    {st}: raw 읽기 실패 — 건너뜀"); continue
-        if x3.shape[1:] != edit.shape:
-            log(f"    {st}: 격자 불일치 {x3.shape[1:]} vs {edit.shape} — 건너뜀"); continue
-        v = v1v & np.isfinite(x3).all(0)          # v1 유효영역 ∩ v3 유효영역
+        if relabel:                                # 이미 만든 x 를 다시 쓴다 (raw 안 읽음)
+            xp = f"{dst}/{st}_x.npy"
+            if not os.path.exists(xp):
+                log(f"    {st}: x 가 없다 — --relabel 을 빼고 돌린다"); continue
+            x3 = np.load(xp).astype(np.float32)
+            v = np.load(f"{dst}/{st}_valid.npy")
+        else:
+            x3 = read_v3(refl, st)
+            if x3 is None:
+                log(f"    {st}: raw 읽기 실패 — 건너뜀"); continue
+            if x3.shape[1:] != edit.shape:
+                log(f"    {st}: 격자 불일치 {x3.shape[1:]} vs {edit.shape} — 건너뜀"); continue
+            v = v1v & np.isfinite(x3).all(0)      # v1 유효영역 ∩ v3 유효영역
         m = v & (edit == 0)                        # 자동 판정 영역 — 여기서만 임계값이 작동한다
         auto_pos += int((lab1[m] == 1).sum()); auto_n += int(m.sum())
         s = ndci(x3)[m]
         if s.size:
-            samp.append(s[rng.randint(0, s.size, min(s.size, 60_000))].astype(np.float32))
-        if not dry:
+            hist += np.bincount(np.clip(((np.clip(s, -1, 1) + 1) * (NBIN / 2)).astype(np.int32),
+                                        0, NBIN - 1), minlength=NBIN)
+        if not (dry or relabel):
             np.save(f"{dst}/{st}_x.npy", x3.astype(np.float16))
             np.save(f"{dst}/{st}_valid.npy", v)
         keep.append(st)
@@ -98,8 +118,12 @@ def build_date(date, dry=False, log=print):
     if not keep or not auto_n:
         log(f"  {date}: 쓸 캡처가 없다"); return None
     rate = auto_pos / auto_n
-    th = float(np.percentile(np.concatenate(samp), (1 - rate) * 100))
-    log(f"  {date}  캡처 {len(keep):4d}   v1 자동양성률 {rate*100:5.2f}%  →  v3 임계 {th:+.4f}")
+    th = threshold_at(hist, rate)
+    got = float(hist[int((np.clip(th, -1, 1) + 1) * (NBIN / 2)) + 1:].sum()) / hist.sum()
+    log(f"  {date}  캡처 {len(keep):4d}   v1 자동양성률 {rate*100:5.2f}%  →  v3 임계 {th:+.4f}"
+        f"  (재현 {got*100:5.2f}%)")
+    if abs(got - rate) > 0.005:
+        log(f"           ⚠ 재현 오차 {abs(got-rate)*100:.2f}%p — 히스토그램 해상도를 올릴 것")
     if dry:
         return {"date": date, "captures": len(keep), "auto_pos_rate": rate, "threshold": th}
 
@@ -129,6 +153,8 @@ def main():
     ap = argparse.ArgumentParser(description="v3 방사보정으로 학습 재료를 다시 만든다")
     ap.add_argument("dates", nargs="*", default=list(REVIEWED_DATES))
     ap.add_argument("--dry", action="store_true", help="임계값만 재고 저장하지 않는다")
+    ap.add_argument("--relabel", action="store_true",
+                    help="이미 만든 x 를 그대로 쓰고 label 만 다시 만든다 (raw 안 읽음)")
     a = ap.parse_args()
 
     os.makedirs(DATASET_DIR, exist_ok=True)
@@ -136,7 +162,7 @@ def main():
     out, t0 = [], time.time()
     for d in a.dates:
         t = time.time()
-        r = build_date(d, dry=a.dry)
+        r = build_date(d, dry=a.dry, relabel=a.relabel)
         if r:
             r["seconds"] = round(time.time() - t, 1)
             out.append(r)
