@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7">
+<title>대청호 녹조 대응</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ── 스플래시 ─────────────────────────────────────────────────── -->
+<div id="splash">
+  <div class="sp-in">
+    <div class="sp-logos">
+      <img class="sp-logo" src="assets/logo_uos.png" alt="서울시립대학교" data-fallback="UOS">
+      <span class="sp-x"></span>
+      <img class="sp-logo" src="assets/logo_kwater.png" alt="한국수자원공사" data-fallback="K-water">
+    </div>
+    <h1 class="sp-title">대청호 녹조 대응</h1>
+    <p class="sp-sub">드론 다중분광 모니터링</p>
+    <div class="sp-bar"><i id="sp-fill"></i></div>
+    <p class="sp-step" id="sp-step">불러오는 중…</p>
+  </div>
+  <p class="sp-foot">서울시립대학교 · 한국수자원공사</p>
+</div>
+
+<div id="app" hidden>
+
+  <!-- ── 좌측 메뉴 (넓은 화면) ────────────────────────────────── -->
+  <aside id="side">
+    <div class="brand">
+      <div class="brand-logos">
+        <img src="assets/logo_uos.png" alt="서울시립대학교" data-fallback="UOS">
+        <img src="assets/logo_kwater.png" alt="한국수자원공사" data-fallback="K-water">
+      </div>
+      <div class="brand-t">대청호 녹조 대응</div>
+      <div class="brand-s">회남수역 · 드론 다중분광</div>
+    </div>
+    <nav id="side-nav"></nav>
+    <div id="side-ctl" class="ctl"></div>
+    <div class="side-foot">서울시립대학교 · 한국수자원공사</div>
+  </aside>
+
+  <div id="body">
+    <!-- ── 상단 ───────────────────────────────────────────────── -->
+    <header id="nav">
+      <div class="nav-row">
+        <h1 id="nav-title">현황</h1>
+        <div class="datenav">
+          <button id="date-prev" class="stp" title="이전 비행">
+            <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+          <button id="date-btn" class="pill">
+            <span><b id="date-lbl">—</b><i id="date-sub"></i></span><i class="chev"></i></button>
+          <button id="date-next" class="stp" title="다음 비행">
+            <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <button id="banner" class="banner" hidden></button>
+    </header>
+
+    <!-- ── 본문 ───────────────────────────────────────────────── -->
+    <main id="main">
+
+      <section class="tab" id="tab-now">
+        <div id="kpi" class="kpi"></div>
+        <p id="meta-line" class="metaline"></p>
+
+        <div id="mapwrap">
+          <div class="pane" id="pane1">
+            <div id="map"></div>
+            <div id="legend" class="legend"></div>
+            <div class="pane-tag" id="tag1">판정</div>
+            <div class="fabs">
+              <button id="layer-btn" class="fab" title="레이어">
+                <svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+              </button>
+              <button id="split-btn" class="fab" title="나란히 보기">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+              </button>
+              <button id="fit-btn" class="fab" title="범위 맞추기">
+                <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="pane" id="pane2" hidden>
+            <div id="map2"></div>
+            <div class="pane-tag">드론 원본 RGB · 판정 없음</div>
+          </div>
+        </div>
+
+        <div id="sheet" class="sheet">
+          <div class="grab" id="grab"><i></i></div>
+          <div class="sheet-body" id="sheet-body">
+            <div class="seg" id="now-seg">
+              <button data-v="hot" class="on">핫스팟</button>
+              <button data-v="site">감시지점</button>
+              <button data-v="pin">인력·장비</button>
+            </div>
+            <div id="now-list" class="list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-alert" hidden>
+        <div class="scroll" id="alert-scroll"></div>
+      </section>
+
+      <section class="tab" id="tab-ops" hidden>
+        <div class="scroll">
+          <div class="seg wide" id="ops-seg">
+            <button data-v="ticket" class="on">출동 지시</button>
+            <button data-v="crew">인력·장비</button>
+          </div>
+          <div id="ops-body"></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-info" hidden>
+        <div class="scroll" id="info-scroll"></div>
+      </section>
+    </main>
+
+    <!-- ── 탭바 (좁은 화면) ─────────────────────────────────────── -->
+    <nav id="tabbar">
+      <button data-t="now" class="on">
+        <svg viewBox="0 0 24 24"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/></svg>
+        <span>현황</span></button>
+      <button data-t="alert">
+        <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6c0 4-2 5-2 7h16c0-2-2-3-2-7a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+        <span>경보</span><i class="dot" id="tab-dot" hidden></i></button>
+      <button data-t="ops">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="3"/></svg>
+        <span>대응</span></button>
+      <button data-t="info">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <span>정보</span></button>
+    </nav>
+  </div>
+</div>
+
+<!-- ── 시트(모달) ────────────────────────────────────────────── -->
+<div id="modal" hidden><div class="mask"></div><div class="card" id="modal-card"></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
