@@ -7,7 +7,7 @@ python v3/label/server.py          # 또는 루트의 라벨링v3.bat 더블클�
 python v3/label/server.py --port 8800
 ```
 
-`archive/v1/tools/webapp.py` 를 가져와 세 군데만 갈아끼웠습니다. 칠하는 법·단축키는 v1 과
+`v1/tools/webapp.py` 를 가져와 세 군데만 갈아끼웠습니다. 칠하는 법·단축키는 v1 과
 같습니다.
 
 ---
@@ -48,7 +48,7 @@ python v3/learn/fetch.py labels     # 사람 판단 edit·valid·label
 python v3/learn/build.py            # raw + edit → x·valid·edit·label
 ```
 
-AI 사전 라벨은 v3 에 아직 안 붙었습니다 (v1 코드는 `archive/v1/tools/ai_prefill.py`).
+AI 사전 라벨은 v3 에 아직 안 붙었습니다 (v1 코드는 `v1/tools/ai_prefill.py`).
 
 ---
 

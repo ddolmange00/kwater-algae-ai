@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""라벨링 웹앱 v3 — 서버.  (archive/v1/tools/webapp.py 를 가져와 갈아끼웠다)
+r"""라벨링 웹앱 v3 — 서버.  (v1/tools/webapp.py 를 가져와 갈아끼웠다)
 
     python v3/label/server.py                    # 브라우저가 자동으로 열린다
     라벨링v3.bat                                  # 또는 이것을 더블클릭
@@ -80,9 +80,9 @@ ROOTS = [ROOT]
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 라벨 의심 목록 (v1/tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
 SUSPECTS = os.path.join(os.path.dirname(os.path.dirname(HERE)),
-                        "archive", "report", "label_suspects.csv")
+                        "report", "label_suspects.csv")
 # 전수 평가 리포트 (v1/tools/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
-REPORT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "archive", "report")
+REPORT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "report")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
 RAW = os.path.join(os.path.dirname(os.path.dirname(HERE)),
                    "data", "raw_kwater", "daecheong_hoenam_2022")
@@ -377,8 +377,8 @@ def start_ai(date, opts):
     def run():
         try:
             sys.path.insert(0, HERE)
-            # AI 사전 라벨은 v3 에 아직 안 붙었다. v1 코드는 archive/v1/tools/ai_prefill.py.
-            return fail("AI 사전 라벨은 v3 에 아직 없다 (archive/v1/tools/ai_prefill.py)")
+            # AI 사전 라벨은 v3 에 아직 안 붙었다. v1 코드는 v1/tools/ai_prefill.py.
+            return fail("AI 사전 라벨은 v3 에 아직 없다 (v1/tools/ai_prefill.py)")
 
             p = os.path.join(date_root(date), date)
             if not os.path.isdir(p):
