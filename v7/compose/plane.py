@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..algae_ortho import find_water_plane
+from .maptool import find_water_plane
 
 COARSE_HALF = 12.0     # 첫 짐작 주변 ± (m)
 COARSE_STEP = 2.0

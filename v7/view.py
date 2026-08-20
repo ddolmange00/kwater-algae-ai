@@ -1,14 +1,21 @@
 # -*- coding: utf-8 -*-
-"""v5 보기 — v5 결과를 v3 뷰어에 **한 벌 더** 얹는다.
+"""진단 뷰어 — 위성지도 위에 굽기를 그대로 얹어 본다.
 
-    python v5/serve.py            →  http://127.0.0.1:8011/
-    python v5/serve.py --port 9000 --no-open
+    python v7/view.py             →  http://127.0.0.1:8011/
+    python v7/view.py --port 9000 --no-open
 
-v3 화면을 갈아치우지 않는다. 레이어 목록에 v5 네 장을 더할 뿐이라, 같은 지도 위에서
-v3(map-tool 반사율)와 v5(v1 반사율)를 켜고 끄며 대조할 수 있다 — 자세도 겹침 규칙도
-같으므로 **차이는 오직 반사율과 테두리 처리**다.
+**서비스 화면(`serve.py`)과 목적이 다르다.**
 
-레지스트리에 더하는 방식이라 v3 파일을 고치지 않는다 (v3/overlay/layers.py 머리말의 안내대로).
+| | 진단 뷰어 (여기) | 서비스 (`serve.py`) |
+|---|---|---|
+| 색 구간 | 그날 물화소 2~98% 분위수 | **고정** |
+| 쓸모 | 한 장을 잘 보이게 — 판정을 뜯어보는 사람 | 날짜 간 비교 — 현장에서 배를 띄우는 사람 |
+
+분위수로 잡으면 **날짜 간 비교가 안 된다** (매일 다시 정규화하면 어느 날이든 비슷해
+보인다). 모니터링은 그것이 본질이라 서비스는 눈금을 못 박았다 — `service/grade.py`.
+
+레이어는 `viewer/layers.py` 의 레지스트리가 정한다. 변형을 나란히 켜 보려면 거기
+한 줄이면 된다 (파일이 없으면 조용히 빠진다).
 """
 from __future__ import annotations
 
@@ -18,32 +25,21 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from v3.overlay import layers, serve                     # noqa: E402
-from v3.paths import use_stdout_utf8                     # noqa: E402
-from v5.paths import OUT_DIR, PORT                       # noqa: E402
+from v7.paths import OUT_DIR, VIEW_PORT   # noqa: E402
+from v7.viewer import serve                                # noqa: E402
 
-V5_RULE = ("v1 반사율(BandSensitivity · 비네팅 생략) + v3 매핑 — "
-           "테두리는 자르지 않고 화소별 NaN")
+from v7.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
 
+use_stdout_utf8()
 
-def install():
-    """v5 출처를 v3 레이어 레지스트리에 더한다. 이미 있으면 아무 일도 안 한다."""
-    if "v5" in layers.SOURCES:
-        return
-    layers.SOURCES["v5"] = OUT_DIR
-    layers.LAYERS.extend(layers.composite("v5", "v5 (v1 반사율)", V5_RULE))
-    layers.BY_ID.update({ly["id"]: ly for ly in layers.LAYERS})
 
 
 def main():
-    ap = argparse.ArgumentParser(description="녹조 오버레이 뷰어 (v3 + v5)")
-    ap.add_argument("--port", type=int, default=PORT)
+    ap = argparse.ArgumentParser(description="녹조 오버레이 — 위성지도 위에 정사영상")
+    ap.add_argument("--port", type=int, default=VIEW_PORT)
     ap.add_argument("--no-open", action="store_true", help="브라우저를 열지 않는다")
     a = ap.parse_args()
-
-    use_stdout_utf8()
-    install()
-    print(f"v5 출처 추가 — {OUT_DIR}")
+    print(f"  굽기 — {OUT_DIR}")
     serve(port=a.port, open_browser=not a.no_open)
 
 

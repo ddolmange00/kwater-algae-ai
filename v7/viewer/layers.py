@@ -12,24 +12,22 @@ import os
 from ..paths import OUT_DIR, SFM_DIR, dates_in
 
 # 출처 — 이름 → 폴더. 변형을 비교하려면 여기에 한 줄 더한다.
-#   예)  build.py 20230831 --frames v2 --out v3/out_v2
-#        SOURCES["v2"] = os.path.join(paths.HERE, "out_v2")
-#        LAYERS += composite("v2", "v2 전처리", "…설명…")
-# ★ 2026-08-13 — **map-tool 반사율(v3/out)은 더 쓰지 않는다.** 2022 카메라
-#   (DA03-2002389-MS) 밴드계수가 `calib/bands.json` 에 미확정이라 무시돼 그 해 색이
-#   깨졌고(Blue 가 벤더 참값의 69%), 판정도 서비스도 전부 v1 반사율로 통일했다.
-#   그래서 합성 레이어는 **v5/out(v1 반사율 + 이 합성 코드)** 을 읽는다.
-#   합성 규칙·파일 이름은 같으므로 폴더만 바뀐 것이다.
-V5_OUT = os.path.join(os.path.dirname(os.path.dirname(OUT_DIR)), "v5", "out")
-
+#   예)  build.py 20230831 --frames maptool --out v7/out_mt
+#        SOURCES["mt"] = os.path.join(paths.HERE, "out_mt")
+#        LAYERS += composite("mt", "map-tool 반사율", "…설명…")
+#
+# ★ 2026-08-13 — **굽기는 하나다.** 예전에는 map-tool 반사율(v3/out)과 v1 반사율(v5/out)
+#   두 벌을 나란히 켜 놓고 봤는데, 2022 카메라(DA03-2002389-MS) 밴드계수가
+#   `compose/maptool/calib/bands.json` 에 미확정이라 무시돼 그 해 색이 깨졌다
+#   (Blue 가 벤더 참값의 69%). 판정도 서비스도 전부 v1 반사율로 통일했다 — docs/REFLECT.md.
 SOURCES = {
-    "maptool": V5_OUT,      # v5/out — v1 반사율 위에서 이 합성 코드로 구운 것
-    "v1": SFM_DIR,          # v1/tools/sfm.py 산출
+    "compose": OUT_DIR,     # v7/out — reflect/ + compose/ 가 구운 것
+    "sfm": SFM_DIR,         # pose/sfm.py 의 자체 모자이크 (규칙이 다르다 — 아래)
 }
 
-MAPTOOL_RULE = ("합성 — 물은 w 가중평균 · 육지는 w 최대 최선뷰 (w = 페더12% × cos⁴) · "
+COMPOSE_RULE = ("합성 — 물은 w 가중평균 · 육지는 w 최대 최선뷰 (w = 페더12% × cos⁴) · "
                 "반사율은 v1")
-V1_RULE = "v1 자체 모자이크 — 화소별 중앙값 (소수 프레임의 태양반사를 지우는 규칙)"
+SFM_RULE = "자체 모자이크 — 화소별 중앙값 (소수 프레임의 태양반사를 지우는 규칙)"
 
 
 def composite(src, name, rule, prefix=None):
@@ -55,15 +53,15 @@ def composite(src, name, rule, prefix=None):
     ]
 
 
-LAYERS = composite("maptool", "v1 반사율", MAPTOOL_RULE, prefix="mt") + [
-    # ── v1 자체 모자이크 — 파일 이름이 달라 따로 적는다 ──────────────
-    {"id": "v1_rgb", "src": "v1", "file": "rgb_sfm.tif", "kind": "rgb",
-     "label": "드론 RGB · v1", "opacity": 1.0, "note": V1_RULE},
-    {"id": "v1_ndci", "src": "v1", "file": "ndci_sfm.tif", "kind": "scalar",
-     "label": "NDCI · v1", "ramp": "algae", "opacity": 0.75,
-     "note": "NDCI · " + V1_RULE},
-    {"id": "v1_classes", "src": "v1", "file": "map_ndci_classes_rgb.tif", "kind": "keyed",
-     "label": "NDCI 등급 · v1", "opacity": 0.8,
+LAYERS = composite("compose", "v1 반사율", COMPOSE_RULE, prefix="cp") + [
+    # ── 자체 모자이크 — 파일 이름이 달라 따로 적는다 ────────────────
+    {"id": "sfm_rgb", "src": "sfm", "file": "rgb_sfm.tif", "kind": "rgb",
+     "label": "드론 RGB · 중앙값", "opacity": 1.0, "note": SFM_RULE},
+    {"id": "sfm_ndci", "src": "sfm", "file": "ndci_sfm.tif", "kind": "scalar",
+     "label": "NDCI · 중앙값", "ramp": "algae", "opacity": 0.75,
+     "note": "NDCI · " + SFM_RULE},
+    {"id": "sfm_classes", "src": "sfm", "file": "map_ndci_classes_rgb.tif", "kind": "keyed",
+     "label": "NDCI 등급 · 중앙값", "opacity": 0.8,
      "note": "이미 색을 입혀 둔 등급도 — 회색조(배경)는 빼고 얹는다"},
 ]
 

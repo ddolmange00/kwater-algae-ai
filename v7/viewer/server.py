@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from .. import raster
-from ..paths import PORT, WEB_DIR
+from ..paths import VIEW_PORT as PORT, WEB_DIR
 from . import layers, render
 
 STATIC = {"app.js": "application/javascript; charset=utf-8",

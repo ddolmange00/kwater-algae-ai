@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """반사율 — raw DN → 복사휘도 → 반사율. **패널이 오면 계수만 갈아끼운다.**
 
-    from algae_ortho.reflect import Reflectance
+    from v7.compose.maptool.reflect import Reflectance
     R = Reflectance("20230914")
     rho = R.read("IMG_0100")            # (5, h, w) · [Blue, Green, Red, RedEdge, NIR]
     print(R.mode, R.device)             # 'dls+bands' · 'DA03-2002341-MS'

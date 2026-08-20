@@ -23,7 +23,8 @@ import numpy as np
 
 from .. import raster
 from ..paths import OUT_DIR, SFM_DIR
-from . import blend, engine as engines, plane, pose, rgbbest, select, source
+from . import blend, engine as engines, plane, rgbbest, select, source
+from ..pose import load as pose
 
 OVERLAP_RULE = "map-tool: 물=w가중평균 · 육지=w최대 최선뷰 · w=페더12% x cos^4"
 REPLANE_IF_MOVED = 3.0     # 평면이 이만큼 옮겨졌으면 발자국이 달라지므로 다시 선별

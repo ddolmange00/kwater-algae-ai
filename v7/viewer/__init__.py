@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """⑤ 지도에 얹기 — 구운 GeoTIFF 를 위성지도 위에 올린다.
 
-    from v3.overlay import serve
+    from v7.viewer import serve
     serve()                    →  http://127.0.0.1:8011/
 
     layers.py   무엇을 얹나 — 레이어 레지스트리 (파일이 있으면 뜬다)

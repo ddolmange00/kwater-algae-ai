@@ -33,7 +33,12 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from v3.paths import OUT_DIR, RAW_ROOT, use_stdout_utf8   # noqa: E402
+from v7.paths import OUT_DIR, RAW_ROOT   # noqa: E402
+
+from v7.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
+
+use_stdout_utf8()
+
 
 WIN = 9            # 국소 창 (m). 1 m 격자라 화소 수와 같다.
 BINS = ((1, 2), (3, 4), (5, 8), (9, 12), (13, 20), (21, 999))
@@ -120,12 +125,13 @@ def timespan(date, out_dir=OUT_DIR, n=3, sfm_dir=None, log=print):
     평균이 무늬를 지우는 **이유**가 여기 있다. 물결은 초 단위로, 스컴·부유물은 분 단위로
     움직이므로, 겹친 장들이 몇 분에 걸쳐 찍혔다면 그 무늬는 평균에서 남을 수가 없다.
     """
-    from v3.capture import read_frame_meta
-    from v3.compose import pose, select
-    from v3.algae_ortho.ortho import project
+    from v7.capture import read_frame_meta
+    from v7.compose import select
+    from v7.pose import load as pose
+    from v7.compose.maptool.ortho import project
     import json
 
-    from v3.paths import SFM_DIR
+    from v7.paths import SFM_DIR
     sfm_dir = sfm_dir or SFM_DIR
     with open(os.path.join(out_dir, date, "meta.json"), encoding="utf-8") as f:
         z = float(json.load(f)["plane_z"])
@@ -179,7 +185,6 @@ def main():
     ap.add_argument("--out", default=None, help="굽기 폴더 (기본 v5/out)")
     ap.add_argument("--time", action="store_true", help="덮는 프레임의 촬영 시각까지 잰다")
     a = ap.parse_args()
-    use_stdout_utf8()
 
     out = a.out or os.path.join(os.path.dirname(os.path.dirname(OUT_DIR)), "v5", "out")
     measure(a.date, out_dir=out)

@@ -21,8 +21,13 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from v5.paths import CACHE_DIR, RAW_ROOT, use_stdout_utf8   # noqa: E402
-from v5.reflect import BANDS, Reflectance                   # noqa: E402
+from v7.paths import CACHE_DIR, RAW_ROOT   # noqa: E402
+from v7.reflect.v1 import BANDS, Reflectance                   # noqa: E402
+
+from v7.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
+
+use_stdout_utf8()
+
 
 CROP = 40          # v1 ALIGN_CROP
 REPO = "Haejyn/kwater-drone-multispectral-chla-mapping"
@@ -45,7 +50,6 @@ def main():
     ap.add_argument("date")
     ap.add_argument("-n", type=int, default=6, help="확인할 캡처 수")
     a = ap.parse_args()
-    use_stdout_utf8()
 
     R = Reflectance(a.date, raw_dir=RAW_ROOT, cache_dir=CACHE_DIR, verbose=True)
     stems = R.stems()

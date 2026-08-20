@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """굽기 — raw 사진 + 자세 → 지도에 얹을 GeoTIFF.
 
-    from v3.compose import run
+    from v7.compose import run
     run("20230831")            →  v3/out/20230831/{map_rgb,score}.tif · meta.json
 
 단계별 파일이 하나씩이다. 순서는 `run.py` 가, 판단은 각 파일이 갖는다.

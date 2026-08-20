@@ -48,33 +48,31 @@ import time
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from v3 import raster                                        # noqa: E402
-from v3.compose import blend, pose, select, source            # noqa: E402
-from v6 import paths                                          # noqa: E402
-from v6.paths import CKPT, SFM_DIR, SRC_OUT                   # noqa: E402
+from v7 import raster                                        # noqa: E402
+from v7.compose import blend, select, source                  # noqa: E402
+from v7.pose import load as pose                              # noqa: E402
+from v7 import paths                                          # noqa: E402
+from v7.paths import CKPT, SFM_DIR, SRC_OUT                   # noqa: E402
 
-import v5.frames  # noqa: F401,E402  — 임포트만으로 "v1" 프레임 소스가 등록된다
+import v7.reflect.adapter  # noqa: F401,E402  — 임포트만으로 "v1" 프레임 소스가 등록된다
 
-TILE, OVERLAP = 512, 128
-"""추론 격자. v1 `scripts/infer.py` 의 기본값 그대로다 — 모델이 512 패치로 학습됐고,
-한 장을 통째로 넣으면 배치 정규화가 학습 때와 다른 통계를 본다. 겹침 128 에 hann 창을
-씌워 이어 붙이므로 타일 경계가 값에 남지 않는다."""
+from v7.detect import tiling                                  # noqa: E402
+from v7.detect.tiling import OVERLAP, TILE                    # noqa: E402
+
+from v7.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
+
+use_stdout_utf8()
+
+"""추론 격자는 `detect/tiling.py` 가 정한다 — 학습 쪽 CLI(`learn/infer.py`)와 **같은 한 벌**이다.
+
+예전에는 이 파일이 런타임에 `sys.path` 에 `v1/scripts` 를 얹고 `import infer` 를 했다.
+편법이었지만 이유는 옳았다 — 베끼면 τ 나 창 함수를 한쪽만 고치는 날이 온다.
+v7 은 그 코드를 `detect/tiling.py` 로 옮겨 양쪽이 임포트한다."""
 
 
 # ── 모델 ─────────────────────────────────────────────────────────────
-def _v1_infer():
-    """v1 의 추론 코드를 **그대로** 쓴다 (타일링·TTA·정규화가 거기 한 벌 있다).
-
-    베끼면 τ 나 창 함수를 한쪽만 고치는 날이 온다. v1/scripts 를 경로에 얹으면
-    그 안의 infer.py 가 자기 힘으로 v1/ 을 얹어 `greenalgae` 를 찾는다.
-    """
-    d = os.path.join(paths.ROOT, "v1", "scripts")
-    if d not in sys.path:
-        sys.path.insert(0, d)
-    import infer as m
-    return m
 
 
 class Model:
@@ -84,8 +82,7 @@ class Model:
                  date=None, cache=True, log=print):
         import torch
 
-        self.v1 = _v1_infer()               # ★ 먼저 — 이것이 v1/ 을 경로에 얹는다
-        from greenalgae.model import get_model
+        from v7.detect.model import get_model
 
         self.torch = torch
         self.dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -126,7 +123,7 @@ class Model:
         if p is None:
             x = np.where(np.isfinite(arr), arr, 0.0).astype(np.float32)
             xt = self.torch.from_numpy((x - self.mean) / self.std)[None].to(self.dev)
-            p = self.v1.predict(self.net, xt, self.tta, self.tile, self.overlap)
+            p = tiling.predict(self.net, xt, self.tta, self.tile, self.overlap)
             self.n_run += 1
             if cp:
                 os.makedirs(os.path.dirname(cp), exist_ok=True)
@@ -322,7 +319,7 @@ def _tau_of(date, out_root):
 
 
 def bakeable(out_root=SRC_OUT):
-    from v3.paths import dates_in
+    from v7.paths import dates_in
     return [d for d in dates_in(out_root)
             if os.path.exists(paths.score_tif(d, out_root))]
 

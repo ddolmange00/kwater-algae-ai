@@ -21,7 +21,7 @@ import numpy as np
 
 from .. import grade, methods
 from ..ops import store
-from ..paths import INDEX_DIR, KST, RAW_ROOT, SRC, ensure, index_json, index_png
+from v7.paths import INDEX_DIR, KST, RAW_ROOT, SRC, ensure, index_json, index_png
 from . import raster, zones
 
 MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 v3 기본(2000)보다 줄였다
@@ -37,7 +37,7 @@ def flight_time(date):
       폴더 날짜와 같은 날인 것만 남기고, 양 끝에서 몇 장씩만 읽는다(전부 읽으면 느리다).
     """
     try:
-        from v3.capture import read_frame_meta
+        from v7.capture import read_frame_meta
         fs = sorted(glob.glob(os.path.join(RAW_ROOT, date, "Green", "*.tif")))
         if not fs:
             return None
@@ -166,7 +166,7 @@ def _compare(ds, gs, a, b):
 
 # ── 한 날 ────────────────────────────────────────────────────────────
 def build_one(date, log=print):
-    from v3.overlay.render import shore_bias
+    from v7.viewer.render import shore_bias
 
     ms = raster.available(date)
     if not ms:

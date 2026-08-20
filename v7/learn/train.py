@@ -18,12 +18,12 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from greenalgae.dataset import (GreenAlgaeSet, compute_stats, date_of,
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from dataset import (GreenAlgaeSet, compute_stats, date_of,
                                 find_captures, split_by_date)
-from greenalgae.losses import total_loss
-from greenalgae.metrics import Evaluator, format_report
-from greenalgae.model import get_model
+from losses import total_loss
+from metrics import Evaluator, format_report
+from v7.detect.model import get_model
 
 
 def set_seed(s: int):

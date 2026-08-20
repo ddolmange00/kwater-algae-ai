@@ -17,13 +17,13 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from v3.algae_ortho.frames import Frames
-from v3.compose.source import register, undistorted
-from v3.paths import RAW_ROOT
+from v7.compose.maptool.frames import Frames
+from v7.compose.source import register, undistorted
+from v7.paths import RAW_ROOT
 
-from .reflect import Reflectance
+from .v1 import Reflectance
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
 
@@ -61,12 +61,12 @@ class V1Frames(Frames):
         판정값(`read`)은 v1 그대로이므로 -0.03 은 그대로 유효하다.
         """
         if self._geo is None:
-            from v3.algae_ortho.reflect import Reflectance as MapToolReflectance
+            from v7.compose.maptool.reflect import Reflectance as MapToolReflectance
             self._geo = MapToolReflectance(self.date, raw_dir=self._raw_root)
         a = self._geo.read(shot_name.rsplit("_", 1)[0])
         if a is None:
             return super().primary(shot_name)      # 보정본을 못 읽으면 v1 로 되돌린다
-        from v3.algae_ortho.frames import BANDS, PRIMARY, nd
+        from v7.compose.maptool.frames import BANDS, PRIMARY, nd
         g, n = a[BANDS.index("Green")], a[BANDS.index("NIR")]
         return a[BANDS.index(PRIMARY)], nd(g, n) > 0
 

@@ -15,7 +15,7 @@ import os
 import numpy as np
 
 from .. import grade, methods
-from ..paths import RGB_OUT, RGB_SRC, RGB_VIEW, SRC_OUT
+from v7.paths import RGB_OUT, RGB_SRC, RGB_VIEW, SRC_OUT
 
 BANDS = ("<판정>", "score_std", "count", "water", "alpha")   # v3/compose 산출 규약
 # 판정마다 파일이 다르고 밴드 배치는 같다 — 이름만 바꿔 끼운다 (v4/methods.py).
@@ -114,8 +114,8 @@ def grade_png(date, method=methods.PRIMARY, maxdim=1800, shore_m=0.0):
 
     ⚠ 값 경계가 뭉개지면 안 되므로 nearest 로 워핑한다 (물/육지 마스크가 섞이면 안 된다).
     """
-    from v3 import raster
-    from v3.overlay.render import png_bytes
+    from v7 import raster
+    from v7.viewer.render import png_bytes
 
     a, b = raster.read(path_of(date, method), maxdim=maxdim, mode="warp", nearest=True)
     val, water, alpha = a[0], a[3] > 0.5, a[4] > 0
@@ -176,7 +176,7 @@ def rgb_png(date, maxdim=RGB_MAXDIM):
 
     from PIL import Image
 
-    from v3 import raster
+    from v7 import raster
 
     cand = []
     if RGB_VIEW != "avg":

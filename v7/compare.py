@@ -24,7 +24,12 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from v3.paths import HERE, SFM_DIR, use_stdout_utf8   # noqa: E402
+from v7.paths import HERE, SFM_DIR   # noqa: E402
+
+from v7.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
+
+use_stdout_utf8()
+
 
 # v3(map-tool 반사율) 굽기는 물러났다 — 두 쪽 다 **v1 반사율**이라
 # 이제 이 숫자가 정말 "겹침 규칙만"의 차이다 (아래 ⚠ 가 풀렸다).
@@ -91,7 +96,6 @@ def main():
     ap = argparse.ArgumentParser(description="겹침 규칙 대조")
     ap.add_argument("date", nargs="?", default="20230831")
     a = ap.parse_args()
-    use_stdout_utf8()
     compare(a.date)
 
 

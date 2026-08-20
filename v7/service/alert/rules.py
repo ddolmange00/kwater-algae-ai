@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import os
 
-from ..paths import ALERT_DIR, ensure, index_json
+from v7.paths import ALERT_DIR, ensure, index_json
 
 LEVELS = ("확인", "주의", "경보", "위험")
 

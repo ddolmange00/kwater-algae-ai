@@ -43,7 +43,11 @@ import numpy as np
 
 from ..paths import RAW_ROOT
 
-DEFAULT_SOURCE = "maptool"
+DEFAULT_SOURCE = "v1"
+"""기본 반사율. **v1** 이다 — map-tool 계수는 2022 카메라(DA03-2002389-MS)가 미확정이라
+그 해가 다른 눈금을 쓰게 되고, 임계값 −0.03 과 1차 학습모델이 안 통한다 (docs/REFLECT.md).
+`maptool` 은 등록만 남겨 둔다 — 수면 평면 탐색은 여전히 이쪽 반사율로 푼다."""
+
 BUILDERS = {}
 
 
@@ -94,8 +98,8 @@ def undistorted(frames, intr, tag):
 @register("maptool")
 def _maptool(date, intr, raw_root=RAW_ROOT):
     """map-tool `reflect.py` — raw DN → 복사휘도 → 반사율 (밴드 정합 포함)."""
-    from ..algae_ortho.frames import Frames
-    from ..algae_ortho.reflect import Reflectance
+    from .maptool.frames import Frames
+    from .maptool.reflect import Reflectance
 
     f = Frames(date, source="raw")
     f._refl = Reflectance(date, raw_dir=raw_root)   # 기본 `data/01_raw` 대신 우리 것
@@ -104,6 +108,15 @@ def _maptool(date, intr, raw_root=RAW_ROOT):
 
 def open_frames(date, intr, source=DEFAULT_SOURCE, **kw):
     b = BUILDERS.get(source)
+    if b is None:
+        # "v1" 빌더는 reflect/adapter.py 가 임포트될 때 등록된다. 부르는 쪽이 그것을
+        # 잊어도 여기서 한 번 얹어 준다 — 임포트 순서로 굽기가 갈리지 않게.
+        import importlib
+        try:
+            importlib.import_module("v7.reflect.adapter")
+        except Exception:
+            pass
+        b = BUILDERS.get(source)
     if b is None:
         raise SystemExit(f"모르는 프레임 소스: {source} (등록됨: {', '.join(sources())})")
     return b(date, intr, **kw)

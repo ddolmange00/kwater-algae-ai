@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..algae_ortho import footprint
+from .maptool import footprint
 
 TILT_MAX_DEG = 40.0        # DLS 실측 최대 ~28°
 FAR_FACTOR = 3.0           # 나디르 기대 코너거리의 몇 배까지 봐 주나

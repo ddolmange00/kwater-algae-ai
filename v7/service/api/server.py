@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import grade, methods
 from ..alert import rules
 from ..ops import store
-from ..paths import ALERT_DIR, APP_DIR, PORT, index_json, index_png, indexed_dates
+from v7.paths import ALERT_DIR, APP_DIR, PORT, index_json, index_png, indexed_dates
 
 JSON = "application/json; charset=utf-8"
 TZ = timezone(timedelta(hours=9))

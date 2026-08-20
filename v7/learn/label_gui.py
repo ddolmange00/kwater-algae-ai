@@ -33,9 +33,9 @@ import tkinter as tk
 import numpy as np
 from PIL import Image, ImageTk
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tools import ui
-from tools.ui import (BG, BLUE, CARD, CARD2, F_B, F_L, F_M, F_MONO, F_S, F_XL, GRAY, GREEN,
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import ui
+from ui import (BG, BLUE, CARD, CARD2, F_B, F_L, F_M, F_MONO, F_S, F_XL, GRAY, GREEN,
                       ORANGE, PINK, RED, TEAL, TXT, TXT2, TXT3, YELLOW)
 
 EDIT_NONE, EDIT_ERASED, EDIT_RESTORED, EDIT_IGNORE = 0, 1, 2, 3

@@ -27,8 +27,8 @@ try:
 except Exception:
     pass
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tools.eval_all import load_run, predict   # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from eval_all import load_run, predict   # noqa: E402
 
 IGNORE = 255
 

@@ -52,8 +52,8 @@ import time
 
 import numpy as np
 
-from ..algae_ortho import mosaic
-from ..algae_ortho.ortho import bilinear, footprint, project, weight
+from .maptool import mosaic
+from .maptool.ortho import bilinear, footprint, project, weight
 
 RULES = ("maptool", "clip")
 DEFAULT_RULE = "clip"

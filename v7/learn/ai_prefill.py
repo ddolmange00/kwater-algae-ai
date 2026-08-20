@@ -43,10 +43,10 @@ try:
 except Exception:
     pass
 
-# v1/ 을 경로에 넣어 greenalgae.model 을 쓴다 (체크포인트가 이 구조로 저장돼 있다).
-_V1 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _V1 not in sys.path:
-    sys.path.insert(0, _V1)
+# 저장소 루트를 경로에 넣어 v7.detect.model 을 쓴다 (체크포인트가 이 구조로 저장돼 있다).
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
 
 E_NO = 1          # 녹조 없음 (육지)
 E_IGNORE = 3      # 학습 제외 (테두리)
@@ -132,7 +132,7 @@ def list_models(models_dir):
 def load_model(path, device=None):
     """체크포인트 → (model, mean, std, tau, arch). 같은 파일은 한 번만 올린다."""
     import torch
-    from greenalgae.model import get_model
+    from v7.detect.model import get_model
 
     key = (os.path.abspath(path), os.path.getmtime(path))
     if key in _models:

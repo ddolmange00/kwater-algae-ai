@@ -16,7 +16,7 @@ import json
 import os
 import threading
 
-from ..paths import CONFIG_DIR, OPS_DIR, ensure
+from v7.paths import CONFIG_DIR, OPS_DIR, ensure
 
 WHERE = {"sites": CONFIG_DIR, "crew": OPS_DIR, "assets": OPS_DIR, "tickets": OPS_DIR}
 _LOCK = threading.Lock()
