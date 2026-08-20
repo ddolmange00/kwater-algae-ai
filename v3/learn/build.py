@@ -23,7 +23,8 @@ v1 과 무엇이 같고 무엇이 다른가
     → 그 비율을 재현하는 NDCI 값 하나 (촬영일별로 다르게 두지 않는다)
 
 사람이 칠한 곳(`edit>0`, 화소의 61%)은 그대로 살아남는다. 바뀌는 것은 자동 영역뿐이다.
-임계값을 손으로 정하고 싶으면 `--threshold`, 눈으로 보고 정하려면 `v3/label/`.
+임계값은 `--threshold` 로 손으로 정한다. 눈으로 보고 정하던 웹앱(`v3/label/`)은
+2026-08-13 에 물러났다 — `archive/v3/label/` (사유는 `archive/README.md`).
 """
 from __future__ import annotations
 

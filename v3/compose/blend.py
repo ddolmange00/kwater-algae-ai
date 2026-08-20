@@ -63,10 +63,14 @@ LO_SIGMA = 2.5      # 아래쪽 문턱
 MIN_KEEP = 3        # 이보다 적게 남으면 1차 값을 그대로 둔다
 
 
-def combine(frames, shots, cam, z, res, rule=DEFAULT_RULE, log=print):
-    """1차 합성(map-tool) + 필요하면 정제 패스. `mosaic()` 과 같은 dict 를 돌려준다."""
+def combine(frames, shots, cam, z, res, rule=DEFAULT_RULE, engine=None, log=print):
+    """1차 합성(map-tool) + 필요하면 정제 패스. `mosaic()` 과 같은 dict 를 돌려준다.
+
+    `engine` 을 주면 판정을 **여러 개 한 번에** 낸다 (`compose/engine.py`).
+    정제는 판정마다 자기 μ·σ 로 따로 한다 — 식이 다르면 이상치의 크기도 다르기 때문이다.
+    """
     t = time.time()
-    mo = mosaic(frames, shots, cam, z, res, layers=("score", "rgb"))
+    mo = mosaic(frames, shots, cam, z, res, layers=("score", "rgb"), engine=engine)
     log(f"      1차 {mo['bounds'][2]}x{mo['bounds'][3]} · 기여 {mo['used']}장 "
         f"· {time.time()-t:.0f}s")
     if rule == "maptool":
@@ -74,7 +78,7 @@ def combine(frames, shots, cam, z, res, rule=DEFAULT_RULE, log=print):
         return mo
 
     t = time.time()
-    stat = _clip_pass(frames, shots, cam, z, res, mo)
+    stat = _clip_pass(frames, shots, cam, z, res, mo, engine)
     log(f"      정제 {stat['rejected_frac']*100:.1f}% 관측 제외 "
         f"· 값이 바뀐 물 화소 {stat['changed_frac']*100:.1f}% "
         f"· {time.time()-t:.0f}s")
@@ -83,21 +87,22 @@ def combine(frames, shots, cam, z, res, rule=DEFAULT_RULE, log=print):
     return mo
 
 
-def _clip_pass(frames, shots, cam, z, res, mo):
-    """물 화소에서 튄 관측을 빼고 다시 가중평균한다."""
+def _clip_pass(frames, shots, cam, z, res, mo, engine=None):
+    """물 화소에서 튄 관측을 빼고 다시 가중평균한다. 판정이 여럿이면 각각 따로."""
     e0, n1, W, H = mo["bounds"]
     mu = np.asarray(mo["score"], np.float32)
     sd = np.asarray(mo["score_std"], np.float32)
-    if mu.ndim == 3:          # 판정이 여럿이면 주 판정만 정제한다
-        mu, sd = mu[0], sd[0]
+    if mu.ndim == 2:
+        mu, sd = mu[None], sd[None]
+    K = mu.shape[0]
     water = mo["water"]
 
     ge = e0 + (np.arange(W) + .5) * res
     gn = n1 - (np.arange(H) + .5) * res
-    S = np.zeros((H, W), np.float32)
-    WT = np.zeros((H, W), np.float32)
+    S = np.zeros((K, H, W), np.float32)
+    WT = np.zeros((K, H, W), np.float32)
     NOBS = np.zeros((H, W), np.float32)
-    NKEEP = np.zeros((H, W), np.float32)
+    NKEEP = np.zeros((K, H, W), np.float32)
 
     for name in sorted(shots):
         arr = frames.read(name)
@@ -118,35 +123,53 @@ def _clip_pass(frames, shots, cam, z, res, mo):
         u, v, okp, cosang = project(EE, NN, z, s["R"], s["C"], cam)
         uc, vc = u - frames.crop, v - frames.crop
         w = weight(uc, vc, arr.shape[2], arr.shape[1], cosang)
-        val, oks = bilinear(frames.ndci(arr).astype(np.float32), uc, vc)
-        ok = okp & oks & np.isfinite(val) & (w > 0)
+
+        # 1차 합성과 **같은 유효 화소**를 쓴다 (ortho.mosaic 이 판정끼리 공유한다)
+        raw = engine(arr, name)[0] if engine else frames.ndci(arr)
+        raw = np.asarray(raw, np.float32)
+        if raw.ndim == 2:
+            raw = raw[None]
+        vals = np.empty((K,) + EE.shape, np.float32)
+        ok = okp & (w > 0)
+        for k in range(K):
+            vk, okk = bilinear(raw[k], uc, vc)
+            vals[k] = vk
+            ok = ok & okk & np.isfinite(vk)
 
         sl = (slice(i0, i1), slice(j0, j1))
-        m, sg, wat = mu[sl], sd[sl], water[sl]
-        # 산포가 0 이면(관측 1장) 문턱을 못 세우므로 통과시킨다
-        lo = np.where(sg > 0, m - LO_SIGMA * sg, -np.inf)
-        hi = np.where(sg > 0, m + HI_SIGMA * sg, np.inf)
-        inlier = (~wat) | ((val >= lo) & (val <= hi))
-        use = ok & inlier
-
         NOBS[sl] += ok
-        NKEEP[sl] += use
-        ws = np.where(use, w, 0.0).astype(np.float32)
-        S[sl] += ws * np.where(use, val, 0.0)
-        WT[sl] += ws
+        wat = water[sl]
+        for k in range(K):
+            m, sg = mu[k][sl], sd[k][sl]
+            # 산포가 0 이면(관측 1장) 문턱을 못 세우므로 통과시킨다
+            lo = np.where(sg > 0, m - LO_SIGMA * sg, -np.inf)
+            hi = np.where(sg > 0, m + HI_SIGMA * sg, np.inf)
+            use = ok & ((~wat) | ((vals[k] >= lo) & (vals[k] <= hi)))
+            NKEEP[k][sl] += use
+            ws = np.where(use, w, 0.0).astype(np.float32)
+            S[k][sl] += ws * np.where(use, vals[k], 0.0)
+            WT[k][sl] += ws
 
-    enough = (NKEEP >= MIN_KEEP) & (WT > 0) & water
-    new = np.divide(S, WT, out=np.zeros_like(S), where=WT > 0)
-    out = np.where(enough, new, mu)
-
-    if mo["score"].ndim == 3:
-        mo["score"][0] = out
-    else:
-        mo["score"] = out
-
+    out = np.empty_like(mu)
+    per = {}
     tot = NOBS.sum()
-    changed = enough & (np.abs(out - mu) > 1e-6)
-    return {"hi_sigma": HI_SIGMA, "lo_sigma": LO_SIGMA, "min_keep": MIN_KEEP,
-            "rejected_frac": float((tot - NKEEP.sum()) / max(tot, 1)),
-            "changed_frac": float(changed.sum() / max(water.sum(), 1)),
-            "shift_median": float(np.median((out - mu)[changed])) if changed.any() else 0.0}
+    for k in range(K):
+        enough = (NKEEP[k] >= MIN_KEEP) & (WT[k] > 0) & water
+        new = np.divide(S[k], WT[k], out=np.zeros_like(S[k]), where=WT[k] > 0)
+        out[k] = np.where(enough, new, mu[k])
+        changed = enough & (np.abs(out[k] - mu[k]) > 1e-6)
+        per[k] = {"rejected_frac": float((tot - NKEEP[k].sum()) / max(tot, 1)),
+                  "changed_frac": float(changed.sum() / max(water.sum(), 1)),
+                  "shift_median": (float(np.median((out[k] - mu[k])[changed]))
+                                   if changed.any() else 0.0)}
+
+    if np.asarray(mo["score"]).ndim == 3:
+        mo["score"] = out
+    else:
+        mo["score"] = out[0]
+
+    stat = {"hi_sigma": HI_SIGMA, "lo_sigma": LO_SIGMA, "min_keep": MIN_KEEP}
+    stat.update(per[0])                       # 주 판정 — 예전 meta 와 같은 자리
+    if K > 1:
+        stat["layers"] = {str(k): per[k] for k in range(K)}
+    return stat

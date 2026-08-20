@@ -11,7 +11,7 @@
 |---|---|---|
 | ① 자세 | ODM (Docker · 3GB 이미지) | **`v3/pose/sfm.py`** → `sfm/<날짜>/poses.npz` |
 | ② 수면 평면 | `ortho.find_water_plane` | 그대로 |
-| ③ 판정 | `frames.ndci` | 그대로 |
+| ③ 판정 | `frames.ndci` | **`compose/engine.py`** — NDCI · Chl-a 기존식을 한 번에 |
 | ④ 합성 | `ortho.mosaic` | 그대로 ← **겹침 처리가 여기** |
 | ⑤ 지도에 얹기 | `run.py map_overlay` | 그대로 · 기본은 `warp` (아래 §얹는 방식) |
 
@@ -42,8 +42,14 @@ python v3/build.py 20230831 --sfm-dir sfm_odm --out v3/out_odm
 #   SOURCES["v2"] = ".../out_v2"
 #   LAYERS += composite("v2", "v2 전처리", "설명")
 
-python v3/compare.py 20230831         # 정량 대조
+python v3/compare.py 20230831         # 정량 대조 (겹침 규칙이 다른 두 합성)
+python v3/sharpness.py 20230831       # 겹침 평균이 수면 무늬를 얼마나 지우나
 ```
+
+굽기 폴더에는 원본 RGB 가 **두 장** 들어갑니다 — `map_rgb.tif`(물은 겹침 평균, 판정과
+같은 규칙)와 `map_rgb_best.tif`(물까지 최선 뷰 한 장). 평균은 태양반사를 지우는 대신
+수면 무늬까지 지워서(국소대비 육지 15.06% ↔ 수면 0.55%), 오탐을 눈으로 가릴 그림이
+따로 필요합니다. 판정에는 평균 쪽만 씁니다 — 경위는 [`compose/rgbbest.py`](compose/rgbbest.py) 머리말.
 
 무엇을 갈아끼웠는지는 `out/<날짜>/meta.json` 의 `frames_source` · `sfm_dir` 에 남습니다.
 
@@ -91,7 +97,27 @@ python v3/build.py 20230831
 python v3/build.py 20230831 --res 0.5 --water-z -21.5
 ```
 
-`v3/out/<날짜>/` 에 `map_rgb.tif` · `score.tif` · `meta.json` 이 생깁니다.
+`v3/out/<날짜>/` 에 `map_rgb.tif` · `score.tif`(NDCI) · `chla.tif` · `meta.json` 이 생깁니다.
+
+**판정은 한 번 읽고 여러 식을 같이 냅니다** (`compose/engine.py`). 프레임 읽기가 비용의
+대부분이라 식마다 합성을 다시 돌리면 시간이 배로 듭니다. 파일은 식마다 하나씩 나오고
+**밴드 배치가 같아서**(판정 · score_std · count · water · alpha) 읽는 쪽은 이름만 바꿔 끼웁니다.
+
+| 식 | 파일 | 무엇 | 단위 |
+|---|---|---|---|
+| NDCI | `score.tif` | (RedEdge−Red)/(RedEdge+Red) — 두 밴드 **비율** | 무차원 |
+| Chl-a 기존식 | `chla.tif` | K-water 회남 13항 로그회귀 — 5밴드 **로그** | µg/L |
+
+물 판별은 둘이 같은 것을 씁니다 — **NDWI(Green, NIR) > 0** (`algae_ortho/frames.py:86`).
+그래서 두 식의 차이는 물의 범위가 아니라 **그 물 안에서 어디를 녹조로 보나** 뿐입니다.
+
+> ⚠ Chl-a 기존식은 로그항이라 **밴드 간 비율**이 맞아야 삽니다. 보정 이전 프레임을 넣으면
+> 0 µg/L 로 붕괴합니다(참조 구현 실측). v3 는 raw 보정 반사율을 쓰므로 조건을 만족하지만,
+> **절대값은 여전히 못 믿습니다** — 20230831 물화소 중앙이 54.6 µg/L 로 회남 실측 자릿수를
+> 벗어납니다. 순서(어디가 더 짙은가)만 쓰십시오.
+
+> 학습 모델이 나오면 `compose/engine.py` 의 `SCORES` 에 한 줄 더하면 됩니다 —
+> 참조 구현 `map/algae_ortho/pipeline.py:make_compare_engine` 와 같은 자리입니다.
 
 ### 2. 보기
 
@@ -155,6 +181,7 @@ v3/
 |---|---|---|---|
 | `mt_rgb` | `v3/out/` | `map_rgb.tif` | 드론 RGB — **map-tool 합성** |
 | `mt_ndci` | `v3/out/` | `score.tif` | NDCI — map-tool 합성 |
+| `mt_chla` | `v3/out/` | `chla.tif` | Chl-a 기존식(µg/L) — K-water 회남 13항 로그회귀 |
 | `mt_count` | `v3/out/` | `score.tif` | 화소마다 몇 장이 겹쳤나 |
 | `v1_rgb` | `sfm/` | `rgb_sfm.tif` | 드론 RGB — v1 중앙값 |
 | `v1_ndci` | `sfm/` | `ndci_sfm.tif` | NDCI — v1 중앙값 |

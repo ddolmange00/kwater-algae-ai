@@ -367,6 +367,12 @@ def mosaic(frames, shots, cam, z, res, names=None, layers=("score",), engine=Non
         avg = np.divide(CS, WT[None], out=np.zeros_like(CS), where=WT[None] > 0)
         # ★ 물은 평균(겹침이 자산) · 육지는 최선 뷰(평면 가정이 깨져 평균하면 이중상)
         out["rgb" if nb == 3 else "bands"] = np.where(is_water[None], avg, CB)
+        # 물까지 **최선 뷰 한 장**으로 둔 판도 같이 돌려준다. 판정에는 쓰지 않는다 —
+        # 육안 확인용 그림 전용이다. 물을 평균하면 그 사이(한 화소를 덮는 12~18장이
+        # 2.7~5.3분에 걸쳐 찍힌다)에 물결·스컴이 움직여 무늬가 지워진다. 지워지는 것이
+        # 태양반사만이 아니라 "무엇이 떠 있나" 도 같이라, 오탐을 눈으로 가리려면
+        # 안 지운 그림이 따로 있어야 한다. 여기서는 이미 계산돼 있으니 버리지만 않으면 된다.
+        out["rgb_best" if nb == 3 else "bands_best"] = CB
     return out
 
 

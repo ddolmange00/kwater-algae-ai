@@ -618,7 +618,20 @@ def write_wgs84(path, arr, x0, y_top, cell, cellsize_deg=None):
 
 
 # ══════════════════════════════════════════════════════════════════════
+def _stdout_utf8():
+    """cp949 콘솔로 리다이렉트하면 진행 로그의 '—' 하나에 SfM 전체가 죽는다.
+
+    `python sfm.py 20230904 > log 2>&1` 로 돌리면 stdout 이 파이프가 되어 인코딩이
+    cp949 로 잡히고, 첫 진행 출력에서 UnicodeEncodeError 로 끝난다(실측 2026-08-13).
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main():
+    _stdout_utf8()
     ap = argparse.ArgumentParser(description="6dof SfM 정사보정 (mosaic.py 의 정확한 판)")
     ap.add_argument("dates", nargs="+")
     ap.add_argument("--raw", default=M.DEFAULT_RAW)

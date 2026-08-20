@@ -3,13 +3,13 @@
 
     python v3/compare.py 20230831
 
-map-tool(물 가중평균 / 육지 최선뷰)  vs  v1(화소별 중앙값).
+v5 굽기(물 가중평균 / 육지 최선뷰)  vs  v1 자체 모자이크(화소별 중앙값).
+    — 반사율은 양쪽 다 v1 이다. 다른 것은 **합치는 법** 하나뿐이다.
 
-⚠ 이 숫자는 겹침 규칙 하나만의 효과가 아니다
-    v1 의 NDCI 는 전처리의 상대반사도에서 나오고(브랜치 문서가 "근거 없는 상수 1e-5" 라고
-    지적한 식), 이쪽은 map-tool `reflect.py` 의 물리식(RadCal a1 + DLS)에서 나온다.
-    NDCI 는 밴드 **비율**로만 정해지므로 반사율 교정 변경이 차이의 상당 부분을 설명한다.
-    규칙만 분리해 보려면 같은 반사율로 중앙값 합성을 한 번 더 돌려야 한다 (미실시).
+✅ 이제 **겹침 규칙만**의 차이다 (2026-08-13)
+    예전에는 이쪽이 map-tool 반사율이라 반사율 교정 차이가 섞여 있었다. v3 굽기가
+    물러나고 양쪽 다 v1 반사율(v5 굽기 · v1 자체 모자이크)이 되면서 그 교란이 사라졌다.
+    남은 차이는 합치는 법 하나다 — w 가중평균 대 화소별 중앙값.
 
 브랜치 문서(Docker제거_계획.md §6 기준 4)가 "최종 산출물이 안 바뀌어야 한다"며
 심각구역 IoU ≥ 0.9 를 요구하므로 그 지표를 같이 낸다.
@@ -24,7 +24,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from v3.paths import OUT_DIR, SFM_DIR, use_stdout_utf8   # noqa: E402
+from v3.paths import HERE, SFM_DIR, use_stdout_utf8   # noqa: E402
+
+# v3(map-tool 반사율) 굽기는 물러났다 — 두 쪽 다 **v1 반사율**이라
+# 이제 이 숫자가 정말 "겹침 규칙만"의 차이다 (아래 ⚠ 가 풀렸다).
+OUT_DIR = os.path.join(os.path.dirname(HERE), "v5", "out")
 
 
 def _on_grid(path, band, ref):
@@ -54,7 +58,7 @@ def compare(date, log=print):
 
     ma, mb = np.isfinite(a) & alpha, np.isfinite(b)
     both = ma & mb
-    log(f"[{date}]  격자 {a.shape[1]}x{a.shape[0]} @ map-tool 기준")
+    log(f"[{date}]  격자 {a.shape[1]}x{a.shape[0]} @ v5(w가중평균) 기준")
     log(f"  피복       map-tool {100*ma.mean():5.1f}%   v1 {100*mb.mean():5.1f}%   "
         f"공통 {100*both.mean():5.1f}%")
     if not both.any():

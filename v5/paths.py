@@ -13,5 +13,5 @@ from v3.paths import (PORT, RAW_ROOT, SFM_DIR, UTM, WGS84,  # noqa: F401
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-OUT_DIR = os.path.join(HERE, "out")        # v5 가 굽는 곳 (v3/out 과 나란히 둔다)
+OUT_DIR = os.path.join(HERE, "out")        # v5 가 굽는 곳 — 판정·그림이 전부 여기서 나온다
 CACHE_DIR = os.path.join(HERE, "cache")    # 밴드정합 워프 (촬영일당 한 번만 푼다)

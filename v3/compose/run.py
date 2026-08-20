@@ -5,7 +5,7 @@
       프레임    source.open_frames   반사율(map-tool) + 왜곡보정
       선별      select.select        v1 규칙 (map-tool 에는 없는 단계)
     ② 수면평면  plane.solve          map-tool 물화소 NCC
-    ③ 판정      Frames.ndci          map-tool 기본 엔진
+    ③ 판정      engine.Engine        NDCI · Chl-a 기존식 — 한 번 읽고 같이 낸다
     ④ 합성      ortho.mosaic         map-tool — **겹침 처리가 여기**
 
 ④ 의 겹침 처리
@@ -23,7 +23,7 @@ import numpy as np
 
 from .. import raster
 from ..paths import OUT_DIR, SFM_DIR
-from . import blend, plane, pose, select, source
+from . import blend, engine as engines, plane, pose, rgbbest, select, source
 
 OVERLAP_RULE = "map-tool: 물=w가중평균 · 육지=w최대 최선뷰 · w=페더12% x cos^4"
 REPLANE_IF_MOVED = 3.0     # 평면이 이만큼 옮겨졌으면 발자국이 달라지므로 다시 선별
@@ -76,8 +76,10 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
             shots, sel = select.select(shots, cam, z)
             log("      " + select.describe(sel))
 
+    eng = engines.Engine()
     log(f"[5/5] 합성 — {OVERLAP_RULE} · {res} m 격자 · 값 조정 '{blend_rule}'")
-    mo = blend.combine(frames, shots, cam, z, res, rule=blend_rule, log=log)
+    log(f"      판정 {eng.describe()}")
+    mo = blend.combine(frames, shots, cam, z, res, rule=blend_rule, engine=eng, log=log)
     e0, n1, GW, GH = mo["bounds"]
 
     od = os.path.join(out_dir, date)
@@ -85,16 +87,29 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
     raster.write(os.path.join(od, "map_rgb.tif"),
                  [rgb[0], rgb[1], rgb[2], cov.astype(np.float32)],
                  ["R", "G", "B", "alpha"], e0, n1, res)
-    raster.write(os.path.join(od, "score.tif"),
-                 [np.where(cov, mo["score"], np.nan), mo["score_std"], mo["count"],
-                  mo["water"].astype(np.float32), cov.astype(np.float32)],
-                 ["ndci", "score_std", "count", "water", "alpha"],
-                 e0, n1, res, nodata=float("nan"))
+    # 육안 확인용 — 물까지 최선 뷰 한 장. 이미 계산돼 있으니 버리지 않는 것뿐이다.
+    # 왜 필요한지(수면 국소대비 0.55% ↔ 육지 15.0%)는 compose/rgbbest.py 머리말.
+    rgbbest.write(od, mo, res)
+
+    # 판정마다 **한 파일**, 밴드 배치는 똑같다 — 읽는 쪽(v3/overlay · v4/index)이
+    # 파일 이름만 바꿔 끼우면 되고, 판정이 늘어도 기존 파일이 안 흔들린다.
+    score = np.asarray(mo["score"], np.float32)
+    std = np.asarray(mo["score_std"], np.float32)
+    if score.ndim == 2:
+        score, std = score[None], std[None]
+    for k, sc in enumerate(eng.scores):
+        raster.write(os.path.join(od, sc["file"]),
+                     [np.where(cov, score[k], np.nan), std[k], mo["count"],
+                      mo["water"].astype(np.float32), cov.astype(np.float32)],
+                     [sc["band"], "score_std", "count", "water", "alpha"],
+                     e0, n1, res, nodata=float("nan"))
 
     meta = {"date": date, "res": res, "plane_z": z, "used": int(mo["used"]),
             # 무엇을 갈아끼웠는지 — 나중에 두 산출을 비교할 때 이게 없으면 못 가린다
             "frames_source": frames_source, "sfm_dir": os.path.abspath(sfm_dir),
             "blend": mo.get("blend"), "clip": mo.get("clip"),
+            "scores": [{"id": x["id"], "file": x["file"], "unit": x["unit"],
+                        "label": x["label"], "note": x["note"]} for x in eng.scores],
             "shots_pose": n_pose, "shots_kept": sel["kept"], "select": sel,
             "grid": [int(GW), int(GH)], "origin_utm": [float(e0), float(n1)],
             "crs": raster.UTM, "overlap": OVERLAP_RULE,
