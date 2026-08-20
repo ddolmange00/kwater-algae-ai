@@ -16,7 +16,7 @@ from ..paths import OUT_DIR, SFM_DIR, dates_in
 #        SOURCES["mt"] = os.path.join(paths.HERE, "out_mt")
 #        LAYERS += composite("mt", "map-tool 반사율", "…설명…")
 #
-# ★ 2026-08-13 — **굽기는 하나다.** 예전에는 map-tool 반사율(v3/out)과 v1 반사율(v5/out)
+# ★ 2026-08-13 — **굽기는 하나다.** 예전에는 map-tool 반사율(v7/out)과 v1 반사율(v7/out)
 #   두 벌을 나란히 켜 놓고 봤는데, 2022 카메라(DA03-2002389-MS) 밴드계수가
 #   `compose/maptool/calib/bands.json` 에 미확정이라 무시돼 그 해 색이 깨졌다
 #   (Blue 가 벤더 참값의 69%). 판정도 서비스도 전부 v1 반사율로 통일했다 — docs/REFLECT.md.

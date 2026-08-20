@@ -1,35 +1,38 @@
-# v6 — 대응 서비스, 판정은 v1 학습모델이 한다
+# ④ AI 판정 — v1 1차 학습모델이 어디가 녹조인지 정한다
 
-**v4 와 같은 화면·같은 눈금·같은 경보 규칙입니다. 다른 것은 무엇을 믿느냐 하나입니다.**
+**규칙식 화면과 같은 화면·같은 눈금·같은 경보 규칙입니다. 다른 것은 무엇을 믿느냐
+하나입니다** — `--primary ai` 로 갈아끼웁니다.
+
+> 이 문서는 `v6/README.md` 였다. 판정 코드는 `v7/detect/infer.py` 하나다.
 
 ```
-raw 사진 ──v5──▶ v5/out/<날짜>/ score.tif    규칙식 (NDWI + NDCI)
-                                ai_prob.tif  모델 확률          ┐ v6/infer.py
+raw 사진 ──build.py──▶ v7/out/<날짜>/ score.tif    규칙식 (NDWI + NDCI)
+                                ai_prob.tif  모델 확률          ┐ v7/detect/infer.py
                                 ai.tif       모델 게이트 × NDCI ┘
                                       │
-                                      ├─ v4/build.py → v4/data → :8012  주 판정 = 규칙식
-                                      └─ v6/build.py → v6/data → :8013  주 판정 = AI
+                                      ├─ v7/index.py → v7/data/ndci → :8012  주 판정 = 규칙식
+                                      └─ v7/index.py --primary ai → v7/data/ai → :8013  주 판정 = AI
 ```
 
 두 서비스는 **같은 굽기를 다른 판정으로** 봅니다. 나란히 띄워 놓고 어디가 갈리는지
 보라고 포트를 나눴습니다.
 
 ```bash
-python v6/infer.py --all      # ① 판정 — 모델이 굽는다 (촬영일당 1.5~3분, GPU)
-python v6/build.py --all      # ② 색인·경보
-python v6/serve.py            # ③ http://127.0.0.1:8013/   (또는 녹조대응AI.bat)
+python v7/detect/infer.py --all      # ① 판정 — 모델이 굽는다 (촬영일당 1.5~3분, GPU)
+python v7/index.py --primary ai --all      # ② 색인·경보
+python v7/serve.py --primary ai            # ③ http://127.0.0.1:8013/   (또는 녹조대응AI.bat)
 ```
 
 ---
 
-## 왜 v6 인가 — v1 을 되살린 이유가 이 모델이다
+## 왜 이 모델인가 — v1 반사율을 되살린 이유가 이것이다
 
 `archive/README.md` 가 v1 을 물릴 때 남긴 단서가 이것입니다 —
 *"1차 학습 모델(U-Net · Attention U-Net)이 v1 스케일에서 학습됐습니다. 그 판정을
-쓰려면 v1 전처리가 필요합니다."* v5 가 v1 반사율을 되살렸고, v6 가 그 위에서
-모델을 돌립니다. `v4/methods.py` 가 비워 둔 **AI 자리**가 이걸로 채워집니다.
+쓰려면 v1 전처리가 필요합니다."* 굽기가 v1 반사율을 되살렸고, `detect/infer.py` 가 그 위에서
+모델을 돌립니다. `v7/service/methods.py` 가 비워 둔 **AI 자리**가 이걸로 채워집니다.
 
-| | 규칙식 (v4 주 판정) | AI (v6 주 판정) |
+| | 규칙식 (`--primary ndci`) | AI (`--primary ai`) |
 |---|---|---|
 | 무엇이 녹조인가 | NDCI > 기준선 | **U-Net 이 화소별로 판정** (5밴드 전부를 본다) |
 | 값 | NDCI | **NDCI** (같다 — 모델은 게이트만 한다) |
@@ -69,7 +72,7 @@ python v6/serve.py            # ③ http://127.0.0.1:8013/   (또는 녹조대�
 
 물가 혼합 화소는 이 파이프라인이 실측으로 확인한 최대 오탐원입니다 — 물·육지가 섞여
 육지 식생의 RedEdge 가 들어오고, **모든 관측이 함께 높아서 겹침으로도 안 지워집니다**
-(`v3/compose/blend.py` 머리말: *"어느 관측을 버려도 안 내려간다"*). 규칙식은 밴드 비율
+(`v7/compose/blend.py` 머리말: *"어느 관측을 버려도 안 내려간다"*). 규칙식은 밴드 비율
 둘만 보므로 이것을 원리적으로 못 가릅니다. 모델은 5밴드 전부와 주변 무늬를 보므로
 가릅니다.
 
@@ -85,7 +88,7 @@ python v6/serve.py            # ③ http://127.0.0.1:8013/   (또는 녹조대�
 ```
 
 **NDCI 문턱을 어떻게 옮겨도 이 구분은 못 만듭니다.** 그것이 AI 가 더하는 정보의 정체이고,
-`v4/README.md` 가 *"옅은 구간에서 두 규칙식이 서로 다른 곳을 짚는다는 것이 AI 가 채워야
+`docs/SERVICE.md` 가 *"옅은 구간에서 두 규칙식이 서로 다른 곳을 짚는다는 것이 AI 가 채워야
 할 자리"* 라고 적어 둔 자리입니다.
 
 모델은 애매해서 지운 것이 아닙니다 — 걷어낸 곳의 확률 중앙값은 **0.000~0.006** 입니다
@@ -109,7 +112,7 @@ python v6/serve.py            # ③ http://127.0.0.1:8013/   (또는 녹조대�
 
 **어느 쪽이 맞는지는 여기서 안 나옵니다.** 세 촬영일에 대해 이 격자에서의 정답이 없습니다.
 물가를 지우는 것이 오탐 제거인지 진짜 연안 녹조를 놓치는 것인지는 실측 채수값이나
-현장 확인이 있어야 갈립니다 (`v4/README.md` — *"침식은 진짜 신호도 함께 깎는다"*).
+현장 확인이 있어야 갈립니다 (`docs/SERVICE.md` — *"침식은 진짜 신호도 함께 깎는다"*).
 
 날짜별로 무게가 다르다는 점도 같이 봐야 합니다.
 
@@ -138,17 +141,17 @@ python v6/serve.py            # ③ http://127.0.0.1:8013/   (또는 녹조대�
 그래서 `ai_prob.tif`(확률을 겹침 평균한 것)를 먼저 굽고, 그 다음 격자 위에서
 `ai = 확률 > τ 인 곳의 NDCI` 로 자릅니다. τ 를 바꿔 보는 것은 `--regate` 로 몇 초입니다.
 
-### ② 격자는 v5 것을 그대로 받는다
+### ② 격자는 굽기 것을 그대로 받는다
 
-수면 평면·격자·프레임 선별을 `v5/out/<날짜>/meta.json` 에서 읽습니다. 다시 푸는 대신
+수면 평면·격자·프레임 선별을 `v7/out/<날짜>/meta.json` 에서 읽습니다. 다시 푸는 대신
 받는 이유는 (a) 평면 탐색이 제일 느리고 (b) 격자가 한 화소만 어긋나도 게이트가
 `score.tif` 의 엉뚱한 자리를 자르기 때문입니다. 어긋나면 **굽지 않고 멈춥니다.**
 
 ### ③ 모델 입력은 v1 반사율이어야 한다
 
-`v3/compose/engine.py` 머리말이 실측으로 못 박아 둔 제약입니다 —
+`v7/compose/engine.py` 머리말이 실측으로 못 박아 둔 제약입니다 —
 *"1차 모델은 보정 이전 프레임을 써야 한다 (raw 를 넣으면 표준화 후 양성이 0% 가 된다)"*.
-v5 프레임이 곧 v1 반사율이라 그대로 통합니다. `frames_source` 가 `v1` 이 아니면 멈춥니다.
+굽기의 기본 반사율이 v1 이라 그대로 통합니다. `frames_source` 가 `v1` 이 아니면 멈춥니다.
 
 추론 코드(타일 512 · 겹침 128 · hann 창 · 정규화)는 **v1 `scripts/infer.py` 것을 그대로
 임포트해서** 씁니다. 베끼면 τ 나 창 함수를 한쪽만 고치는 날이 옵니다.
@@ -158,21 +161,22 @@ v5 프레임이 곧 v1 반사율이라 그대로 통합니다. `frames_source` �
 ## 파일
 
 ```
-v6/
-  infer.py    ① 판정 — 모델 → ai_prob.tif → 게이트 → ai.tif   ★ v6 의 전부가 여기다
-  build.py    ② 색인·경보  (v4 코드를 ALGAE_PRIMARY=ai 로 부른다)
-  serve.py    ③ 서비스     (v4 코드를 v6/data · 8013 으로 부른다)
-  paths.py    경로 + v4 에 넘길 설정
-  cache/      프레임별 확률 (촬영일당 ~300 MB · 지워도 된다)
-  data/       색인·경보·현장상태 (v4/data 와 별개)
+v7/
+  detect/infer.py   ④ 판정 — 모델 → ai_prob.tif → 게이트 → ai.tif   ★ AI 의 전부가 여기다
+  detect/tiling.py    타일 추론 (learn/infer.py 와 같은 한 벌)
+  detect/model.py     U-Net · Attention U-Net
+  index.py  --primary ai   색인·경보
+  serve.py  --primary ai   서비스 (:8013)
+  cache/prob/       프레임별 확률 (촬영일당 ~300 MB · 지워도 된다)
+  data/ai/          색인·경보·현장상태 (data/ndci 와 별개)
 ```
 
-**화면·경보·눈금 코드는 한 줄도 안 만들었습니다.** v4 것을 그대로 부릅니다. 복사했으면
-기준선 하나 고칠 때 두 벌이 갈라집니다. v4 에 더한 것은 갈아끼울 손잡이 둘뿐입니다.
+**화면·경보·눈금 코드는 판정마다 따로 두지 않습니다.** 한 벌을 그대로 부릅니다.
+복사했으면 기준선 하나 고칠 때 두 벌이 갈라집니다. 갈아끼울 손잡이는 둘뿐입니다.
 
 ```
-ALGAE_PRIMARY=ai          경보·출동 지시가 따르는 판정      (v4/methods.py)
-ALGAE_OPS_DATA=v6/data    산출·현장상태를 섞지 않는다        (v4/paths.py)
+ALGAE_PRIMARY=ai          경보·출동 지시가 따르는 판정      (v7/service/methods.py)
+ALGAE_OPS_DATA=v7/data/ai    산출·현장상태를 섞지 않는다        (v7/paths.py)
 ```
 
 ## 실행 시간 (RTX 3060 Ti · 249 프레임)
@@ -187,19 +191,19 @@ ALGAE_OPS_DATA=v6/data    산출·현장상태를 섞지 않는다        (v4/pa
 ## 바꿔 보기
 
 ```bash
-python v6/infer.py 20230831 --tau 0.5 --regate      # 문턱만 (몇 초)
-python v6/infer.py 20230831 --ckpt runs/attunet2/best.pt   # Attention U-Net (τ 0.10)
-python v6/infer.py 20230831 --tta                   # 뒤집기 4종 평균 (4배 느리다)
-ALGAE_PRIMARY=ai python v4/build.py --all           # v4 폴더에서 AI 를 주 판정으로
+python v7/detect/infer.py 20230831 --tau 0.5 --regate      # 문턱만 (몇 초)
+python v7/detect/infer.py 20230831 --ckpt runs/attunet2/best.pt   # Attention U-Net (τ 0.10)
+python v7/detect/infer.py 20230831 --tta                   # 뒤집기 4종 평균 (4배 느리다)
+ALGAE_PRIMARY=ai python v7/index.py --all           # 환경변수로도 된다
 ```
 
 ## 아직 안 된 것
 
 - **정답이 없습니다.** 위 §실측의 한계 그대로입니다. 실측 채수값이 들어오면
   "물가를 지운 것이 옳았나" 를 처음으로 답할 수 있습니다.
-- **재학습 모델이 아닙니다.** 이 모델은 v1 반사율로 학습됐고, v3 방사보정으로 다시
-  학습한 모델은 `v3/learn/` 에서 굽는 중입니다. 그쪽이 끝나면 v3 굽기 위에서 같은
-  자리에 끼우면 됩니다 — `v6/infer.py` 의 소스 검사 한 줄만 풀면 됩니다.
+- **재학습 모델이 아닙니다.** 이 모델은 v1 반사율로 학습됐습니다. map-tool 방사보정으로
+  다시 학습하려던 코드(`v3/learn/`)는 그 굽기가 물러나면서 `archive/v3/learn/` 로
+  갔습니다. 되살린다면 `v7/detect/infer.py` 의 소스 검사 한 줄을 풀면 됩니다.
 - **확률 자체를 화면에서 못 봅니다.** `ai_prob.tif` 는 굽지만 판정으로 등록하지
-  않았습니다. 확신도 지도를 띄우려면 `v4/methods.py` 에 한 줄, `grade.SCALES` 에
+  않았습니다. 확신도 지도를 띄우려면 `v7/service/methods.py` 에 한 줄, `grade.SCALES` 에
   0~1 눈금 한 줄을 더하면 됩니다.

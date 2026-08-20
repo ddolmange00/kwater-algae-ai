@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """팀원 재라벨링 zip → dataset/ 의 edit.npy 갱신 + 임계값 통일 재라벨.
 
-    python v1/tools/merge_relabel.py "C:/.../녹조_재라벨링_팀원A.zip" \
+    python v7/learn/merge_relabel.py "C:/.../녹조_재라벨링_팀원A.zip" \
                                      "C:/.../22,23년도 라벨링 수정 팀원B.zip"
-    python v1/tools/merge_relabel.py <zip> ... --apply        # 실제로 쓴다
+    python v7/learn/merge_relabel.py <zip> ... --apply        # 실제로 쓴다
 
 기본은 시험실행이다. --apply 없이는 아무것도 건드리지 않는다.
 

@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """캡처 메타 — 원본 TIFF 에서 GPS·시각·내부표정을 읽는다.
 
-`v1/tools/mosaic.py` 에서 **필요한 것만 그대로 옮겼다** (읽기 전용 · 알고리즘 변경 없음).
+`v7/pose/mosaic.py` 에서 **필요한 것만 그대로 옮겼다** (읽기 전용 · 알고리즘 변경 없음).
 자세를 푼 코드와 **같은 내부표정**을 써야 투영이 맞으므로 식을 바꾸면 안 된다.
 
     list_flight_frames(raw, date)  →  비행 본체 프레임 메타 (시각순)
     camera_model(meta)             →  (K, dist)  · dist 는 OpenCV 순서
 
-⚠ 왜 v3 안으로 옮겼나
-    예전에는 `sys.path` 에 `v1/tools` 를 끼워 넣고 `import mosaic` 했다.
-    v3 가 v1 폴더 구조에 묶여 있어서 v1 을 정리할 수 없었다. 105 줄이면 흡수가 낫다.
+⚠ 왜 자세 솔버에서 떼어 냈나
+    예전에는 `sys.path` 에 자세 솔버 폴더를 끼워 넣고 `import mosaic` 했다. 그러면
+    합성이 솔버의 폴더 구조에 묶인다. 105 줄이면 흡수가 낫다 — 식은 그대로다.
 """
 from __future__ import annotations
 

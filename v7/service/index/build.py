@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""v5/out/<날짜>/*.tif → v4/data/index/<날짜>.json + <날짜>_<판정>.png
+"""v7/out/<날짜>/*.tif → v7/data/ndci/index/<날짜>.json + <날짜>_<판정>.png
 
 한 촬영일이 서비스 화면에서 필요한 전부를 한 파일에 담는다. 앱은 GeoTIFF 를 모르고,
 서버는 계산을 안 한다 — **화면에서 도는 셈이 없어야 상황실에서 숫자가 흔들리지 않는다.**
 
-판정 방식(`v4/methods.py`)마다 한 덩이씩 담고, 마지막에 **두 방식이 얼마나 겹치는지**를
+판정 방식(`v7/service/methods.py`)마다 한 덩이씩 담고, 마지막에 **두 방식이 얼마나 겹치는지**를
 같이 담는다. 경보와 출동 지시는 주 방식 하나만 본다.
 
-    python v4/build.py                # 새로 구운 날짜만
-    python v4/build.py --all          # 전부 다시 (눈금·규칙을 바꿨을 때)
-    python v4/build.py 20230831
+    python v7/index.py                # 새로 구운 날짜만
+    python v7/index.py --all          # 전부 다시 (눈금·규칙을 바꿨을 때)
+    python v7/index.py 20230831
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from ..ops import store
 from v7.paths import INDEX_DIR, KST, RAW_ROOT, SRC, ensure, index_json, index_png
 from . import raster, zones
 
-MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 v3 기본(2000)보다 줄였다
+MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 진단 뷰어 기본(2000)보다 줄였다
 MIN_SPREAD = 0.02  # 물 화소 p1~p99 가 눈금 폭의 이만큼도 안 되면 판정으로 안 본다
 
 
@@ -114,7 +114,7 @@ def _block(date, d, sites_rows, log):
 def _usable(d):
     """이 판정이 그 날 쓸 만한가 — **자기 눈금에서 산포가 없으면 판정이 아니다.**
 
-    Chl-a 운영식이 v1 반사율(v5 굽기)에서 죽는다. 0 이 되지는 않고 **1e-6 µg/L 언저리로
+    Chl-a 운영식이 v1 반사율에서 죽는다. 0 이 되지는 않고 **1e-6 µg/L 언저리로
     깔린다** — 20230831 물 화소 p50 2.9e-07 · p99 2.4e-04 µg/L (눈금 0~200 의 0.0001%).
     참조 구현이 실측으로 남긴 그대로다 — *"보정 이전 반사율을 넣으면 0 µg/L 로 붕괴한다.
     배율 문제가 아니다 — 밴드 간 비율이 맞아야 산다"*.
@@ -170,7 +170,7 @@ def build_one(date, log=print):
 
     ms = raster.available(date)
     if not ms:
-        raise SystemExit("%s — v3 산출물이 없습니다" % date)
+        raise SystemExit("%s — 굽기 산출물이 없습니다" % date)
     log("  %s  판정 %s  읽는 중…" % (date, "·".join(ms)))
 
     sites_rows = store.sites()

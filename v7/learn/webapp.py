@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""라벨링 웹앱 — 서버 (docs/DESIGN.md §2·§3).
 
-    python v1/tools/webapp.py                    # 브라우저가 자동으로 열린다
-    python v1/tools/webapp.py --port 8800
+    python v7/learn/webapp.py                    # 브라우저가 자동으로 열린다
+    python v7/learn/webapp.py --port 8800
 
 라벨은 3-상태다 (docs/DESIGN.md §2). 사람은 최소한만 칠하고, 물의 녹조 유무는
 NDCI 임계값이 자동으로 정한다.
@@ -18,7 +18,7 @@ NDCI 임계값이 자동으로 정한다.
 
 [AI 사전 라벨] (docs/DESIGN.md §2.1) — 학습된 모델로 **육지(edit 1)** 와 그 **테두리
 (edit 3)** 만 미리 깔아 수작업을 줄인다. 녹조 유무는 여기서도 NDCI 임계값이 정한다.
-규칙·이유는 v1/tools/ai_prefill.py 머리말. torch·opencv 는 그때만 지연 임포트하므로,
+규칙·이유는 v7/learn/ai_prefill.py 머리말. torch·opencv 는 그때만 지연 임포트하므로,
 라벨링만 하는 팀원 환경은 이 기능을 안 쓰는 한 그대로 돌아간다.
 
 의존성 없음 (stdlib http.server). numpy 만 쓴다.
@@ -48,7 +48,7 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
 # 데이터셋 공통 NDCI 임계값. _meta.json 에 값이 없을 때만 쓰는 최후 기본값이며,
-# v1/tools/preprocess.py 의 NDCI_THRESH 와 반드시 같아야 한다.
+# v7/learn/preprocess.py 의 NDCI_THRESH 와 반드시 같아야 한다.
 NDCI_THRESH = -0.03
 
 # K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (참고용).
@@ -68,10 +68,10 @@ ROOTS = [ROOT]
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 아래 세 경로는 tools/ 가 루트에 있던 시절 기준이라 dirname 이 한 겹 모자랐다
 # (MODELS 만 v1/ 로 옮길 때 고쳐졌다). 저장소 루트 기준으로 맞춘다 — 셋 다 --옵션으로 바꿀 수 있다.
-PROJECT = os.path.dirname(os.path.dirname(HERE))          # v1/tools/ → v1/ → 저장소 루트
-# 라벨 의심 목록 (v1/tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
+PROJECT = os.path.dirname(os.path.dirname(HERE))          # v7/learn/ → v1/ → 저장소 루트
+# 라벨 의심 목록 (v7/learn/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
 SUSPECTS = os.path.join(PROJECT, "report", "label_suspects.csv")
-# 전수 평가 리포트 (v1/tools/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
+# 전수 평가 리포트 (v7/learn/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
 REPORT = os.path.join(PROJECT, "report")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
 RAW = os.path.join(PROJECT, "data", "raw_kwater", "daecheong_hoenam_2022")
@@ -255,7 +255,7 @@ def start_job(date):
 # ────────────────────────── AI 사전 라벨 ──────────────────────────
 # 학습된 모델로 '육지(녹조 없음)'와 '육지 테두리(학습 제외)'만 미리 칠해 둔다.
 # 녹조 유무는 지금까지처럼 NDCI 임계값이 정한다 — 모델 값을 쓰지 않는다.
-# 자세한 규칙은 v1/tools/ai_prefill.py 머리말 참고.
+# 자세한 규칙은 v7/learn/ai_prefill.py 머리말 참고.
 def model_list():
     """고를 수 있는 체크포인트 목록. 실패해도 '왜' 를 반드시 같이 돌려준다.
 

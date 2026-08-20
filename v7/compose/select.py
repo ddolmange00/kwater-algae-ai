@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""프레임 선별 — 쓸 수 있는 것만 남긴다. 규칙은 v1/tools/sfm.py `render_plane` 과 같다.
+"""프레임 선별 — 쓸 수 있는 것만 남긴다. 규칙은 v7/pose/sfm.py `render_plane` 과 같다.
 
 ⚠ 왜 map-tool 에는 이 단계가 없는가
     map-tool 의 프레임 게이트는 GPS 잔차 40 m 하나뿐이다(`pose.py GPS_SHOT_MAX`).

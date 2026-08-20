@@ -8,7 +8,7 @@ map-tool 은 이 자리에서 ODM(Docker)을 돌린다(`map/algae_ortho/pose.py`
 
 좌표 — 왜 pyproj 가 필요 없나
     map-tool 은 ENU 로 합성한 뒤 `enu_to_utm_affine`(pyproj)로 UTM 에 붙인다.
-    우리 R·C 는 **이미 UTM 52N 절대좌표**라(`v1/tools/sfm.py:686`
+    우리 R·C 는 **이미 UTM 52N 절대좌표**라(`v7/pose/sfm.py:686`
     `np.savez(pp, R=R, C=C + ctr, ...)   # UTM 절대로 복귀`) 그 아핀이 항등이다.
 
         C[:,0] = UTM E      C[:,1] = UTM N      C[:,2] = 타원체고 − WATER_H(100 m)
@@ -45,7 +45,7 @@ def load(date, raw_root=RAW_ROOT, sfm_dir=SFM_DIR):
 
     p = os.path.join(sfm_dir, date, "poses.npz")
     if not os.path.exists(p):
-        raise SystemExit(f"자세가 없다: {p}  (v1/tools/sfm.py 로 먼저 풀 것)")
+        raise SystemExit(f"자세가 없다: {p}  (v7/pose/sfm.py 로 먼저 풀 것)")
     z = np.load(p)
     idx, R, C, X = list(z["idx"]), z["R"], z["C"], z["X"]
 
@@ -61,6 +61,6 @@ def water_plane_guess(X):
     """수면 평면의 첫 짐작 — 재구성 점 고도의 p5.
 
     수면 아래에는 특징점이 있을 수 없으므로 점 고도의 하위 분위수가 수면 근처다
-    (v1/tools/sfm.py 와 같은 규칙). `plane.py` 가 이 주변을 정밀 탐색한다.
+    (v7/pose/sfm.py 와 같은 규칙). `plane.py` 가 이 주변을 정밀 탐색한다.
     """
     return float(np.percentile(X[:, 2], 5))

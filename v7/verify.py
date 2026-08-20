@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
-"""v5 반사율이 정말 v1 과 같은가 — 증명하지 못하면 v5 의 전제가 무너진다.
+"""반사율 검증 — `reflect/v1.py` 가 정말 v1 과 같은 값을 내는가.
 
-    python v5/verify.py 20230831
+증명하지 못하면 이 파이프라인의 전제가 무너진다.
 
-v5 의 존재 이유가 "임계값 -0.03 과 1차 학습모델을 그대로 쓴다" 이므로, 값이 v1 과 같다는
+    python v7/verify.py 20230831
+
+v1 반사율을 되살린 이유가 "임계값 -0.03 과 1차 학습모델을 그대로 쓴다" 이므로, 값이 같다는
 것을 매번 확인할 수 있어야 한다. 비교 상대는 v1 이 실제로 만들어 HF 에 올린 `x.npy` 다
 (`data/labels_reviewed` 옆의 학습재료). 이보다 나은 증거는 없다.
 
     v1 x.npy   (5, 880, 1200)  = 정합 뒤 사방 40px 를 자른 것
-    v5 read()  (5, 960, 1280)  = 자르지 않고 테두리를 NaN 으로 둔 것
-    → v5 를 같은 자리에서 잘라 대조한다.
+    reflect read()  (5, 960, 1280)  = 자르지 않고 테두리를 NaN 으로 둔 것
+    → 같은 자리에서 잘라 대조한다.
 """
 from __future__ import annotations
 
@@ -39,14 +41,14 @@ def nd(a, b):
 
 def v1_path(date, stem):
     """v1 x.npy — 로컬에 있으면 그것, 없으면 HF 에서 그 캡처 하나만."""
-    for root in (os.path.join("data", "dataset_v3"),):       # 격자는 같지만 v3 값이라 못 쓴다
+    for root in (os.path.join("data", "dataset_v3"),):       # 격자는 같지만 map-tool 값이라 못 쓴다
         _ = root
     from huggingface_hub import hf_hub_download
     return hf_hub_download(REPO, f"{date}/{stem}_x.npy", repo_type="dataset")
 
 
 def main():
-    ap = argparse.ArgumentParser(description="v5 반사율이 v1 과 같은지 확인한다")
+    ap = argparse.ArgumentParser(description="reflect/v1.py 가 v1 과 같은 값을 내는지 확인한다")
     ap.add_argument("date")
     ap.add_argument("-n", type=int, default=6, help="확인할 캡처 수")
     a = ap.parse_args()
@@ -60,7 +62,7 @@ def main():
     # ★ 최대값으로 판정하면 안 된다. 정합 워프가 마지막 자리에서 달라지면 **경계 화소 몇 %**
     #   에서만 큰 차이가 나고 나머지는 float16 수준이다. 평균과 분위수를 같이 봐야 한다.
     print(f"\n{'캡처':>10} {'평균비(Red)':>11} {'상대오차 p50':>12} {'p99':>9} {'max':>9} "
-          f"{'NDCI p99':>9} {'v5 유효':>8}")
+          f"{'NDCI p99':>9} {'유효':>8}")
     worst_b = worst_n = 0.0
     for st in pick:
         try:
@@ -70,7 +72,7 @@ def main():
         x1 = np.load(p).astype(np.float32)
         x5 = R.read(st)
         if x5 is None:
-            print(f"{st:>10}  v5 읽기 실패"); continue
+            print(f"{st:>10}  읽기 실패"); continue
         x5c = x5[:, CROP:-CROP, CROP:-CROP]
         if x5c.shape != x1.shape:
             print(f"{st:>10}  격자 불일치 {x5c.shape} vs {x1.shape}"); continue
@@ -90,7 +92,7 @@ def main():
     #   ① 눈금  — 평균비가 1 이어야 한다. 여기가 틀리면 -0.03 이 무의미해진다.
     #   ② 화소  — p99 상대오차가 1% 미만. v1 x.npy 가 float16 이라 바닥이 2^-11=4.9e-4 이고,
     #             저장본을 만들 때의 정합 워프가 마지막 자리에서 다르면 경계 화소 몇 %가
-    #             그보다 커진다. 그건 v1 을 다시 돌려도 생기는 차이라 v5 의 결함이 아니다.
+    #             그보다 커진다. 그건 v1 을 다시 돌려도 생기는 차이라 이쪽 결함이 아니다.
     print(f"\n상대오차 p99 {worst_b:.2e}  ·  NDCI p99 {worst_n:.2e}"
           f"   (float16 바닥 {2.0 ** -11:.2e} · NDCI 폭 0.17 대비 {worst_n / 0.17 * 100:.1f}%)")
     ok = worst_b < 1e-2 and worst_n < 5e-3

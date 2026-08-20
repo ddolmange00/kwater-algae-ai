@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""6자유도 SfM 기반 정사보정 — 모자이크의 정확한 판.
 
-    python v1/tools/sfm.py 20221021 --out ./sfm
-    python v1/tools/sfm.py 20221013 --source ndci --cell 1.0 --wgs84
+    python v7/pose/sfm.py 20221021 --out ./sfm
+    python v7/pose/sfm.py 20221013 --source ndci --cell 1.0 --wgs84
 
 왜 평면 호모그래피(mosaic.py)로는 부족한가 — docs/MOSAIC.md §10 요약:
     · 프레임당 평면 하나로는 기복 100~250 m 지형을 못 덮는다. 매칭 데이터가 균일 축척 해를

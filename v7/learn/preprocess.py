@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""전처리 (v1 팀 방식으로 통일) — raw 5밴드 TIFF → 라벨링/학습 재료.
 
-    python v1/tools/preprocess.py 20220831 --out ./dataset --stride 4
+    python v7/learn/preprocess.py 20220831 --out ./dataset --stride 4
 
-방사보정·밴드정합·지수는 전부 `v1/tools/make_algae_labels.py`(팀 검증 전처리)의 함수를
+방사보정·밴드정합·지수는 전부 `v7/learn/make_algae_labels.py`(팀 검증 전처리)의 함수를
 그대로 호출한다 → 팀 학습 데이터와 100% 같은 파이프라인이다.
 
     방사보정  to_reflectance : ρ = (BandSensitivity/게인)·(DN−BlackLevel)/노출 / DLS · 1e-5
@@ -15,7 +15,7 @@ r"""전처리 (v1 팀 방식으로 통일) — raw 5밴드 TIFF → 라벨링/�
                    IMG_XXXX_valid.npy   bool    (H,W)    유효 화소 (정합 crop·무효 제외)
       <out>/<date>/_meta.json           붓 기본값 · 방식 기록
 
-라벨링 앱(v1/tools/webapp.py)과 학습(v1/greenalgae/)은 이 포맷만 읽는다.
+라벨링 앱(v7/learn/webapp.py)과 학습(v7/learn/)은 이 포맷만 읽는다.
 """
 import argparse
 import json
@@ -30,7 +30,7 @@ sys.path.insert(0, HERE)
 import make_algae_labels as m   # 팀 전처리 (방사보정·정합·지수) — 그대로 재사용
 
 # 원본 데이터 기본 경로 (저장소 루트의 촬영일 폴더). --raw 로 덮어쓸 수 있다.
-#   v1/tools/ 로 옮겨졌으므로 두 단계 위가 루트다. raw 가 data/ 로 이사 중이라 있는 쪽을 쓴다.
+#   v7/learn/ 로 옮겨졌으므로 두 단계 위가 루트다. raw 가 data/ 로 이사 중이라 있는 쪽을 쓴다.
 ROOT = os.path.dirname(os.path.dirname(HERE))
 # raw 이사가 끝나 data/raw_kwater/daecheong_hoenam_2022/<촬영일> 에 있다. 옛 위치도 남겨 둔다.
 DEFAULT_RAW = next((c for c in (os.path.join(ROOT, "data", "raw_kwater", "daecheong_hoenam_2022"),
@@ -152,7 +152,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
     q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
     meta = {
-        "date": date, "captures": ok, "source": "v1/tools/make_algae_labels.py (v1 팀 방식)",
+        "date": date, "captures": ok, "source": "v7/learn/make_algae_labels.py (v1 팀 방식)",
         "method": {
             "radiometric": "BandSensitivity 상대보정 · DLS SpectralIrradiance · GLOBAL_SCALE 1e-5",
             "align": f"Green 기준 위상상관+ECC · crop {m.ALIGN_CROP}px",
@@ -172,7 +172,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     sz = sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir))
     print(f"\n[완료] {date}  {ok}캡처  {time.time()-t0:.0f}s  {sz/1e9:.2f}GB → {out_dir}")
     print(f"  NDCI(물)  p50 {q[50]:+.3f}  p90 {q[90]:+.3f}  p99 {q[99]:+.3f}")
-    print(f"다음:  python v1/tools/webapp.py --root {out_root}")
+    print(f"다음:  python v7/learn/webapp.py --root {out_root}")
     report("done", ok, ok, f"완료 · {ok}캡처 · {sz/1e9:.2f}GB")
 
 

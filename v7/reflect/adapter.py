@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""v5 프레임 소스 — v3 매핑 파이프라인에 v1 반사율을 물린다.
+"""① 반사율 어댑터 — 합성 파이프라인에 v1 반사율을 물린다.
 
-v3 `compose/source.py` 가 빌더 레지스트리라, 여기서 한 줄 등록하면 끝이다.
+`compose/source.py` 가 빌더 레지스트리라, 여기서 한 줄 등록하면 끝이다 (`@register("v1")`).
 
-    python v3/build.py 20230831 --frames v1 --out v5/out
-    python v5/build.py 20230831                      # 같은 일을 하는 짧은 이름
+    python v7/build.py 20230831 --frames v1 --out v7/out
+    python v7/build.py 20230831                      # 같은 일을 하는 짧은 이름
 
-읽는 규약은 map-tool `Frames` 그대로다 — 물마스크(NDWI>0) · NDCI · RGB 정의를 v3 와
-공유하므로, 두 결과의 차이는 **오직 반사율**에서 온다. 비교의 전제가 그것이다.
+읽는 규약은 map-tool `Frames` 그대로다 — 물마스크(NDWI>0) · NDCI · RGB 정의를 벤더 쪽과
+공유하므로, 두 반사율의 차이는 **오직 반사율**에서 온다. 비교의 전제가 그것이다.
 
     crop = 0     자르지 않는다. 격자가 raw 원본(1280×960)이라 카메라 모델과 정확히 맞다.
                  v1 은 40px 사각형을 잘랐다 — 자세한 경위는 reflect.py 머리말.
@@ -31,7 +31,7 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
 class V1Frames(Frames):
     """map-tool `Frames` 에서 **반사율만** 갈아끼운 것.
 
-    물/판정/RGB 정의는 상속으로 그대로 쓴다. 여기서 다시 정의하면 v3 와 달라지고,
+    물/판정/RGB 정의는 상속으로 그대로 쓴다. 여기서 다시 정의하면 벤더 쪽과 달라지고,
     그러면 두 결과의 차이가 반사율 때문인지 판정식 때문인지 못 가린다.
     """
 

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 r"""자체 모자이크 — 겹치는 프레임들을 하나의 지오레퍼런싱된 지도로 합친다.
 
-    python v1/tools/mosaic.py 20221013 --out ./mosaic
-    python v1/tools/mosaic.py 20221013 --source heat --preds preds/v1 --cell 1.0
+    python v7/pose/mosaic.py 20221013 --out ./mosaic
+    python v7/pose/mosaic.py 20221013 --source heat --preds preds/v1 --cell 1.0
 
 왜 이렇게 하는가 (실측 근거는 docs/MOSAIC.md):
     · GPS+자세 메타만으로는 못 붙인다. 짐벌이 없어 직선 구간에서도 총기울기 중앙 13.6°,
@@ -42,7 +42,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))   # v1/tools/ → 저장소 루트
+ROOT = os.path.dirname(os.path.dirname(HERE))   # v7/learn/ → 저장소 루트
 
 
 def _default_raw():

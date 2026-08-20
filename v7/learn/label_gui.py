@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""라벨링 앱 — 수식 초안을 사람이 육안으로 고친다 (docs/DESIGN.md §3).
 
-    python v1/tools/label_gui.py --data ./dataset/20221011
+    python v7/learn/label_gui.py --data ./dataset/20221011
 
-입력   IMG_XXXX_x.npy / _draft.npy / _valid.npy      (v1/tools/preprocess.py)
+입력   IMG_XXXX_x.npy / _draft.npy / _valid.npy      (v7/learn/preprocess.py)
 출력   IMG_XXXX_label.npy / _edit.npy                (학습 정답)
 
 ────────────────────────────────────────────────────────────────────────────
@@ -836,7 +836,7 @@ def main():
                 "데이터 없음",
                 f"{os.path.abspath(a.root)} 에 전처리된 촬영일이 없다.\n\n"
                 f"먼저 전처리를 돌릴 것:\n"
-                f"    python v1/tools/preprocess.py 20220920 --stride 4")
+                f"    python v7/learn/preprocess.py 20220920 --stride 4")
             return
         if len(dates) == 1:
             root.geometry("1720x980")

@@ -1,156 +1,123 @@
 # K-water 드론 다중분광 녹조 매핑
 
-드론 5밴드(MicaSense RedEdge-M) 영상에서 **픽셀별 녹조 유/무**를 판별한다.
+드론 5밴드(MicaSense RedEdge-M) 영상에서 **픽셀별 녹조 유/무**를 판별하고, 좌표 붙은
+분포도로 구워, 현장에서 배를 띄우는 사람이 보는 화면까지 냅니다.
 
 핵심 컨셉 한 줄:
 
 > 5밴드 반사율만 보고 녹조 **이진(0/1)** 을 맞춘다. NDCI 수식은 **라벨 만들 때만** 쓰고
 > 모델에는 넣지 않는다 — 자세한 근거는 [`docs/DESIGN.md`](docs/DESIGN.md).
 
-## 파이프라인
+## 파이프라인 — 코드는 `v7/` 한 벌입니다
 
 ```
-학습:  raw 5밴드 → 전처리 → 라벨링 → 학습
-추론:  raw 5밴드 → 전처리 → 모델(이진) → 이진 × NDCI → 지수맵
-지도:  지수맵(프레임별) → 모자이크 → 좌표 붙은 분포도 한 장
+                      ① 반사율        ② 자세           ③ 합성
+raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/   ──▶  v7/out/<날짜>/
+                     v1 방사보정      6dof SfM        겹침 평균         score.tif  규칙식
+                     + 밴드정합       poses.npz       + 수면평면        chla.tif   참고
+                                                                       map_rgb.tif 원본
+                                          │
+                          ④ AI 판정  detect/ ──▶  ai_prob.tif · ai.tif
+                                          │
+                          ⑤ 서비스   service/ ──▶  v7/data/<판정>/ ──▶ 휴대폰 화면
 ```
 
-## 서비스 (v4)
+| 단계 | 폴더 | 문서 |
+|---|---|---|
+| ① 반사율 | `v7/reflect/` | [`REFLECT.md`](v7/docs/REFLECT.md) — 왜 v1 반사율인가 |
+| ② 자세 | `v7/pose/` | [`POSE.md`](v7/docs/POSE.md) · [`docs/MOSAIC.md`](docs/MOSAIC.md) |
+| ③ 합성 | `v7/compose/` | [`MAPPING.md`](v7/docs/MAPPING.md) |
+| ④ AI 판정 | `v7/detect/` | [`DETECT.md`](v7/docs/DETECT.md) — 모델이 규칙식을 **깎는다** |
+| ⑤ 서비스 | `v7/service/` | [`SERVICE.md`](v7/docs/SERVICE.md) — 고정 눈금·경보·출동 지시 |
+| 학습 | `v7/learn/` | [`docs/DESIGN.md`](docs/DESIGN.md) — 전처리 · 라벨링 · 학습 |
 
-구운 정사영상을 현직자가 현장에서 쓰는 화면으로 만듭니다 — 고정 등급 눈금, 취수탑 경보,
-출동 지시. **v3 가 구운 파일만 읽습니다.** 자세한 것은 [`v4/README.md`](v4/README.md).
+> **버전 폴더는 없습니다.** 예전에는 `v1` `v3` `v4` `v5` `v6` 이 나란히 있었는데, 버전
+> 다섯이 돌던 게 아니라 **파이프라인 하나가 폴더 다섯에 흩어져** 있었습니다 (v5 는 v3 코드를 그대로
+> 부르고, v6 는 v4 를 환경변수 둘로 부르는 껍데기였습니다). v7 은 계보가 아니라
+> **단계**로 묶은 한 벌입니다. 물러난 것은 [`archive/`](archive/README.md) 에 있습니다 —
+> 삭제가 아니라 이동입니다.
+
+## 실행
 
 ```bash
-python v4/build.py     # 구운 정사영상 → 색인·경보
-python v4/serve.py     # http://127.0.0.1:8012/   (또는 녹조대응.bat)
+python v7/pose/sfm.py 20230831        # ② 자세 (촬영일당 한 번)
+python v7/build.py    20230831        # ①③ 굽기 → v7/out/20230831/
+python v7/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
+python v7/index.py                    # ⑤ 색인·경보
+python v7/serve.py                    # ⑤ 화면  http://127.0.0.1:8012/
 ```
 
-**판정을 갈아끼운 판이 v6 입니다** — 화면·눈금·경보 규칙은 그대로 두고 경보가 따르는
-판정만 **v1 1차 학습모델**로 바꿉니다 ([`v6/README.md`](v6/README.md)). 나란히 띄워
-어디가 갈리는지 봅니다.
+주 판정을 AI 로 갈아끼우면 **같은 화면·같은 눈금·같은 경보 규칙**으로 8013 에 따로 뜹니다.
+나란히 띄워 어디가 갈리는지 봅니다.
 
 ```bash
-python v6/infer.py --all   # 모델이 판정한다 (GPU · 촬영일당 1.5~3분)
-python v6/build.py --all
-python v6/serve.py         # http://127.0.0.1:8013/   (또는 녹조대응AI.bat)
+python v7/index.py --primary ai
+python v7/serve.py --primary ai       # http://127.0.0.1:8013/
 ```
 
 > 실측: AI 의 대응 대상은 규칙식의 **부분집합**입니다 — 새로 찾아낸 짙음 구역이 세 촬영일
 > 모두 0 ha 이고, 걷어낸 곳의 60~100% 가 물가 10 m 띠 안입니다(수면 대비 3.9~7.2배 집중).
-> NDCI 값으로는 구분되지 않는 곳을 가릅니다. 근거와 한계는 [`v6/README.md`](v6/README.md).
+> NDCI 값으로는 구분되지 않는 곳을 가릅니다. 근거와 한계는 [`v7/docs/DETECT.md`](v7/docs/DETECT.md).
 
-> v3 뷰어는 색범위를 그날 분위수로 잡아 **날짜 간 비교가 안 됩니다.** 모니터링은 그것이
-> 본질이라 v4 는 눈금을 고정했습니다(`v4/grade.py`). 두 화면은 같은 자료를 다른 눈금으로 봅니다.
+더블클릭으로도 됩니다 — `녹조대응.bat`(규칙식) · `녹조대응AI.bat`(AI) ·
+`녹조오버레이.bat`(진단 뷰어) · `라벨링.bat` · `전처리.bat`.
+
+### 진단 뷰어는 서비스와 목적이 다릅니다
+
+```bash
+python v7/view.py                     # http://127.0.0.1:8011/
+```
+
+뷰어는 색범위를 **그날 분위수**로 잡아 한 장을 잘 보이게 합니다 — 날짜 간 비교가 안 됩니다.
+모니터링은 "어제보다 나빠졌나"가 본질이라 서비스는 눈금을 못 박았습니다(`service/grade.py`).
+**같은 자료를 다른 눈금으로 보는 두 화면**입니다.
+
+## 학습 (`v7/learn/`)
+
+```bash
+python v7/learn/preprocess.py 20220831 --out ./dataset --stride 4   # 또는 전처리.bat
+python v7/learn/webapp.py --root ./dataset                          # 또는 라벨링.bat
+python v7/learn/train.py
+python v7/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --out preds/v1
+```
+
+라벨 3-상태 ([`docs/DESIGN.md`](docs/DESIGN.md) §2): **경계=ignore · 육지=0 · 물에서 NDCI
+임계 위=1 / 아래=0**. 저장 인코딩은 `label.npy` uint8 `{0=없음, 1=있음, 255=학습제외}`.
+
+> 타일 추론 코드는 **한 벌입니다** — `v7/detect/tiling.py` 를 서비스 판정과 학습 CLI 가
+> 둘 다 임포트합니다. 베끼면 τ 나 창 함수를 한쪽만 고치는 날이 옵니다.
 
 ## 폴더
 
-코드는 **버전별로 나뉜다.** v1 은 학습 파이프라인(전처리 · 라벨링 · 학습), v3 은 정사영상
-매핑, v4 는 현장 대응 서비스다. 모두 같은 `data/`(raw)를 읽는다.
-
 | 경로 | 내용 |
 |---|---|
-| `v1/tools/` | 전처리(`preprocess.py`, `make_algae_labels.py`) · 라벨링 웹앱(`webapp.py`, `web/`) · 모자이크(`mosaic.py`) |
-| `v1/greenalgae/` | 모델·데이터셋·손실 (정답 `.npy`만 읽는다. 수식·TIFF 안 읽음) |
-| `v1/scripts/` | 학습(`train.py`) · 추론(`infer.py`) |
-| `notebooks/` | 서버 학습 절차 (`common/` → `v1/`) |
-| `v3/` | 정사영상 합성 + 위성지도 오버레이 ([`v3/README.md`](v3/README.md)). 방사보정이 v1 과 다르다 |
-| `v4/` | 현장 대응 서비스 ([`v4/README.md`](v4/README.md)) |
-| `v5/` | v1 반사율 위에서 v3 매핑을 돌린 판 (`v5/build.py`) |
-| `v6/` | 같은 서비스를 **v1 학습모델 판정**으로 보는 판 ([`v6/README.md`](v6/README.md)) |
-| `archive/` | 물러난 것 — v2(절대 반사율) · 옛 모델 사본 · v3 라벨링 앱 ([`archive/README.md`](archive/README.md)) |
-| `data/` | 원본 raw (버전 공용, git 제외) · `data/dataset_v3/` 는 v3 전처리 출력 |
-| `dataset/` | v1 전처리 출력 (촬영일별 `IMG_*_x/draft/valid.npy`) — 지금은 HF 에만 있다 |
-| `dataset_archive/` `dataset_pending/` | 재검수 전 10일 · 라벨링 미완 2일 ([`archive/DATASETS.md`](archive/DATASETS.md)) |
-| `runs/` | v1 스케일로 학습된 체크포인트 (`unet2` · `attunet2`) |
-| `report/` `report_valtest/` | 전수 평가 보고 (`v1/tools/eval_all.py` 산출) |
-| `mosaic/` `sfm/` | 모자이크·자세 출력 (촬영일별 GeoTIFF · 포즈 캐시) |
+| `v7/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `index` `serve` `view` |
+| `v7/docs/` | 단계별 설계·실측 근거 |
+| `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
+| `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습 ([`archive/README.md`](archive/README.md)) |
+| `data/` | 원본 raw · 사람 판단 라벨 (git 제외) |
+| `dataset/` `dataset_*/` | 전처리 출력 · 재검수 전/미완 촬영일 ([`archive/DATASETS.md`](archive/DATASETS.md)) |
+| `runs/` | 학습된 체크포인트 (`unet2` · `attunet2`) |
+| `sfm/` | 자세(`poses.npz`)와 자체 모자이크 — 합성이 읽는 **입력** |
 | `manifests/` | 캡처 매니페스트 CSV |
-| `docs/DESIGN.md` | v1 설계 문서 |
-| `docs/MOSAIC.md` | 모자이크 설계 근거 (비행 기하 실측값 · 왜 GPS로는 못 붙이는가) |
+| `report/` `report_valtest/` | 전수 평가 보고 (`v7/learn/eval_all.py` 산출) |
 
-> **v1 과 v3 의 반사율은 값이 다르다.** 밴드 묶는 계수가 22.3% 차이 나고 v1 은 비네팅을
-> 생략한다 — 실측은 [`archive/README.md`](archive/README.md) §1. 그래서 산출을 섞지 않는다:
-> v1 은 `dataset*/`, v3 은 `data/dataset_v3/`. 학습된 모델도 학습에 쓴 쪽 전처리로만 돌린다.
+## 알아 둘 것
 
-## 전처리 (v1 팀 방식)
-
-방사보정(BandSensitivity·DLS) · Green 기준 정합(위상상관+ECC, 40px crop) · NDCI 초안 생성.
-
-```bash
-python v1/tools/preprocess.py 20220831 20220916 --out ./dataset --stride 4
-# 또는 전처리.bat 20220831
-```
-
-출력: `dataset/<date>/IMG_XXXX_x.npy` (5,H,W 반사율) · `_draft.npy` (NDCI) · `_valid.npy` · `_meta.json`
-
-> ⚠ v1의 반사율은 **상대반사율**이다. 밴드 내 비율(NDCI·NDWI)에는 문제없지만 절대값은
-> 물리량이 아니다. 근거와 대안은 [`archive/v2/README.md`](archive/v2/README.md).
-
-## 라벨링
-
-```bash
-python v1/tools/webapp.py --root ./dataset      # 또는 라벨링.bat
-```
-
-라벨링 앱은 **이 한 벌이다.** v3 방사보정용 사본(`v3/label/` · `라벨링v3.bat`)은
-2026-08-13 에 물러났다 ([`archive/README.md`](archive/README.md)) — v3 정답지는 앱이 아니라
-`python v3/learn/build.py --relabel --threshold <값>` 으로 굽는다.
-
-라벨 3-상태 (`docs/DESIGN.md` §2): **경계=ignore · 육지=0 · 물에서 NDCI 임계 위=1 / 아래=0**.
-저장 인코딩은 `label.npy` uint8 `{0=없음, 1=있음, 255=학습제외}`.
-
-## 학습 / 추론
-
-```bash
-python v1/scripts/train.py     # 날짜 단위 분할, 표준화 통계는 체크포인트에 저장
-python v1/scripts/infer.py     # 5밴드 → 이진 → 이진 × NDCI → 지수맵
-```
-
-## 모자이크 (프레임 → 지도)
-
-프레임은 74%씩 겹치고 어디를 찍었는지 모른다. 겹침을 **중앙값**으로 합치면 태양반사가
-지워지고, 좌표가 붙은 분포도 한 장이 나온다. 근거는 [`docs/MOSAIC.md`](docs/MOSAIC.md).
-
-```bash
-# 권장 — 6dof SfM (정확한 판). 외주 정사영상 대비 국소 어긋남 중앙 4.5 m
-python v1/tools/sfm.py 20221013 --out ./sfm --wgs84
-python v1/tools/sfm.py 20221013 --stage render --source heat --preds preds/v1
-
-# 평면 호모그래피판 (빠르지만 국소 30 m). 남겨둔 이유는 docs/MOSAIC.md §10
-python v1/tools/mosaic.py 20221013 --out ./mosaic --cell 1.0
-```
-
-출력: `sfm/<date>/<source>_sfm.tif` (EPSG:32652) · `_wgs84.tif` (EPSG:4326) ·
-`_count.tif` (중복도) · `.png` (퀵룩)
-
-> 짐벌이 없어 GPS+자세만으로는 못 붙인다(지상오차 91~181m). 상대기하는 SIFT 매칭 +
-> 번들조정이 정하고, GPS는 카메라 중심을 구속해 축척과 절대위치를 잡는다.
-> 겹침(중앙 11겹)은 문제가 아니라 자산이다 — 중앙값으로 합치면 태양반사가 지워진다.
-
-검증: `v1/tools/mosaic_check.py`(수치) · `v1/tools/mosaic_fig.py`(외주와 시각 비교)
-
-## 분포도 (발표용 지도)
-
-녹조만 흰 배경에 떠 있으면 "어디인지"가 안 읽힌다. 같은 격자의 RGB 정사영상을 회색조로
-배경에 깔면 호안선·마을·도로가 함께 보인다.
-
-```bash
-python v1/tools/sfm.py 20221013 --stage render --source rgb   # 배경이 먼저 필요
-python v1/tools/make_map.py 20221013                          # 연속 컬러바
-python v1/tools/make_map.py 20221013 --classes                # 등급 범례 + 면적표
-```
-
-출력: `map_<source>.png` (범례·축척·방위·위경도 눈금) · `map_<source>_rgb.tif`
-(지오레퍼런싱 8bit RGB — QGIS·웹지도에 그대로 얹힌다)
-
-> 색 규칙: 배경은 회색조(색이 있으면 = 데이터), 연속 자료는 **단일 색상 램프**.
-> 무지개(turbo/jet)는 밝기가 단조롭지 않아 크기 비교가 깨지므로 쓰지 않는다.
+- **반사율은 상대반사율입니다.** 밴드 내 비율(NDCI·NDWI)에는 문제없지만 절대값은
+  물리량이 아닙니다. 농도(mg/m³ · cells/mL) 환산은 실측 채수값 회귀 보정 뒤에나 가능합니다.
+- **조류경보를 발령하지 않습니다.** 법정 조류경보는 채수 지점 남조류 세포수 기준입니다.
+  드론이 주는 것은 지점 농도가 아니라 면적·분포입니다.
+- **정답이 없습니다.** AI 가 물가를 지우는 것이 오탐 제거인지 진짜 연안 녹조를 놓치는
+  것인지는 실측 채수값이나 현장 확인이 있어야 갈립니다.
+- **인증이 없습니다.** 기본 바인드가 `127.0.0.1` 인 이유입니다.
+- 현장 자료(취수탑 좌표·대응반·장비)는 아직 **샘플**이라 화면에 「샘플」 배지가 붙습니다.
 
 ## 환경
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cu124
-pip install -e .
+pip install -e ".[map,tools,viz]"
 ```
 
-원본 데이터: `(대청회남) 2022년 다중분광영상/<date>/{Blue,Green,Red,Rededge,Nir}/*.tif`
+원본 데이터: `data/raw_kwater/daecheong_hoenam_2022/<date>/{Blue,Green,Red,Rededge,Nir}/*.tif`

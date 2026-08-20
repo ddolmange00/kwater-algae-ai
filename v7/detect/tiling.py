@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """타일 추론 — 프레임 하나를 모델에 넣고 확률을 얻는다. **이 코드는 한 벌이다.**
 
-예전에는 `v1/scripts/infer.py` 에 있었고 `v6/infer.py` 가 런타임에 `sys.path` 를 얹어
+예전에는 `v7/learn/infer.py` 에 있었고 `v7/detect/infer.py` 가 런타임에 `sys.path` 를 얹어
 `import infer` 로 가져다 썼다. 그 편법의 이유는 옳았다 — *"베끼면 τ 나 창 함수를 한쪽만
 고치는 날이 온다"*. v7 은 그 코드를 아예 여기로 옮겨, 서비스 판정(`detect/infer.py`)과
 학습 쪽 CLI(`learn/infer.py`)가 **둘 다 여기를 임포트**한다.

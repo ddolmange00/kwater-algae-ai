@@ -1,15 +1,17 @@
-# v3 — 녹조 정사영상 · 위성지도 오버레이
+# ③ 합성 — 녹조 정사영상 · 위성지도 오버레이
+
+> 이 문서는 `v3/README.md` 였다. 합성 코드는 `v7/compose/`, 뷰어는 `v7/viewer/` 다.
 
 **map-tool 의 합성 방식으로 굽고, 위성지도 위에 얹습니다.** Docker/ODM 없이 돕니다.
 
 `feature/map-tool` 브랜치의 `map/` 은 raw 사진에서 ① 자세(ODM) → ② 수면평면 → ③ 판정 → ④ 합성
 을 돕니다. 여기서는 **① 만 우리 것으로 갈아끼우고 ②③④ 는 map-tool 코드를 그대로** 씁니다.
-자세는 `v3/pose/` 의 6dof SfM 이 풀어 `sfm/<날짜>/poses.npz` 로 남기므로 Docker 가 필요 없습니다.
-물러난 것들은 [`archive/`](../archive/README.md) 에 있습니다 — 삭제가 아니라 이동입니다.
+자세는 `v7/pose/` 의 6dof SfM 이 풀어 `sfm/<날짜>/poses.npz` 로 남기므로 Docker 가 필요 없습니다.
+물러난 것들은 [`archive/`](../../archive/README.md) 에 있습니다 — 삭제가 아니라 이동입니다.
 
 | 단계 | map-tool | 여기 |
 |---|---|---|
-| ① 자세 | ODM (Docker · 3GB 이미지) | **`v3/pose/sfm.py`** → `sfm/<날짜>/poses.npz` |
+| ① 자세 | ODM (Docker · 3GB 이미지) | **`v7/pose/sfm.py`** → `sfm/<날짜>/poses.npz` |
 | ② 수면 평면 | `ortho.find_water_plane` | 그대로 |
 | ③ 판정 | `frames.ndci` | **`compose/engine.py`** — NDCI · Chl-a 기존식을 한 번에 |
 | ④ 합성 | `ortho.mosaic` | 그대로 ← **겹침 처리가 여기** |
@@ -24,7 +26,7 @@
 | 바꾸고 싶은 것 | 어디 | 어떻게 |
 |---|---|---|
 | **전처리(반사율)** | `compose/source.py` | 빌더 하나 등록 (`@register("v2")`) → `--frames v2` |
-| **자세(정합 방식)** | `v3/pose/` · `--sfm-dir` | `<dir>/<날짜>/poses.npz` 형식만 맞추면 다른 솔버도 됨 |
+| **자세(정합 방식)** | `v7/pose/` · `--sfm-dir` | `<dir>/<날짜>/poses.npz` 형식만 맞추면 다른 솔버도 됨 |
 | **프레임 선별 규칙** | `compose/select.py` | 상수 3개 (`TILT_MAX_DEG` · `FAR_FACTOR` · `AREA_LO/HI`) |
 | **수면 평면** | `compose/plane.py` | 탐색 범위·간격, 또는 `--water-z` 로 직접 |
 | **겹침 규칙** | `algae_ortho/ortho.py` `mosaic()` | map-tool 코드라 손대면 "그대로" 가 깨진다 |
@@ -35,21 +37,21 @@
 
 ```bash
 # 변형을 다른 폴더에 굽는다
-python v3/build.py 20230831 --frames v2 --out v3/out_v2
-python v3/build.py 20230831 --sfm-dir sfm_odm --out v3/out_odm
+python v7/build.py 20230831 --frames v2 --out v7/out_v2
+python v7/build.py 20230831 --sfm-dir sfm_odm --out v7/out_odm
 
 # 화면에 같이 띄우려면 overlay/layers.py 에 두 줄
 #   SOURCES["v2"] = ".../out_v2"
 #   LAYERS += composite("v2", "v2 전처리", "설명")
 
-python v3/compare.py 20230831         # 정량 대조 (겹침 규칙이 다른 두 합성)
-python v3/sharpness.py 20230831       # 겹침 평균이 수면 무늬를 얼마나 지우나
+python v7/compare.py 20230831         # 정량 대조 (겹침 규칙이 다른 두 합성)
+python v7/sharpness.py 20230831       # 겹침 평균이 수면 무늬를 얼마나 지우나
 ```
 
 굽기 폴더에는 원본 RGB 가 **두 장** 들어갑니다 — `map_rgb.tif`(물은 겹침 평균, 판정과
 같은 규칙)와 `map_rgb_best.tif`(물까지 최선 뷰 한 장). 평균은 태양반사를 지우는 대신
 수면 무늬까지 지워서(국소대비 육지 15.06% ↔ 수면 0.55%), 오탐을 눈으로 가릴 그림이
-따로 필요합니다. 판정에는 평균 쪽만 씁니다 — 경위는 [`compose/rgbbest.py`](compose/rgbbest.py) 머리말.
+따로 필요합니다. 판정에는 평균 쪽만 씁니다 — 경위는 [`compose/rgbbest.py`](../compose/rgbbest.py) 머리말.
 
 무엇을 갈아끼웠는지는 `out/<날짜>/meta.json` 의 `frames_source` · `sfm_dir` 에 남습니다.
 
@@ -85,7 +87,7 @@ python v3/sharpness.py 20230831       # 겹침 평균이 수면 무늬를 얼마
 ### 0. 자세 풀기 (촬영일당 1회 · 이미 있으면 건너뜀)
 
 ```bash
-cd v3/pose && python sfm.py 20230831 --raw ../../data/raw_kwater/daecheong_hoenam_2022 --out ../../sfm
+cd v7/pose && python sfm.py 20230831 --raw ../../data/raw_kwater/daecheong_hoenam_2022 --out ../../sfm
 ```
 
 `sfm/<날짜>/poses.npz` 가 생깁니다. Docker/ODM 은 필요 없습니다.
@@ -93,11 +95,11 @@ cd v3/pose && python sfm.py 20230831 --raw ../../data/raw_kwater/daecheong_hoena
 ### 1. 굽기 (촬영일당 1회 · 약 4분)
 
 ```bash
-python v3/build.py 20230831
-python v3/build.py 20230831 --res 0.5 --water-z -21.5
+python v7/build.py 20230831
+python v7/build.py 20230831 --res 0.5 --water-z -21.5
 ```
 
-`v3/out/<날짜>/` 에 `map_rgb.tif` · `score.tif`(NDCI) · `chla.tif` · `meta.json` 이 생깁니다.
+`v7/out/<날짜>/` 에 `map_rgb.tif` · `score.tif`(NDCI) · `chla.tif` · `meta.json` 이 생깁니다.
 
 **판정은 한 번 읽고 여러 식을 같이 냅니다** (`compose/engine.py`). 프레임 읽기가 비용의
 대부분이라 식마다 합성을 다시 돌리면 시간이 배로 듭니다. 파일은 식마다 하나씩 나오고
@@ -112,7 +114,7 @@ python v3/build.py 20230831 --res 0.5 --water-z -21.5
 그래서 두 식의 차이는 물의 범위가 아니라 **그 물 안에서 어디를 녹조로 보나** 뿐입니다.
 
 > ⚠ Chl-a 기존식은 로그항이라 **밴드 간 비율**이 맞아야 삽니다. 보정 이전 프레임을 넣으면
-> 0 µg/L 로 붕괴합니다(참조 구현 실측). v3 는 raw 보정 반사율을 쓰므로 조건을 만족하지만,
+> 0 µg/L 로 붕괴합니다(참조 구현 실측). map-tool 은 raw 보정 반사율을 쓰므로 조건을 만족하지만,
 > **절대값은 여전히 못 믿습니다** — 20230831 물화소 중앙이 54.6 µg/L 로 회남 실측 자릿수를
 > 벗어납니다. 순서(어디가 더 짙은가)만 쓰십시오.
 
@@ -124,8 +126,8 @@ python v3/build.py 20230831 --res 0.5 --water-z -21.5
 루트의 **`녹조오버레이.bat`** 더블클릭. 또는
 
 ```bash
-python v3/serve.py
-python v3/serve.py --port 9000 --no-open
+python v7/view.py
+python v7/view.py --port 9000 --no-open
 ```
 
 `http://127.0.0.1:8011/` 이 열립니다. 포트는 `ALGAE_VIEW_PORT` 로도 바꿉니다.
@@ -133,7 +135,7 @@ python v3/serve.py --port 9000 --no-open
 ### 3. 검증
 
 ```bash
-python v3/compare.py 20230831      # 겹침 규칙 대조 (map-tool vs v1)
+python v7/compare.py 20230831      # 겹침 규칙 대조 (map-tool vs v1)
 ```
 
 ---
@@ -147,28 +149,37 @@ raw 사진 + 자세  ──compose──▶  out/<날짜>/*.tif  ──overlay�
 ```
 
 ```
-v3/
+v7/
   paths.py          경로·좌표계 상수 — 여기서만 정한다
-  capture.py        원본 TIFF → GPS·시각·내부표정 (v1 에서 흡수, 식 그대로)
+  capture.py        원본 TIFF → GPS·시각·내부표정 (자세 솔버에서 흡수, 식 그대로)
   raster.py         GeoTIFF 입출력 · 얹는 방식(maptool/warp) — rasterio 를 아는 유일한 곳
-  algae_ortho/      map-tool 에서 가져온 것. 수정하지 않는다.
-  pose/             ① 자세 솔버 (6dof SfM) — sfm.py · mosaic.py
 
-  compose/          ①~④ 굽기
-    pose.py         ① 자세      poses.npz → shots·cam (좌표·카메라 규약을 맞추는 곳)
-    source.py         프레임     반사율(map-tool) + 왜곡보정
+  reflect/          ① 반사율
+    v1.py             BandSensitivity·DLS + 밴드정합 (기본)
+    adapter.py        Frames 계약 어댑터 · 소스 레지스트리에 "v1" 등록
+
+  pose/             ② 자세 (6dof SfM)
+    sfm.py mosaic.py  솔버 — sfm/<날짜>/poses.npz 를 낸다
+    load.py           poses.npz → shots·cam (좌표·카메라 규약을 맞추는 곳)
+
+  compose/          ③ 합성
+    maptool/          map-tool 에서 가져온 것. **수정하지 않는다.**
+    source.py         프레임 소스 레지스트리 + 왜곡보정
     select.py         선별       v1 규칙 — map-tool 에 없는 단계인 이유가 파일에 있다
-    plane.py        ② 수면 평면  물화소 NCC 스윕
-    run.py          ③④ 조립     순서만 정한다. 판단은 각 단계 파일에
+    plane.py          수면 평면  물화소 NCC 스윕
+    engine.py         판정       NDCI · Chl-a
+    blend.py          겹침 규칙
+    rgbbest.py        물까지 최선 뷰 RGB
+    run.py            조립       순서만 정한다. 판단은 각 단계 파일에
 
-  overlay/          ⑤ 얹기
+  viewer/           진단 뷰어 (얹기)
     layers.py         무엇을 얹나 — 레이어 레지스트리
     render.py         어떻게 그리나 — 색·투명도 (rasterio 를 모른다)
     server.py         HTTP 라우팅 (그림도 목록도 모른다)
+    web/              index.html · app.js · style.css
 
-  build.py serve.py compare.py    얇은 진입점 (인자 파싱만)
-  web/                            index.html · app.js · style.css
-  out/<날짜>/                     map_rgb.tif · score.tif · meta.json
+  build.py view.py compare.py sharpness.py   얇은 진입점 (인자 파싱만)
+  out/<날짜>/                                map_rgb.tif · score.tif · meta.json
 ```
 
 ---
@@ -179,10 +190,10 @@ v3/
 
 | id | 출처 | 파일 | 내용 |
 |---|---|---|---|
-| `mt_rgb` | `v3/out/` | `map_rgb.tif` | 드론 RGB — **map-tool 합성** |
-| `mt_ndci` | `v3/out/` | `score.tif` | NDCI — map-tool 합성 |
-| `mt_chla` | `v3/out/` | `chla.tif` | Chl-a 기존식(µg/L) — K-water 회남 13항 로그회귀 |
-| `mt_count` | `v3/out/` | `score.tif` | 화소마다 몇 장이 겹쳤나 |
+| `mt_rgb` | `v7/out/` | `map_rgb.tif` | 드론 RGB — **map-tool 합성** |
+| `mt_ndci` | `v7/out/` | `score.tif` | NDCI — map-tool 합성 |
+| `mt_chla` | `v7/out/` | `chla.tif` | Chl-a 기존식(µg/L) — K-water 회남 13항 로그회귀 |
+| `mt_count` | `v7/out/` | `score.tif` | 화소마다 몇 장이 겹쳤나 |
 | `v1_rgb` | `sfm/` | `rgb_sfm.tif` | 드론 RGB — v1 중앙값 |
 | `v1_ndci` | `sfm/` | `ndci_sfm.tif` | NDCI — v1 중앙값 |
 | `v1_classes` | `sfm/` | `map_ndci_classes_rgb.tif` | NDCI 등급 — v1 |
@@ -197,7 +208,7 @@ NDCI 색범위는 **물 화소** 2~98% 분위수로 잡습니다(육지가 섞�
 ### 좌표 — pyproj 가 필요 없는 이유
 
 map-tool 은 ENU 로 합성한 뒤 `enu_to_utm_affine`(pyproj)로 UTM 에 붙입니다.
-우리 `poses.npz` 의 R·C 는 **이미 UTM 52N 절대좌표**라(`v1/tools/sfm.py:686`
+우리 `poses.npz` 의 R·C 는 **이미 UTM 52N 절대좌표**라(`v7/pose/sfm.py:686`
 `C + ctr  # UTM 절대로 복귀`) 그 아핀이 항등입니다.
 
 ```
@@ -275,7 +286,7 @@ maptool 로 얹었을 때 모서리    32 ~ 42 m 어긋남
 
 ## 가져온 코드
 
-`v3/algae_ortho/` 는 `feature/map-tool` 의 `map/algae_ortho/` 에서 가져왔습니다.
+`v7/compose/maptool/` 는 `feature/map-tool` 의 `map/algae_ortho/` 에서 가져왔습니다.
 **수정하지 않습니다** — 갈아끼운 부분은 전부 `compose/` 쪽에 있습니다.
 
 | 파일 | 가져옴 |
@@ -291,7 +302,7 @@ maptool 로 얹었을 때 모서리    32 ~ 42 m 어긋남
 
 ## 한계
 
-- **`sfm/<날짜>/poses.npz` 가 있어야** 구울 수 있습니다. 없으면 `v3/pose/sfm.py` 로 먼저 풉니다.
+- **`sfm/<날짜>/poses.npz` 가 있어야** 구울 수 있습니다. 없으면 `v7/pose/sfm.py` 로 먼저 풉니다.
 - 색은 그날 분위수로 잡으므로 **촬영일 사이 밝기 비교는 하면 안 됩니다.**
 - **절대 농도는 못 믿습니다** — 반사율 절대 스케일이 실제의 1/50~1/100 (브랜치 문서).
 - NDCI 는 물가가 붉게 뜨는데 상당 부분이 **혼합 화소로 인한 경계 인공물**입니다

@@ -12,7 +12,7 @@
     severity.py 심각구역 폴리곤 (pyproj 필요)
 
 ⚠ 원본은 ENU 로 작업하고 `enu_to_utm_affine`(pyproj)로 UTM 에 붙인다.
-  우리 poses.npz 의 R·C 는 **이미 UTM 52N 절대좌표**라(v1/tools/sfm.py:686)
+  우리 poses.npz 의 R·C 는 **이미 UTM 52N 절대좌표**라(v7/pose/sfm.py:686)
   그 변환이 항등이고, 따라서 pyproj 없이 돈다. 자세한 것은 build.py.
 """
 from .frames import Frames                                       # noqa: F401

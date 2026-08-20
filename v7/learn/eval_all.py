@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """전수 평가: 모든 캡처에 두 모델을 돌려 캡처별 지표 + 분포 그림 + 리포트 이미지 생성.
 
-    python v1/tools/eval_all.py --data ./dataset --runs runs --out report
-    python v1/tools/eval_all.py ... --splits val test train     # train 까지 전수
-    python v1/tools/eval_all.py ... --no-images                 # CSV·그림만 (이미지 생략)
+    python v7/learn/eval_all.py --data ./dataset --runs runs --out report
+    python v7/learn/eval_all.py ... --splits val test train     # train 까지 전수
+    python v7/learn/eval_all.py ... --no-images                 # CSV·그림만 (이미지 생략)
 
 산출 (out/):
     metrics_per_capture.csv   캡처×모델별 IoU·정밀도·재현율·FP/FN

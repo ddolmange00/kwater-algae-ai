@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """검증 — 겹침 평균이 수면의 무늬를 얼마나 지우나.
 
-    python v3/sharpness.py 20230831
-    python v3/sharpness.py 20230831 --time            # 프레임 촬영 시각까지 (EXIF 를 읽어 느리다)
+    python v7/sharpness.py 20230831
+    python v7/sharpness.py 20230831 --time            # 프레임 촬영 시각까지 (EXIF 를 읽어 느리다)
 
 "지도의 수면이 뭉개진다" 는 말을 숫자로 옮긴다. 뭉개짐은 버그가 아니라
 `compose/blend.py` 가 택한 **겹침 규칙의 대가**이므로, 그 크기를 알아야 대가를 치를지
@@ -106,7 +106,7 @@ def measure(date, out_dir=OUT_DIR, log=print):
         log("   수면 무늬가 %.1f배 살아난다 (육지는 두 판이 같은 그림이라 안 변한다)"
             % (np.median(sb[okb & (water > 0.5)]) / max(np.median(sharp[wet]), 1e-12)))
     else:
-        log("\n③ map_rgb_best.tif 가 없습니다 — v3/build.py 로 다시 구우면 생깁니다.")
+        log("\n③ map_rgb_best.tif 가 없습니다 — v7/build.py 로 다시 구우면 생깁니다.")
 
     log("\n④ 평균이 지우는 값의 크기")
     m = wet
@@ -182,15 +182,15 @@ def timespan(date, out_dir=OUT_DIR, n=3, sfm_dir=None, log=print):
 def main():
     ap = argparse.ArgumentParser(description="겹침 평균이 수면의 무늬를 얼마나 지우나")
     ap.add_argument("date", nargs="?", default="20230831")
-    ap.add_argument("--out", default=None, help="굽기 폴더 (기본 v5/out)")
+    ap.add_argument("--out", default=None, help="굽기 폴더 (기본 v7/out)")
     ap.add_argument("--time", action="store_true", help="덮는 프레임의 촬영 시각까지 잰다")
     a = ap.parse_args()
 
-    out = a.out or os.path.join(os.path.dirname(os.path.dirname(OUT_DIR)), "v5", "out")
+    out = a.out or OUT_DIR
     measure(a.date, out_dir=out)
     if a.time:
         timespan(a.date, out_dir=out)
-    print("\n  판단과 근거는 v3/compose/blend.py 머리말에 있습니다.")
+    print("\n  판단과 근거는 v7/compose/blend.py 머리말에 있습니다.")
 
 
 if __name__ == "__main__":

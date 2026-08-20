@@ -6,7 +6,7 @@
     원본 격자(UTM 52N)   면적·거리·좌표     1화소 = res² m² 라 셈이 정확하다
     4326 워핑            화면에 얹을 PNG    Leaflet imageOverlay 가 위경도 축 정렬이라
 
-`v3/raster.py` 가 rasterio 를 아는 유일한 곳이므로 워핑은 거기에 맡긴다.
+`v7/raster.py` 가 rasterio 를 아는 유일한 곳이므로 워핑은 거기에 맡긴다.
 """
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ import numpy as np
 from .. import grade, methods
 from v7.paths import RGB_OUT, RGB_SRC, RGB_VIEW, SRC_OUT
 
-BANDS = ("<판정>", "score_std", "count", "water", "alpha")   # v3/compose 산출 규약
-# 판정마다 파일이 다르고 밴드 배치는 같다 — 이름만 바꿔 끼운다 (v4/methods.py).
+BANDS = ("<판정>", "score_std", "count", "water", "alpha")   # v7/compose 산출 규약
+# 판정마다 파일이 다르고 밴드 배치는 같다 — 이름만 바꿔 끼운다 (v7/service/methods.py).
 
 
 def path_of(date, method=methods.PRIMARY):
@@ -83,7 +83,7 @@ def from_lonlat(d, lon, lat):
 
 
 def erode_water(d, metres):
-    """물마스크를 물가에서 metres 만큼 깎는다 (v3 `render._erode` 와 같은 연산).
+    """물마스크를 물가에서 metres 만큼 깎는다 (`viewer/render._erode` 와 같은 연산).
 
     깎는 것은 **물가**이므로 물 밴드(`wet`)를 깎고 판정이 값을 준 곳과 만난다.
     판정 영역(`water`)을 직접 깎으면 AI 처럼 값이 듬성한 판정에서 **녹조 덩어리마다
@@ -152,11 +152,11 @@ def rgb_png(date, maxdim=RGB_MAXDIM):
     ## 판정과 **같은 굽기(v1 반사율)** 에서 가져온다
 
     그림만 map-tool 굽기(v3)에서 가져오던 때가 있었는데, 2022 촬영일에서 색이 깨졌다 —
-    v3 는 2022 카메라(DA03-2002389-MS) 밴드계수가 `calib/bands.json` 에 **미확정**이라
+    map-tool 은 2022 카메라(DA03-2002389-MS) 밴드계수가 `calib/bands.json` 에 **미확정**이라
     무시하고 `mode="dls"` 로 떨어진다. 벤더 All.tif 를 참값으로 대조한 20220831 물 화소:
 
         참값(All.tif)   G/R 1.83 · B/R 1.44
-        v3 굽기         G/R 1.69 · B/R 1.00      ← Blue 가 참값의 69% → 도로가 노랗다
+        map-tool 굽기         G/R 1.69 · B/R 1.00      ← Blue 가 참값의 69% → 도로가 노랗다
         v1 반사율       G/R 9.78 · B/R 4.71      ← 이득 미보정
 
     그래서 그림도 판정과 같은 굽기를 쓴다. 촬영일마다 출처가 갈리지 않는다.
@@ -167,7 +167,7 @@ def rgb_png(date, maxdim=RGB_MAXDIM):
     20230904 물 화소 R 0.139 · G 1.474 · B 0.511 (G/R 10.6배 · Green 이 상한 1 초과).
     한 눈금으로 늘여 그 비율을 '보존'하면 초록 한 장이 나올 뿐이다. 보존할 것이 없는
     것을 보존하는 셈이라, 밴드마다 자기 2~98% 로 늘여 이득을 지운다. 그러면 탁수 띠·
-    녹조 무늬가 명암 차이로 드러난다 (v3 `render._rgb` 와 같은 규칙).
+    녹조 무늬가 명암 차이로 드러난다 (`viewer/render._rgb` 와 같은 규칙).
 
     ⚠ 색상비는 못 믿는다 — 나대지가 분홍빛으로 뜨는 것이 그 대가다. 물 위에서 무엇이
       떠 있는지를 보는 그림이지, 색으로 무엇인지 가리는 그림이 아니다.

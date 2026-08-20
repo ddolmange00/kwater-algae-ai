@@ -3,13 +3,13 @@
 
     ρ = (BandSensitivity / (ISO/100)) · (DN − BlackLevel) / ExposureTime / SpectralIrradiance · 1e-5
 
-`v1/tools/make_algae_labels.py` 에서 흡수했다. 왜 그대로 쓰는가 —
+`v7/learn/make_algae_labels.py` 에서 흡수했다. 왜 그대로 쓰는가 —
 
     · 임계값 -0.03 이 이 눈금 위에서 정해졌다
     · 1차 학습모델(U-Net · Attention U-Net)이 이 눈금에서 학습됐다
     · 밴드계수를 프레임 XMP 의 BandSensitivity 에서 읽으므로 **카메라마다 자기 값**이다.
       그래서 2022(DA03-2002389-MS)와 2023(DA03-2002341-MS)이 같은 임계값을 쓴다.
-      v3 는 bands.json 의 장비별 계수를 쓰는데 2022 카메라가 "미확정"이라 안 붙어,
+      map-tool 은 bands.json 의 장비별 계수를 쓰는데 2022 카메라가 "미확정"이라 안 붙어,
       두 해가 서로 다른 눈금이 됐다 (임계값 격차 0.065 = NDCI 폭의 38%).
 
 바꾼 것 하나 — 사각형 crop 을 화소별 NaN 으로
@@ -43,7 +43,7 @@ import re
 
 import numpy as np
 
-# ── v1 상수 (v1/tools/make_algae_labels.py) ────────────────────
+# ── v1 상수 (v7/learn/make_algae_labels.py) ────────────────────
 BANDS = ["Blue", "Green", "Red", "RedEdge", "NIR"]
 FOLDERS = {"Blue": "Blue", "Green": "Green", "Red": "Red",
            "RedEdge": "Rededge", "NIR": "Nir"}
@@ -194,7 +194,7 @@ class Reflectance:
                 for _, n in r:
                     index.pop(n, None)
             if self.verbose and len(runs) > 1:
-                print(f"[v5] 비행 본체 {len(main)}개 · 패널 등 {len(stamped)-len(main)}개 제외")
+                print(f"[reflect] 비행 본체 {len(main)}개 · 패널 등 {len(stamped)-len(main)}개 제외")
 
         self._index = {k: v for k, v in index.items() if set(v) >= set(BANDS)}
         return self._index
@@ -239,7 +239,7 @@ class Reflectance:
         scored.sort(key=lambda r: -r[0])
         calib = scored[:ALIGN_NCALIB]
         if self.verbose:
-            print(f"[v5] 정합용 캡처 {len(calib)}개 (질감 상위)")
+            print(f"[reflect] 정합용 캡처 {len(calib)}개 (질감 상위)")
 
         shifts = {b: [] for b in BANDS if b != ALIGN_REF}
         imgs8 = []
@@ -264,7 +264,7 @@ class Reflectance:
             else:
                 med[b] = (0.0, 0.0)
                 if self.verbose:
-                    print(f"[v5] {b}: 위상상관 실패 — 보정 없이 간다")
+                    print(f"[reflect] {b}: 위상상관 실패 — 보정 없이 간다")
 
         crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6)
         out = {ALIGN_REF: np.eye(3, dtype=np.float32)}

@@ -92,7 +92,7 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
     # 왜 필요한지(수면 국소대비 0.55% ↔ 육지 15.0%)는 compose/rgbbest.py 머리말.
     rgbbest.write(od, mo, res)
 
-    # 판정마다 **한 파일**, 밴드 배치는 똑같다 — 읽는 쪽(v3/overlay · v4/index)이
+    # 판정마다 **한 파일**, 밴드 배치는 똑같다 — 읽는 쪽(v7/viewer · v7/service/index)이
     # 파일 이름만 바꿔 끼우면 되고, 판정이 늘어도 기존 파일이 안 흔들린다.
     score = np.asarray(mo["score"], np.float32)
     std = np.asarray(mo["score_std"], np.float32)

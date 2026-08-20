@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """edit.npy + NDCI 임계값 → label.npy 일괄 재생성 (webapp.py save_capture와 동일 로직).
 
-    python v1/tools/relabel.py 20220831 20220916 --thresh -0.03
-    python v1/tools/relabel.py --all --thresh -0.03
+    python v7/learn/relabel.py 20220831 20220916 --thresh -0.03
+    python v7/learn/relabel.py --all --thresh -0.03
 
 라벨은 (x, edit, 임계값)만으로 결정되므로 raw TIFF 없이 언제든 재생성 가능하다.
 edit 인코딩: 0=자동(NDCI>임계 ? 1 : 0) · 1=녹조없음 · 2=녹조있음 · 3=학습제외.

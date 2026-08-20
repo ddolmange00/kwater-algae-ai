@@ -108,8 +108,8 @@ def serve(port=PORT, open_browser=True, log=print):
         for d in ds:
             log(f"    {d}: " + ", ".join(x["label"] for x in layers.for_date(d)))
     else:
-        log("  촬영일이 없습니다 — v3/out/ 이나 sfm/ 을 확인하세요.")
-        log("  (굽기: python v3/build.py <YYYYMMDD>)")
+        log("  촬영일이 없습니다 — v7/out/ 이나 sfm/ 을 확인하세요.")
+        log("  (굽기: python v7/build.py <YYYYMMDD>)")
 
     url = f"http://127.0.0.1:{port}/"
     log(f"\n  {url}  (Ctrl+C 로 종료)\n")

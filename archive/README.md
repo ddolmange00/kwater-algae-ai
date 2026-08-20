@@ -1,7 +1,38 @@
 # archive/ — 물러난 것들
 
-**삭제가 아니라 이동입니다.** 지금 여기 남은 것은 `v2/` · `models/` · `v3/label/` 셋입니다.
+**삭제가 아니라 이동입니다.**
 
+---
+
+## v7 로 합치면서 옮긴 것 (2026-08-20)
+
+버전 폴더 다섯(`v1` `v3` `v4` `v5` `v6`)이 나란히 있었는데, **버전 다섯이 돌던 게 아니라
+파이프라인 하나가 폴더 다섯에 흩어져** 있었습니다 — v5 는 `v3/compose` 를 그대로 부르고,
+v6 는 v4 를 환경변수 둘로 부르는 껍데기였습니다. 계보가 아니라 **단계**로 다시 묶은 것이
+`v7/` 이고, 아래가 그때 여기로 온 것들입니다.
+
+| 무엇 | 왜 물러났나 |
+|---|---|
+| `v1/tools/sfm.py` · `mosaic.py` | `v3/pose/` 에 이미 사본이 있었다 (718→731줄 · 1080→1072줄). 살아남은 쪽이 `v7/pose/` 다 |
+| `v1/tools/` 자체 모자이크 계열<br>(`make_map` `map_figure` `map_scene` `mosaic_scene` `mosaic_check` `mosaic_fig` `make_rgb_batch`) | `v7/compose/` 가 대체한다 |
+| `v1/tools/` 보고·HF 도구<br>(`eval_all` 은 제외 — `v7/learn/` 으로 갔다) | 쓰이지 않는다. 되살리려면 그대로 꺼내 쓰면 된다 |
+| `v1/scripts/infer_frames.py` · 지도 스크립트 | `v7/detect/infer.py` 가 대체한다 |
+| `v1/greenalgae/mapping.py` · `mosaic.py` | 위와 같다. `model.py` 는 `v7/detect/` 로, `dataset·losses·metrics` 는 `v7/learn/` 으로 갔다 |
+| **`v3/learn/`** · `v3/notebooks/` | map-tool 반사율로 **재학습**하려던 코드. 그 굽기가 물러나(§1·§3) 결과 모델을 끼울 자리가 없다 |
+| `v3/build.py` · `v3/serve.py` | `v7/build.py --frames` · `v7/view.py` 로 흡수 |
+| `v4/paths.py` · `v5/paths.py` · `v6/paths.py` | 경로 상수가 네 벌이라 갈려 있었다 (뷰어는 `v3/out`, 서비스는 `v5/out` 을 봤다). `v7/paths.py` 한 벌 |
+| `v6/build.py` · `v6/serve.py` · `v6/__init__.py` | v4 를 환경변수로 부르던 껍데기. `--primary ai` 손잡이 하나가 됐다 |
+
+**되살리는 법**은 그대로입니다 — 폴더를 꺼내 두고 임포트 경로만 `v7.*` 로 맞추면 됩니다.
+굽기 산출이 바뀌지 않았다는 것은 대조로 확인했습니다: 20230831 을 다시 구워
+`score.tif` · `chla.tif` · `map_rgb.tif` · `meta.json` 이 **바이트 동일**, 같은 캐시
+조건에서 `ai.tif` · `ai_prob.tif` 도 **바이트 동일**입니다.
+
+---
+
+## v3 로 정리하던 때 (2026-08-12 ~ 13)
+
+여기 남아 있던 것은 `v2/` · `models/` · `v3/label/` 셋이었습니다.
 2026-08-12 에 v3 로 정리하면서 옮겼고, **2026-08-13 에 v1 을 루트로 되돌렸습니다.**
 
 ---
@@ -37,7 +68,7 @@ archive/ 로 간 것과는 무관하게, **원래 어긋나 있던** 것들입�
 | `v1/tools/mosaic.py` | 한국어 콘솔(cp949)에서 `--help` 조차 `UnicodeEncodeError` 로 죽었다 (도움말의 `—`) | 다른 파일과 같은 `sys.stdout.reconfigure` 가드를 넣었다 |
 
 > `dataset/` (재검수 12일)만은 **로컬에 없습니다.** 2026-08-12 에 HF 와 대조하고 지웠습니다.
-> `python v1/tools/fetch_dataset.py` 로 받으십시오 — 소재와 절차는 [DATASETS.md](DATASETS.md).
+> `python archive/v1/tools/fetch_dataset.py` 로 받으십시오 — 소재와 절차는 [DATASETS.md](DATASETS.md).
 
 **되살렸다고 v3 가 물러난 것은 아닙니다.** 두 방사보정은 값이 다르고(아래 §1),
 섞으면 안 됩니다. v1 산출은 `dataset*/`, v3 산출은 `data/dataset_v3/` 로 갈려 있습니다.

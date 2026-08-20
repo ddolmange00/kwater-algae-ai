@@ -56,7 +56,7 @@ kwater-drone-multispectral-chla-mapping/
 ## 2. 전처리 — raw TIFF → `dataset/`
 
 ```bash
-python v1/tools/preprocess.py 20221011 20221013 20221021 --out ./dataset
+python v7/learn/preprocess.py 20221011 20221013 20221021 --out ./dataset
 ```
 
 날짜당 약 1분, 3GB. 산출물: `dataset/<date>/IMG_*_{x,draft,valid}.npy` + `_meta.json`.
@@ -83,12 +83,12 @@ python v1/tools/preprocess.py 20221011 20221013 20221021 --out ./dataset
 
 ```bash
 # 한 번에
-python v1/tools/sfm.py 20221013 --out ./sfm --source ndci --cell 1.0 --wgs84
+python v7/pose/sfm.py 20221013 --out ./sfm --source ndci --cell 1.0 --wgs84
 
 # 또는 단계별 (각 단계는 캐시된다)
-python v1/tools/sfm.py 20221013 --stage track                      # tracks.npz  (~5분)
-python v1/tools/sfm.py 20221013 --stage solve --max-iter 400        # poses.npz   (~5분)
-python v1/tools/sfm.py 20221013 --stage render --source ndci --wgs84
+python v7/pose/sfm.py 20221013 --stage track                      # tracks.npz  (~5분)
+python v7/pose/sfm.py 20221013 --stage solve --max-iter 400        # poses.npz   (~5분)
+python v7/pose/sfm.py 20221013 --stage render --source ndci --wgs84
 ```
 
 산출물:
@@ -108,9 +108,9 @@ python v1/tools/sfm.py 20221013 --stage render --source ndci --wgs84
 값 래스터 위에 원본 지형을 배경으로 깔아 위치가 읽히게 한다.
 
 ```bash
-python v1/tools/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
-python v1/tools/make_map.py 20221013                           # 연속 컬러바
-python v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
+python v7/pose/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
+python archive/v1/tools/make_map.py 20221013                           # 연속 컬러바
+python archive/v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
 ```
 
 출력: `map_<source>.png` · `map_<source>_rgb.tif` (지오레퍼런싱 8bit RGB).
@@ -119,8 +119,8 @@ python v1/tools/make_map.py 20221013 --classes                 # 등급 범례 +
 ## 4. 모델 결과 지도 (선택)
 
 ```bash
-python v1/scripts/infer.py --ckpt runs/v1/best.pt --data ./dataset/20221013 --out preds/v1 --tta
-python v1/tools/sfm.py 20221013 --stage render --source heat --preds preds/v1 --wgs84
+python v7/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221013 --out preds/v1 --tta
+python v7/pose/sfm.py 20221013 --stage render --source heat --preds preds/v1 --wgs84
 ```
 
 ## 5. 검증 (선택 — 외주 산출물이 있을 때만)
@@ -129,8 +129,8 @@ python v1/tools/sfm.py 20221013 --stage render --source heat --preds preds/v1 --
 방사보정이 우리와 달라 값은 비교 대상이 아니다(`docs/MOSAIC.md` §9).
 
 ```bash
-python v1/tools/sfm.py 20221013 --stage render --source rgb        # 비교엔 RGB 가 필요
-python v1/tools/mosaic_fig.py 20221013 --mosaic ./sfm --stem rgb_sfm \
+python v7/pose/sfm.py 20221013 --stage render --source rgb        # 비교엔 RGB 가 필요
+python archive/v1/tools/mosaic_fig.py 20221013 --mosaic ./sfm --stem rgb_sfm \
        --label "OURS 6dof SfM"
 ```
 

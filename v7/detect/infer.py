@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-r"""v6 굽기 — v1 1차 학습모델이 판정한다.
+r"""④ AI 판정 — v1 1차 학습모델이 어디가 녹조인지 정한다.
 
-    python v6/infer.py 20230831                      # 확률 합성 + 게이트
-    python v6/infer.py 20230831 --ckpt runs\attunet2\best.pt
-    python v6/infer.py 20230831 --tau 0.5 --regate    # 다시 안 굽고 문턱만 바꾼다
-    python v6/infer.py --all
+    python v7/detect/infer.py 20230831                      # 확률 합성 + 게이트
+    python v7/detect/infer.py 20230831 --ckpt runs\attunet2\best.pt
+    python v7/detect/infer.py 20230831 --tau 0.5 --regate    # 다시 안 굽고 문턱만 바꾼다
+    python v7/detect/infer.py --all
 
 ## 무엇을 굽나
 
@@ -13,27 +13,28 @@ r"""v6 굽기 — v1 1차 학습모델이 판정한다.
 
 값이 NDCI 인 이유는 v1 이 그렇게 정의했기 때문이다 (docs/DESIGN.md §6) —
 *"5밴드 → 모델(이진 0/1) → binary × NDCI → 지수맵. 값은 NDCI에서, 모델은 게이팅(on/off)만."*
-그래서 규칙식과 **눈금이 같고**(`v4/grade.py` SCALES["ai"] == SCALES["ndci"]),
+그래서 규칙식과 **눈금이 같고**(`v7/service/grade.py` SCALES["ai"] == SCALES["ndci"]),
 두 판정의 차이는 "얼마나 세게 보나"가 아니라 **"물 안에서 어디를 녹조로 보나"** 뿐이다.
 
 ## 왜 확률을 먼저 굽고 나중에 자르나
 
-프레임에서 잘라 NaN 으로 만들면 합성이 망가진다. `algae_ortho/ortho.py:322` 가
+프레임에서 잘라 NaN 으로 만들면 합성이 망가진다. `compose/maptool/ortho.py:322` 가
 유효 화소를 **판정끼리 공유**하기 때문이다 (`okS &= oks & np.isfinite(sv)`) — 한 판정이
 비운 자리는 다른 판정에서도 빈다. 게다가 겹친 프레임 중 하나만 "녹조"라고 해도 그
 화소는 그 한 장의 값만 받는다. 겹침이 자산이 아니라 잡음이 되는 것이다.
 
 그래서 **확률을 먼저 겹침 평균**한다 (7장이면 잡음 1/√7). 자르는 것은 그 다음이다.
 
-## 모델이 v5 프레임을 받는 이유
+## 모델 입력은 v1 반사율이어야 한다
 
-1차 모델은 v1 반사율로 학습됐다. `v3/compose/engine.py` 머리말이 실측으로 못 박아 둔
+1차 모델은 v1 반사율로 학습됐다. `v7/compose/engine.py` 머리말이 실측으로 못 박아 둔
 제약이 그것이다 — *"1차 모델은 보정 이전 프레임을 써야 한다 (raw 를 넣으면 표준화 후
-양성이 0% 가 된다)"*. v5 프레임이 곧 v1 반사율이라 그대로 통한다.
+양성이 0% 가 된다)"*. 굽기의 기본 반사율이 v1 이라 그대로 통한다.
+`meta.json` 의 `frames_source` 가 `v1` 이 아니면 굽지 않고 멈춘다.
 
-## v5 가 먼저 구워야 한다
+## 굽기(`build.py`)가 먼저다
 
-수면 평면·격자·프레임 선별을 v5 의 `meta.json` 에서 그대로 가져온다. 다시 풀지 않는
+수면 평면·격자·프레임 선별을 굽기의 `meta.json` 에서 그대로 가져온다. 다시 풀지 않는
 이유는 두 가지다 — (a) 평면 탐색이 이 파이프라인에서 제일 느리고, (b) 격자가 1 화소라도
 어긋나면 `score.tif` 의 NDCI 와 화소가 안 맞아 게이트가 엉뚱한 자리를 자른다.
 어긋나면 굽지 않고 멈춘다.
@@ -166,38 +167,38 @@ class AiEngine:
 
 # ── ① 확률 합성 ──────────────────────────────────────────────────────
 def bake(date, model, out_root=SRC_OUT, sfm_dir=SFM_DIR, log=print):
-    """v5 와 **같은 격자·같은 평면**에서 확률만 합성해 ai_prob.tif 를 낸다."""
+    """굽기와 **같은 격자·같은 평면**에서 확률만 합성해 ai_prob.tif 를 낸다."""
     mp = paths.meta_json(date, out_root)
     if not os.path.exists(mp):
-        raise SystemExit("%s — v5 굽기가 없습니다. 먼저:  python v5/build.py %s" % (date, date))
+        raise SystemExit("%s — 굽기가 없습니다. 먼저:  python v7/build.py %s" % (date, date))
     with open(mp, encoding="utf-8") as f:
-        v5m = json.load(f)
-    if v5m.get("frames_source") != "v1":
+        bake = json.load(f)
+    if bake.get("frames_source") != "v1":
         raise SystemExit("%s — 굽기의 프레임 소스가 '%s' 입니다. 1차 모델은 v1 반사율에서만 "
-                         "성립합니다 (v3/compose/engine.py 머리말)." % (date, v5m.get("frames_source")))
-    z, res = float(v5m["plane_z"]), float(v5m["res"])
-    rule = v5m.get("blend", blend.DEFAULT_RULE)
+                         "성립합니다 (v7/compose/engine.py 머리말)." % (date, bake.get("frames_source")))
+    z, res = float(bake["plane_z"]), float(bake["res"])
+    rule = bake.get("blend", blend.DEFAULT_RULE)
 
     log("[1/4] 자세 · 프레임 — %s" % os.path.join(sfm_dir, date, "poses.npz"))
     shots, cam, X, intr = pose.load(date, sfm_dir=sfm_dir)
     frames = source.open_frames(date, intr, source="v1")
 
-    log("[2/4] 프레임 선별 (v5 와 같은 평면 z = %+.2f m)" % z)
+    log("[2/4] 프레임 선별 (굽기와 같은 평면 z = %+.2f m)" % z)
     shots, sel = select.select(shots, cam, z)
     log("      " + select.describe(sel))
-    if sel["kept"] != v5m.get("shots_kept"):
-        log("      ⚠ v5 는 %s장을 썼습니다 — 선별이 갈렸습니다." % v5m.get("shots_kept"))
+    if sel["kept"] != bake.get("shots_kept"):
+        log("      ⚠ 굽기는 %s장을 썼습니다 — 선별이 갈렸습니다." % bake.get("shots_kept"))
 
     log("[3/4] 확률 합성 — %.1f m 격자 · 값 조정 '%s'" % (res, rule))
     eng = AiEngine(model, log=log)
     mo = blend.combine(frames, shots, cam, z, res, rule=rule, engine=eng, log=log)
     e0, n1, GW, GH = mo["bounds"]
 
-    grid, org = [int(GW), int(GH)], v5m.get("origin_utm") or [0, 0]
-    if grid != list(v5m.get("grid", [])) or abs(e0 - org[0]) > 1e-6 or abs(n1 - org[1]) > 1e-6:
-        raise SystemExit("격자가 v5 와 다릅니다 — v6 %s@%.3f,%.3f  v5 %s@%.3f,%.3f\n"
+    grid, org = [int(GW), int(GH)], bake.get("origin_utm") or [0, 0]
+    if grid != list(bake.get("grid", [])) or abs(e0 - org[0]) > 1e-6 or abs(n1 - org[1]) > 1e-6:
+        raise SystemExit("격자가 굽기와 다릅니다 — 판정 %s@%.3f,%.3f  굽기 %s@%.3f,%.3f\n"
                          "  같은 격자가 아니면 게이트가 엉뚱한 화소를 자릅니다."
-                         % (grid, e0, n1, v5m.get("grid"), org[0], org[1]))
+                         % (grid, e0, n1, bake.get("grid"), org[0], org[1]))
 
     prob = np.asarray(mo["score"], np.float32)
     std = np.asarray(mo["score_std"], np.float32)
@@ -246,7 +247,7 @@ def gate(date, tau, out_root=SRC_OUT, log=print):
     on = np.isfinite(prob) & (prob > tau)
     ai = np.where(on & np.isfinite(ndci), ndci, np.nan).astype(np.float32)
 
-    # 밴드 배치는 굽기 규약 그대로다 (v4/index/raster.py:BANDS). 산포·겹침·물·피복은
+    # 밴드 배치는 굽기 규약 그대로다 (v7/service/index/raster.py:BANDS). 산포·겹침·물·피복은
     # **NDCI 쪽 값을 그대로** 쓴다 — 값이 NDCI 이므로 그 값의 산포가 산포다.
     raster.write(paths.ai_tif(date, out_root), [ai, std, cnt, water, alpha],
                  ["ai", "score_std", "count", "water", "alpha"],
@@ -328,7 +329,7 @@ def main():
     ap = argparse.ArgumentParser(
         description="v1 1차 학습모델로 녹조를 판정해 굽기 폴더에 ai.tif 를 넣는다")
     ap.add_argument("dates", nargs="*", help="촬영일 YYYYMMDD (없으면 --all)")
-    ap.add_argument("--all", action="store_true", help="v5 가 구운 촬영일 전부")
+    ap.add_argument("--all", action="store_true", help="굽기가 끝난 촬영일 전부")
     ap.add_argument("--ckpt", default=CKPT, help="체크포인트 (기본 runs/unet2/best.pt)")
     ap.add_argument("--tau", type=float, default=None,
                     help="게이트 문턱. 생략하면 체크포인트에 저장된 값")
@@ -336,7 +337,7 @@ def main():
     ap.add_argument("--regate", action="store_true",
                     help="다시 안 굽고 ai_prob.tif 에 문턱만 다시 적용")
     ap.add_argument("--no-cache", action="store_true", help="프레임 확률을 캐시하지 않는다")
-    ap.add_argument("--out", default=SRC_OUT, help="굽기 폴더 (기본 v5/out)")
+    ap.add_argument("--out", default=SRC_OUT, help="굽기 폴더 (기본 v7/out)")
     ap.add_argument("--sfm-dir", default=SFM_DIR)
     a = ap.parse_args()
     paths.use_stdout_utf8()
@@ -344,11 +345,11 @@ def main():
     dates = a.dates or (bakeable(a.out) if a.all else [])
     if not dates:
         raise SystemExit("촬영일을 주거나 --all 을 쓰십시오. 구울 수 있는 날: %s"
-                         % (", ".join(bakeable(a.out)) or "없음 — 먼저 v5/build.py"))
+                         % (", ".join(bakeable(a.out)) or "없음 — 먼저 v7/build.py"))
     for d in dates:
         run_one(d, ckpt=a.ckpt, tau=a.tau, tta=a.tta, regate=a.regate,
                 cache=not a.no_cache, out_root=a.out, sfm_dir=a.sfm_dir)
-    print("\n  다음:  python v6/build.py   (색인·경보) → python v6/serve.py")
+    print("\n  다음:  python v7/index.py --primary ai   (색인·경보) → python v7/serve.py --primary ai")
 
 
 if __name__ == "__main__":

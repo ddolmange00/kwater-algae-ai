@@ -166,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(os.path.join(os.path.dirname(index_png(d, "x")), nm),
                                   "image/png", hdr)
             if u.path == "/api/crop":
-                # 클릭한 자리만 원본 해상도로 다시 굽는다 (v4/index/crop.py).
+                # 클릭한 자리만 원본 해상도로 다시 굽는다 (v7/service/index/crop.py).
                 # 화면 그림은 1.58 m/화소인데 원본은 0.297 m 라, 물 위에 무엇이 떠
                 # 있는지는 여기서만 보인다. 4~6초 걸리므로 화면이 기다림을 표시한다.
                 from ..index import crop as cropper
@@ -267,7 +267,7 @@ def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
                 % (x["date"], x["water_ha"] or 0, x["act_ha"] or 0, x["severe_ha"] or 0,
                    ("  [%s] %s" % (t["level"], t["title"])) if t else ""))
     else:
-        log("  색인이 없습니다 —  python v4/build.py")
+        log("  색인이 없습니다 —  python v7/index.py")
 
     url = "http://%s:%d/" % ("127.0.0.1" if host == "0.0.0.0" else host, port)
     log("\n  %s   (Ctrl+C 로 종료)\n" % url)

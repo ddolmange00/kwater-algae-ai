@@ -7,7 +7,7 @@ var S = { cfg: null, dates: [], date: null, st: null, ops: null, method: null,
           tab: 'now', view: 'hot', opsView: 'ticket', showPins: false,
           bg: 'sat', shore: 0, opacity: 1, split: false, showAlert: true };
 /* shore 는 0 고정 — 물가 처리 손잡이는 화면에서 뺐다. 출동 좌표는 서버가 언제나
-   깎은 쪽에서 뽑으므로(v4/grade.py SHORE_M) 지시에는 영향이 없다. */
+   깎은 쪽에서 뽑으므로(v7/service/grade.py SHORE_M) 지시에는 영향이 없다. */
 var map, map2, ovLayer, rgbLayer, rgbLayer2, base = {}, base2,
     gHot, gSite, gPin, fitted = false, syncing = false;
 
@@ -115,7 +115,7 @@ function boot() {
   Promise.all([get('/api/config'), get('/api/dates'), get('/api/ops')])
     .then(function (r) {
       S.cfg = r[0]; S.dates = r[1].dates; S.ops = r[2];
-      if (!S.dates.length) throw new Error('색인이 없습니다 — python v4/build.py');
+      if (!S.dates.length) throw new Error('색인이 없습니다 — python v7/index.py');
       step(45, '판정을 읽는 중…');
       S.date = S.dates[0].date;
       return get('/api/status?date=' + S.date);
@@ -673,7 +673,7 @@ function renderSiteList(box) {
   var ss = blk().sites || [];
   if (!ss.length) {
     box.innerHTML = '<div class="empty">감시지점이 등록되어 있지 않습니다.<br>' +
-      '<span style="font-size:12px">v4/data/config/sites.json</span></div>';
+      '<span style="font-size:12px">v7/data/ndci/config/sites.json</span></div>';
     return;
   }
   ss.forEach(function (s) {
@@ -733,7 +733,7 @@ function renderAlerts() {
     $('fold').classList.toggle('open', on);
   };
   box.insertAdjacentHTML('beforeend',
-    '<p class="note">경보 임계값은 <b>v4/alert/rules.py</b> 한 곳에 있습니다. ' +
+    '<p class="note">경보 임계값은 <b>v7/service/alert/rules.py</b> 한 곳에 있습니다. ' +
     '여기서 발령하는 것은 드론 분포 기반 내부 경보이며, 법정 조류경보(관심·경계·조류대발생)는 ' +
     '채수 지점 남조류 세포수 기준이라 이 규칙으로 발령할 수 없습니다.</p>');
 }
@@ -837,7 +837,7 @@ function renderCrew(box) {
   box.appendChild(l2);
   box.insertAdjacentHTML('beforeend',
     '<p class="note">인력·장비는 아직 <b>샘플</b>입니다. 실제 편성표·장비 대장을 받으면 ' +
-    'v4/data/ops/*.json 을 교체하고 v4/ops/seed.py 를 지웁니다. ' +
+    'v7/data/ndci/ops/*.json 을 교체하고 v7/service/ops/seed.py 를 지웁니다. ' +
     '현장 앱이 붙으면 위치·상태는 POST /api/crew 로 들어옵니다.</p>');
 }
 
@@ -944,7 +944,7 @@ function renderInfo() {
       infoRow('합성', 'v3 — 물은 가중평균, 육지는 최선뷰') +
     '</div>' +
     '<p class="note">판정 산출은 v3 파이프라인이 굽고, 이 서비스는 구운 파일만 읽습니다. ' +
-    '눈금을 바꾸면 <b>python v4/build.py --all</b> 로 과거 색인도 다시 구워야 합니다.</p>' +
+    '눈금을 바꾸면 <b>python v7/index.py --all</b> 로 과거 색인도 다시 구워야 합니다.</p>' +
 
     '<div class="brandline">' +
       '<img src="assets/logo_uos.png" alt="서울시립대학교" data-fallback="UOS">' +

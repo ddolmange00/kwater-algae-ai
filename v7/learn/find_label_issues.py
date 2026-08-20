@@ -4,7 +4,7 @@
 원리: 독립적으로 학습된 두 모델이 **서로는 일치**하는데 **정답과만 둘 다 어긋나면**
 정답(라벨) 쪽이 이상할 가능성이 높다. 모델 문제라면 두 모델이 제각각 틀린다.
 
-    python v1/tools/find_label_issues.py --data ./dataset --runs runs --report report
+    python v7/learn/find_label_issues.py --data ./dataset --runs runs --report report
 
 분류:
     over_label  : 라벨엔 녹조가 있는데 두 모델 다 아니라고 함 (FN 지배)

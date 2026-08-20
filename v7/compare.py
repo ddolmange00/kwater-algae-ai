@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """검증 — 겹침 규칙이 다른 두 합성을 대조한다.
 
-    python v3/compare.py 20230831
+    python v7/compare.py 20230831
 
-v5 굽기(물 가중평균 / 육지 최선뷰)  vs  v1 자체 모자이크(화소별 중앙값).
+합성(물 가중평균 / 육지 최선뷰)  vs  자체 모자이크(화소별 중앙값).
     — 반사율은 양쪽 다 v1 이다. 다른 것은 **합치는 법** 하나뿐이다.
 
 ✅ 이제 **겹침 규칙만**의 차이다 (2026-08-13)
-    예전에는 이쪽이 map-tool 반사율이라 반사율 교정 차이가 섞여 있었다. v3 굽기가
-    물러나고 양쪽 다 v1 반사율(v5 굽기 · v1 자체 모자이크)이 되면서 그 교란이 사라졌다.
+    예전에는 이쪽이 map-tool 반사율이라 반사율 교정 차이가 섞여 있었다. 그 굽기가
+    물러나고 양쪽 다 v1 반사율이 되면서 그 교란이 사라졌다.
     남은 차이는 합치는 법 하나다 — w 가중평균 대 화소별 중앙값.
 
 브랜치 문서(Docker제거_계획.md §6 기준 4)가 "최종 산출물이 안 바뀌어야 한다"며
@@ -24,16 +24,15 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from v7.paths import HERE, SFM_DIR   # noqa: E402
+from v7.paths import OUT_DIR, SFM_DIR   # noqa: E402
 
 from v7.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
 
 use_stdout_utf8()
 
 
-# v3(map-tool 반사율) 굽기는 물러났다 — 두 쪽 다 **v1 반사율**이라
+# map-tool 반사율 굽기는 물러났다 — 두 쪽 다 **v1 반사율**이라
 # 이제 이 숫자가 정말 "겹침 규칙만"의 차이다 (아래 ⚠ 가 풀렸다).
-OUT_DIR = os.path.join(os.path.dirname(HERE), "v5", "out")
 
 
 def _on_grid(path, band, ref):
@@ -63,7 +62,7 @@ def compare(date, log=print):
 
     ma, mb = np.isfinite(a) & alpha, np.isfinite(b)
     both = ma & mb
-    log(f"[{date}]  격자 {a.shape[1]}x{a.shape[0]} @ v5(w가중평균) 기준")
+    log(f"[{date}]  격자 {a.shape[1]}x{a.shape[0]} @ 합성(w가중평균) 기준")
     log(f"  피복       map-tool {100*ma.mean():5.1f}%   v1 {100*mb.mean():5.1f}%   "
         f"공통 {100*both.mean():5.1f}%")
     if not both.any():

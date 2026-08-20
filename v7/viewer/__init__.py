@@ -8,6 +8,6 @@
     render.py   어떻게 그리나 — 색·투명도 (rasterio 를 모른다)
     server.py   HTTP 라우팅 (그림도 목록도 모른다)
 
-얹는 방식(`maptool` / `warp`)은 좌표 문제라 `v3/raster.py` 에 있다.
+얹는 방식(`maptool` / `warp`)은 좌표 문제라 `v7/raster.py` 에 있다.
 """
 from .server import serve    # noqa: F401
