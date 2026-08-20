@@ -43,10 +43,10 @@ raw 는 `data/raw_kwater/daecheong_hoenam_2022/` 에 있어 전처리는 다시 
 
 ```bash
 # 재검수 12일만 (34.2 GiB)
-python archive/v1/tools/fetch_dataset.py --out-path .data_path
+python v1/tools/fetch_dataset.py --out-path .data_path
 
 # 다른 그룹까지
-python archive/v1/tools/fetch_dataset.py --groups reviewed new_unreviewed
+python v1/tools/fetch_dataset.py --groups reviewed new_unreviewed
 ```
 
 어느 촬영일을 받을지는 repo 안의 `_label_provenance.json` 이 정합니다.
