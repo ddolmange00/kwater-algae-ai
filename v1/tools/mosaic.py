@@ -41,13 +41,21 @@ import time
 
 import numpy as np
 
+# Windows 콘솔(cp949)에서 '—' 같은 문자 출력 시 UnicodeEncodeError 방지
+# (make_algae_labels.py 와 동일 가드. 없으면 --help 조차 못 찍고 죽는다)
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))   # v1/tools/ → 저장소 루트
 
 
 def _default_raw():
-    """원본 raw 폴더. 이사 중이라(루트 → data/) 있는 쪽을 쓴다."""
-    for c in (os.path.join(ROOT, "data"),
+    """원본 raw 폴더. 이사가 끝나 data/raw_kwater/ 밑이지만 옛 위치도 본다."""
+    for c in (os.path.join(ROOT, "data", "raw_kwater", "daecheong_hoenam_2022"),
+              os.path.join(ROOT, "data"),
               os.path.join(ROOT, "(대청회남) 2022년 다중분광영상")):
         if os.path.isdir(c):
             return c

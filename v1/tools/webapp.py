@@ -66,15 +66,18 @@ ROOT = "./dataset"
 # 날이 '원본만 있음'으로 떠서 다시 전처리하라고 권하게 된다 — 그러면 학습셋이 오염된다.
 ROOTS = [ROOT]
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 아래 세 경로는 tools/ 가 루트에 있던 시절 기준이라 dirname 이 한 겹 모자랐다
+# (MODELS 만 v1/ 로 옮길 때 고쳐졌다). 저장소 루트 기준으로 맞춘다 — 셋 다 --옵션으로 바꿀 수 있다.
+PROJECT = os.path.dirname(os.path.dirname(HERE))          # v1/tools/ → v1/ → 저장소 루트
 # 라벨 의심 목록 (v1/tools/find_label_issues.py 산출). 있으면 앱에 '의심' 탭이 생긴다.
-SUSPECTS = os.path.join(os.path.dirname(HERE), "report", "label_suspects.csv")
+SUSPECTS = os.path.join(PROJECT, "report", "label_suspects.csv")
 # 전수 평가 리포트 (v1/tools/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
-REPORT = os.path.join(os.path.dirname(HERE), "report")
+REPORT = os.path.join(PROJECT, "report")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
-RAW = os.path.join(os.path.dirname(HERE), "(대청회남) 2022년 다중분광영상")
+RAW = os.path.join(PROJECT, "data", "raw_kwater", "daecheong_hoenam_2022")
 BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
 # 학습된 체크포인트가 있는 곳 (--models). 앱의 'AI 사전 라벨'에서 모델을 고른다.
-MODELS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "runs")
+MODELS = os.path.join(PROJECT, "runs")
 
 _cache = {}
 _lock = threading.Lock()

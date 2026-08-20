@@ -21,9 +21,11 @@ import tifffile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))   # v1/tools/ → 저장소 루트
-DEFAULT_RAW = next((c for c in (os.path.join(ROOT, "data"),
+# raw 이사가 끝나 data/raw_kwater/daecheong_hoenam_2022/<촬영일> 에 있다. 옛 위치도 남겨 둔다.
+DEFAULT_RAW = next((c for c in (os.path.join(ROOT, "data", "raw_kwater", "daecheong_hoenam_2022"),
+                                os.path.join(ROOT, "data"),
                                 os.path.join(ROOT, "(대청회남) 2022년 다중분광영상"))
-                    if os.path.isdir(c)), os.path.join(ROOT, "data"))
+                    if os.path.isdir(c)), os.path.join(ROOT, "data", "raw_kwater", "daecheong_hoenam_2022"))
 
 
 def geokeys(page):
