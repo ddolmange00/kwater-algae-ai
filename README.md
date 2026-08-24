@@ -34,6 +34,18 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 | ⑤ 서비스 | `v8/service/` | [`SERVICE.md`](v8/docs/SERVICE.md) — 고정 눈금·경보·출동 지시 |
 | 학습 | `v8/learn/` | [`docs/DESIGN.md`](docs/DESIGN.md) — 전처리 · 라벨링 · 학습 |
 
+세 단계는 **앱**입니다 — 터미널을 열지 않고 씁니다.
+
+| 앱 | 실행기 | 무엇 |
+|---|---|---|
+| 라벨링 | `라벨링.bat` | 사람이 육지·경계만 칠한다 (`v8/learn/webapp.py`) |
+| **학습** | **`학습.bat`** | 칠한 라벨로 **이 PC 의 GPU** 에서 다시 만든다 (`v8/learn/trainapp.py`) |
+| 대응 | `녹조대응.bat` | 색인 · 경보 · 현장 화면 (`v8/serve.py`) |
+
+학습 앱이 「판정에 적용」을 누르면 `runs/active.txt` 한 줄이 바뀌고, 다음 판정부터 그
+체크포인트를 씁니다 (`v8/paths.py:_active_ckpt`). 연구실 서버가 없어도 도는 것이 요점입니다 —
+수자원공사 PC 에서는 사무실 GPU 한 장이 전부입니다.
+
 > **버전 폴더는 없습니다.** 예전에는 `v1` `v3` `v4` `v5` `v6` 이 나란히 있었는데, 버전
 > 다섯이 돌던 게 아니라 **파이프라인 하나가 폴더 다섯에 흩어져** 있었습니다 (v5 는 v3 코드를 그대로
 > 부르고, v6 는 v4 를 환경변수 둘로 부르는 껍데기였습니다). v7 이 계보가 아니라
@@ -50,6 +62,9 @@ python v8/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
 python v8/scum/apply.py   20230831    # ⑤ 놓친 스컴 후처리 (AI 판정에만 심는다)
 python v8/index.py                    # ⑤ 색인·경보
 python v8/serve.py                    # ⑤ 화면  http://127.0.0.1:8012/
+
+python v8/learn/trainapp.py           # 학습 앱  http://127.0.0.1:8770/  (학습.bat)
+python v8/formula.py 20220831         # 회남 13항식 vs AI — 면적 맞춘 뒤 위치 비교
 ```
 
 주 판정을 AI 로 갈아끼우면 **같은 화면·같은 눈금·같은 경보 규칙**으로 8013 에 따로 뜹니다.
