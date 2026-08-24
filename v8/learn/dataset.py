@@ -57,6 +57,7 @@ def compute_stats(files: Sequence[str], max_files: Optional[int] = None
     for f in use:
         x = np.load(f, mmap_mode="r")
         v = np.asarray(np.load(sibling(f, "valid"), mmap_mode="r"), bool)
+        v = v & np.isfinite(np.asarray(x, np.float32)).all(0)   # NaN 화소는 통계에서도 뺀다
         for c in range(5):
             xc = np.asarray(x[c], np.float64)[v]
             n[c] += xc.size; s[c] += xc.sum(); ss[c] += (xc ** 2).sum()
@@ -150,6 +151,16 @@ class GreenAlgaeSet(Dataset):
 
         y = (label == 1).astype(np.float32)              # 녹조 이진
         mask = valid & (label != IGNORE)                 # 손실·평가 영역 (§5)
+
+        # 입력에 섞인 NaN 을 **여기서** 지운다. 전처리 산출물에 정합 가장자리 등으로
+        # 비유한값이 캡처당 100여 화소 남아 있는데(20230904 실측 113px/캡처), 합성곱은
+        # 이웃을 섞으므로 한 화소만 NaN 이어도 특징맵 전체가 NaN 이 되고, 손실이 첫
+        # 에폭부터 nan 으로 죽는다 (val IoU 0.0000 · P nan). valid 로 손실에서 빼는
+        # 것만으로는 못 막는다 — 전파는 forward 에서 이미 일어난다.
+        bad = ~np.isfinite(x).all(0)
+        if bad.any():
+            x = np.where(np.isfinite(x), x, 0.0).astype(np.float32)
+            mask &= ~bad                                 # 그 자리는 채점에서도 뺀다
 
         x = (x - self.mean) / self.std                   # 학습 날짜 통계로 표준화
 
