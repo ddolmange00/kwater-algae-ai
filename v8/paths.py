@@ -51,6 +51,24 @@ CACHE_DIR = os.path.join(HERE, "cache", "warp")   # 밴드정합 워프 (촬영�
 PROB_CACHE = os.path.join(HERE, "cache", "prob")  # 프레임별 모델 확률 (지워도 된다)
 
 
+# ── 놓친 스컴 후처리 (scum/) ────────────────────────────────────────
+# 가장 짙은 스컴은 NIR 이 크게 튀어 NDWI 가 '육지'로 밀어내고, 순백이라 NDCI 도 0 으로
+# 무너진다 — 지수도 AI 도 **체계적으로** 빠뜨린다. 그래서 지수가 아니라 가시광 흰색과
+# 위치(호수·도로 고정마스크)로 찾아 판정에 채운다. 근거는 docs/SCUM.md.
+FIXED_DIR = os.path.join(HERE, "scum", "fixed")   # 지역 고정물 마스크 (사람이 그린다)
+
+REGION = os.environ.get("ALGAE_REGION", "daecheong_hoenam")
+"""고정마스크가 어느 지역 것인가. 다른 수역으로 가면 여기가 갈린다 (마스크는 그 지역 것이다)."""
+
+
+def mask_tif(kind, region=None):
+    """`fixed/<지역>/<kind>_mask.tif` — kind 는 road · lake."""
+    return os.path.join(FIXED_DIR, region or REGION, kind + "_mask.tif")
+
+SCUM_WHITE = 0.60   # 가시광 흰색 임계 — 낮출수록 넓게 잡는다
+SCUM_VALUE = 0.40   # 스컴에 넣는 판정값. 눈금(grade.SCALES["ai"]) 최상단 0.20 을 넘는 심각
+
+
 # ── 원본 RGB — 판정과 **같은 굽기** ──────────────────────────────────
 # 출처가 갈리면 관리자가 판정을 의심할 때 볼 그림이 판정과 다른 자를 쓰게 된다.
 RGB_OUT = OUT_DIR
@@ -129,6 +147,18 @@ def meta_json(date, root=None):
 def ai_meta_json(date, root=None):
     """판정 굽기 기록. 굽기 폴더의 meta.json 은 **건드리지 않는다** — 합성의 기록이다."""
     return os.path.join(out_dir(date, root), "ai_meta.json")
+
+
+def ai_orig_tif(date, root=None):
+    """스컴 후처리 전의 판정. `scum/apply.py` 가 처음 한 번 떠 둔다 — 후처리는 **항상 여기서**
+    다시 적용하므로 몇 번을 돌려도 결과가 같다. 되돌리기도 이 파일을 덮는 것뿐이다."""
+    return os.path.join(out_dir(date, root), "ai_orig.tif")
+
+
+def scum_tif(date, root=None):
+    """후처리가 찾아낸 짙은 스컴 (좌표 박힌 이진 마스크). 판정에 심은 것과 별개로 남긴다 —
+    무엇을 더 채웠는지 눈으로 대조할 수 있어야 한다."""
+    return os.path.join(out_dir(date, root), "scum.tif")
 
 
 def cache_dir(date, tag):

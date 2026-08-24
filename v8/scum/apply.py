@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""⑤ 후처리 진입점 — 놓친 스컴을 판정에 심고 색인을 다시 굽는다.
+
+    python v8/scum/apply.py 20220831
+    python v8/scum/apply.py --all --no-build
+    python v8/scum/apply.py 20220831 --restore      후처리 이전으로 되돌린다
+
+한 명령이 하는 일:
+
+    ① 그날 굽기 읽기      v8/out/<날짜>/{map_rgb, score, ai}.tif
+    ② 고정마스크 맞추기   도로·호수 — 격자가 다르면 좌표 기준 재투영
+    ③ 스컴 찾기           가시광 짙은흰색 ∩ 호수 − 도로   (scum/detect.py)
+    ④ 판정에 심기         판정이 **비워 둔 흰 구멍만** 채운다 (히트맵은 그대로)
+    ⑤ 색인·경보 재빌드    v8/index.py --primary ai
+
+왜 AI 판정에만 심나
+────
+경보와 출동 지시는 주 판정 하나를 따른다 (`service/methods.py`). 스컴 후처리는 그 주
+판정이 AI 일 때를 위한 것이다 — 규칙식(score.tif)은 K-water 공식 방식 그대로 두어야
+"기존이 놓친 것을 우리가 잡는다" 를 나란히 놓고 보일 수 있다. 대조군을 고치면 대조가
+아니다.
+
+값을 NDCI 로 넣지 않는 이유
+────
+스컴의 실제 NDCI 는 ~0 이다. 그대로 넣으면 화면에서 다시 '약함(흰색)'이 된다. 그래서
+**지수값이 아니라 '짙은 스컴' 이라는 깃발**로 심각값(`paths.SCUM_VALUE`)을 준다. 그
+대가로 스컴 안의 농도 차이는 없다 — 균일한 심각이다. 정직하게 말해 그것이 한계다
+(`docs/SCUM.md` §한계).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from v8 import paths, raster                             # noqa: E402
+from v8.console import use_stdout_utf8                   # noqa: E402
+from v8.scum import detect, mask                         # noqa: E402
+
+
+def _need(*ps):
+    for p in ps:
+        if not os.path.exists(p):
+            raise SystemExit(
+                "없음: %s\n  → 이 촬영일을 먼저 구워야 합니다:\n"
+                "       python v8/build.py <날짜>          ①③ 굽기\n"
+                "       python v8/detect/infer.py <날짜>   ④ AI 판정" % p)
+
+
+def restore(date, log=print):
+    """후처리 이전 판정으로 되돌린다."""
+    orig, ai = paths.ai_orig_tif(date), paths.ai_tif(date)
+    if not os.path.exists(orig):
+        log("  %s — 후처리한 적이 없습니다 (ai_orig.tif 없음)." % date)
+        return False
+    shutil.copy(orig, ai)
+    for p in (paths.scum_tif(date),):
+        if os.path.exists(p):
+            os.remove(p)
+    log("  %s — ai.tif 를 원본으로 되돌렸습니다." % date)
+    return True
+
+
+def run_one(date, white=None, value=None, region=None, log=print):
+    """한 촬영일. 되찾은 면적(ha)을 돌려준다."""
+    import tifffile
+
+    ai_path, orig = paths.ai_tif(date), paths.ai_orig_tif(date)
+    rgb_path, score_path = (os.path.join(paths.out_dir(date), f)
+                            for f in ("map_rgb.tif", "score.tif"))
+    _need(rgb_path, score_path, ai_path)
+
+    if not os.path.exists(orig):          # 최초 한 번만. 이후엔 늘 원본에서 다시 적용한다.
+        shutil.copy(ai_path, orig)
+        log("      원본 백업 → ai_orig.tif")
+
+    ref = raster.grid(score_path)
+    res, e0, n1, H, W = ref
+
+    # 유효영역 — 굽기가 실제로 값을 채운 곳. score 의 피복(alpha)과 RGB 피복을 같이 본다.
+    sc = tifffile.imread(score_path)
+    ndci, alpha = sc[..., 0], sc[..., 4]
+    valid = np.isfinite(ndci) & (alpha > 0)
+    rgb = tifffile.imread(rgb_path).astype(np.float32)
+    if rgb.shape[-1] >= 4:
+        valid &= rgb[..., 3] > 0
+
+    road = mask.load("road", ref, region, log=log)
+    lake = mask.load("lake", ref, region, log=log)
+    if lake is None:
+        raise SystemExit(
+            "호수영역 마스크가 없습니다: %s\n"
+            "  → 이 수역 것을 한 번 그리십시오:  python v8/scum/mask.py %s lake"
+            % (paths.mask_tif("lake", region), date))
+    if road is None:
+        log("      [주의] 도로 마스크가 없습니다 — 도로·다리가 스컴으로 잡힐 수 있습니다.")
+
+    scum = detect.find(rgb, valid, lake=lake, road=road,
+                       white_t=paths.SCUM_WHITE if white is None else white)
+    px_ha = res * res / 1e4
+    log("      스컴 %.1f ha" % (scum.sum() * px_ha))
+
+    # ── 심기 — 판정이 **비워 둔 곳만** 채운다 ──
+    ai = tifffile.imread(orig).astype(np.float32)       # 항상 원본에서 (몇 번을 돌려도 같다)
+    aiv, std, cnt, wat, alp = (ai[..., i].copy() for i in range(5))
+    judged = np.isfinite(aiv) & (wat > 0.5) & (alp > 0)  # 판정이 이미 히트맵을 그린 곳
+    fill = scum & ~judged
+    v = paths.SCUM_VALUE if value is None else value
+    aiv = np.where(fill, v, aiv)
+    wat = np.where(fill, 1.0, wat)                       # 물마스크가 밀어낸 것을 되돌린다
+    alp = np.where(fill, np.maximum(alp, 1.0), alp)
+
+    raster.write(ai_path, [aiv, std, cnt, wat, alp],
+                 ["ai", "score_std", "count", "water", "alpha"],
+                 e0, n1, res, nodata=float("nan"))
+    raster.write_mask(paths.scum_tif(date), scum, e0, n1, res)
+    got = fill.sum() * px_ha
+    log("      되찾음 %.1f ha → 판정값 %.2f (심각) · 기존 히트맵 %.1f ha 는 그대로"
+        % (got, v, judged.sum() * px_ha))
+    return got
+
+
+def rebuild(log=print):
+    """색인·경보를 AI 주 판정으로 다시 굽는다 — 화면이 읽는 것은 색인이다."""
+    py = os.path.join(paths.ROOT, ".venv", "Scripts", "python.exe")
+    if not os.path.exists(py):
+        py = sys.executable
+    cmd = [py, os.path.join("v8", "index.py"), "--all", "--primary", "ai"]
+    log("  색인·경보 재빌드 — %s" % " ".join(cmd[1:]))
+    r = subprocess.run(cmd, cwd=paths.ROOT, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    for line in (r.stdout or "").splitlines():
+        if any(k in line for k in ("사건", "됐습니다", "심각")):
+            log("    " + line.strip())
+    if r.returncode != 0:
+        log("  [경고] 재빌드 실패:\n" + (r.stderr or "")[-800:])
+    return r.returncode == 0
+
+
+def main():
+    use_stdout_utf8()
+    ap = argparse.ArgumentParser(description="놓친 스컴 후처리 — 판정에 심고 색인 재빌드")
+    ap.add_argument("dates", nargs="*", help="촬영일 (없으면 --all)")
+    ap.add_argument("--all", action="store_true", help="판정이 있는 촬영일 전부")
+    ap.add_argument("--white", type=float, default=None,
+                    help="흰색 임계 (기본 %.2f · 낮출수록 넓게)" % paths.SCUM_WHITE)
+    ap.add_argument("--value", type=float, default=None,
+                    help="스컴에 넣을 판정값 (기본 %.2f)" % paths.SCUM_VALUE)
+    ap.add_argument("--region", default=None, help="고정마스크 지역 (기본 %s)" % paths.REGION)
+    ap.add_argument("--restore", action="store_true", help="후처리 이전으로 되돌린다")
+    ap.add_argument("--no-build", action="store_true", help="색인 재빌드 생략")
+    a = ap.parse_args()
+
+    dates = a.dates
+    if not dates:
+        if not a.all:
+            ap.error("촬영일을 주거나 --all 을 쓰십시오.")
+        dates = [d for d in paths.dates_in(paths.SRC_OUT)
+                 if os.path.exists(paths.ai_tif(d))]
+    if not dates:
+        raise SystemExit("AI 판정이 있는 촬영일이 없습니다 — python v8/detect/infer.py <날짜>")
+
+    touched = False
+    for d in dates:
+        print("  %s" % d)
+        touched |= restore(d) if a.restore else (run_one(d, a.white, a.value, a.region) >= 0)
+
+    if a.no_build or not touched:
+        print("\n  색인 재빌드 생략 — 수동:  python v8/index.py --all --primary ai")
+        return
+    print("")
+    if rebuild():
+        print("\n  됐습니다 —  python v8/serve.py --primary ai   (또는 녹조대응AI.bat)")
+
+
+if __name__ == "__main__":
+    main()

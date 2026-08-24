@@ -19,6 +19,8 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
                                           │
                           ④ AI 판정  detect/ ──▶  ai_prob.tif · ai.tif
                                           │
+                          ⑤ 후처리   scum/   ──▶  ai.tif 의 흰 구멍만 채움
+                                          │
                           ⑤ 서비스   service/ ──▶  v8/data/<판정>/ ──▶ 휴대폰 화면
 ```
 
@@ -28,6 +30,7 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 | ② 자세 | `v8/pose/` | [`POSE.md`](v8/docs/POSE.md) · [`docs/MOSAIC.md`](docs/MOSAIC.md) |
 | ③ 합성 | `v8/compose/` | [`MAPPING.md`](v8/docs/MAPPING.md) |
 | ④ AI 판정 | `v8/detect/` | [`DETECT.md`](v8/docs/DETECT.md) — 모델이 규칙식을 **깎는다** |
+| ⑤ 후처리 | `v8/scum/` | [`SCUM.md`](v8/docs/SCUM.md) — 판정이 **놓친 흰 스컴**을 되찾는다 |
 | ⑤ 서비스 | `v8/service/` | [`SERVICE.md`](v8/docs/SERVICE.md) — 고정 눈금·경보·출동 지시 |
 | 학습 | `v8/learn/` | [`docs/DESIGN.md`](docs/DESIGN.md) — 전처리 · 라벨링 · 학습 |
 
@@ -44,6 +47,7 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 python v8/pose/sfm.py 20230831        # ② 자세 (촬영일당 한 번)
 python v8/build.py    20230831        # ①③ 굽기 → v8/out/20230831/
 python v8/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
+python v8/scum/apply.py   20230831    # ⑤ 놓친 스컴 후처리 (AI 판정에만 심는다)
 python v8/index.py                    # ⑤ 색인·경보
 python v8/serve.py                    # ⑤ 화면  http://127.0.0.1:8012/
 ```
@@ -60,8 +64,9 @@ python v8/serve.py --primary ai       # http://127.0.0.1:8013/
 > 모두 0 ha 이고, 걷어낸 곳의 60~100% 가 물가 10 m 띠 안입니다(수면 대비 3.9~7.2배 집중).
 > NDCI 값으로는 구분되지 않는 곳을 가릅니다. 근거와 한계는 [`v8/docs/DETECT.md`](v8/docs/DETECT.md).
 
-더블클릭으로도 됩니다 — `녹조대응.bat`(규칙식) · `녹조대응AI.bat`(AI) ·
-`녹조오버레이.bat`(진단 뷰어) · `라벨링.bat` · `전처리.bat`.
+더블클릭으로도 됩니다 — `설치.bat`(처음 한 번) · `녹조대응.bat`(규칙식) ·
+`녹조대응AI.bat`(AI) · `녹조스컴.bat`(스컴 후처리) · `녹조오버레이.bat`(진단 뷰어) ·
+`라벨링.bat` · `전처리.bat`.
 
 ### 진단 뷰어는 서비스와 목적이 다릅니다
 
@@ -94,6 +99,7 @@ python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --o
 |---|---|
 | `v8/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `index` `serve` `view` |
 | `v8/docs/` | 단계별 설계·실측 근거 |
+| `v8/scum/fixed/` | 사람이 그린 도로·호수 고정마스크 (수역별. 다시 만들 수 없어 추적한다) |
 | `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
 | `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습 ([`archive/README.md`](archive/README.md)) |
 | `data/` | 원본 raw · 사람 판단 라벨 (git 제외) |
@@ -120,5 +126,8 @@ python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --o
 pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -e ".[map,tools,viz]"
 ```
+
+윈도우에서는 `설치.bat` 이 이 과정을 대신합니다 (`.venv` 를 만들고 위를 설치합니다).
+라벨링만 쓸 거면 `설치_라벨링만.bat` — numpy 하나면 됩니다.
 
 원본 데이터: `data/raw_kwater/daecheong_hoenam_2022/<date>/{Blue,Green,Red,Rededge,Nir}/*.tif`

@@ -16,7 +16,8 @@
 # 아니라 파이프라인 하나가 폴더 다섯에 흩어져 있었던 것이다 — 경위는 archive/README.md.
 !/v8/
 # 굽기 산출·색인·캐시는 전부 다시 만들 수 있다.
-#   out/    build.py · detect/infer.py    (촬영일당 60MB+)
+#   out/    build.py · detect/infer.py · scum/apply.py   (촬영일당 60MB+)
+#           scum/mask.py 가 만드는 편집기 HTML 도 여기로 나간다 (배경이 박혀 5~10MB)
 #   cache/  reflect 밴드정합 워프 · detect 프레임별 확률 (촬영일당 ~300MB)
 #   data/   index.py — 색인·경보
 #           ⚠ data/<판정>/ops/ 는 사람이 바꾼 현장 상태다. 실자료가 들어오면 따로 백업할 것.
@@ -24,6 +25,8 @@
 /v8/out_*/
 /v8/cache/
 /v8/data/
+# ↑ 반대로 v8/scum/fixed/ 는 **추적한다** — 사람이 그린 도로·호수 마스크라
+#   다시 만들 수 없다 (수십 KB · 그 수역의 고정물). 경위는 v8/docs/SCUM.md §4.
 
 # ── archive/ — 물러난 것들. **삭제가 아니라 이동**이다 ───────────────
 # v1 · v3/learn · v4~v6 의 흡수된 진입점 · v2(절대 반사율) · 옛 학습 코드.

@@ -1,13 +1,23 @@
 # -*- coding: utf-8 -*-
-"""녹조 오버레이 — map-tool 의 합성 방식으로 굽고, 위성지도 위에 얹는다.
+"""녹조 판정 파이프라인 — 코드는 여기 한 벌이다.
 
-    raw 사진 + 자세  ──compose──▶  GeoTIFF  ──overlay──▶  브라우저
+    raw 5밴드 TIFF ──▶ 반사율 ──▶ 자세 ──▶ 합성 ──▶ AI 판정 ──▶ 후처리 ──▶ 색인 ──▶ 화면
 
-    compose/      ①~④ 굽기 — 자세 · 프레임 · 선별 · 수면평면 · 판정 · 합성
-    overlay/      ⑤ 얹기  — 레이어 · 그리기 · HTTP
-    algae_ortho/  map-tool(`feature/map-tool` 브랜치)에서 가져온 것. **수정하지 않는다.**
-    raster.py     GeoTIFF 입출력 (rasterio 를 아는 곳은 여기뿐)
-    paths.py      경로·좌표계 상수
+    reflect/   ① 반사율   v1 방사보정 + 밴드정합            docs/REFLECT.md
+    pose/      ② 자세     6dof SfM → sfm/<날짜>/poses.npz   docs/POSE.md
+    compose/   ③ 합성     겹침 평균 + 수면평면 → out/       docs/MAPPING.md
+    detect/    ④ AI 판정  v1 1차 U-Net 게이트 × NDCI        docs/DETECT.md
+    scum/      ⑤ 후처리   판정이 비워 둔 흰 스컴을 채운다   docs/SCUM.md
+    service/   ⑤ 서비스   고정 눈금 · 경보 · 출동 지시      docs/SERVICE.md
+    viewer/    진단 뷰어  그날 분위수로 한 장을 잘 보이게
+    learn/     학습 체인  전처리 · 라벨링 · 학습 · 평가
 
-굽는 것과 얹는 것은 **파일로만 만난다**(`out/<날짜>/*.tif`). 서로를 임포트하지 않는다.
+    raster.py  GeoTIFF 입출력 (rasterio 를 아는 곳은 여기뿐)
+    paths.py   경로 · 좌표계 · 손잡이 (여기서만 정한다)
+
+단계는 **파일로만 만난다** (`out/<날짜>/*.tif` · `data/<판정>/`). 굽는 쪽과 화면 쪽이
+서로를 임포트하지 않는다 — 예전에 그 둘이 폴더로 갈려 상수가 네 벌이 됐던 자리다.
+
+진입점 — `build`(굽기) · `detect/infer`(판정) · `scum/apply`(후처리) ·
+`index`(색인·경보) · `serve`(서비스) · `view`(진단 뷰어).
 """

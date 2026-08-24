@@ -113,3 +113,62 @@ def read(path, maxdim=2000, mode=DEFAULT_MODE, nearest=False):
             if close:
                 ctx.close()
     return a.astype(np.float32), b
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 격자 · 고정 마스크 — scum/ 이 쓴다
+# ══════════════════════════════════════════════════════════════════════
+# 굽기 산출은 촬영일마다 격자가 다르다 (그날 비행 범위로 잘리므로). 반면 도로·호수
+# 마스크는 **지역의 고정물**이라 한 번 그려 재사용한다. 둘을 만나게 하려면 화소가 아니라
+# **좌표**로 맞춰야 한다 — 그래서 마스크도 좌표 박힌 GeoTIFF 로 두고 여기서 재투영한다.
+def grid(path):
+    """(res, e0, n1, H, W) — 북향 격자의 해상도·좌상단·크기."""
+    import rasterio
+    with rasterio.open(path) as s:
+        t = s.transform
+        return abs(t.a), t.c, t.f, s.height, s.width
+
+
+def write_mask(path, mask, e0, n1, res, crs=UTM):
+    """이진 마스크를 좌표 박아 저장한다 (uint8 · 1=참)."""
+    import os
+
+    import rasterio
+    from rasterio.transform import Affine
+
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    a = np.asarray(mask).astype("uint8")
+    with rasterio.open(path, "w", driver="GTiff", height=a.shape[0], width=a.shape[1],
+                       count=1, dtype="uint8", crs=crs,
+                       transform=Affine(res, 0.0, e0, 0.0, -res, n1),
+                       nodata=0, compress="deflate", tiled=True) as d:
+        d.write(a, 1)
+    return path
+
+
+def read_mask(path, ref, log=None):
+    """마스크 GeoTIFF 를 기준 격자 `ref=(res, e0, n1, H, W)` 위에서 bool 로 읽는다.
+
+    격자가 같으면 그대로, 다르면 좌표 기준 **최근접** 재투영이다 (이진이라 섞으면 안 된다).
+    """
+    import os
+
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.transform import Affine
+    from rasterio.warp import reproject
+
+    res, e0, n1, H, W = ref
+    with rasterio.open(path) as src:
+        if (src.height, src.width) == (H, W) and abs(src.transform.c - e0) < 1e-6 \
+                and abs(src.transform.f - n1) < 1e-6 and abs(abs(src.transform.a) - res) < 1e-9:
+            return src.read(1) > 0
+        dst = np.zeros((H, W), np.uint8)
+        reproject(source=(src.read(1) > 0).astype(np.uint8), destination=dst,
+                  src_transform=src.transform, src_crs=src.crs,
+                  dst_transform=Affine(res, 0.0, e0, 0.0, -res, n1), dst_crs=UTM,
+                  resampling=Resampling.nearest)
+    if log:
+        log("      마스크 재투영 %s  %dx%d → %dx%d"
+            % (os.path.basename(path), src.width, src.height, W, H))
+    return dst > 0

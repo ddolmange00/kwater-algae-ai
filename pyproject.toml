@@ -12,16 +12,17 @@ requires-python = ">=3.10"
 dependencies = ["torch>=2.2", "numpy"]
 
 [project.optional-dependencies]
-viz = ["matplotlib"]                    # learn/infer.py --png · 그림 도구
+viz = ["matplotlib", "pillow"]          # learn/infer.py --png · 그림 도구 · scum/mask.py 편집기
 tools = ["tifffile", "imagecodecs"]     # learn/preprocess.py (raw TIFF · LZW GeoTIFF)
 hub = ["huggingface_hub"]               # learn/notebooks/ — 데이터·체크포인트
-map = ["rasterio", "opencv-python", "pyproj", "tifffile", "imagecodecs"]  # pose · compose · service
+map = ["rasterio", "opencv-python", "pyproj", "tifffile", "imagecodecs", "scipy"]  # pose · compose · service · scum
 
 # 코드는 v8/ 한 벌이다. 진입점은 설치 없이 파일 경로로 직접 실행한다
 # (각 진입점이 저장소 루트를 sys.path 에 넣는다):
 #   python v8/pose/sfm.py <날짜>     ② 자세
 #   python v8/build.py <날짜>        ① 반사율 + ③ 합성
 #   python v8/detect/infer.py <날짜> ④ AI 판정
+#   python v8/scum/apply.py <날짜>   ⑤ 놓친 스컴 후처리 (AI 판정에 심는다)
 #   python v8/index.py               ⑤ 색인·경보
 #   python v8/serve.py               ⑤ 서비스
 [tool.setuptools.packages.find]

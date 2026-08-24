@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>{{WHAT}} 마스크 편집기 — {{DATE}}</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#222;color:#eee;overflow:hidden}
+#bar{position:fixed;top:0;left:0;right:0;min-height:52px;background:#333;display:flex;align-items:center;gap:10px;padding:6px 12px;z-index:10;flex-wrap:wrap}
+button{background:#555;color:#fff;border:0;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:14px}
+button.on{background:#e14}
+#wrap{position:fixed;top:56px;left:0;right:0;bottom:0;overflow:hidden;cursor:crosshair}
+canvas{position:absolute;top:0;left:0;image-rendering:pixelated}
+label{font-size:13px}
+</style></head><body>
+<div id="bar">
+ <button id="paint" class="on">✏ {{WHAT}} 칠하기</button>
+ <button id="erase">🧽 지우기</button>
+ <label>붓 <input id="sz" type="range" min="1" max="40" value="6"> <span id="szv">6</span>px</label>
+ <button id="pan">✋ 이동</button>
+ <button id="fit">⤢ 전체보기</button>
+ <label>{{WHAT}} 투명도 <input id="op" type="range" min="0" max="100" value="55"></label>
+ <button id="save">💾 저장(마스크 내보내기)</button>
+ <span id="hint" style="font-size:12px;color:#aaa">배경 {{DATE}} 굽기 · 휠=확대 · 드래그=그리기 · 이동버튼후 드래그=이동</span>
+</div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<script>
+const W={{W}},H={{H}};
+const bg=new Image(); const mk=new Image();
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const mcv=document.createElement('canvas');mcv.width=W;mcv.height=H;const mctx=mcv.getContext('2d');
+let scale=1,tx=0,ty=0,mode='paint',brush=6,opacity=0.55,ready=0;
+function fit(){const w=document.getElementById('wrap');scale=Math.min(w.clientWidth/W,w.clientHeight/H);tx=(w.clientWidth-W*scale)/2;ty=(w.clientHeight-H*scale)/2;render();}
+function render(){const w=document.getElementById('wrap');if(cv.width!=w.clientWidth||cv.height!=w.clientHeight){cv.width=w.clientWidth;cv.height=w.clientHeight;}ctx.imageSmoothingEnabled=false;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);ctx.setTransform(scale,0,0,scale,tx,ty);ctx.drawImage(bg,0,0);ctx.globalAlpha=opacity;ctx.drawImage(mcv,0,0);ctx.globalAlpha=1;}
+function toImg(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-tx)/scale,y:(e.clientY-r.top-ty)/scale};}
+function draw(p){mctx.globalCompositeOperation=(mode==='erase')?'destination-out':'source-over';mctx.fillStyle='{{COLOR}}';mctx.beginPath();mctx.arc(p.x,p.y,brush,0,7);mctx.fill();render();}
+let down=0,last=null,panning=0;
+cv.addEventListener('pointerdown',e=>{down=1;if(mode==='pan'){panning=1;last={x:e.clientX,y:e.clientY};}else draw(toImg(e));});
+cv.addEventListener('pointermove',e=>{if(!down)return;if(panning){tx+=e.clientX-last.x;ty+=e.clientY-last.y;last={x:e.clientX,y:e.clientY};render();}else if(mode!=='pan')draw(toImg(e));});
+window.addEventListener('pointerup',()=>{down=0;panning=0;});
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const f=e.deltaY<0?1.15:1/1.15;tx=mx-(mx-tx)*f;ty=my-(my-ty)*f;scale*=f;render();},{passive:false});
+paint.onclick=function(){mode='paint';paint.classList.add('on');erase.classList.remove('on');pan.classList.remove('on');};
+erase.onclick=function(){mode='erase';erase.classList.add('on');paint.classList.remove('on');pan.classList.remove('on');};
+pan.onclick=function(){mode='pan';pan.classList.add('on');paint.classList.remove('on');erase.classList.remove('on');};
+sz.oninput=function(){brush=+this.value;szv.textContent=this.value;};
+op.oninput=function(){opacity=this.value/100;render();};
+fit.onclick=fit;
+save.onclick=function(){const o=document.createElement('canvas');o.width=W;o.height=H;const octx=o.getContext('2d');const d=mctx.getImageData(0,0,W,H).data;const out=octx.createImageData(W,H);for(let i=0;i<W*H;i++){const on=d[i*4+3]>10;const v=on?255:0;out.data[i*4]=v;out.data[i*4+1]=v;out.data[i*4+2]=v;out.data[i*4+3]=255;}octx.putImageData(out,0,0);const a=document.createElement('a');a.download='{{FILE}}';a.href=o.toDataURL('image/png');a.click();};
+function chk(){ready++;if(ready==2){mctx.drawImage(mk,0,0);fit();}}
+bg.onload=chk;mk.onload=chk;
+bg.src="{{BG}}";mk.src="{{MK}}";
+window.addEventListener('resize',render);
+</script></body></html>
