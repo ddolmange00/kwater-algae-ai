@@ -8,56 +8,57 @@
 > 5밴드 반사율만 보고 녹조 **이진(0/1)** 을 맞춘다. NDCI 수식은 **라벨 만들 때만** 쓰고
 > 모델에는 넣지 않는다 — 자세한 근거는 [`docs/DESIGN.md`](docs/DESIGN.md).
 
-## 파이프라인 — 코드는 `v7/` 한 벌입니다
+## 파이프라인 — 코드는 `v8/` 한 벌입니다
 
 ```
                       ① 반사율        ② 자세           ③ 합성
-raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/   ──▶  v7/out/<날짜>/
+raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/   ──▶  v8/out/<날짜>/
                      v1 방사보정      6dof SfM        겹침 평균         score.tif  규칙식
                      + 밴드정합       poses.npz       + 수면평면        chla.tif   참고
                                                                        map_rgb.tif 원본
                                           │
                           ④ AI 판정  detect/ ──▶  ai_prob.tif · ai.tif
                                           │
-                          ⑤ 서비스   service/ ──▶  v7/data/<판정>/ ──▶ 휴대폰 화면
+                          ⑤ 서비스   service/ ──▶  v8/data/<판정>/ ──▶ 휴대폰 화면
 ```
 
 | 단계 | 폴더 | 문서 |
 |---|---|---|
-| ① 반사율 | `v7/reflect/` | [`REFLECT.md`](v7/docs/REFLECT.md) — 왜 v1 반사율인가 |
-| ② 자세 | `v7/pose/` | [`POSE.md`](v7/docs/POSE.md) · [`docs/MOSAIC.md`](docs/MOSAIC.md) |
-| ③ 합성 | `v7/compose/` | [`MAPPING.md`](v7/docs/MAPPING.md) |
-| ④ AI 판정 | `v7/detect/` | [`DETECT.md`](v7/docs/DETECT.md) — 모델이 규칙식을 **깎는다** |
-| ⑤ 서비스 | `v7/service/` | [`SERVICE.md`](v7/docs/SERVICE.md) — 고정 눈금·경보·출동 지시 |
-| 학습 | `v7/learn/` | [`docs/DESIGN.md`](docs/DESIGN.md) — 전처리 · 라벨링 · 학습 |
+| ① 반사율 | `v8/reflect/` | [`REFLECT.md`](v8/docs/REFLECT.md) — 왜 v1 반사율인가 |
+| ② 자세 | `v8/pose/` | [`POSE.md`](v8/docs/POSE.md) · [`docs/MOSAIC.md`](docs/MOSAIC.md) |
+| ③ 합성 | `v8/compose/` | [`MAPPING.md`](v8/docs/MAPPING.md) |
+| ④ AI 판정 | `v8/detect/` | [`DETECT.md`](v8/docs/DETECT.md) — 모델이 규칙식을 **깎는다** |
+| ⑤ 서비스 | `v8/service/` | [`SERVICE.md`](v8/docs/SERVICE.md) — 고정 눈금·경보·출동 지시 |
+| 학습 | `v8/learn/` | [`docs/DESIGN.md`](docs/DESIGN.md) — 전처리 · 라벨링 · 학습 |
 
 > **버전 폴더는 없습니다.** 예전에는 `v1` `v3` `v4` `v5` `v6` 이 나란히 있었는데, 버전
 > 다섯이 돌던 게 아니라 **파이프라인 하나가 폴더 다섯에 흩어져** 있었습니다 (v5 는 v3 코드를 그대로
-> 부르고, v6 는 v4 를 환경변수 둘로 부르는 껍데기였습니다). v7 은 계보가 아니라
-> **단계**로 묶은 한 벌입니다. 물러난 것은 [`archive/`](archive/README.md) 에 있습니다 —
-> 삭제가 아니라 이동입니다.
+> 부르고, v6 는 v4 를 환경변수 둘로 부르는 껍데기였습니다). v7 이 계보가 아니라
+> **단계**로 묶었고, v8 은 그 한 벌에 후처리 단계 하나가 더 붙은 것입니다 — 폴더가
+> 늘어난 게 아니라 이름이 올라갔습니다. 물러난 것은 [`archive/`](archive/README.md) 에
+> 있습니다 — 삭제가 아니라 이동입니다.
 
 ## 실행
 
 ```bash
-python v7/pose/sfm.py 20230831        # ② 자세 (촬영일당 한 번)
-python v7/build.py    20230831        # ①③ 굽기 → v7/out/20230831/
-python v7/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
-python v7/index.py                    # ⑤ 색인·경보
-python v7/serve.py                    # ⑤ 화면  http://127.0.0.1:8012/
+python v8/pose/sfm.py 20230831        # ② 자세 (촬영일당 한 번)
+python v8/build.py    20230831        # ①③ 굽기 → v8/out/20230831/
+python v8/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
+python v8/index.py                    # ⑤ 색인·경보
+python v8/serve.py                    # ⑤ 화면  http://127.0.0.1:8012/
 ```
 
 주 판정을 AI 로 갈아끼우면 **같은 화면·같은 눈금·같은 경보 규칙**으로 8013 에 따로 뜹니다.
 나란히 띄워 어디가 갈리는지 봅니다.
 
 ```bash
-python v7/index.py --primary ai
-python v7/serve.py --primary ai       # http://127.0.0.1:8013/
+python v8/index.py --primary ai
+python v8/serve.py --primary ai       # http://127.0.0.1:8013/
 ```
 
 > 실측: AI 의 대응 대상은 규칙식의 **부분집합**입니다 — 새로 찾아낸 짙음 구역이 세 촬영일
 > 모두 0 ha 이고, 걷어낸 곳의 60~100% 가 물가 10 m 띠 안입니다(수면 대비 3.9~7.2배 집중).
-> NDCI 값으로는 구분되지 않는 곳을 가릅니다. 근거와 한계는 [`v7/docs/DETECT.md`](v7/docs/DETECT.md).
+> NDCI 값으로는 구분되지 않는 곳을 가릅니다. 근거와 한계는 [`v8/docs/DETECT.md`](v8/docs/DETECT.md).
 
 더블클릭으로도 됩니다 — `녹조대응.bat`(규칙식) · `녹조대응AI.bat`(AI) ·
 `녹조오버레이.bat`(진단 뷰어) · `라벨링.bat` · `전처리.bat`.
@@ -65,34 +66,34 @@ python v7/serve.py --primary ai       # http://127.0.0.1:8013/
 ### 진단 뷰어는 서비스와 목적이 다릅니다
 
 ```bash
-python v7/view.py                     # http://127.0.0.1:8011/
+python v8/view.py                     # http://127.0.0.1:8011/
 ```
 
 뷰어는 색범위를 **그날 분위수**로 잡아 한 장을 잘 보이게 합니다 — 날짜 간 비교가 안 됩니다.
 모니터링은 "어제보다 나빠졌나"가 본질이라 서비스는 눈금을 못 박았습니다(`service/grade.py`).
 **같은 자료를 다른 눈금으로 보는 두 화면**입니다.
 
-## 학습 (`v7/learn/`)
+## 학습 (`v8/learn/`)
 
 ```bash
-python v7/learn/preprocess.py 20220831 --out ./dataset --stride 4   # 또는 전처리.bat
-python v7/learn/webapp.py --root ./dataset                          # 또는 라벨링.bat
-python v7/learn/train.py
-python v7/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --out preds/v1
+python v8/learn/preprocess.py 20220831 --out ./dataset --stride 4   # 또는 전처리.bat
+python v8/learn/webapp.py --root ./dataset                          # 또는 라벨링.bat
+python v8/learn/train.py
+python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --out preds/v1
 ```
 
 라벨 3-상태 ([`docs/DESIGN.md`](docs/DESIGN.md) §2): **경계=ignore · 육지=0 · 물에서 NDCI
 임계 위=1 / 아래=0**. 저장 인코딩은 `label.npy` uint8 `{0=없음, 1=있음, 255=학습제외}`.
 
-> 타일 추론 코드는 **한 벌입니다** — `v7/detect/tiling.py` 를 서비스 판정과 학습 CLI 가
+> 타일 추론 코드는 **한 벌입니다** — `v8/detect/tiling.py` 를 서비스 판정과 학습 CLI 가
 > 둘 다 임포트합니다. 베끼면 τ 나 창 함수를 한쪽만 고치는 날이 옵니다.
 
 ## 폴더
 
 | 경로 | 내용 |
 |---|---|
-| `v7/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `index` `serve` `view` |
-| `v7/docs/` | 단계별 설계·실측 근거 |
+| `v8/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `index` `serve` `view` |
+| `v8/docs/` | 단계별 설계·실측 근거 |
 | `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
 | `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습 ([`archive/README.md`](archive/README.md)) |
 | `data/` | 원본 raw · 사람 판단 라벨 (git 제외) |
@@ -100,7 +101,7 @@ python v7/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --o
 | `runs/` | 학습된 체크포인트 (`unet2` · `attunet2`) |
 | `sfm/` | 자세(`poses.npz`)와 자체 모자이크 — 합성이 읽는 **입력** |
 | `manifests/` | 캡처 매니페스트 CSV |
-| `report/` `report_valtest/` | 전수 평가 보고 (`v7/learn/eval_all.py` 산출) |
+| `report/` `report_valtest/` | 전수 평가 보고 (`v8/learn/eval_all.py` 산출) |
 
 ## 알아 둘 것
 

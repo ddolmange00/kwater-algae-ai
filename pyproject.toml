@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "greenalgae"   # 배포명은 유지 (체크포인트·문서가 이 이름을 쓴다)
-version = "0.7.0"
+version = "0.8.0"
 description = "드론 5밴드 다중분광 → 픽셀별 녹조 판정 → 좌표 붙은 분포도 → 현장 대응 화면"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,12 +17,12 @@ tools = ["tifffile", "imagecodecs"]     # learn/preprocess.py (raw TIFF · LZW G
 hub = ["huggingface_hub"]               # learn/notebooks/ — 데이터·체크포인트
 map = ["rasterio", "opencv-python", "pyproj", "tifffile", "imagecodecs"]  # pose · compose · service
 
-# 코드는 v7/ 한 벌이다. 진입점은 설치 없이 파일 경로로 직접 실행한다
+# 코드는 v8/ 한 벌이다. 진입점은 설치 없이 파일 경로로 직접 실행한다
 # (각 진입점이 저장소 루트를 sys.path 에 넣는다):
-#   python v7/pose/sfm.py <날짜>     ② 자세
-#   python v7/build.py <날짜>        ① 반사율 + ③ 합성
-#   python v7/detect/infer.py <날짜> ④ AI 판정
-#   python v7/index.py               ⑤ 색인·경보
-#   python v7/serve.py               ⑤ 서비스
+#   python v8/pose/sfm.py <날짜>     ② 자세
+#   python v8/build.py <날짜>        ① 반사율 + ③ 합성
+#   python v8/detect/infer.py <날짜> ④ AI 판정
+#   python v8/index.py               ⑤ 색인·경보
+#   python v8/serve.py               ⑤ 서비스
 [tool.setuptools.packages.find]
-include = ["v7*"]
+include = ["v8*"]

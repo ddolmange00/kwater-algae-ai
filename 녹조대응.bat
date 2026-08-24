@@ -13,6 +13,6 @@ echo.
 set PY=.venv\Scripts\python.exe
 if not exist "%PY%" set PY=python.exe
 
-"%PY%" v7\index.py
-"%PY%" v7\serve.py
+"%PY%" v8\index.py
+"%PY%" v8\serve.py
 pause

@@ -35,7 +35,7 @@
 ### 2.1 AI 사전 라벨 — 육지·경계만 모델이 깐다
 
 위 표에서 사람 손이 가장 많이 가는 칸은 **육지(0)** 와 **경계(ignore)** 다. 이 둘만
-학습된 모델로 미리 깔아 두고 사람은 확인·수정만 한다 (`v7/learn/ai_prefill.py`,
+학습된 모델로 미리 깔아 두고 사람은 확인·수정만 한다 (`v8/learn/ai_prefill.py`,
 라벨링 앱 오른쪽 패널의 [AI 사전 라벨]).
 
 ```
@@ -73,7 +73,7 @@ ring = dilate(land, ○r) ⊖ erode(land, ○r)         → edit 3 (학습 제�
     라벨도 다시 만든다(안 그러면 '완료'로 뜨는 캡처의 라벨이 edit 과 어긋난 채 학습에
     들어간다). 지우기 전에 `_edit.orig.npy` · `_label.orig.npy` 로 **딱 한 번만** 백업한다
     — 두 번째 실행이 첫 AI 결과를 원본으로 덮어써 버리면 사람 작업이 영영 사라진다.
-    되돌리기: `python v7/learn/ai_prefill.py --data <촬영일폴더> --restore`
+    되돌리기: `python v8/learn/ai_prefill.py --data <촬영일폴더> --restore`
 - ⚠ **되먹임 주의**: 이 모델은 §2 규칙으로 만든 라벨에서 배웠다. 제안을 그대로 저장하면
   모델의 편향이 정답에 그대로 굳는다. **사람 검수가 이 고리를 끊는 유일한 장치다.**
 
@@ -162,9 +162,9 @@ raw → 전처리 → 5밴드 입력 → 모델 → 이진(0/1)
 
 기존은 **2-헤드(물 마스크 + 지수 회귀)** 라, 아래로 단일 이진 헤드로 바꾼다.
 
-- `v7/detect/model.py` — 출력 헤드 **2 → 1** (녹조 로짓만)
-- `v7/learn/losses.py` — 지수 Huber 회귀 **제거**, 이진 BCE+Dice + ignore만
-- `v7/learn/dataset.py` — `y_index`·회귀 타깃 제거 → **단일 이진 타깃 {0,1} + ignore 마스크**.
+- `v8/detect/model.py` — 출력 헤드 **2 → 1** (녹조 로짓만)
+- `v8/learn/losses.py` — 지수 Huber 회귀 **제거**, 이진 BCE+Dice + ignore만
+- `v8/learn/dataset.py` — `y_index`·회귀 타깃 제거 → **단일 이진 타깃 {0,1} + ignore 마스크**.
   라벨은 `label.npy`(uint8 {0,1,255})를 읽는다.
 - 라벨 저장(webapp) — §2 규칙대로 `{0,1,255}` 저장.
 
@@ -205,5 +205,5 @@ raw → 전처리 → 5밴드 입력 → 모델 → 이진(0/1)
 
 ### 코드 구조 (공유 골격, 아키텍처만 토글)
 
-- `v7/detect/model.py` — `arch` 인자로 `unet` / `unet_se` / `unet_att` 전환
-- `v7/learn/train.py` — `--arch`, 체크포인트 `vN_best.pt`, 결과를 `results/` 표로 누적
+- `v8/detect/model.py` — `arch` 인자로 `unet` / `unet_se` / `unet_att` 전환
+- `v8/learn/train.py` — `--arch`, 체크포인트 `vN_best.pt`, 결과를 `results/` 표로 누적
