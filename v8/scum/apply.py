@@ -176,7 +176,7 @@ def main():
         return
     print("")
     if rebuild():
-        print("\n  됐습니다 —  python v8/serve.py --primary ai   (또는 녹조대응AI.bat)")
+        print("\n  됐습니다 —  python v8/serve.py --primary ai   (또는 녹조대응.bat ai)")
 
 
 if __name__ == "__main__":

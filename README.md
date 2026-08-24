@@ -64,14 +64,23 @@ python v8/serve.py --primary ai       # http://127.0.0.1:8013/
 > 모두 0 ha 이고, 걷어낸 곳의 60~100% 가 물가 10 m 띠 안입니다(수면 대비 3.9~7.2배 집중).
 > NDCI 값으로는 구분되지 않는 곳을 가릅니다. 근거와 한계는 [`v8/docs/DETECT.md`](v8/docs/DETECT.md).
 
-더블클릭으로도 됩니다 — `설치.bat`(처음 한 번) · `녹조대응.bat`(규칙식) ·
-`녹조대응AI.bat`(AI) · `녹조스컴.bat`(스컴 후처리) · `녹조오버레이.bat`(진단 뷰어) ·
-`라벨링.bat` · `전처리.bat`.
+더블클릭으로도 됩니다. 루트의 실행기는 **다섯**이고, 화면을 가르는 것은 인자입니다 —
+코드가 `--primary` 손잡이 하나로 갈리므로 실행기도 그렇게 둡니다.
+
+| 실행기 | 하는 일 |
+|---|---|
+| `설치.bat` | `.venv` + 의존성 (처음 한 번). `설치.bat 라벨링` = numpy 하나만 |
+| `전처리.bat` | 원본 → `dataset/` — `전처리.bat 20220920 [stride]` |
+| `라벨링.bat` | 라벨링 웹앱 |
+| `녹조대응.bat` | 색인 + 서비스. 인자 없이 규칙식 `:8012` · `ai` = AI `:8013` · `뷰어` = 진단 `:8011` |
+| `녹조스컴.bat` | 놓친 흰 스컴을 AI 판정에 심는다 (`--all --restore` 로 되돌리기) |
+
+굽기(`build.py`)와 AI 판정(`detect/infer.py`)은 GPU 와 촬영일 인자가 필요해 명령으로 돕니다.
 
 ### 진단 뷰어는 서비스와 목적이 다릅니다
 
 ```bash
-python v8/view.py                     # http://127.0.0.1:8011/
+python v8/view.py                     # http://127.0.0.1:8011/  (또는 녹조대응.bat 뷰어)
 ```
 
 뷰어는 색범위를 **그날 분위수**로 잡아 한 장을 잘 보이게 합니다 — 날짜 간 비교가 안 됩니다.
@@ -97,7 +106,7 @@ python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --o
 
 | 경로 | 내용 |
 |---|---|
-| `v8/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `index` `serve` `view` |
+| `v8/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `detect/infer` `scum/apply` `index` `serve` `view` |
 | `v8/docs/` | 단계별 설계·실측 근거 |
 | `v8/scum/fixed/` | 사람이 그린 도로·호수 고정마스크 (수역별. 다시 만들 수 없어 추적한다) |
 | `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
@@ -128,6 +137,6 @@ pip install -e ".[map,tools,viz]"
 ```
 
 윈도우에서는 `설치.bat` 이 이 과정을 대신합니다 (`.venv` 를 만들고 위를 설치합니다).
-라벨링만 쓸 거면 `설치_라벨링만.bat` — numpy 하나면 됩니다.
+라벨링만 쓸 거면 `설치.bat 라벨링` — numpy 하나면 됩니다.
 
 원본 데이터: `data/raw_kwater/daecheong_hoenam_2022/<date>/{Blue,Green,Red,Rededge,Nir}/*.tif`

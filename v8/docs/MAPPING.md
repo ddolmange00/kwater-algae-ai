@@ -123,7 +123,7 @@ python v8/build.py 20230831 --res 0.5 --water-z -21.5
 
 ### 2. 보기
 
-루트의 **`녹조오버레이.bat`** 더블클릭. 또는
+루트의 **`녹조대응.bat 뷰어`** 더블클릭. 또는
 
 ```bash
 python v8/view.py
