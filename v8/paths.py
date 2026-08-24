@@ -88,7 +88,29 @@ RGB_VIEW = os.environ.get("ALGAE_RGB_VIEW", "avg")
 #   unet2     IoU 0.879 · dice 0.936 · τ 0.30      ← 기본
 #   attunet2  IoU 0.855 · dice 0.922 · τ 0.10
 # τ 는 체크포인트에 박혀 있다 (학습 때 검증셋에서 고른 값). --tau 로 덮어쓸 수 있다.
-CKPT = os.environ.get("ALGAE_CKPT", os.path.join(ROOT, "runs", "unet2", "best.pt"))
+def _active_ckpt():
+    """학습 앱이 「판정에 적용」을 누르면 `runs/active.txt` 에 경로 한 줄을 남긴다.
+
+    그 전에는 모델을 갈아끼우려면 이 파일을 고치거나 `--ckpt` 를 매번 쳐야 했다. 수자원공사
+    PC 에서는 라벨을 더 칠하고 다시 학습하는 일이 반복되는데, 그때마다 소스를 고치게 할 수는
+    없다. 순서는 **환경변수 > active.txt > 기본값** 이다 — 실험용 `ALGAE_CKPT` 가 언제나 이긴다.
+    """
+    p = os.environ.get("ALGAE_CKPT")
+    if p:
+        return p
+    mark = os.path.join(ROOT, "runs", "active.txt")
+    if os.path.exists(mark):
+        try:
+            with open(mark, encoding="utf-8") as f:
+                q = f.read().strip()
+            if q and os.path.exists(q):
+                return q
+        except OSError:
+            pass
+    return os.path.join(ROOT, "runs", "unet2", "best.pt")
+
+
+CKPT = _active_ckpt()
 
 
 # ── 서비스 — 주 판정 하나로 갈린다 ──────────────────────────────────
