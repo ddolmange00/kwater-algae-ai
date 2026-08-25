@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
-"""흰 스컴 찾기 — 지수가 아니라 **색과 위치**로.
+"""흰 스컴 찾기와 심기 — 지수가 아니라 **색과 위치**로.
 
 왜 지수를 안 쓰는지는 `scum/__init__.py`. 여기는 그 규칙 한 벌이다. 계산은 순수하다 —
-파일도 경로도 모르고 배열만 받는다 (부르는 쪽은 `apply.py` 와 `mask.py`).
+파일도 경로도 모르고 배열만 받는다 (부르는 쪽은 `apply.py` · `mask.py` · `formula.py`).
+
+    find()      찾기 — 가시광 흰색 ∩ 호수 − 도로
+    overlay()   심기 — 판정이 비워 둔 흰 구멍만 채운다
 """
 from __future__ import annotations
 
@@ -59,3 +62,27 @@ def find(rgb, valid, lake=None, road=None, judged=None,
         if sl is not None and (lab[sl] == i).sum() >= min_px:
             keep[i] = True
     return keep[lab]
+
+
+def overlay(bands, scum, value):
+    """판정 5밴드 + 스컴 마스크 → **후처리가 붙은** 판정 5밴드와 실제 채운 곳.
+
+        판정이 이미 그린 곳  judged = isfinite(ai) ∧ water>0.5 ∧ alpha>0   ← 손대지 않는다
+        채우는 곳            fill   = scum ∧ ¬judged                        ← 흰 구멍만
+            ai    ← value       (지수값이 아니라 '짙은 스컴' 이라는 깃발. 이유는 docs/SCUM.md)
+            water ← 1.0         물마스크가 밀어낸 것을 되돌린다
+            alpha ← max(alpha, 1)
+
+    `bands` 는 **후처리 이전** 판정이어야 한다 — `judged` 를 거기서 세기 때문이다. 이미 심은
+    판을 넣으면 채울 곳이 없다고 나온다.
+
+    파일을 굽는 것은 `apply.py`, 메모리에서 견주는 것은 `formula.py` 다. 규칙이 두 군데로
+    갈리면 **검증한 판과 화면에 뜬 판이 언젠가 달라지므로** 여기 한 곳에 둔다.
+    """
+    aiv, std, cnt, wat, alp = (np.asarray(b, np.float32).copy() for b in bands)
+    judged = np.isfinite(aiv) & (wat > 0.5) & (alp > 0)
+    fill = scum & ~judged
+    aiv = np.where(fill, value, aiv)
+    wat = np.where(fill, 1.0, wat)
+    alp = np.where(fill, np.maximum(alp, 1.0), alp)
+    return (aiv, std, cnt, wat, alp), fill

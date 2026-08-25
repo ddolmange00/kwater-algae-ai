@@ -106,15 +106,12 @@ def run_one(date, white=None, value=None, region=None, log=print):
     px_ha = res * res / 1e4
     log("      스컴 %.1f ha" % (scum.sum() * px_ha))
 
-    # ── 심기 — 판정이 **비워 둔 곳만** 채운다 ──
+    # ── 심기 — 판정이 **비워 둔 곳만** 채운다 (규칙은 detect.overlay 한 곳) ──
     ai = tifffile.imread(orig).astype(np.float32)       # 항상 원본에서 (몇 번을 돌려도 같다)
-    aiv, std, cnt, wat, alp = (ai[..., i].copy() for i in range(5))
-    judged = np.isfinite(aiv) & (wat > 0.5) & (alp > 0)  # 판정이 이미 히트맵을 그린 곳
-    fill = scum & ~judged
+    judged = np.isfinite(ai[..., 0]) & (ai[..., 3] > 0.5) & (ai[..., 4] > 0)
     v = paths.SCUM_VALUE if value is None else value
-    aiv = np.where(fill, v, aiv)
-    wat = np.where(fill, 1.0, wat)                       # 물마스크가 밀어낸 것을 되돌린다
-    alp = np.where(fill, np.maximum(alp, 1.0), alp)
+    (aiv, std, cnt, wat, alp), fill = detect.overlay(
+        [ai[..., i] for i in range(5)], scum, v)
 
     raster.write(ai_path, [aiv, std, cnt, wat, alp],
                  ["ai", "score_std", "count", "water", "alpha"],
@@ -176,7 +173,7 @@ def main():
         return
     print("")
     if rebuild():
-        print("\n  됐습니다 —  python v8/serve.py --primary ai   (또는 녹조대응.bat ai)")
+        print("\n  됐습니다 —  python v9/serve.py --primary ai   (또는 녹조누리.bat ai)")
 
 
 if __name__ == "__main__":
