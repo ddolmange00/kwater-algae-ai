@@ -21,9 +21,14 @@
 
   --txt:#f5f5f7; --txt-2:#a4a4af; --txt-3:#6a6a74;
 
-  /* 강조 — **가족과 같은 하늘색**. 예전에는 #4c8dff 였는데 앱마다 "우리 파랑" 이
-     다르면 한 제품으로 안 읽힌다 (v8/webkit/tokens.css 머리말). */
-  --accent:var(--sky); --accent-hi:#3fb8ef; --accent-dim:var(--sky-dim);
+  /* 강조 — **학교 파랑 집안에서 고른다**. 예전에는 #4c8dff 였는데 앱마다 "우리 파랑"
+     이 다르면 한 제품으로 안 읽힌다 (v8/webkit/tokens.css 머리말).
+     다만 `var(--sky)` 를 그대로 쓸 수는 없다 — 이 블록은 :root/body 에 선언되는데
+     그 두 요소에는 `.dark` 가 없어서 **밝은 면 값**이 굳어 버린다. 게다가 이 도구의
+     지면은 키트의 어두운 면(#12161B)보다 더 검은 #08080a 이라 한 단 더 밝아야 한다.
+     그래서 UOS Blue Light 를 이 도구의 기준으로 삼는다. */
+  --accent:var(--uos-blue-light); --accent-hi:#66B8EA;
+  --accent-dim:rgba(0, 119, 200, .22);
   --danger:#ff5a52; --warn:#ffb020;
 
   /* 라벨 의미색 — 캔버스와 같은 값. 건드리지 말 것 */
@@ -46,7 +51,8 @@
 html,body{height:100%}
 body{
   background:var(--bg);color:var(--txt);overflow:hidden;
-  font:13px/1.45 -apple-system,"Segoe UI","Malgun Gothic",Roboto,sans-serif;
+  /* 글꼴도 키트에서 온다. 예전에는 여기 따로 적어 둬서 이 화면만 다른 글꼴이었다 */
+  font:13px/1.45 var(--font);
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
   user-select:none;letter-spacing:.1px;
 }
@@ -166,7 +172,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
 .rtool em{font-style:normal;font-size:9px;font-weight:600;letter-spacing:.2px;color:inherit;opacity:.85}
 .rtool:hover{background:var(--panel-2);color:var(--txt);border-color:var(--line)}
 .rtool.on{background:var(--accent);color:#fff;border-color:transparent;
-  box-shadow:0 2px 10px rgba(76,141,255,.35)}
+  box-shadow:0 2px 10px var(--sky-dim)}
 .rtool.on em{opacity:1}
 .rail-sep{width:30px;height:1px;background:var(--line);margin:5px 0}
 
@@ -273,7 +279,7 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
 .cap-item{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:var(--r-sm);
   cursor:pointer;font:600 12px "SF Mono",Consolas,monospace;color:var(--txt-2);transition:.1s var(--ease)}
 .cap-item:hover{background:var(--panel-2)}
-.cap-item.on{background:var(--accent-dim);color:var(--accent-hi);border:1px solid rgba(76,141,255,.35)}
+.cap-item.on{background:var(--accent-dim);color:var(--accent-hi);border:1px solid var(--accent)}
 .cap-item .dot{width:7px;height:7px;border-radius:50%;background:var(--elev-2);flex:none}
 .cap-item.done .dot{background:var(--algae);box-shadow:0 0 6px rgba(60,241,92,.5)}
 .cap-item.on .dot{background:var(--accent-hi)}
@@ -295,7 +301,7 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
 .two .card p span{color:var(--txt-3)}
 .two .card p b{color:var(--txt);font-size:11px}
 .tip{font-size:12px;color:var(--txt-2);line-height:1.85;background:var(--accent-dim);
-  border:1px solid rgba(76,141,255,.25);border-left:3px solid var(--accent);border-radius:var(--r);padding:13px 15px}
+  border:1px solid var(--sky-dim);border-left:3px solid var(--accent);border-radius:var(--r);padding:13px 15px}
 .tip b{color:var(--accent-hi)}
 .keys{display:flex;flex-direction:column;gap:6px;margin:14px 0 18px}
 .keys > div{display:flex;gap:14px;align-items:baseline;font-size:12px;color:var(--txt-2)}

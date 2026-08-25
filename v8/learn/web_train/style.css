@@ -27,7 +27,7 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 }
 .wz-mark {
   width: 26px; height: 26px; border-radius: 7px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, #12b886 100%);
+  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
   display: grid; place-items: center; color: #fff;
 }
 .wz-top b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
@@ -74,7 +74,7 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 .wz-rail .steps li.on i { background: var(--sky); box-shadow: none; color: var(--on-accent); }
 .wz-rail .steps li.on b { color: var(--brand); font-weight: 800; }
 .wz-rail .steps li.on em { color: var(--ink-2); opacity: 1; }
-.wz-rail .steps li.past i { background: var(--ok); box-shadow: none; color: #fff; font-size: 0; }
+.wz-rail .steps li.past i { background: var(--ok); box-shadow: none; color: var(--on-bright); font-size: 0; }
 .wz-rail .steps li.past i::before { content: '✓'; font-size: 12px; }
 .wz-rail .steps li.past b { color: var(--ink-2); }
 .wz-rail .steps li.past .wz-line { background: var(--ok); }

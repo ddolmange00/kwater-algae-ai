@@ -1,12 +1,23 @@
 <!doctype html><html><head><meta charset="utf-8"><title>{{WHAT}} 마스크 편집기 — {{DATE}}</title>
 <style>
-body{margin:0;font-family:sans-serif;background:#222;color:#eee;overflow:hidden}
-#bar{position:fixed;top:0;left:0;right:0;min-height:52px;background:#333;display:flex;align-items:center;gap:10px;padding:6px 12px;z-index:10;flex-wrap:wrap}
-button{background:#555;color:#fff;border:0;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:14px}
-button.on{background:#e14}
-#wrap{position:fixed;top:56px;left:0;right:0;bottom:0;overflow:hidden;cursor:crosshair}
+/* ⚠ 이 화면만 공용 키트(v8/webkit)를 못 씁니다. 서버가 내주는 페이지가 아니라
+   `<날짜>_editor.html` 파일로 떨어져 file:// 로 열리기 때문입니다 — /_kit/ 이 없습니다.
+   그래서 값을 여기 그대로 적되 **키트와 같은 값**으로 둡니다:
+     지면 #12161B/#1A2029, 선 #29313B, 글자 #E8EDF3, 강조 UOS Blue Light #0077C8.
+   키트를 고치면 이 여덟 줄도 같이 손보십시오. */
+body{margin:0;background:#12161B;color:#E8EDF3;overflow:hidden;
+     font:400 14px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",system-ui,sans-serif}
+#bar{position:fixed;top:0;left:0;right:0;min-height:52px;background:#1A2029;display:flex;
+     align-items:center;gap:8px;padding:7px 14px;z-index:10;flex-wrap:wrap;
+     border-bottom:1px solid #29313B}
+button{background:#232B35;color:#E8EDF3;border:1px solid #3B4652;padding:7px 12px;
+       border-radius:5px;cursor:pointer;font:600 13px inherit}
+button:hover{border-color:#0077C8}
+button.on{background:#0077C8;border-color:#0077C8;color:#fff}
+#wrap{position:fixed;top:56px;left:0;right:0;bottom:0;overflow:hidden;cursor:crosshair;background:#000}
 canvas{position:absolute;top:0;left:0;image-rendering:pixelated}
-label{font-size:13px}
+label{font-size:12.5px;color:#A4B0BD}
+input[type=range]{accent-color:#0077C8;vertical-align:middle}
 </style></head><body>
 <div id="bar">
  <button id="paint" class="on">✏ {{WHAT}} 칠하기</button>
@@ -16,7 +27,7 @@ label{font-size:13px}
  <button id="fit">⤢ 전체보기</button>
  <label>{{WHAT}} 투명도 <input id="op" type="range" min="0" max="100" value="55"></label>
  <button id="save">💾 저장(마스크 내보내기)</button>
- <span id="hint" style="font-size:12px;color:#aaa">배경 {{DATE}} 굽기 · 휠=확대 · 드래그=그리기 · 이동버튼후 드래그=이동</span>
+ <span id="hint" style="font-size:12px;color:#7C8794">배경 {{DATE}} 굽기 · 휠=확대 · 드래그=그리기 · 이동버튼후 드래그=이동</span>
 </div>
 <div id="wrap"><canvas id="cv"></canvas></div>
 <script>

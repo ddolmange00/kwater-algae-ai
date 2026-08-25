@@ -1,7 +1,47 @@
 ```
 tokens.css   색 · 서체 · 치수        ← 여기서만 정한다
 kit.css      리셋 · 표 · 버튼 · 칩 · 배지 · 입력 · 안내
+font/        Pretendard Variable (woff2) + OFL.txt
+__init__.py  앱 서버 넷이 /_kit/ 로 이 폴더를 내려줄 때 쓰는 DIR · ctype
 ```
+
+## 색 — 서울시립대학교 전용색
+
+2026-08-25 에 팔레트를 학교 전용색으로 갈아 끼웠습니다. **짜임(간격·선 굵기·모서리·
+글자 크기)은 날씨누리 실측 그대로 두고 색만 바꿨습니다** — 만드는 곳이 서울시립대이니
+화면도 그 색을 입는 것이 맞고, 짜임은 공공기관 화면의 관례라 바꿀 이유가 없습니다.
+
+```
+UOS SIGNATURE Blue  #004094  PANTONE 293 C    → --brand    머리 · 제목 · 정체성
+UOS Blue            #005EB8  PANTONE 300 C    → --sky      활성 · 강조 · 누를 수 있는 것
+UOS Blue Light      #0077C8  PANTONE 3005 C   → --down · 어두운 면의 강조
+UOS Blue Soft       #9BCBEB  PANTONE 291 C    → 야간의 --brand
+UOS Emerald         #00B398  PANTONE 3275 C   → --ok       좋음 · 마크 그라데이션
+UOS Gray            #63666A  Cool Gray 10 C   → --ink-3
+UOS Gray Light      #BBBCBC  Cool Gray 4 C    → --line-2
+UOS Gray Soft       #D9D9D6  Cool Gray 1 C    → --rule · --tab-off
+UOS Gray Mist       #E7E7ED  PANTONE 9100 C   → --line
+```
+
+색 **이름**은 학교 UI 페이지에서 확인했고(UOS소개 > 상징 > UI > 컬러), 그 페이지가
+수치를 이미지로만 실어서 PANTONE·HEX 는 상징 문서에서 옮겼습니다. 공식 UI 가이드
+PDF 가 손에 들어오면 `tokens.css` 의 `--uos-*` 열세 줄만 맞춰 보면 됩니다 —
+**앱 전체가 그 열세 줄에서 색을 받습니다.**
+
+### 강조 위의 글자는 지면마다 뒤집힌다
+
+`--on-accent`(파랑 칠 위) 와 `--on-alert`(초록·노랑·빨강 칠 위)를 따로 둡니다.
+밝은 면에서는 강조가 짙어서 흰 글자, 어두운 면에서는 강조가 밝아져서 검은 글자입니다.
+이걸 안 나누면 야간에 밝은 파랑 단추 위에 흰 글자가 얹혀 안 읽힙니다.
+
+## 글꼴 — Pretendard 를 저장소에 같이 둔다
+
+예전에는 "설치돼 있으면 쓰고 아니면 맑은 고딕" 이었는데, **아무 PC 에도 설치돼 있지
+않아서 사실상 늘 맑은 고딕**이었습니다. 현장 PC 는 사내망이라 CDN 도 못 받습니다.
+그래서 가변 woff2 한 벌(2MB)을 `font/` 에 두고 앱 서버가 `/_kit/font/` 로 직접
+내려줍니다 — 인터넷이 없어도 네 앱이 같은 글꼴입니다.
+
+SIL Open Font License 1.1 (`font/OFL.txt`) — 재배포 허용, 라이선스 동봉이 조건입니다.
 
 **키트는 무드만 갖습니다. 화면의 뼈대는 각 앱이 자기가 정합니다.**
 
@@ -73,8 +113,10 @@ kit.css      리셋 · 표 · 버튼 · 칩 · 배지 · 입력 · 안내
 | 학습 | `v8/learn/web_train/style.css` | 촬영일 카드 · 진행바 · 성적 차트 |
 | 라벨링 | `v8/learn/web/style.css` | 캔버스 · 브러시 · 도구막대 |
 
-> 녹조누리는 아직 자기 `tokens.css` 를 갖고 있습니다 (v9 는 v8 을 import 만 하고
-> 정적 파일은 자기 폴더에서 냅니다). 값은 같습니다.
+> 녹조누리도 `/_kit/tokens.css` 를 먼저 읽습니다 (v9 서버가 이 폴더를 그대로 내려줍니다).
+> `v9/app/css/tokens.css` 에 남은 것은 **어휘와 치수**뿐입니다 — 날씨누리 짜임을 옮기느라
+> 이름이 다르기 때문입니다(키트의 `--soft` 를 거기서는 `--sky-soft` 라고 부릅니다).
+> 2026-08-25 이전에는 팔레트를 통째로 복제하고 있었고, 그래서 값이 두 벌이었습니다.
 
 ---
 

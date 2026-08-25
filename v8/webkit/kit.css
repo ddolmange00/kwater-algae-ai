@@ -40,7 +40,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 .appbar-mark {
   width: 36px; height: 36px; border-radius: 9px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, #12b886 100%);
+  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
   display: grid; place-items: center; color: #fff;
 }
 .appbar-t { font-size: 19px; font-weight: 800; letter-spacing: -.03em; color: var(--brand); }
@@ -65,7 +65,7 @@ table { border-collapse: collapse; width: 100%; }
 .step.on { background: var(--sky); color: var(--on-accent); }
 .step.on i { background: rgba(255, 255, 255, .28); color: #fff; }
 .step.done { color: var(--ink-2); }
-.step.done i { background: var(--ok); color: #fff; }
+.step.done i { background: var(--ok); color: var(--on-bright); }
 
 /* ── 판·카드 ─────────────────────────────────────────────────────── */
 .panel {
@@ -128,7 +128,7 @@ table { border-collapse: collapse; width: 100%; }
 .btn-go { background: var(--sky); border-color: var(--sky); color: var(--on-accent); }
 .btn-go:hover:not(:disabled) { background: var(--sky-deep); border-color: var(--sky-deep); color: var(--on-accent); }
 .btn-danger { border-color: var(--danger); color: var(--danger); }
-.btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
 .btn-lg { height: 44px; padding: 0 20px; font-size: 15.5px; font-weight: 700; }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
 .btn-block { display: flex; width: 100%; }
@@ -164,9 +164,9 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--soft); color: var(--ink-2);
 }
 .badge-go   { background: var(--sky);    color: var(--on-accent); }
-.badge-ok   { background: var(--ok);     color: #fff; }
-.badge-warn { background: var(--warn);   color: #fff; }
-.badge-bad  { background: var(--danger); color: #fff; }
+.badge-ok   { background: var(--ok);     color: var(--on-bright); }
+.badge-warn { background: var(--warn);   color: var(--on-bright); }
+.badge-bad  { background: var(--danger); color: var(--on-danger); }
 /* 지어낸 값이 진짜로 보이지 않게 */
 .badge-sample {
   background: transparent; border: 1px solid var(--warn); color: var(--warn);

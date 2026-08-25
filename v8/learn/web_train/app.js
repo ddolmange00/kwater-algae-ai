@@ -3,6 +3,10 @@
    앱을 닫았다 열어도 학습은 계속 돌고 있으므로, 뜨자마자 /api/status 를 물어
    돌고 있으면 곧바로 run 화면으로 간다. */
 const $ = s => document.querySelector(s);
+
+/* 캔버스는 var() 를 못 읽는다 — 그릴 때마다 계산된 토큰 값을 꺼내 쓴다.
+   곡선 색이 범례(.chartkey .ln)와 갈리면 무엇이 무엇인지 못 읽는다. */
+const tok = n => getComputedStyle(document.body).getPropertyValue(n).trim() || '#888';
 const $$ = s => [...document.querySelectorAll(s)];
 const api = (p, o) => fetch(p, o).then(r => r.json());
 const fmt = (v, n = 4) => (v === null || v === undefined || isNaN(v)) ? '—' : (+v).toFixed(n);
@@ -232,8 +236,6 @@ async function poll() {
     S.logN = st.log_n;
     if (atEnd) el.scrollTop = el.scrollHeight;
   }
-  /* 곡선 색은 범례(.chartkey .ln)와 같아야 한다 — 키트 토큰에서 읽어 온다 */
-  const tok = n => getComputedStyle(document.body).getPropertyValue(n).trim() || '#888';
   drawLines($('#chartIou'), rows,
     [['iou', tok('--sky')], ['dice', tok('--ok')], ['recall', tok('--sp-val')]], 0, 1);
   drawLines($('#chartLoss'), rows, [['loss', tok('--warn')]], null, null);
@@ -281,9 +283,9 @@ function drawLines(cv, rows, series, ymin, ymax) {
     let bi = -1, bv = -1;
     rows.forEach((r, i) => { if ((r.iou ?? -1) > bv) { bv = r.iou; bi = i; } });
     if (bi >= 0) {
-      g.fillStyle = '#4c8dff';
+      g.fillStyle = tok('--sky');
       g.beginPath(); g.arc(X(bi), Y(bv), 4, 0, 7); g.fill();
-      g.fillStyle = '#f5f5f7'; g.font = '600 11px ui-sans-serif,system-ui';
+      g.fillStyle = tok('--ink'); g.font = '600 11px ' + tok('--font');
       g.fillText('★ ' + bv.toFixed(4), Math.min(X(bi) + 8, W - 70), Y(bv) - 8);
     }
   }

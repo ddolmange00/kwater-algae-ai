@@ -29,14 +29,19 @@ import json
 import mimetypes
 import os
 import posixpath
+import re
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from v8 import webkit
 from v8.service.ops import store
 from v9.api import jobs, payload
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
+
+# 색·글꼴은 v8/webkit 한 벌을 넷이 나눠 쓴다 (v8/webkit/tokens.css 머리말)
+KIT_DIR = webkit.DIR
 
 JSON = "application/json; charset=utf-8"
 WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 확인(채수)")
@@ -84,12 +89,28 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, name):
         # 경로 탈출 방지 — APP_DIR 밖으로는 한 발도 못 나간다
         rel = posixpath.normpath("/" + (name or "index.html")).lstrip("/")
+        # 공용 키트(v8/webkit) 만 예외다 — 색·글꼴을 앱마다 따로 두면 넷이 갈린다.
+        # 넷 다 같은 파일을 받아 가고, 고칠 곳은 v8/webkit/tokens.css 한 곳이다.
+        if rel.startswith("_kit/"):
+            return self._kit(rel[len("_kit/"):])
         p = os.path.normpath(os.path.join(APP_DIR, rel.replace("/", os.sep)))
         if not p.startswith(os.path.normpath(APP_DIR) + os.sep) and p != os.path.normpath(APP_DIR):
             return self._json(403, {"error": "denied"})
         if os.path.isdir(p):
             p = os.path.join(p, "index.html")
         return self._file(p)
+
+    def _kit(self, rel):
+        """v8/webkit 아래 파일. 확장자를 못 박아 임의 파일 열람을 막는다."""
+        if not re.fullmatch(r"(font/)?[A-Za-z0-9_.-]+\.(css|woff2|txt)", rel or ""):
+            return self._json(404, {"error": "not found"})
+        p = os.path.normpath(os.path.join(KIT_DIR, rel.replace("/", os.sep)))
+        if not p.startswith(os.path.normpath(KIT_DIR) + os.sep):
+            return self._json(403, {"error": "denied"})
+        # 글꼴은 2MB 라 매번 다시 받으면 화면이 늦다 — 파일 이름이 곧 판이므로 오래 재운다
+        extra = ({"Cache-Control": "public, max-age=604800"}
+                 if rel.endswith(".woff2") else None)
+        return self._file(p, webkit.ctype(p), extra)
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)

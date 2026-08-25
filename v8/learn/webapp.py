@@ -44,13 +44,15 @@ except Exception:
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from v8 import webkit   # noqa: E402  — sys.path 를 세운 뒤라야 보인다
+
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
 PRE_STRIDE = int(os.environ.get("ALGAE_PRE_STRIDE", "4"))
 """전처리 기본 stride — 물러난 전처리.bat 과 같은 값이다(archive/bat/).
 두 길이 다른 학습셋을 만들면 안 되므로 옮길 때 값을 그대로 가져왔다."""
 # 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
-KIT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webkit")
+KIT_DIR = webkit.DIR
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
 # 데이터셋 공통 NDCI 임계값. _meta.json 에 값이 없을 때만 쓰는 최후 기본값이며,
@@ -661,7 +663,7 @@ class H(BaseHTTPRequestHandler):
                 return self._file("index.html")
             if re.fullmatch(r"/(app\.js|style\.css|picker\.css|tool\.css|days\.js|gl\.js)", p):
                 return self._file(p[1:])
-            if re.fullmatch(r"/_kit/[a-z0-9_.-]+\.css", p):   # 공용 키트 (v8/webkit)
+            if re.fullmatch(r"/_kit/(font/)?[A-Za-z0-9_.-]+\.(css|woff2)", p):   # 공용 키트
                 return self._file(p[1:])
             if p == "/api/dates":
                 return self._json(date_dirs())
@@ -801,13 +803,14 @@ class H(BaseHTTPRequestHandler):
             return self._send(500, str(ex).encode(), "text/plain")
 
     def _file(self, name):
-        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다)
+        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다).
+        # 글꼴(font/*.woff2)도 여기서 나간다 — 사내망이라 CDN 을 못 받는다.
         if name.startswith("_kit/"):
             k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
             if not k.startswith(os.path.normpath(KIT_DIR) + os.sep) or not os.path.isfile(k):
                 return self._send(404, b"not found", "text/plain")
             with open(k, "rb") as f:
-                return self._send(200, f.read(), "text/css; charset=utf-8")
+                return self._send(200, f.read(), webkit.ctype(k))
         path = os.path.join(WEB, name)
         if not os.path.exists(path):
             return self._send(404, b"not found", "text/plain")

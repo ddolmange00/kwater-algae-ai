@@ -28,7 +28,7 @@ body { display: flex; flex-direction: column; overflow: hidden; background: var(
 }
 .ins-mark {
   width: 26px; height: 26px; border-radius: 7px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, #12b886 100%);
+  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
   display: grid; place-items: center; color: #fff;
 }
 .ins-top > b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }

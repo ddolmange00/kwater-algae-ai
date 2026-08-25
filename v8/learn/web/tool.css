@@ -17,7 +17,7 @@
 /* ── 도구막대에 얹은 정체성 ─────────────────────────────────────── */
 .tb-mark {
   width: 22px; height: 22px; border-radius: 6px; flex: none;
-  background: linear-gradient(140deg, var(--accent) 0%, #12b886 100%);
+  background: linear-gradient(140deg, var(--accent) 0%, var(--uos-emerald) 100%);
   display: grid; place-items: center; color: #fff; margin-right: 2px;
 }
 

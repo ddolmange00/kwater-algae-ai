@@ -17,11 +17,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from .. import raster
+from .. import raster, webkit
 from ..paths import VIEW_PORT as PORT, WEB_DIR
 
 # 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
-KIT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webkit")
+KIT_DIR = webkit.DIR
 from . import layers, render
 
 STATIC = {"app.js": "application/javascript; charset=utf-8",
@@ -52,7 +52,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(code, json.dumps(obj, ensure_ascii=False), JSON)
 
     def _static(self, name):
-        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다)
+        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다).
+        # 글꼴(font/*.woff2)도 여기서 나간다 — 사내망이라 CDN 을 못 받는다.
         if name.startswith("_kit/"):
             k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
             if not k.startswith(os.path.normpath(KIT_DIR) + os.sep):
@@ -60,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.exists(k):
                 return self._send(404, "not found", "text/plain; charset=utf-8")
             with open(k, "rb") as f:
-                return self._send(200, f.read(), "text/css; charset=utf-8")
+                return self._send(200, f.read(), webkit.ctype(k))
         p = os.path.join(WEB_DIR, name)
         if not os.path.exists(p):
             return self._send(404, "not found", "text/plain; charset=utf-8")
