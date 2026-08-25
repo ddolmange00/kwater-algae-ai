@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from v8 import paths, raster                             # noqa: E402
 from v8.console import use_stdout_utf8                   # noqa: E402
-from v8.scum import detect, mask                         # noqa: E402
+from v8.scum import detect, excludes, mask               # noqa: E402
 
 
 def _need(*ps):
@@ -67,7 +67,7 @@ def restore(date, log=print):
     return True
 
 
-def run_one(date, white=None, value=None, region=None, log=print):
+def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=print):
     """한 촬영일. 되찾은 면적(ha)을 돌려준다."""
     import tifffile
 
@@ -85,7 +85,7 @@ def run_one(date, white=None, value=None, region=None, log=print):
 
     # 유효영역 — 굽기가 실제로 값을 채운 곳. score 의 피복(alpha)과 RGB 피복을 같이 본다.
     sc = tifffile.imread(score_path)
-    ndci, alpha = sc[..., 0], sc[..., 4]
+    ndci, water, alpha = sc[..., 0], sc[..., 3] > 0.5, sc[..., 4]
     valid = np.isfinite(ndci) & (alpha > 0)
     rgb = tifffile.imread(rgb_path).astype(np.float32)
     if rgb.shape[-1] >= 4:
@@ -104,7 +104,22 @@ def run_one(date, white=None, value=None, region=None, log=print):
     scum = detect.find(rgb, valid, lake=lake, road=road,
                        white_t=paths.SCUM_WHITE if white is None else white)
     px_ha = res * res / 1e4
-    log("      스컴 %.1f ha" % (scum.sum() * px_ha))
+    log("      흰 스컴 %.2f ha" % (scum.sum() * px_ha))
+
+    # 매트 — 흰 스컴과 같은 이유로 빠지지만 희지 않고 진한 초록이라 규칙이 다르다.
+    if mat:
+        m = detect.find_mat(rgb, valid, water, lake=lake, road=road,
+                            exg_t=paths.SCUM_EXG if exg is None else exg)
+        log("      조류 매트 %.2f ha" % (m.sum() * px_ha))
+        scum = scum | m
+
+    # 날짜별 제외 — 물인데 그 날만 퇴적물·부유물이었던 자리. 마스크는 건드리지 않는다
+    # (`v8/scum/excludes.py` 머리말). 원본 판정에서 늘 다시 적용하므로 지우면 돌아온다.
+    ex = excludes.mask_for(date, ref)
+    if ex is not None:
+        got = (scum & ex).sum() * px_ha
+        scum = scum & ~ex
+        log("      날짜별 제외 %d건 — %.2f ha 뺐습니다" % (len(excludes.for_date(date)), got))
 
     # ── 심기 — 판정이 **비워 둔 곳만** 채운다 (규칙은 detect.overlay 한 곳) ──
     ai = tifffile.imread(orig).astype(np.float32)       # 항상 원본에서 (몇 번을 돌려도 같다)
@@ -150,6 +165,10 @@ def main():
     ap.add_argument("--value", type=float, default=None,
                     help="스컴에 넣을 판정값 (기본 %.2f)" % paths.SCUM_VALUE)
     ap.add_argument("--region", default=None, help="고정마스크 지역 (기본 %s)" % paths.REGION)
+    ap.add_argument("--exg", type=float, default=None,
+                    help="매트 초록우세도 임계 (기본 %.2f · 낮출수록 넓게)" % paths.SCUM_EXG)
+    ap.add_argument("--no-mat", action="store_true",
+                    help="조류 매트 검출을 끈다 (흰 스컴만)")
     ap.add_argument("--restore", action="store_true", help="후처리 이전으로 되돌린다")
     ap.add_argument("--no-build", action="store_true", help="색인 재빌드 생략")
     a = ap.parse_args()
@@ -166,7 +185,8 @@ def main():
     touched = False
     for d in dates:
         print("  %s" % d)
-        touched |= restore(d) if a.restore else (run_one(d, a.white, a.value, a.region) >= 0)
+        touched |= restore(d) if a.restore else (
+            run_one(d, a.white, a.value, a.region, a.exg, not a.no_mat) >= 0)
 
     if a.no_build or not touched:
         print("\n  색인 재빌드 생략 — 수동:  python v8/index.py --all --primary ai")

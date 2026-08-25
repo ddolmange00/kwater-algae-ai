@@ -64,6 +64,50 @@ def find(rgb, valid, lake=None, road=None, judged=None,
     return keep[lab]
 
 
+def find_mat(rgb, valid, water, lake=None, road=None, exg_t=0.22, min_px=200):
+    """RGB(H,W,3+) → **조류 매트**(진한 초록 수면집적) 이진 마스크(H,W).
+
+    흰 스컴과 매트는 판정에서 **같은 이유로, 반대쪽으로** 빠진다. 둘 다 NIR 이 튀어
+    물마스크(NDWI)가 '육지'로 밀어내는데, 흰 스컴은 가시광이 다 밝아 희고 매트는
+    Green 만 밝아 **진한 초록**이다. 그래서 `find` 의 흰색 임계로는 매트가 안 걸린다 —
+    희지 않기 때문이다. 규칙 한 벌을 따로 둔다.
+
+        ① 물마스크가 뺀 곳   ∩ ¬water        ← 여기가 핵심. NIR 이 튄 수면 부유물이 모인다
+        ② 호수영역 안        ∩ lake          (주면. 육지 배제)
+        ③ 도로 빼기          − dilate(road)  (주면)
+        ④ 진한 초록          ExG ≥ exg_t     ← 물가식생·얕은곳을 여기서 가른다
+        ⑤ 잡티 제거          열기 + min_px 미만 덩어리
+
+    ①이 왜 되는가: 물마스크가 뺀 곳은 '호수 안인데 물이 아니라고 한 곳' 이다. 매트·
+    물가식생·얕은곳이 다 여기 있다. 셋을 가르는 것이 ④다 — 매트가 훨씬 진한 초록이다
+    (20220812 실측: 매트 ExG 0.29 · 물가 0.12).
+
+    `min_px` 가 `find`(60)보다 큰 것은 매트가 덩어리로 뜨기 때문이다. 작게 두면 물가
+    풀 몇 포기가 같이 걸린다.
+
+    ExG(excess green)는 `2G − R − B`. 스트레치는 `whiteness` 와 같은 자를 쓴다 —
+    촬영일마다 다시 잡는 이유도 같다(굽기가 상대반사율이다).
+    """
+    from scipy.ndimage import binary_dilation, binary_opening, find_objects, label
+
+    S, _ = whiteness(rgb, valid)
+    exg = 2 * S[..., 1] - S[..., 0] - S[..., 2]           # ④ 초록 우세도
+    cand = valid & ~water                                  # ①
+    if lake is not None:                                   # ②
+        cand &= lake
+    if road is not None:                                   # ③
+        cand &= ~binary_dilation(road, iterations=2)
+    cand &= exg >= exg_t
+    cand = binary_opening(cand, iterations=1)              # ⑤
+
+    lab, n = label(cand)
+    keep = np.zeros(n + 1, bool)
+    for i, sl in enumerate(find_objects(lab), 1):
+        if sl is not None and (lab[sl] == i).sum() >= min_px:
+            keep[i] = True
+    return keep[lab]
+
+
 def overlay(bands, scum, value):
     """판정 5밴드 + 스컴 마스크 → **후처리가 붙은** 판정 5밴드와 실제 채운 곳.
 
