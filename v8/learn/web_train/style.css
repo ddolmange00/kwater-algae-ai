@@ -26,8 +26,8 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
   background: var(--page); border-bottom: 2px solid var(--brand);
 }
 .wz-mark {
-  width: 26px; height: 26px; border-radius: 7px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
+  width: 26px; height: 26px; border-radius: 6px; flex: none;
+  background: var(--brand);
   display: grid; place-items: center; color: #fff;
 }
 .wz-top b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
@@ -35,7 +35,6 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 .wz-grow { flex: 1; }
 .wz-model {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--r-pill);
   font-size: 12px; font-weight: 600; color: var(--ink-2);
 }
 .wz-model i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -86,20 +85,20 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 
 .wz-page {
   flex: 1; min-height: 0; overflow-y: auto;
-  padding: 22px 18px 26px;
+  padding: 14px 18px 22px;
 }
 .wz-page > * { max-width: 1060px; margin-left: auto; margin-right: auto; }
 
-.wz-head { margin-bottom: 18px; }
+.wz-head { margin-bottom: 10px; }
 .wz-head h1 {
-  font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: var(--ink);
+  font-size: 21px; font-weight: 800; letter-spacing: -.03em; color: var(--ink);
 }
 .wz-head p {
-  margin-top: 5px; font-size: 13.5px; line-height: 1.7; color: var(--ink-2);
+  margin-top: 4px; font-size: 13px; line-height: 1.65; color: var(--ink-2);
 }
 .wz-head p b { color: var(--ink); }
 
-.wz-sec { margin-bottom: 20px; }
+.wz-sec { margin-bottom: 12px; }
 .wz-sech {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding-bottom: 8px; margin-bottom: 11px;
@@ -108,9 +107,10 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 .wz-sech h2 { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
 .wz-sech-end { margin-left: auto; display: flex; gap: 5px; }
 .wz-note { font-size: 12px; color: var(--ink-3); }
-.wz-hint { margin: -4px 0 9px; font-size: 12px; color: var(--ink-3); }
+.wz-hint { margin: -6px 0 7px; font-size: 12px; color: var(--ink-3); }
 
 .wz-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.wz-cols3 { grid-template-columns: 1.15fr .95fr .9fr; }
 
 /* ── 아래 고정 바 — 마법사는 앞으로 가는 단추가 하나다 ───────────
  * 큰 숫자도 여기 산다. 화면 어디를 보고 있든 「지금 몇인가」와 「다음」이
@@ -158,32 +158,28 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 .sw.va { background: var(--sp-val); }
 .sw.te { background: var(--sp-test); }
 
-.datelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 8px; }
+/* 촬영일 — 타일이 아니라 **줄**이다. 다섯 날이 타일로 서면 카드 더미로 읽히고, 줄이면
+   표로 읽힌다. 역할(학습·검증·시험)은 왼쪽 3px 띠와 오른쪽 낱말이 말한다. */
+.datelist { display: grid; gap: 0; border-top: 3px solid var(--ink); }
 .dcard {
-  position: relative; padding: 11px 12px; cursor: pointer;
-  background: var(--card); border: 1px solid var(--line);
-  border-left: 3px solid var(--sp-train); border-radius: var(--r-box);
+  display: flex; align-items: center; gap: 14px; cursor: pointer;
+  padding: 6px 10px 6px 13px; border-bottom: 1px solid var(--line);
+  box-shadow: inset 3px 0 0 var(--sp-train);
 }
-.dcard:hover { border-color: var(--line-2); }
-.dcard.va { border-left-color: var(--sp-val); }
-.dcard.te { border-left-color: var(--sp-test); }
-.dcard.off { opacity: .45; cursor: not-allowed; }
-.dcard .d { font: 700 14.5px/1.2 var(--font-num); letter-spacing: -.02em; }
-.dcard .m { margin-top: 5px; font-size: 11.5px; color: var(--ink-3); }
+.dcard:hover { background: var(--soft); }
+.dcard.va { box-shadow: inset 3px 0 0 var(--sp-val); }
+.dcard.te { box-shadow: inset 3px 0 0 var(--sp-test); }
+.dcard.off { opacity: .45; cursor: not-allowed; box-shadow: inset 3px 0 0 var(--tab-off); }
+.dcard .d { flex: none; width: 108px; font: 700 14.5px/1.2 var(--font-num); letter-spacing: -.02em; }
+.dcard .m { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink-2); }
 .dcard .role {
-  position: absolute; top: 9px; right: 10px; padding: 2px 7px; border-radius: 3px;
-  font: 700 10.5px/1.5 var(--font); color: #fff; background: var(--sp-train);
+  order: 9; margin-left: auto; padding: 2px 8px; border-radius: 3px;
+  font: 700 11px/1.5 var(--font); color: #fff; background: var(--sp-train);
 }
 .dcard.va .role { background: var(--sp-val); }
 .dcard.te .role { background: var(--sp-test); }
-.dcard .badge, .dcard .algae {
-  display: inline-block; margin-top: 5px; padding: 1px 6px; border-radius: 3px;
-  background: var(--soft); color: var(--ink-2); font-size: 10.5px; font-weight: 700;
-}
-.splitsum {
-  margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line);
-  font-size: 13px; color: var(--ink-2); line-height: 1.75;
-}
+.dcard .badge, .dcard .algae { margin-left: 8px; color: var(--ink-3); font-size: 12px; }
+.splitsum { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); line-height: 1.7; }
 .splitsum b { color: var(--sky-deep); }
 
 #rootPick button {
@@ -194,37 +190,37 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 #rootPick button.on { background: var(--sky); border-color: var(--sky); color: var(--on-accent); }
 
 /* ── 이 PC ───────────────────────────────────────────────────────── */
-.gpucard {
-  display: flex; align-items: center; gap: 12px; padding: 12px 13px;
-  background: var(--soft); border-radius: var(--r-box);
-}
-.gpu-icon {
-  width: 36px; height: 36px; border-radius: 8px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, var(--sky-deep) 100%);
-}
-.gpu-name { font-size: 14px; font-weight: 700; }
+.gpucard { display: flex; align-items: center; gap: 12px; padding: 2px 2px 8px; }
+.gpu-icon { display: none; }
+.gpu-name { font-size: 13.5px; font-weight: 700; }
 .gpu-sub { margin-top: 2px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 .factline {
   display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
-  margin-top: 10px; padding: 9px 2px; border-top: 1px solid var(--rule);
+  margin-top: 0; padding: 9px 2px; border-top: 1px solid var(--line);
   font-size: 12.5px; color: var(--ink-2);
 }
 .factline .g b { font-family: var(--font-num); color: var(--ink); font-weight: 700; }
 .factline .grow { flex: 1; }
 
 /* ── 프리셋 ──────────────────────────────────────────────────────── */
-.presets { display: grid; gap: 7px; margin-bottom: 12px; }
+/* 프리셋 셋 — 가로 한 줄. 세로로 쌓으면 그 아래 모델·이름이 768px 화면에서 접힌다.
+   고른 칸은 위 3px 띠 — 탭의 문법이다. */
+.presets {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-bottom: 0;
+  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line);
+}
 .pre {
-  padding: 10px 13px; cursor: pointer; text-align: left; width: 100%;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-box);
+  padding: 9px 12px 10px; cursor: pointer; text-align: left; width: 100%;
+  border-left: 1px solid var(--line);
 }
-.pre:hover { border-color: var(--line-2); }
-.pre.on { border-color: var(--sky); background: var(--sky-dim); }
-.pre .t { font-size: 14px; font-weight: 700; }
+.pre:first-child { border-left: 0; }
+.pre:hover { background: var(--soft); }
+.pre.on { background: var(--sky-dim); box-shadow: inset 0 3px 0 var(--sky); }
+.pre .t { font-size: 13.5px; font-weight: 700; }
 .pre .t span, .pre .mt {
-  margin-left: 7px; font-size: 11.5px; font-weight: 500; color: var(--ink-3);
+  margin-left: 6px; font-size: 11.5px; font-weight: 500; color: var(--ink-3);
 }
-.pre .n { margin-top: 3px; font-size: 12px; color: var(--ink-2); }
+.pre .n { margin-top: 2px; font-size: 11.5px; color: var(--ink-2); }
 
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .two .field > span {
@@ -244,16 +240,13 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 
 #log {
   max-height: 240px; overflow: auto; margin: 0; padding: 12px 14px;
-  background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-box);
+  background: var(--soft);
   font: 400 12px/1.65 var(--font-mono); color: var(--ink-2); white-space: pre-wrap;
 }
 
 /* ── 적용 ────────────────────────────────────────────────────────── */
 .bignums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bn {
-  padding: 10px 12px; background: var(--card);
-  border: 1px solid var(--line); border-radius: var(--r-box);
-}
+.bn { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
 .bn label { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
 .bn b { display: block; margin-top: 2px; font: 700 20px var(--font-num); }
 .delta { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; }
@@ -261,12 +254,12 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 .delta.down { color: var(--danger); }
 .delta.same { color: var(--ink-3); }
 
-.runlist { display: grid; gap: 7px; }
+.runlist { display: grid; gap: 0; border-top: 2px solid var(--ink); }
 .rrow {
-  display: flex; align-items: center; gap: 11px; padding: 11px 13px;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-box);
+  display: flex; align-items: center; gap: 11px; padding: 11px 10px;
+  border-bottom: 1px solid var(--line);
 }
-.rrow.cur { border-color: var(--sky); background: var(--sky-dim); }
+.rrow.cur { background: var(--sky-dim); box-shadow: inset 3px 0 0 var(--sky); }
 .rrow .nm { font-size: 14px; font-weight: 700; flex: none; }
 .rrow .mt { font-size: 11.5px; color: var(--ink-3); font-family: var(--font-num); flex: none; }
 /* 지표는 「이름 값」 쌍이 눈으로 갈려야 한다 — 붙으면 IoU0.8794Dice0.9359 로 읽힌다 */
@@ -287,7 +280,7 @@ body { display: flex; flex-direction: column; background: var(--page-2); overflo
 
 /* ── 좁은 화면 ───────────────────────────────────────────────────── */
 @media (max-width: 900px) {
-  .wz-cols, .two, .bignums { grid-template-columns: 1fr; }
+  .wz-cols, .wz-cols3, .two, .bignums { grid-template-columns: 1fr; }
   .wz-rail .steps li em { display: none; }
   .wz-rail .steps li { grid-template-rows: auto; }
   .wz-bar { flex-wrap: wrap; gap: 12px; }

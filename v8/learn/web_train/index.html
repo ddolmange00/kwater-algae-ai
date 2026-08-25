@@ -48,7 +48,8 @@
     <div class="wz-head">
       <h1>학습에 쓸 촬영일을 나눕니다</h1>
       <p>촬영일을 <b>통째로</b> 나눕니다 — 같은 날의 옆 화소가 학습과 검증에 같이
-         들어가면 성적이 실제보다 좋게 나옵니다.</p>
+         들어가면 성적이 실제보다 좋게 나옵니다. <b>시험일은 학습 중 한 번도 열지 않습니다</b> —
+         그래야 끝나고 나온 숫자가 「처음 보는 날에 얼마나 하나」가 됩니다.</p>
     </div>
 
     <section class="wz-sec">
@@ -66,12 +67,18 @@
       <div class="splitsum" id="splitSummary"></div>
     </section>
 
-    <div class="wz-cols">
+    <!-- 세 칸 나란히 — 둘로 두면 왼쪽 칸이 길어져 모델·이름이 768px 화면에서 접힌다.
+         한 화면에 다 보여야 「학습 시작」을 누르기 전에 무엇을 고른 건지 안다. -->
+    <div class="wz-cols wz-cols3">
       <section class="wz-sec">
         <div class="wz-sech"><h2>얼마나 학습할까</h2></div>
         <div class="presets" id="presets"></div>
+      </section>
+
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>모델</h2></div>
         <div class="two">
-          <label class="field"><span>모델</span>
+          <label class="field"><span>구조</span>
             <select id="arch">
               <option value="unet" selected>U-Net (기본)</option>
               <option value="unet_se">U-Net + SE</option>
@@ -94,11 +101,6 @@
           </div>
         </div>
         <div class="factline" id="envFacts"></div>
-        <div class="callout">
-          <b>시험일은 학습 중 한 번도 열지 않습니다.</b> 그래야 끝나고 나온 숫자가
-          「처음 보는 날에 얼마나 하나」가 됩니다 — 검증일 성적은 매 에폭 골라 쓰느라
-          이미 조금 좋게 나옵니다.
-        </div>
       </section>
     </div>
   </div>

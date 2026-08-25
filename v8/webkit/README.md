@@ -120,6 +120,13 @@ SIL Open Font License 1.1 (`font/OFL.txt`) — 재배포 허용, 라이선스 �
 
 ---
 
+## 상자가 아니라 선
+
+목록의 줄마다 테두리를 두르지 않습니다. `.rows`·`.cards`·`.day-list`·`.datelist` 는 모두
+**위 2~3px 선 + 줄 사이 1px 선**이고, 고른 줄은 왼쪽 3px 띠(`box-shadow: inset 3px 0 0`)
+입니다. 상자(`border` 네 변)는 지도 틀·팝오버·입력처럼 정말로 떠 있는 것에만 둡니다.
+왜 그런지는 [`MOOD.md`](MOOD.md) ①-2 — 실제로 세어 본 수치가 있습니다.
+
 ## 건드리면 안 되는 것
 
 - **`--algae` · `--none` · `--exclude`** (`v8/learn/web/style.css`) — 캔버스에 **실제로

@@ -27,8 +27,8 @@ body { display: flex; flex-direction: column; overflow: hidden; background: var(
   background: var(--page); border-bottom: 2px solid var(--brand);
 }
 .ins-mark {
-  width: 26px; height: 26px; border-radius: 7px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
+  width: 26px; height: 26px; border-radius: 6px; flex: none;
+  background: var(--brand);
   display: grid; place-items: center; color: #fff;
 }
 .ins-top > b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
@@ -140,13 +140,10 @@ body { display: flex; flex-direction: column; overflow: hidden; background: var(
   font: 400 11.5px var(--font-mono); color: var(--ink-2);
 }
 
-/* ── 올릴 것 (레이어) ────────────────────────────────────────────── */
-.list { display: grid; gap: 6px; }
-.layer {
-  padding: 10px 11px; border: 1px solid var(--line);
-  border-radius: var(--r-box); background: var(--card);
-}
-.layer.on { border-color: var(--sky); }
+/* ── 올릴 것 (레이어) — 상자가 아니라 줄 ─────────────────────────── */
+.list { display: grid; gap: 0; border-top: 2px solid var(--ink); }
+.layer { padding: 10px 6px 11px; border-bottom: 1px solid var(--line); background: transparent; }
+.layer.on { background: var(--sky-dim); box-shadow: inset 3px 0 0 var(--sky); padding-left: 10px; }
 /* ⚠ 키트의 카드형 `.row` 를 덮는다 — 여기서는 체크박스 한 줄이다 */
 .layer .row, .chk {
   display: flex; align-items: center; gap: 8px;
@@ -157,7 +154,7 @@ body { display: flex; flex-direction: column; overflow: hidden; background: var(
   font-size: 13.5px; font-weight: 700; color: var(--ink); cursor: pointer;
 }
 .chk { cursor: pointer; }
-input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--sky); flex: none; }
+/* 체크박스 크기는 키트가 정한다 (16px) */
 
 .op { display: flex; align-items: center; gap: 9px; margin-top: 7px; }
 .op input[type="range"] { flex: 1; }

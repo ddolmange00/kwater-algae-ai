@@ -16,8 +16,8 @@
 
 /* ── 도구막대에 얹은 정체성 ─────────────────────────────────────── */
 .tb-mark {
-  width: 22px; height: 22px; border-radius: 6px; flex: none;
-  background: linear-gradient(140deg, var(--accent) 0%, var(--uos-emerald) 100%);
+  width: 22px; height: 22px; border-radius: 5px; flex: none;
+  background: var(--accent);
   display: grid; place-items: center; color: #fff; margin-right: 2px;
 }
 
@@ -67,7 +67,7 @@
 .wp-trio .sw.exclude { background: var(--exclude); }
 
 /* ── 섹션 머리 — 무드의 2px 굵은 밑줄 ───────────────────────────── */
-.panel .sec > h3 {
+.panel .sec > h3, .panel .sec > summary > h3 {
   display: flex; align-items: baseline; gap: 8px;
   padding-bottom: 6px; margin-bottom: 9px;
   border-bottom: 2px solid var(--txt);

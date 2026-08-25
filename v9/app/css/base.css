@@ -61,8 +61,8 @@ table { border-collapse: collapse; width: 100%; }
 .brand { border-bottom: 1px solid var(--grid); background: var(--page); }
 .brand .container { display: flex; align-items: center; gap: 14px; height: 72px; }
 .brand-mark {
-  width: 42px; height: 42px; border-radius: 10px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
+  width: 42px; height: 42px; border-radius: 8px; flex: none;
+  background: var(--brand);   /* 평면 — 그라데이션은 걷었다 (kit.css .appbar-mark 와 같은 이유) */
   display: grid; place-items: center; color: #fff;
 }
 .brand-t { font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: var(--brand); }
@@ -126,3 +126,20 @@ footer .container { padding-top: 22px; padding-bottom: 26px; }
   border: 1px dashed var(--grid); border-radius: var(--r-box); background: var(--page);
 }
 .empty b { display: block; color: var(--ink-2); font-size: 15px; margin-bottom: 6px; }
+
+/* ── 단추 — 키트(v8/webkit/kit.css .btn)와 같은 값 ───────────────────
+ * 녹조누리는 kit.css 를 읽지 않는다(.chip·.sec·.tbl 이 날씨누리 원본 이름과 겹친다).
+ * 그래서 대응 탭의 「되찾기 / 되돌리기」가 스타일 없는 <button> 으로 떠 맨글자였다.
+ * 값은 키트와 같아야 한다 — 네 앱에서 단추는 같은 단추여야 한다. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: var(--r-chip);
+  border: 1px solid var(--line-2); background: var(--page); color: var(--ink);
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--sky); color: var(--sky); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-go { background: var(--sky); border-color: var(--sky); color: var(--on-accent); }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }

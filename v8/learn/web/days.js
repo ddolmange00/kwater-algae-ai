@@ -149,8 +149,8 @@ function renderDays() {
           : '<div class="day-bar empty"></div>')
       + (job ? '<div class="day-job">' + esc(job) + '</div>' : '')
       + '</div>'
-      + '<span class="day-algae ' + algaeCls(r.algae) + '">녹조 '
-      + (r.algae == null ? '?' : r.algae.toFixed(1)) + '% · ' + esc(r.algae_tag) + '</span>'
+      + '<span class="day-algae ' + algaeCls(r.algae) + '" title="촬영일의 녹조 면적 비율"><i></i>'
+      + '<b>' + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b>' + esc(r.algae_tag) + '</span>'
       + '<span class="day-st st-' + st + '">' + ({
           raw: '원본만', pre: '전처리됨', hand: '칠하는 중', done: '완료',
         }[st]) + '</span>'

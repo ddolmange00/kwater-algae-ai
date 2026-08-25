@@ -10,13 +10,16 @@
  * 작업 화면(캔버스)은 style.css 가 그립니다 — 거기는 어두운 면입니다.
  */
 
+/* 2026-08-26. 회색 지면 위에 흰 상자를 얹던 것을 걷었다 — 「회색 바탕 + 카드 더미」가
+   생성형 화면의 인상 그 자체였다. 흰 지면 하나에 **선으로만** 나눈다: 위 3px(표 머리),
+   줄 사이 1px, 섹션 2px. 색칠은 지금 누를 단추 하나에만 남긴다. */
 #picker.screen {
   position: static; inset: auto; display: flex; flex-direction: column;
-  min-height: 100vh; background: var(--page-2); color: var(--ink);
+  min-height: 100vh; background: var(--page); color: var(--ink);
   overflow-y: auto; user-select: text;
 }
 /* 작업 화면(어두운 면)이 fixed 로 깔려 있어 지면이 비치면 검은 띠가 남는다 */
-html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var(--page-2); }
+html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var(--page); }
 
 /* ── 얇은 머리 ───────────────────────────────────────────────────── */
 .pk-top {
@@ -25,8 +28,8 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
   background: var(--page); border-bottom: 2px solid var(--brand);
 }
 .pk-mark {
-  width: 26px; height: 26px; border-radius: 7px; flex: none;
-  background: linear-gradient(140deg, var(--sky) 0%, var(--uos-emerald) 100%);
+  width: 26px; height: 26px; border-radius: 6px; flex: none;
+  background: var(--brand);
   display: grid; place-items: center; color: #fff;
 }
 .pk-top > b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
@@ -35,18 +38,16 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 .pk-org { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
 .pk-ai {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 11px; border: 1px solid var(--line); border-radius: var(--r-pill);
-  font-size: 11.5px; font-weight: 600; color: var(--ink-2);
+  padding: 4px 0; font-size: 11.5px; font-weight: 600; color: var(--ink-2);
 }
 .pk-ai i { width: 7px; height: 7px; border-radius: 50%; background: var(--sp-test); }
 
-.pk-body { flex: 1; width: 100%; max-width: 1060px; margin: 0 auto; padding: 18px 18px 34px; }
+.pk-body { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 14px 20px 34px; }
 
 /* ── 진척 한 줄 — 목록 위. 큰 숫자는 화면당 하나 ─────────────────── */
 .pk-sum {
   display: flex; align-items: baseline; gap: 11px; flex-wrap: wrap;
-  padding: 12px 15px; background: var(--page);
-  border: 1px solid var(--line); border-radius: var(--r-box);
+  padding: 10px 2px 12px; border-bottom: 1px solid var(--line);
 }
 .pk-k { font-size: 12px; font-weight: 600; color: var(--ink-3); }
 .pk-big { font: 500 32px/36px var(--font-num); letter-spacing: -.03em; color: var(--ink); }
@@ -165,9 +166,9 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 
 #picker .hidden { display: none !important; }
 #picker .empty {
-  margin-top: 18px; padding: 26px 20px; text-align: center;
-  border: 1px dashed var(--line); border-radius: var(--r-box);
-  background: var(--page); color: var(--ink-3); font-size: 13px; line-height: 1.7;
+  margin-top: 0; padding: 26px 20px; text-align: center;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3); font-size: 13px; line-height: 1.7;
 }
 
 @media (max-width: 700px) {
@@ -193,20 +194,18 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 .pk-filter button.on { background: var(--sky); border-color: var(--sky); color: var(--on-accent); font-weight: 700; }
 
 .pk-bulk {
-  display: flex; align-items: center; gap: 9px; margin-bottom: 8px;
-  padding: 8px 12px; border: 1px solid var(--sky); border-radius: var(--r-box);
-  background: var(--sky-dim); font-size: 12.5px; font-weight: 600;
+  display: flex; align-items: center; gap: 9px; margin-bottom: 6px;
+  padding: 8px 10px; background: var(--sky-dim); font-size: 12.5px; font-weight: 600;
 }
 .pk-bulk .chk { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
 
-.day-list { display: grid; gap: 6px; }
+.day-list { display: grid; gap: 0; border-top: 3px solid var(--ink); }   /* 3px — 표 머리 */
 .day {
   display: flex; align-items: center; gap: 12px;
-  padding: 10px 13px; background: var(--page);
-  border: 1px solid var(--line); border-radius: var(--r-box);
+  padding: 11px 8px; border-bottom: 1px solid var(--line);
 }
-.day:hover { border-color: var(--line-2); }
-.day.busy { border-color: var(--sky); background: var(--sky-dim); }
+.day:hover { background: var(--soft); }
+.day.busy { background: var(--sky-dim); }
 .day-pick { display: flex; align-items: center; flex: none; cursor: pointer; }
 
 .day-id { flex: none; width: 104px; }
@@ -230,13 +229,17 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 .day-bar i { display: block; height: 100%; background: var(--sky); }
 .day-job { margin-top: 4px; font: 500 11.5px var(--font-num); color: var(--sky-deep); }
 
+/* 녹조 — 색칠한 배지 다섯 개가 줄마다 서 있으면 목록이 신호등이 된다. 색은 점 하나로
+   줄이고 숫자만 굵게. 등급 낱말은 점 옆에 회색으로. */
 .day-algae {
-  flex: none; padding: 3px 9px; border-radius: 3px; white-space: nowrap;
-  background: var(--soft); color: var(--ink-2); font: 700 11.5px/1.5 var(--font);
+  flex: none; width: 118px; display: inline-flex; align-items: center; gap: 6px;
+  white-space: nowrap; color: var(--ink-3); font-size: 12px;
 }
-.day-algae.lo { background: var(--ok); color: var(--on-bright); }
-.day-algae.mid { background: var(--warn); color: var(--on-bright); }
-.day-algae.hi { background: var(--danger); color: var(--on-danger); }
+.day-algae i { width: 8px; height: 8px; border-radius: 50%; background: var(--tab-off); flex: none; }
+.day-algae b { font: 700 13px var(--font-num); color: var(--ink); }
+.day-algae.lo i { background: var(--ok); }
+.day-algae.mid i { background: var(--warn); }
+.day-algae.hi i { background: var(--danger); }
 
 .day-st {
   flex: none; width: 62px; text-align: center;
@@ -247,11 +250,10 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 
 .day-do { flex: none; display: flex; align-items: center; gap: 5px; position: relative; }
 .day-more {
-  width: 26px; height: 26px; border-radius: var(--r-chip);
-  border: 1px solid var(--line); background: var(--page);
-  color: var(--ink-3); font-size: 14px; line-height: 1;
+  width: 28px; height: 28px; border-radius: var(--r-chip);
+  color: var(--ink-3); font-size: 15px; line-height: 1;
 }
-.day-more:hover { border-color: var(--sky); color: var(--sky); }
+.day-more:hover { background: var(--soft); color: var(--ink); }
 .day-menu {
   position: absolute; right: 0; top: calc(100% + 5px); z-index: 30;
   min-width: 148px; padding: 4px; border-radius: var(--r-box);
@@ -272,26 +274,22 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 
 /* ── 파일 — 쌓이는 자리 ─────────────────────────────────────────── */
 /* 격자 칸은 기본이 min-content 라 긴 경로가 칸을 통째로 밀어낸다 — 0 으로 묶는다 */
-.fol-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.fol-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .fol {
   min-width: 0; display: flex; align-items: center; gap: 10px;
-  padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r-box);
-  background: var(--page);
+  padding: 9px 4px; border-bottom: 1px solid var(--line);
 }
-.fol.missing { border-style: dashed; }
 .fol.missing .fol-a > b { color: var(--ink-3); }
+.fol.missing .fol-note { color: var(--warn); }
 .fol-a { flex: 1; min-width: 0; }
 .fol-a > b { font-size: 13px; font-weight: 700; }
-.fol-gb {
-  margin-left: 7px; padding: 1px 6px; border-radius: 3px;
-  background: var(--soft); font: 700 11px var(--font-num); color: var(--ink-2);
-}
+.fol-gb { margin-left: 7px; font: 500 11.5px var(--font-num); color: var(--ink-3); }
 .fol-note { margin-top: 2px; font-size: 12px; color: var(--ink-2); }
 .fol-path {
   margin-top: 2px; font: 400 11px var(--font-mono); color: var(--ink-3);
   white-space: nowrap; overflow: hidden;   /* 줄이기는 days.js 의 shortPath 가 한다 */
 }
-.fol-edit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fol-edit { margin-top: 14px; }
 .fol-lbl { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; }
 .fol-lbl i { font-style: normal; font-weight: 400; color: var(--ink-3); margin-left: 4px; }
 

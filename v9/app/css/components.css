@@ -182,8 +182,8 @@
 
 /* 범례 컬러바 */
 .legend {
-  display: flex; align-items: center; gap: 10px; margin-top: 10px;
-  padding: 10px 12px; border: 1px solid var(--grid); border-radius: var(--r-box);
+  display: flex; align-items: center; gap: 10px; margin-top: 8px;
+  padding: 8px 4px 0; border-top: 1px solid var(--grid);
   font-size: 12.5px; color: var(--ink-2);
 }
 .legend .bar { position: relative; flex: 1; height: 12px; border-radius: 3px; }
@@ -274,14 +274,16 @@
 .chart .ptlbl { font: 600 11.5px var(--font-num); fill: var(--ink); text-anchor: middle; }
 .chart .band { opacity: .5; }
 
-/* ══ 목록 카드 (핫스팟·감시지점·경보·지시) ════════════════════════ */
-.cards { display: grid; gap: 8px; margin-top: 12px; }
+/* ══ 목록 (핫스팟·감시지점·경보·지시) ═══════════════════════════════
+ * 카드가 아니라 **줄**이다. 경보 여섯 건을 상자 여섯 개로 두면 무엇이 급한지가
+ * 상자 테두리에 묻힌다 — 급함은 왼쪽 등급 원 하나가 말한다. 위 2px, 줄 사이 1px. */
+.cards { display: grid; gap: 0; margin-top: 12px; border-top: 2px solid var(--ink); }
 .card {
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-  padding: 12px 14px; border: 1px solid var(--grid); border-radius: var(--r-box);
-  background: var(--page);
+  padding: 12px 8px; border: 0; border-bottom: 1px solid var(--grid);
+  background: transparent;
 }
-.card:hover { border-color: var(--sky); }
+.card:hover { background: var(--soft); }
 .card .rank {
   width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center;
   color: #fff; font: 700 13px var(--font-num);
