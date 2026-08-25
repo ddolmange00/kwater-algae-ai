@@ -4,45 +4,184 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>녹조 라벨링</title>
+<meta name="theme-color" content="#0b1f65">
+<!-- 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md) -->
+<link rel="stylesheet" href="/_kit/tokens.css">
+<link rel="stylesheet" href="/_kit/kit.css">
+<link rel="stylesheet" href="/_kit/nuri.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
 <!-- ══════════ 촬영일 선택 ══════════ -->
 <div id="picker" class="screen">
-  <div class="picker-box">
-    <h1>녹조 라벨링</h1>
-    <p class="sub">5밴드로 <b>녹조 있다/없다</b>를 배우게 할 정답을 만든다.<br>
-      물의 녹조 유무는 <b>NDCI 임계값</b>이 자동으로 정하고, 사람은 <b>경계·육지·놓친 곳</b>만 칠한다.</p>
 
-    <section class="pick-sec" id="rawPicker">
-      <h2 class="pick-h">원본 폴더 <em>날짜 폴더(20220812 …)들이 들어있는 폴더를 고른다</em></h2>
-      <div class="raw-picker">
-        <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
-               placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
-        <button class="pill" id="btnBrowse">폴더 찾기…</button>
-        <button class="pill primary" id="btnApplyRaw">적용</button>
+  <!-- ══ A. 유틸 줄 ══════════════════════════════════════════════ -->
+  <div class="nuri-util">
+    <div class="wrap">
+      <div class="nuri-scope">
+        <button class="on">라벨링</button>
+        <button disabled title="학습.bat 으로 엽니다 (:8770)">학습</button>
+        <button disabled title="녹조누리.bat 으로 엽니다 (:8014)">대응</button>
       </div>
-      <p class="mini raw-note" id="rawPathNote"></p>
-    </section>
-
-    <section class="pick-sec hidden" id="secReady">
-      <h2 class="pick-h">라벨링 가능 <span class="pick-n" id="nReady"></span></h2>
-      <div id="dateList" class="date-list"></div>
-    </section>
-
-    <section class="pick-sec hidden" id="secRaw">
-      <h2 class="pick-h">원본 촬영일 <span class="pick-n" id="nRaw"></span>
-        <em>고르면 전처리(방사보정 · 밴드정합 · RGB)를 여기서 바로 돌린다</em></h2>
-      <div id="rawList" class="date-list"></div>
-    </section>
-
-    <p class="pick-empty hidden" id="pickEmpty"></p>
+      <span class="grow"></span>
+      <span class="nuri-pill" id="aiPill" hidden><i></i><span></span></span>
+    </div>
   </div>
+
+  <!-- ══ 브랜드 줄 ══════════════════════════════════════════════ -->
+  <div class="nuri-brand">
+    <div class="wrap">
+      <div class="nuri-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+          <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+          <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="nuri-t">녹조 라벨링</h1>
+        <p class="nuri-s">모델이 배울 정답을 사람이 칠한다</p>
+      </div>
+      <div class="nuri-org">
+        <b>서울시립대학교 · 한국수자원공사</b>
+        대청호 회남수역
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ B. GNB ═════════════════════════════════════════════════ -->
+  <nav class="nuri-gnb">
+    <div class="wrap">
+      <button class="on">촬영일 고르기</button>
+      <button disabled title="촬영일을 고르면 열립니다">칠하기</button>
+      <button disabled title="학습.bat 에 있습니다">학습</button>
+    </div>
+  </nav>
+
+  <main class="nuri-main">
+  <div class="wrap">
+    <div class="nuri-2col">
+
+      <!-- 왼쪽: 촬영일 -->
+      <div>
+        <section id="secReady">
+          <div class="nuri-place">
+            <span class="pin" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 7h16M4 12h16M4 17h10"/></svg>
+            </span>
+            <h2>라벨링 가능</h2>
+            <span class="badge" id="nReady"></span>
+          </div>
+          <p class="nuri-stamp">누르면 바로 칠하기로 들어갑니다.</p>
+          <div id="dateList" class="date-list"></div>
+        </section>
+
+        <section class="sec hidden" id="secRaw">
+          <div class="sec-head">
+            <h2>원본 촬영일</h2>
+            <span class="sub">고르면 전처리(방사보정 · 밴드정합 · RGB)를 여기서 바로 돌립니다</span>
+            <div class="right"><span class="badge" id="nRaw"></span></div>
+          </div>
+          <div id="rawList" class="date-list"></div>
+        </section>
+
+        <div class="empty hidden" id="pickEmpty"></div>
+      </div>
+
+      <!-- 오른쪽: 히어로 + 원본 폴더 + 규칙 -->
+      <div>
+        <div class="nuri-hero">
+          <div class="nuri-hero-main">
+            <span class="nuri-big num" id="heroBig">—<small>장</small></span>
+            <span class="nuri-side" id="heroSide"></span>
+          </div>
+          <p class="nuri-cmp" id="heroCmp"></p>
+          <div><span class="nuri-tag" id="heroTag" hidden></span></div>
+        </div>
+
+        <ul class="nuri-trio" id="heroTrio"></ul>
+        <div class="nuri-facts" id="heroFacts"></div>
+
+        <section class="sec">
+          <div class="sec-head">
+            <h2>원본 폴더</h2>
+            <span class="sub">날짜 폴더(20220812 …)들이 든 폴더</span>
+          </div>
+          <div class="raw-picker">
+            <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
+                   placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
+          </div>
+          <div class="raw-btns">
+            <button class="btn" id="btnBrowse">폴더 찾기…</button>
+            <button class="btn btn-go" id="btnApplyRaw">적용</button>
+          </div>
+          <p class="mini raw-note" id="rawPathNote"></p>
+        </section>
+
+        <section class="sec">
+          <div class="sec-head">
+            <h2>전처리 간격</h2>
+            <span class="sub">N 장마다 한 장</span>
+            <div class="right"><span class="badge" id="strideV">4</span></div>
+          </div>
+          <input id="sStride" type="range" min="1" max="8" step="1" value="4">
+          <p class="mini" id="strideNote"></p>
+          <div class="callout">
+            드론 프레임은 <b>70~80% 가 겹칩니다.</b> 1 로 두면 사실상 같은 그림이
+            서너 장씩 학습셋에 들어가 — 자료가 늘어난 게 아니라 <b>같은 것을 여러 번</b>
+            보게 됩니다. <b>3~4 를 권합니다.</b>
+          </div>
+          
+        </section>
+
+        <div class="callout">
+          <b>사람은 최소한만 칠합니다.</b> 물의 녹조 유무는 <b>NDCI 임계값</b>이 자동으로
+          정하고, 사람이 손대는 것은 <b>경계 · 육지 · 놓친 곳</b> 셋뿐입니다.
+        </div>
+        <div class="callout warn">
+          라벨은 <b>3-상태</b>입니다 — 녹조 없음(육지·정반사) · 녹조 있음(놓친 스컴) ·
+          학습 제외(땅↔물 경계). 애매하면 <b>제외</b>가 정답입니다.
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+
+  <footer class="nuri-foot">
+    <div class="wrap">
+      <p class="nuri-fine">
+        <b>녹조 라벨링</b> — 여기서 칠한 것이 <code>label.npy</code> 가 되고,
+        학습앱이 그것으로 판정 모델을 만듭니다.<br>
+        서울시립대학교 · 한국수자원공사
+      </p>
+    </div>
+  </footer>
 </div>
 
 <!-- ══════════ 작업 화면 ══════════ -->
-<div id="work" class="screen hidden">
+<!-- 작업 화면만 어둡다 — 이미지 위에 마스크를 칠하는 동안 눈이 영상에 적응한 채
+     유지되어야 한다. 랜딩은 「보고 고르는」 화면이라 녹조누리와 같은 밝은 면이다. -->
+<div id="work" class="screen hidden dark">
+
+  <!-- 녹조누리 정체성 한 줄 — 편집기라 유틸줄·브랜드줄·GNB 셋을 다 얹을 수 없다.
+       나중에 녹조누리 탭으로 들어가면 이 줄이 빠지고 바깥 껍데기가 그 역할을 한다. -->
+  <div class="workbar">
+    <span class="workbar-mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
+      </svg>
+    </span>
+    <b>녹조 라벨링</b>
+    <span class="workbar-s">모델이 배울 정답을 사람이 칠한다</span>
+    <span class="workbar-grow"></span>
+    <span class="workbar-org">서울시립대학교 · 한국수자원공사</span>
+  </div>
 
   <header class="topbar">
     <button class="icon-btn" id="btnBack" title="촬영일 선택">
@@ -179,6 +318,18 @@
 
     <!-- 오른쪽 패널 -->
     <aside class="panel">
+
+      <!-- 히어로 — 녹조누리의 「33.5℃」 자리. 이 캡처에서 사람이 먼저 알아야 할 하나는
+           **지금 녹조로 저장될 비율**이다. 임계값을 밀 때 이 숫자를 보고 판단한다.
+           예전에는 같은 자료가 패널 맨 아래 글로 묻혀 있어서 아무도 안 봤다. -->
+      <div class="wpanel-hero">
+        <div class="wp-main">
+          <span class="wp-big num" id="wpBig">—<small>%</small></span>
+          <span class="wp-side" id="wpSide"></span>
+        </div>
+        <p class="wp-cmp" id="wpCmp"></p>
+      </div>
+      <ul class="wp-trio" id="wpTrio"></ul>
 
       <section class="sec">
         <h3>판정 — 이 붓으로 칠하면</h3>

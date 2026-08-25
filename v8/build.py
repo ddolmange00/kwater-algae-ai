@@ -40,7 +40,7 @@ use_stdout_utf8()
 def main():
     ap = argparse.ArgumentParser(
         description="raw 5밴드 → 좌표 붙은 정사영상 (반사율 · 자세 · 수면평면 · 겹침)",
-        epilog="구운 뒤:  python v8/index.py  →  python v8/serve.py")
+        epilog="구운 뒤:  python v8/index.py  →  python v9/serve.py")
     ap.add_argument("date", help="촬영일 YYYYMMDD")
     ap.add_argument("--res", type=float, default=1.0, help="격자 (m, 기본 1.0)")
     ap.add_argument("--water-z", type=float, default=None,

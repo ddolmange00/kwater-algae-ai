@@ -19,9 +19,13 @@ from urllib.parse import parse_qs, urlparse
 
 from .. import raster
 from ..paths import VIEW_PORT as PORT, WEB_DIR
+
+# 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
+KIT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webkit")
 from . import layers, render
 
 STATIC = {"app.js": "application/javascript; charset=utf-8",
+          "nuri.js": "application/javascript; charset=utf-8",   # 녹조누리 껍데기 어댑터
           "style.css": "text/css; charset=utf-8",
           "index.html": "text/html; charset=utf-8"}
 JSON = "application/json; charset=utf-8"
@@ -48,6 +52,15 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(code, json.dumps(obj, ensure_ascii=False), JSON)
 
     def _static(self, name):
+        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다)
+        if name.startswith("_kit/"):
+            k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
+            if not k.startswith(os.path.normpath(KIT_DIR) + os.sep):
+                return self._send(403, "denied", "text/plain; charset=utf-8")
+            if not os.path.exists(k):
+                return self._send(404, "not found", "text/plain; charset=utf-8")
+            with open(k, "rb") as f:
+                return self._send(200, f.read(), "text/css; charset=utf-8")
         p = os.path.join(WEB_DIR, name)
         if not os.path.exists(p):
             return self._send(404, "not found", "text/plain; charset=utf-8")
@@ -62,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == "/" or name == "index.html":
                 return self._static("index.html")
-            if name in STATIC:
+            if name in STATIC or name.startswith("_kit/"):
                 return self._static(name)
 
             if u.path == "/api/dates":

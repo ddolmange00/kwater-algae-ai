@@ -63,7 +63,7 @@ def main():
     print("  경보 판정")
     rules.run(done)
     tail = "" if methods.PRIMARY == "ndci" else " --primary %s" % methods.PRIMARY
-    print("\n  됐습니다 —  python v8/serve.py%s" % tail)
+    print("\n  됐습니다 —  python v9/serve.py%s" % tail)
 
 
 if __name__ == "__main__":

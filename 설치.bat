@@ -67,13 +67,13 @@ echo.
 echo ============================================================
 echo   됐습니다. 이제 아래를 더블클릭해서 쓰면 됩니다.
 echo.
-echo     전처리.bat      원본 → dataset          (촬영일 인자)
-echo     라벨링.bat      라벨링 웹앱
+echo     라벨링.bat      라벨링 웹앱 — 전처리도 여기서 (간격 1~8, 기본 4)
+echo     학습.bat        칠한 라벨로 이 PC 에서 모델을 다시 만든다
 echo.
-echo     녹조대응.bat    규칙식 판정  :8012
-echo       녹조대응.bat ai      AI 판정      :8013
-echo       녹조대응.bat 뷰어    진단 뷰어    :8011
-echo     녹조스컴.bat    놓친 흰 스컴을 AI 판정에 심는다
+echo     녹조누리.bat    상황실 화면  :8014     ^(대응^·경보^·지시^·스컴 후처리^)
+echo       녹조누리.bat ai      AI 판정      :8015
+echo     진단뷰어.bat    구워 둔 정사영상을 뜯어본다  :8011
+echo     밴드비교.bat    두 지점 raw 5밴드 스펙트럼   :8830
 echo.
 echo   굽기와 AI 판정은 명령으로 돕니다 (GPU·촬영일 인자가 필요합니다):
 echo     python v8\build.py ^<날짜^>  ·  python v8\detect\infer.py ^<날짜^>

@@ -1,0 +1,259 @@
+# -*- coding: utf-8 -*-
+"""HTTP — 라우팅만. 판정도 눈금도 여기서 만들지 않는다.
+
+    GET  /                      화면 (v9/app)
+    GET  /api/config            눈금 · 등급 · 레벨 · 촬영일 목록
+    GET  /api/series            모든 촬영일 요약 (비행 이력 · 추이)
+    GET  /api/status?date=      그 촬영일 전체
+    GET  /api/overlay?date=&method=&shore=   판정 PNG   (kind=rgb 면 원본)
+    GET  /api/ops               인력 · 장비 · 지시
+    GET  /api/scum              스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황
+    POST /api/ticket            출동 지시 생성 · 변경
+    POST /api/crew              인력 상태 보고
+    POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
+
+## 사람이 쓸 수 있는 곳
+
+    ops/          인력 · 장비 · 출동 지시   — 상황실이 직접 바꾼다
+    스컴 후처리   v8/out/<날짜>/ai.tif      — **판정 산출물을 고친다**
+
+두 번째는 예외다. docs/SERVICE.md 는 *"판정을 사람이 고치지 못한다"* 고 못 박았는데,
+스컴 후처리는 **사람이 값을 정하는 것이 아니라 정해진 규칙을 다시 돌리는 것**이라
+그 원칙을 깨지 않는다 (가시광 흰색 ∩ 호수 − 도로 — `v8/scum/detect.py`).
+되돌리기가 항상 가능하고(`ai_orig.tif`), 몇 번을 돌려도 결과가 같다.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import mimetypes
+import os
+import posixpath
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from v8.service.ops import store
+from v9.api import jobs, payload
+from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
+
+JSON = "application/json; charset=utf-8"
+WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 확인(채수)")
+STATUSES = ("대기", "진행", "완료")
+CREW_STATUS = ("대기", "이동", "작업", "복귀")
+
+
+def now():
+    return datetime.datetime.now().replace(microsecond=0).isoformat() + KST
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "nuri/9.0"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass                                  # 콘솔은 굽기 진행이 보여야 한다
+
+    # ── 보내기 ──────────────────────────────────────────────────
+    def _send(self, code, body, ctype=JSON, extra=None):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, code, obj):
+        return self._send(code, json.dumps(obj, ensure_ascii=False), JSON)
+
+    def _file(self, path, ctype=None, extra=None):
+        if not os.path.exists(path) or os.path.isdir(path):
+            return self._json(404, {"error": "not found"})
+        with open(path, "rb") as f:
+            body = f.read()
+        return self._send(200, body,
+                          ctype or (mimetypes.guess_type(path)[0] or "application/octet-stream"),
+                          extra)
+
+    def _static(self, name):
+        # 경로 탈출 방지 — APP_DIR 밖으로는 한 발도 못 나간다
+        rel = posixpath.normpath("/" + (name or "index.html")).lstrip("/")
+        p = os.path.normpath(os.path.join(APP_DIR, rel.replace("/", os.sep)))
+        if not p.startswith(os.path.normpath(APP_DIR) + os.sep) and p != os.path.normpath(APP_DIR):
+            return self._json(403, {"error": "denied"})
+        if os.path.isdir(p):
+            p = os.path.join(p, "index.html")
+        return self._file(p)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if not n:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n).decode("utf-8"))
+        except ValueError:
+            return {}
+
+    # ── GET ─────────────────────────────────────────────────────
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        d = q.get("date", [""])[0]
+        try:
+            if not u.path.startswith("/api/"):
+                return self._static(u.path.lstrip("/"))
+
+            if u.path == "/api/config":
+                return self._json(200, dict(payload.config(),
+                                            works=list(WORKS),
+                                            ticket_status=list(STATUSES),
+                                            crew_status=list(CREW_STATUS),
+                                            now=now()))
+            if u.path == "/api/series":
+                return self._json(200, payload.series())
+
+            if u.path == "/api/status":
+                src, dates = payload.source_of()
+                st = payload.status(d or (dates or [""])[0])
+                return self._json(200, st) if st else self._json(404, {"error": "no such date"})
+
+            if u.path == "/api/overlay":
+                return self._overlay(d, q)
+
+            if u.path == "/api/ops":
+                return self._json(200, {"crew": store.load("crew"),
+                                        "assets": store.load("assets"),
+                                        "tickets": store.load("tickets")})
+            if u.path == "/api/scum":
+                _, dates = payload.source_of()
+                return self._json(200, {
+                    "dates": jobs.scummable(dates, payload.index_of),
+                    "job": jobs.status()})
+            return self._json(404, {"error": "not found"})
+        except Exception as e:                       # 화면이 통째로 죽지 않게
+            import traceback
+            traceback.print_exc()
+            return self._json(500, {"error": str(e)})
+
+    def _overlay(self, date, q):
+        """구워 둔 PNG 를 그대로 낸다. **여기서 만들지 않는다.**
+
+        표본 색인에는 래스터가 없다 — 없는 그림을 지어내면 "여기는 녹조가 없다" 로
+        읽히므로 404 를 내고 화면이 그 사유를 띄운다(`mapview.js:renderMapNote`).
+        """
+        idx = payload.index_of(date)
+        if not idx:
+            return self._json(404, {"error": "no such date"})
+        if idx.get("demo"):
+            return self._json(404, {"error": "표본에는 판정 래스터가 없습니다"})
+
+        hdr = {"X-Bounds": json.dumps(idx["bounds"])}
+        if q.get("kind", ["grade"])[0] == "rgb":
+            if not idx.get("rgb_png"):
+                return self._json(404, {"error": "no rgb"})
+            rb = idx.get("rgb_bounds") or idx["bounds"]
+            return self._file(index_png(date, "rgb"), "image/png",
+                              {"X-Bounds": json.dumps(rb)})
+
+        mid = q.get("method", [idx["primary"]])[0]
+        blk = (idx.get("methods") or {}).get(mid)
+        if not blk:
+            return self._json(404, {"error": "no such method"})
+        nm = (blk.get("png") or {}).get(q.get("shore", ["0"])[0])
+        if not nm:
+            return self._json(404, {"error": "no such shore"})
+        return self._file(os.path.join(INDEX_DIR, nm), "image/png", hdr)
+
+    # ── POST — 닿는 곳은 ops/ 뿐이다 ────────────────────────────
+    def do_POST(self):
+        u = urlparse(self.path)
+        try:
+            b = self._body()
+            if u.path == "/api/ticket":
+                return self._json(200, self._ticket(b))
+            if u.path == "/api/scum":
+                d = b.get("date")
+                if not d:
+                    return self._json(400, {"error": "촬영일이 필요합니다"})
+                return self._json(200, jobs.start(d, bool(b.get("restore"))))
+            if u.path == "/api/crew":
+                if not b.get("id"):
+                    return self._json(400, {"error": "id 가 필요합니다"})
+                row = {"id": b["id"], "reported_at": now()}
+                for k in ("status", "lat", "lon", "memo"):
+                    if k in b:
+                        row[k] = b[k]
+                return self._json(200, store.put("crew", row))
+            return self._json(404, {"error": "not found"})
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return self._json(500, {"error": str(e)})
+
+    def _ticket(self, b):
+        """지시 생성·변경. 대상 좌표는 **핫스팟에서 그대로 가져온다** —
+        사람이 지도를 보고 옮겨 적으면 판정과 지시가 다른 곳을 가리킨다."""
+        if b.get("id"):
+            row = {"id": b["id"], "updated_at": now()}
+            for k in ("status", "assignee", "work", "due", "memo"):
+                if k in b:
+                    row[k] = b[k]
+            if b.get("status") == "완료":
+                row["done_at"] = now()
+            return store.put("tickets", row)
+
+        _, dates = payload.source_of()
+        date = b.get("date") or (dates or [""])[0]
+        idx = payload.index_of(date) or {}
+        mid = b.get("method") or idx.get("primary")
+        blk = (idx.get("methods") or {}).get(mid, {})
+        src = None
+        if b.get("hotspot"):
+            src = next((h for h in blk.get("hotspots", []) if h["id"] == b["hotspot"]), None)
+        if src is None and b.get("lat") is None:
+            return {"error": "대상이 없습니다 (hotspot 또는 lat/lon)"}
+        row = {
+            "id": store.next_id("tickets", "T"),
+            "created_at": now(), "date": date, "method": mid,
+            "source": ("%s 핫스팟 %s" % (blk.get("short", mid), src["id"])) if src
+                      else "지도 지정",
+            "lat": src["lat"] if src else b["lat"],
+            "lon": src["lon"] if src else b["lon"],
+            "ha": src.get("ha") if src else None,
+            "grade": src.get("grade") if src else None,
+            "radius_m": src.get("radius_m") if src else None,
+            "work": b.get("work") or WORKS[0],
+            "assignee": b.get("assignee"), "due": b.get("due"),
+            "memo": b.get("memo", ""), "status": "대기",
+            "demo": bool(idx.get("demo")),
+        }
+        return store.put("tickets", row)
+
+
+def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
+    src, dates = payload.source_of()
+    if src == "none":
+        log("  ⚠ 색인이 없습니다 — python v9/demo/make.py 로 표본을 만들거나")
+        log("    python v8/build.py <날짜> → python v8/index.py 로 진짜 자료를 구우십시오.")
+    else:
+        log("  자료원 — %s · 촬영일 %d일 (%s)"
+            % ("표본" if src == "demo" else "색인", len(dates), ", ".join(dates[:5])))
+
+    url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
+    srv = ThreadingHTTPServer((host, port), Handler)
+    srv.daemon_threads = True
+    log("  녹조누리 — %s" % url)
+    if open_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        log("\n  내립니다.")
+    finally:
+        srv.server_close()

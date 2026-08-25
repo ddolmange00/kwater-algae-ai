@@ -1,0 +1,232 @@
+/* 녹조누리 껍데기 — 앱이 이걸 **입는다**.
+ *
+ * 왜 키트로 뺐나: 라벨링·학습·뷰어를 나중에 녹조누리 탭으로 합칠 계획이다. 그때
+ * 껍데기가 앱마다 다르면 합치는 일이 이사가 아니라 재작성이 된다. 그래서 화면의
+ * 뼈대(유틸줄 · 브랜드줄 · GNB · 컨테이너 · 섹션 · 히어로 · 도넛 · 격자)를
+ * 여기 한 벌 두고, 앱은 그 안을 채우기만 한다.
+ *
+ * 모양의 뿌리는 기상청 날씨누리 실측이다 — 근거와 원본 CSS 조각은 v9/docs/UI.md.
+ * 색·서체·치수는 tokens.css 에서만 온다. 여기에 하드코딩된 색은 없어야 한다.
+ *
+ * 정보 위계도 한 벌이다:
+ *
+ *     큰 숫자 하나 → 보조지표 셋 → 본문(지도·캔버스·표) → 이력 격자 → 신뢰도 도넛 → 출처
+ *
+ * 앱마다 그 자리에 넣는 것만 다르다:
+ *
+ *     녹조누리   대응 대상 ha   물면적/최고지수/물가편중   물가편중/겹침/커버리지
+ *     학습       val IoU        Dice/τ/에폭당              라벨량/분리/수렴
+ *     라벨링     칠한 캡처      완료/AI사전/남은것         칠한비율/제외비율/AI일치
+ *     뷰어       물 NDCI 중앙   물면적/최고/물가편중       겹침/표준편차/커버리지
+ */
+
+/* ── 유틸 줄 (A) — 원본 [날씨·전국·폭염·태풍] + [전국특보 발효중] ─────── */
+.nuri-util { border-bottom: 1px solid var(--line); background: var(--page); }
+.nuri-util > .wrap { display: flex; align-items: center; gap: 8px; height: 42px; }
+.nuri-scope { display: flex; gap: 4px; }
+.nuri-scope button {
+  height: 29px; padding: 0 15px; border-radius: var(--r-chip);
+  background: var(--tab-off); color: var(--ink-2); font-size: 13.5px; font-weight: 500;
+}
+.nuri-scope button.on { background: var(--sky); color: var(--on-accent); font-weight: 700; }
+.nuri-scope button:disabled { opacity: .45; cursor: not-allowed; }
+.nuri-util .grow { flex: 1; }
+
+/* 상태 알약 — 원본 「전국특보 발효중」 */
+.nuri-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 13px; border-radius: var(--r-pill);
+  border: 1px solid var(--line-2); color: var(--ink-2);
+  font-size: 13px; font-weight: 700; background: var(--page);
+}
+.nuri-pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.nuri-pill.live { border-color: var(--danger); color: var(--danger); }
+.nuri-pill.live i { animation: nuri-blip 1.4s ease-in-out infinite; }
+.nuri-pill.good { border-color: var(--ok); color: var(--ok); }
+@keyframes nuri-blip { 50% { opacity: .25; } }
+
+/* ── 브랜드 줄 ────────────────────────────────────────────────────── */
+.nuri-brand { border-bottom: 1px solid var(--line); background: var(--page); }
+.nuri-brand > .wrap { display: flex; align-items: center; gap: 13px; height: 66px; }
+.nuri-mark {
+  width: 40px; height: 40px; border-radius: 10px; flex: none;
+  background: linear-gradient(140deg, var(--sky) 0%, #12b886 100%);
+  display: grid; place-items: center; color: #fff;
+}
+.nuri-t { font-size: 22px; font-weight: 800; letter-spacing: -.03em; color: var(--brand); }
+.nuri-s { font-size: 12.5px; color: var(--ink-3); margin-top: 1px; }
+.nuri-org { margin-left: auto; text-align: right; font-size: 12.5px; color: var(--ink-2); line-height: 1.45; }
+.nuri-org b { display: block; font-size: 13.5px; color: var(--ink); font-weight: 700; }
+
+/* ── GNB (B) ─────────────────────────────────────────────────────── */
+.nuri-gnb { border-bottom: 2px solid var(--brand); background: var(--page); }
+.nuri-gnb > .wrap { display: flex; }
+.nuri-gnb button {
+  flex: 1; height: 48px; font-size: 16px; font-weight: 500; color: var(--ink-2);
+  border-bottom: 3px solid transparent; margin-bottom: -2px; position: relative;
+}
+.nuri-gnb button.on { color: var(--brand); font-weight: 800; border-bottom-color: var(--sky); }
+.nuri-gnb button:disabled { opacity: .4; cursor: not-allowed; }
+.nuri-gnb .dot {
+  position: absolute; top: 10px; right: 16px;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--danger); color: #fff; font: 700 11px/18px var(--font-num);
+}
+
+/* ── 컨테이너 ────────────────────────────────────────────────────── */
+.wrap { width: 100%; max-width: var(--w-page); margin: 0 auto; padding: 0 12px; }
+.nuri-main { padding-bottom: 36px; }
+/* 왼쪽 넓은 본문 + 오른쪽 정보 패널 — 날씨누리 메인 배치 */
+.nuri-2col {
+  display: grid; grid-template-columns: minmax(0, 1fr) 430px;
+  gap: 18px; margin-top: 18px;
+}
+.nuri-2col > * { min-width: 0; }
+
+/* ── 히어로 — 원본 「33.5℃ 체감(33.6℃) / 어제보다 1℃ 높아요」 ─────── */
+.nuri-place { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nuri-place .pin { color: var(--sky); display: grid; place-items: center; }
+.nuri-place h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.nuri-place .end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.nuri-stamp { margin-top: 5px; text-align: right; font-size: 12.5px; color: var(--ink-2); }
+.nuri-stamp b { font-weight: 600; }
+
+.nuri-hero { padding: 14px 4px 2px; text-align: center; }
+.nuri-hero-main { display: flex; align-items: flex-start; justify-content: center; gap: 10px; }
+.nuri-big { font: 500 50px/66px var(--font-num); letter-spacing: -.03em; color: var(--ink); }
+.nuri-big small { font-size: .38em; vertical-align: super; font-weight: 600; margin-left: 2px; }
+.nuri-side { font: 500 19px/66px var(--font-num); color: var(--ink-2); letter-spacing: -.02em; }
+.nuri-side b { font-weight: 700; }
+.nuri-cmp { font-size: 20px; letter-spacing: -.02em; margin-top: -4px; }
+.nuri-cmp b { font-weight: 700; }
+.nuri-cmp .up { color: var(--up); }  .nuri-cmp .down { color: var(--down); }
+.nuri-tag {
+  display: inline-block; margin-top: 7px; padding: 3px 12px; border-radius: 20px;
+  font-size: 13px; font-weight: 700; color: #fff; background: var(--ink-3);
+}
+
+/* 3분할 — 원본 .wrap-2 li{width:calc(99.9%/3)} + 1px×44px 세로선 */
+.nuri-trio { display: flex; margin-top: 11px; }
+.nuri-trio li { flex: 1 1 0; min-width: 0; position: relative; padding: 4px 2px; text-align: center; }
+.nuri-trio li + li::before {
+  content: ''; position: absolute; left: 0; top: 6px;
+  width: 1px; height: 44px; background: var(--rule);
+}
+.nuri-trio .k { display: block; font-size: 14.5px; font-weight: 500; line-height: 25px; color: var(--ink-2); }
+.nuri-trio .v { display: block; font: 500 15px/25px var(--font-num); color: var(--ink); }
+.nuri-trio .v small { font-size: 12px; color: var(--ink-2); margin-left: 2px; }
+
+/* 한 줄 사실 — 원본 「일출 05:56 · 일몰 19:13」 */
+.nuri-facts {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-top: 9px; padding: 8px 6px; border-top: 1px solid var(--rule);
+  font-size: 13px; color: var(--ink-2);
+}
+.nuri-facts .g { display: inline-flex; align-items: center; gap: 5px; }
+.nuri-facts .g b { font-family: var(--font-num); color: var(--ink); font-weight: 600; }
+.nuri-facts .grow { flex: 1; }
+
+/* ── 신뢰도 도넛 — 원본 대기질 자리 ──────────────────────────────────
+ * 원본은 등급 PNG 5장 중 한 장이라 값에 따라 차오르지 않는다. 우리 값은 연속이라
+ * SVG 링이 실제 비율만큼 찬다 — 76px 과 4색 팔레트는 원본 그대로. */
+.nuri-qhead {
+  font-size: 14.5px; font-weight: 600; text-align: center;
+  padding: 10px 8px; background: var(--soft);
+}
+.nuri-qrow { display: flex; padding: 13px 0 6px; }
+.nuri-q { flex: 1 1 0; min-width: 0; text-align: center; position: relative; }
+.nuri-ring { width: 76px; height: 76px; margin: 0 auto; display: block; }
+.nuri-ring .track { fill: none; stroke: var(--line); stroke-width: 7; }
+.nuri-ring .bar {
+  fill: none; stroke-width: 7; stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 50% 50%;
+  transition: stroke-dasharray .5s cubic-bezier(.22, 1, .36, 1);
+}
+.nuri-ring .v { font: 600 16px/1 var(--font-num); fill: var(--ink); }
+.nuri-ring .u { font: 400 11px/1 var(--font); fill: var(--ink-2); }
+.nuri-q .k { display: block; margin-top: 7px; font-size: 14.5px; font-weight: 500; }
+.nuri-q .lv { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 700; }
+.nuri-src { padding: 2px 6px 10px; text-align: right; font-size: 11.5px; color: var(--ink-3); line-height: 1.7; }
+
+/* ── 이력 격자 — 원본 「일별 예보」 (고정 라벨 열 + 가로 스크롤) ──────
+ * 원본은 행 높이를 li:nth-child 로 하나씩 하드코딩한다. 우리는 모든 열이 같은
+ * grid-template-rows 를 쓰고 라벨 열만 sticky — 행을 늘려도 안 깨진다. */
+.nuri-gridwrap {
+  position: relative; overflow-x: auto;
+  border: 1px solid var(--line); border-top: 0;
+}
+.nuri-grid { display: grid; grid-auto-flow: column; grid-auto-columns: max-content;
+             justify-content: start; min-width: max-content; }
+.nuri-col { display: grid; }
+.nuri-col.lbl {
+  position: sticky; left: 0; z-index: 3; width: 64px;
+  background: var(--page); border-right: 1px solid var(--line);
+}
+.nuri-col.lbl .c { font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: var(--soft); }
+.nuri-col .c {
+  display: grid; place-items: center; padding: 0 6px; text-align: center;
+  border-bottom: 1px solid var(--line); font: 500 13.5px/1.25 var(--font-num);
+  white-space: nowrap;
+}
+.nuri-col.data { min-width: 90px; }
+.nuri-col.data.now { background: var(--sky-dim); box-shadow: inset 0 0 0 2px var(--sky); }
+.nuri-col.data.pick { cursor: pointer; }
+.nuri-col.data.pick:hover { background: var(--sky-dim); }
+.nuri-col .c.head { font-family: var(--font); font-weight: 700; font-size: 13.5px; background: var(--soft); }
+.nuri-col .c.head small { display: block; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.nuri-col .c.dim { color: var(--ink-3); }
+.nuri-dot {
+  width: 24px; height: 24px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14);
+}
+.nuri-band {
+  display: grid; place-items: center; height: 23px; min-width: 44px; padding: 0 8px;
+  border-radius: 3px; font-size: 11.5px; font-weight: 700; color: #fff;
+}
+.nuri-band.none { background: var(--line); color: var(--ink-3); }
+
+/* ── 추이 차트 — 원본 「시간별 예보」. Highcharts 대신 SVG 직접 ─────── */
+.nuri-chart { display: block; height: 200px; }   /* 폭은 열 수가 정한다 */
+.nuri-chart .axis { stroke: var(--line); stroke-width: 1; }
+.nuri-chart .glabel { font: 400 11px var(--font-num); fill: var(--ink-3); }
+.nuri-chart .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.nuri-chart .area { opacity: .12; }
+.nuri-chart .pt { stroke: var(--page); stroke-width: 2; }
+.nuri-chart .ptlbl { font: 600 11.5px var(--font-num); fill: var(--ink); text-anchor: middle; }
+
+/* 보기 모드 셋 — 원본 .view-composite/.view-chart/.view-table (38×38) */
+.nuri-views { display: flex; gap: 4px; }
+.nuri-views button {
+  width: 34px; height: 34px; border-radius: var(--r-chip);
+  border: 1px solid var(--line); background: var(--page);
+  display: grid; place-items: center; color: var(--ink-2);
+}
+.nuri-views button.on { border-color: var(--ink-2); color: var(--sky); }
+
+/* ── 푸터 ────────────────────────────────────────────────────────── */
+.nuri-foot { margin-top: 36px; background: var(--page-2); border-top: 1px solid var(--line); }
+.nuri-foot > .wrap { padding: 18px 12px 22px; }
+.nuri-links { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.nuri-links a {
+  padding: 7px 13px; border: 1px solid var(--line); border-radius: var(--r-chip);
+  background: var(--page); font-size: 12.5px; color: var(--ink-2);
+}
+.nuri-links a:hover { border-color: var(--sky); color: var(--sky); }
+.nuri-fine { margin-top: 15px; text-align: center; font-size: 12px; color: var(--ink-3); line-height: 1.75; }
+.nuri-fine b { color: var(--ink-2); }
+
+/* ── 좁은 화면 — 레거시 브레이크포인트 960 을 따른다 ─────────────── */
+@media (max-width: 960px) {
+  .nuri-2col { grid-template-columns: 1fr; gap: 14px; }
+  .nuri-big { font-size: 42px; line-height: 54px; }
+  .nuri-side { font-size: 16px; line-height: 54px; }
+  .nuri-cmp { font-size: 17px; }
+  .nuri-brand > .wrap { height: auto; padding-top: 11px; padding-bottom: 11px; flex-wrap: wrap; }
+  .nuri-org { display: none; }
+  .nuri-t { font-size: 19px; }
+  .nuri-gnb button { height: 44px; font-size: 15px; }
+  .nuri-util > .wrap { height: 38px; overflow-x: auto; }
+  .nuri-col.lbl { width: 56px; }
+  .nuri-col.data { min-width: 78px; }
+  .nuri-ring { width: 66px; height: 66px; }
+}

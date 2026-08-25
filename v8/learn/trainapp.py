@@ -61,6 +61,8 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 WEB = os.path.join(HERE, "web_train")
+# 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
+KIT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webkit")
 TRAIN_PY = os.path.join(HERE, "train.py")
 RUNS = os.path.join(ROOT, "runs")
 ACTIVE = os.path.join(RUNS, "active.txt")     # 판정이 읽는 체크포인트 (v8/paths.py:CKPT)
@@ -415,6 +417,13 @@ class H(BaseHTTPRequestHandler):
             return self._json({"error": str(ex)}, 400)
 
     def _file(self, name):
+        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다)
+        if name.startswith("_kit/"):
+            k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
+            if not k.startswith(os.path.normpath(KIT_DIR) + os.sep) or not os.path.isfile(k):
+                return self._send(404, b"not found", "text/plain")
+            with open(k, "rb") as f:
+                return self._send(200, f.read(), "text/css; charset=utf-8")
         p = os.path.join(WEB, name)
         if not os.path.isfile(p):
             return self._send(404, b"not found", "text/plain")
@@ -427,7 +436,7 @@ class H(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser(
         description="학습 웹앱 — 라벨을 칠했으면 여기서 누른다",
-        epilog="라벨링:  라벨링.bat   ·   판정:  녹조대응.bat")
+        epilog="라벨링:  라벨링.bat   ·   판정:  녹조누리.bat")
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--root", nargs="+", default=None, help="촬영일을 읽을 폴더들")
     ap.add_argument("--no-open", action="store_true")

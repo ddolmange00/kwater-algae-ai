@@ -3,149 +3,242 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>녹조 학습 — 이 PC 의 GPU 로</title>
+<meta name="theme-color" content="#0b1f65">
+<title>녹조 학습 — 칠한 라벨로 이 PC 에서</title>
+<!-- 무드는 키트에서, 모양은 이 앱이 정한다 (v8/webkit/MOOD.md) -->
+<link rel="stylesheet" href="_kit/tokens.css">
+<link rel="stylesheet" href="_kit/kit.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header id="top">
-  <div class="brand">
-    <span class="mark"></span>
-    <b>녹조 학습</b>
-    <span class="sub">칠한 라벨로 이 PC 에서 모델을 다시 만든다</span>
-  </div>
-  <ol class="steps">
-    <li data-step="setup" class="on"><i>1</i>준비</li>
-    <li data-step="run"><i>2</i>학습</li>
-    <li data-step="done"><i>3</i>적용</li>
-  </ol>
-  <div class="spacer"></div>
-  <div class="active-model" id="activeModel" title="지금 녹조 판정이 쓰는 체크포인트">
-    <span class="dot"></span><span id="activeName">모델 확인 중…</span>
-  </div>
+<!-- ══ 얇은 머리 — 상황판이 아니라 도구다. 3단 껍데기를 쓰지 않는다 ══ -->
+<header class="wz-top">
+  <span class="wz-mark" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+      <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+      <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
+    </svg>
+  </span>
+  <b>녹조 학습</b>
+  <span class="wz-sub">칠한 라벨로 이 PC 에서 판정 모델을 다시 만든다</span>
+  <span class="wz-grow"></span>
+  <span class="wz-model" id="activeModel" title="지금 녹조 판정이 쓰는 체크포인트">
+    <i></i><span id="activeName">모델 확인 중…</span>
+  </span>
 </header>
 
+<!-- ══ 단계 — 탭이 아니다. 되돌아갈 수 없으므로 누를 수 없다 ══════ -->
+<nav class="wz-rail" aria-label="진행 단계">
+  <ol class="steps">
+    <li data-step="setup" class="on"><i>1</i><span class="wz-steptxt"><b>준비</b><em>자료를 나눈다</em></span><span class="wz-line"></span></li>
+    <li data-step="run"><i>2</i><span class="wz-steptxt"><b>학습</b><em>이 PC 에서 돌린다</em></span><span class="wz-line"></span></li>
+    <li data-step="done"><i>3</i><span class="wz-steptxt"><b>적용</b><em>견주고 갈아끼운다</em></span><span class="wz-line"></span></li>
+  </ol>
+</nav>
+
+<main class="wz-main">
+
 <!-- ══════════ ① 준비 ══════════ -->
-<main id="setup" class="screen">
-  <div class="grid">
+<div id="setup" class="screen">
+  <div class="wz-page">
 
-    <section class="card span2" id="dataCard">
-      <div class="card-h">
-        <h2>학습에 쓸 촬영일</h2>
-        <p>촬영일을 <b>통째로</b> 나눕니다. 같은 날의 옆 화소가 학습과 검증에 같이 들어가면
-           성적이 실제보다 좋게 나옵니다.</p>
-        <div class="rootpick" id="rootPick"></div>
-      </div>
-      <div class="legend">
-        <span><i class="sw tr"></i>학습</span>
-        <span><i class="sw va"></i>검증 — 매 에폭 채점</span>
-        <span><i class="sw te"></i>시험 — 학습 중 열지 않음</span>
-        <span class="hint">칸을 눌러 바꿉니다</span>
-      </div>
-      <div class="datelist" id="dateList"></div>
-      <div class="card-f" id="splitSummary"></div>
-    </section>
+    <div class="wz-head">
+      <h1>학습에 쓸 촬영일을 나눕니다</h1>
+      <p>촬영일을 <b>통째로</b> 나눕니다 — 같은 날의 옆 화소가 학습과 검증에 같이
+         들어가면 성적이 실제보다 좋게 나옵니다.</p>
+    </div>
 
-    <section class="card" id="envCard">
-      <div class="card-h"><h2>이 PC</h2></div>
-      <div class="gpu" id="gpu">
-        <div class="gpu-icon"></div>
-        <div>
-          <div class="gpu-name" id="gpuName">확인 중…</div>
-          <div class="gpu-sub" id="gpuSub">torch 를 여는 중입니다</div>
+    <section class="wz-sec">
+      <div class="wz-sech">
+        <h2>촬영일</h2>
+        <div class="splitkey">
+          <span><i class="sw tr"></i>학습</span>
+          <span><i class="sw va"></i>검증 — 매 에폭 채점</span>
+          <span><i class="sw te"></i>시험 — 학습 중 열지 않음</span>
         </div>
+        <div class="wz-sech-end" id="rootPick"></div>
       </div>
-      <ul class="facts" id="envFacts"></ul>
-      <p class="note">학습은 <b>이 컴퓨터 안에서만</b> 돌아갑니다. 자료가 밖으로 나가지
-         않고, 연구실 서버가 없어도 됩니다.</p>
+      <p class="wz-hint">칸을 눌러 학습 → 검증 → 시험 순으로 바꿉니다.</p>
+      <div class="datelist" id="dateList"></div>
+      <div class="splitsum" id="splitSummary"></div>
     </section>
 
-    <section class="card" id="presetCard">
-      <div class="card-h"><h2>얼마나 학습할까</h2></div>
-      <div class="presets" id="presets"></div>
-      <div class="row">
-        <label>모델
-          <select id="arch">
-            <option value="unet" selected>U-Net (기본)</option>
-            <option value="unet_se">U-Net + SE</option>
-            <option value="attunet">Attention U-Net</option>
-          </select>
-        </label>
-        <label>이름
-          <input id="runName" placeholder="자동">
-        </label>
-      </div>
-      <button id="startBtn" class="go" disabled>학습 시작</button>
-      <div class="err" id="startErr"></div>
-    </section>
+    <div class="wz-cols">
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>얼마나 학습할까</h2></div>
+        <div class="presets" id="presets"></div>
+        <div class="two">
+          <label class="field"><span>모델</span>
+            <select id="arch">
+              <option value="unet" selected>U-Net (기본)</option>
+              <option value="unet_se">U-Net + SE</option>
+              <option value="attunet">Attention U-Net</option>
+            </select>
+          </label>
+          <label class="field"><span>이름</span>
+            <input id="runName" type="text" placeholder="자동">
+          </label>
+        </div>
+      </section>
 
-  </div>
-</main>
-
-<!-- ══════════ ② 진행 ══════════ -->
-<main id="run" class="screen hidden">
-  <div class="runbar">
-    <div class="prog">
-      <div class="prog-h">
-        <b id="runName2">—</b>
-        <span id="runState" class="tag">준비</span>
-        <div class="spacer"></div>
-        <span id="runEta" class="muted"></span>
-      </div>
-      <div class="bar"><div id="barFill"></div></div>
-      <div class="prog-f"><span id="runEpoch">에폭 0 / 0</span><span id="runElapsed"></span></div>
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>이 PC 에서 돕니다</h2></div>
+        <div class="gpucard" id="gpu">
+          <div class="gpu-icon"></div>
+          <div>
+            <div class="gpu-name" id="gpuName">확인 중…</div>
+            <div class="gpu-sub" id="gpuSub">torch 를 여는 중입니다</div>
+          </div>
+        </div>
+        <div class="factline" id="envFacts"></div>
+        <div class="callout">
+          <b>시험일은 학습 중 한 번도 열지 않습니다.</b> 그래야 끝나고 나온 숫자가
+          「처음 보는 날에 얼마나 하나」가 됩니다 — 검증일 성적은 매 에폭 골라 쓰느라
+          이미 조금 좋게 나옵니다.
+        </div>
+      </section>
     </div>
-    <div class="kpis">
-      <div class="kpi"><label>최고 val IoU</label><b id="kIou">—</b><span id="kIouEp"></span></div>
-      <div class="kpi"><label>Dice</label><b id="kDice">—</b><span></span></div>
-      <div class="kpi"><label>임계 τ</label><b id="kTau">—</b><span>에폭마다 탐색</span></div>
-      <div class="kpi"><label>에폭당</label><b id="kSec">—</b><span>초</span></div>
-    </div>
-    <button id="stopBtn" class="stop">중지</button>
   </div>
 
-  <div class="grid2">
-    <section class="card">
-      <div class="card-h"><h2>검증 성적</h2><p>학습에 쓰지 않은 날짜로 매 에폭 채점합니다.</p></div>
-      <canvas id="chartIou" height="220"></canvas>
-      <div class="chart-legend"><span><i class="ln iou"></i>IoU</span><span><i class="ln dice"></i>Dice</span><span><i class="ln rec"></i>Recall</span></div>
+  <!-- 아래 고정 바 — 마법사는 「다음」이 하나다 -->
+  <div class="wz-bar">
+    <div class="wz-bar-l">
+      <span class="wz-big num" id="heroBig">—<small>캡처</small></span>
+      <span class="wz-side" id="heroSide"></span>
+      <span class="wz-cmp" id="heroCmp"></span>
+    </div>
+    <ul class="wz-trio" id="heroTrio"></ul>
+    <div class="wz-bar-r">
+      <span class="wz-tag" id="heroTag" hidden></span>
+      <p class="errline" id="startErr"></p>
+      <button id="startBtn" class="btn btn-go btn-lg" disabled>학습 시작 →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ ② 학습 ══════════ -->
+<div id="run" class="screen hidden">
+  <div class="wz-page">
+
+    <div class="wz-head">
+      <h1 id="runName2">—</h1>
+      <p><span id="runEpoch">에폭 0 / 0</span> · <span id="runElapsed"></span>
+         <span id="runEta"></span></p>
+    </div>
+
+    <div class="bar wz-prog"><i id="barFill"></i></div>
+
+    <div class="wz-cols">
+      <section class="wz-sec">
+        <div class="wz-sech">
+          <h2>검증 성적</h2>
+          <span class="wz-note">학습에 쓰지 않은 날짜로 매 에폭 채점합니다</span>
+        </div>
+        <canvas id="chartIou" height="210"></canvas>
+        <div class="chartkey">
+          <span><i class="ln iou"></i>IoU</span>
+          <span><i class="ln dice"></i>Dice</span>
+          <span><i class="ln rec"></i>Recall</span>
+        </div>
+      </section>
+
+      <section class="wz-sec">
+        <div class="wz-sech">
+          <h2>손실</h2>
+          <span class="wz-note">BCE + Dice — 낮아지면 학습이 되고 있는 것</span>
+        </div>
+        <canvas id="chartLoss" height="210"></canvas>
+      </section>
+    </div>
+
+    <section class="wz-sec">
+      <div class="wz-sech">
+        <h2>기록</h2>
+        <span class="wz-note">train.py 가 그대로 남기는 줄</span>
+      </div>
+      <pre id="log"></pre>
     </section>
-    <section class="card">
-      <div class="card-h"><h2>손실</h2><p>BCE + Dice — 낮아지면 학습이 되고 있는 것입니다.</p></div>
-      <canvas id="chartLoss" height="220"></canvas>
-    </section>
+
+    <div class="callout warn">
+      창을 닫아도 <b>학습은 계속 돕니다.</b> 다시 열면 이 화면으로 돌아옵니다.
+      완전히 멈추려면 아래 「중지」를 누르십시오.
+    </div>
   </div>
 
-  <section class="card console">
-    <div class="card-h"><h2>기록</h2><p>train.py 가 그대로 남기는 줄입니다.</p></div>
-    <pre id="log"></pre>
-  </section>
-</main>
+  <div class="wz-bar">
+    <div class="wz-bar-l">
+      <span class="wz-big num" id="kIou">—</span>
+      <span class="wz-side" id="kIouEp"></span>
+      <span class="wz-cmp" id="runCmp"></span>
+    </div>
+    <ul class="wz-trio">
+      <li><span class="k">Dice</span><span class="v num" id="kDice">—</span></li>
+      <li><span class="k">임계 τ</span><span class="v num" id="kTau">—</span></li>
+      <li><span class="k">에폭당</span><span class="v num" id="kSec">—<small>초</small></span></li>
+    </ul>
+    <div class="wz-bar-r">
+      <span class="wz-tag" id="runState">준비</span>
+      <button id="stopBtn" class="btn btn-danger btn-lg">중지</button>
+    </div>
+  </div>
+</div>
 
-<!-- ══════════ ③ 완료 ══════════ -->
-<main id="done" class="screen hidden">
-  <section class="card result">
-    <div class="done-h">
-      <div class="chk"></div>
-      <div>
-        <h2 id="doneTitle">학습이 끝났습니다</h2>
-        <p id="doneSub">—</p>
+<!-- ══════════ ③ 적용 ══════════ -->
+<div id="done" class="screen hidden">
+  <div class="wz-page">
+
+    <div class="wz-head">
+      <h1 id="doneTitle">학습이 끝났습니다</h1>
+      <p id="doneSub">—</p>
+    </div>
+
+    <section class="wz-sec">
+      <div class="wz-sech">
+        <h2>지금 쓰는 모델과 견주기</h2>
+        <span class="wz-note">시험일 성적 — 학습 중 한 번도 열지 않은 날</span>
       </div>
-    </div>
-    <div class="bignums" id="bigNums"></div>
-    <div class="compare" id="compare"></div>
-    <div class="apply">
-      <button id="applyBtn" class="go">이 모델을 녹조 판정에 적용</button>
-      <p class="note">적용하면 다음 <b>녹조대응</b> 실행부터 이 모델이 판정합니다.
-         되돌리려면 아래 목록에서 이전 모델을 다시 고르면 됩니다.</p>
-      <div class="ok" id="applyMsg"></div>
-    </div>
-  </section>
+      <div id="compare"></div>
+    </section>
 
-  <section class="card">
-    <div class="card-h"><h2>지금까지 만든 모델</h2></div>
-    <div class="runlist" id="runList"></div>
-  </section>
+    <div class="wz-cols">
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>이번 성적</h2></div>
+        <div class="bignums" id="bigNums"></div>
+      </section>
+
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>지금까지 만든 모델</h2></div>
+        <div class="runlist" id="runList"></div>
+      </section>
+    </div>
+
+    <div class="callout">
+      적용은 <b>runs\active.txt 한 줄</b>입니다. 다음 판정부터 이 모델이 씁니다.
+      되돌리려면 위 목록에서 이전 모델을 다시 고르면 됩니다.
+    </div>
+    <div class="callout warn">
+      바꾼 뒤에는 <b>확률 캐시가 폴더 이름으로 갈립니다.</b> 같은 이름에 다른 가중치를
+      넣으면 옛 모델이 캐시해 둔 확률이 조용히 재사용됩니다 — 이름을 새로 주십시오.
+    </div>
+  </div>
+
+  <div class="wz-bar">
+    <div class="wz-bar-l">
+      <span class="wz-big num" id="doneBig">—</span>
+      <span class="wz-side" id="doneSide"></span>
+      <span class="wz-cmp" id="doneCmp"></span>
+    </div>
+    <div class="wz-bar-r">
+      <span class="wz-tag" id="doneTag" hidden></span>
+      <p class="okline" id="applyMsg"></p>
+      <button id="applyBtn" class="btn btn-go btn-lg">판정에 적용 →</button>
+    </div>
+  </div>
+</div>
+
 </main>
 
 <script src="app.js"></script>

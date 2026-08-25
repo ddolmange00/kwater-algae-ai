@@ -349,7 +349,7 @@ def main():
     for d in dates:
         run_one(d, ckpt=a.ckpt, tau=a.tau, tta=a.tta, regate=a.regate,
                 cache=not a.no_cache, out_root=a.out, sfm_dir=a.sfm_dir)
-    print("\n  다음:  python v8/index.py --primary ai   (색인·경보) → python v8/serve.py --primary ai")
+    print("\n  다음:  python v8/index.py --primary ai   (색인·경보) → python v9/serve.py --primary ai")
 
 
 if __name__ == "__main__":

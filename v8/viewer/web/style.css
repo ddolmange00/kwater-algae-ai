@@ -1,109 +1,112 @@
-:root{
-  --ink:#101c26; --ink-2:#41525f; --muted:#7b8b97;
-  --line:#dfe6ec; --bg:#f5f8fa; --panel:#fff; --accent:#0d7ea8;
+/* 진단 뷰어 — 이 화면만의 것.
+ *
+ * 껍데기(유틸줄·브랜드줄·GNB·2단·히어로·3분할)는 키트에서 온다
+ * (v8/webkit/nuri.css). 나중에 녹조누리 탭으로 합칠 때 그 뼈대가 그대로 옮겨간다.
+ * 여기 남는 것은 지도 · 스와이프 손잡이 · 레이어 카드뿐이다.
+ *
+ * 2026-08-24 재설계. 예전에는 왼쪽 세로 패널 하나에 조작이 전부 들어 있었는데,
+ * 녹조누리와 같은 자리에 같은 것을 놓았다 — 지도는 왼쪽 넓게, 오른쪽에 큰 숫자
+ * 하나(표시 화소 중앙값) → 보조지표 셋 → 조작.
+ *
+ * ⚠ app.js 가 뱉는 클래스는 바꾸면 안 된다 — `.date` `.layer` `.row` `.name`
+ *   `.note` `.op` `.busy` `.drag` `.on`. 그중 `.row` 는 키트에도 있어서
+ *   `.layer` 안으로 범위를 좁혀 쓴다.
+ */
+
+/* ── 지도 ────────────────────────────────────────────────────────── */
+.mapbox {
+  position: relative; margin-top: 18px;
+  border: 1px solid var(--line); border-radius: var(--r-box); overflow: hidden;
 }
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{
-  font:14px/1.55 "Pretendard","Malgun Gothic",system-ui,sans-serif;
-  color:var(--ink);background:var(--bg);
-}
-#app{display:flex;height:100vh;overflow:hidden}
-
-/* ── 왼쪽 패널 ───────────────────────────────────────────── */
-#side{
-  width:310px;flex:0 0 310px;background:var(--panel);
-  border-right:1px solid var(--line);
-  display:flex;flex-direction:column;overflow-y:auto;
-}
-#side header{padding:18px 18px 12px;border-bottom:1px solid var(--line)}
-h1{margin:0;font-size:17px;letter-spacing:-.02em}
-.sub{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.5}
-section{padding:14px 18px;border-bottom:1px solid var(--line)}
-h2{margin:0 0 10px;font-size:11px;font-weight:700;color:var(--muted);
-   text-transform:uppercase;letter-spacing:.08em}
-
-.list{display:flex;flex-direction:column;gap:8px}
-
-/* 촬영일 */
-.date{
-  display:flex;align-items:center;gap:9px;padding:9px 11px;cursor:pointer;
-  border:1px solid var(--line);border-radius:8px;background:#fff;
-  font-size:13px;font-variant-numeric:tabular-nums;text-align:left;
-}
-.date:hover{border-color:#b9c6d0}
-.date.on{border-color:var(--accent);background:#eff8fc;color:var(--accent);font-weight:600}
-.date::before{content:"";width:7px;height:7px;border-radius:50%;background:#22c55e;flex:0 0 7px}
-
-/* 배경 전환 */
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{
-  flex:1;padding:7px 0;border:0;border-right:1px solid var(--line);
-  background:#fff;cursor:pointer;font:inherit;font-size:12.5px;color:var(--ink-2);
-}
-.seg button:last-child{border-right:0}
-.seg button.on{background:var(--accent);color:#fff;font-weight:600}
-
-/* 레이어 */
-.layer{border:1px solid var(--line);border-radius:8px;padding:10px 11px;background:#fff}
-.layer .row{display:flex;align-items:center;gap:9px}
-.layer input[type=checkbox]{width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex:0 0 15px}
-.layer .name{font-size:13px;font-weight:600;cursor:pointer;flex:1}
-.layer .note{margin:6px 0 0;font-size:11.5px;color:var(--muted);line-height:1.45}
-.layer .op{display:flex;align-items:center;gap:8px;margin-top:9px}
-.layer .op input{flex:1;accent-color:var(--accent);cursor:pointer}
-.layer .op span{font-size:11px;color:var(--muted);width:32px;text-align:right;
-  font-variant-numeric:tabular-nums}
-.layer.busy{opacity:.55}
-
-#side footer{padding:14px 18px;margin-top:auto}
-#fit{
-  width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;
-  background:#fff;cursor:pointer;font:inherit;font-size:13px;color:var(--ink-2);
-}
-#fit:hover{border-color:#b9c6d0}
-.note{margin:10px 0 0;font-size:11.5px;color:var(--muted);line-height:1.5}
-
-/* ── 지도 ────────────────────────────────────────────────── */
-#map{flex:1;height:100%;background:#dbe3e8}
-.leaflet-container{font:inherit}
-
-@media (max-width:820px){
-  #app{flex-direction:column}
-  #side{width:100%;flex:0 0 auto;max-height:46vh;border-right:0;border-bottom:1px solid var(--line)}
-  #map{flex:1;min-height:54vh}
+#map { height: 620px; background: var(--soft); }
+.leaflet-container { font: inherit; background: var(--soft); }
+#map.busy { cursor: progress; }
+#map.busy::after {
+  content: '올리는 중…'; position: absolute; left: 50%; top: 14px;
+  transform: translateX(-50%); z-index: 900;
+  padding: 6px 14px; border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, .74); color: #fff; font-size: 12.5px; font-weight: 600;
 }
 
-/* 물가 편중 경고 */
-.note.warn{color:#b45309}
-.note.warn b{color:#9a3412}
-#shore{flex:1;accent-color:var(--accent);cursor:pointer}
-#shore-v{font-size:11px;color:var(--muted);width:36px;text-align:right;
-  font-variant-numeric:tabular-nums}
-#shore-sec .op{display:flex;align-items:center;gap:8px}
+/* 배경 칩 — 원본 .map-layer-buttons (활성 표시는 1px 흰 밑줄) */
+/* Leaflet 이 왼쪽 위에 자기 줌 컨트롤을 둔다 — 그 오른쪽으로 비켜 앉는다 */
+.mapchips { position: absolute; left: 52px; top: 10px; z-index: 500; display: flex; gap: 6px; }
+.map-stamp {
+  position: absolute; left: 10px; bottom: 10px; z-index: 500;
+  padding: 5px 9px; border-radius: 3px; background: rgba(0, 0, 0, .72);
+  color: #fff; font: 500 12px/1.3 var(--font-num);
+}
+/* 줌 버튼은 Leaflet 것이 이미 있다 — 두 벌 두지 않는다 */
+.map-tools { display: none; }
 
-/* ── 나눠 보기 — 오른쪽에 드론 RGB ────────────────────────────────
-   구분선은 지도 위에 떠 있는 화면좌표 요소다. 오른쪽 절반을 잘라내는 일은
-   전용 레이어 판(pane)에 clip-path 로 하고, 판이 지도와 함께 움직이므로
-   app.js 가 move/zoom 마다 화면좌표를 판 좌표로 바꿔 다시 계산한다. */
-#map { position: relative; }
-
+/* 스와이프 손잡이 — 왼쪽 판정 / 오른쪽 원본 RGB 의 경계 */
 #swipe {
-  position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
-  background: rgba(255, 255, 255, .92);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35);
-  cursor: ew-resize; z-index: 640; touch-action: none;
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; z-index: 800;
+  background: var(--sky); cursor: col-resize;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .7);
 }
 #swipe i {
-  position: absolute; top: 50%; left: 50%;
-  width: 30px; height: 30px; margin: -15px 0 0 -15px;
-  border-radius: 50%; background: rgba(255, 255, 255, .95);
-  box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--sky); border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
 }
 #swipe i::before, #swipe i::after {
-  content: ''; position: absolute; top: 9px; width: 0; height: 0;
-  border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+  content: ''; position: absolute; top: 50%; width: 0; height: 0;
+  border: 5px solid transparent; margin-top: -5px;
 }
-#swipe i::before { left: 5px; border-right: 7px solid #33424d; }
-#swipe i::after { right: 5px; border-left: 7px solid #33424d; }
-#swipe.drag { background: #fff; }
+#swipe i::before { left: 4px; border-right-color: #fff; }
+#swipe i::after { right: 4px; border-left-color: #fff; }
+#swipe.drag { width: 5px; }
+
+/* ── 촬영일 넘기기 (히어로 줄 오른쪽) ────────────────────────────── */
+.stepbtn {
+  width: 27px; height: 27px; border: 1px solid var(--line); border-radius: var(--r-chip);
+  display: grid; place-items: center; color: var(--ink-2); font-size: 11px;
+}
+.stepbtn:disabled { opacity: .3; cursor: default; }
+#dSel {
+  height: 27px; border: 1px solid var(--line); border-radius: var(--r-chip);
+  background: var(--page); color: var(--ink); font: 600 12.5px var(--font-num); padding: 0 6px;
+}
+
+/* ── 올릴 것 (레이어) ────────────────────────────────────────────── */
+.list { display: grid; gap: 7px; }
+.layer {
+  padding: 11px 13px; border: 1px solid var(--line);
+  border-radius: var(--r-box); background: var(--card);
+}
+.layer.on { border-color: var(--sky); }
+/* ⚠ 키트의 카드형 `.row` 를 덮는다 — 여기서는 체크박스 한 줄이다 */
+.layer .row, .chk {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0; border: 0; background: none; border-radius: 0;
+}
+.layer .row:hover, .chk:hover { border: 0; }
+.layer .name, .chk span {
+  font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer;
+}
+.chk { cursor: pointer; }
+input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--sky); flex: none; }
+
+.op { display: flex; align-items: center; gap: 9px; margin-top: 8px; }
+.op input[type="range"] { flex: 1; }
+.op span {
+  min-width: 40px; text-align: right;
+  font: 600 12px var(--font-num); color: var(--ink-2);
+}
+
+/* app.js 가 뱉는 설명 문단 */
+.note { margin-top: 6px; font-size: 12.5px; line-height: 1.65; color: var(--ink-3); }
+.note.warn { color: var(--warn); font-weight: 600; }
+.note strong, .note b { color: var(--ink-2); }
+.dim { color: var(--ink-3); font-size: .85em; }
+
+/* 숨긴 원본 조작부 — app.js 가 찾아 쓰는 그림자 컨트롤 */
+#base[hidden], #dates[hidden] { display: none !important; }
+
+/* ── 좁은 화면 ───────────────────────────────────────────────────── */
+@media (max-width: 960px) {
+  #map { height: 380px; }
+  .mapbox { margin-top: 12px; }
+}

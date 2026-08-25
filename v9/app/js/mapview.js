@@ -1,0 +1,333 @@
+/* 지도 — 기상청 「날씨지도」 자리.
+ *
+ * 원본 실측:
+ *   .map-layer-buttons a    padding:10px; 500 14px; #fff; rgba(0,0,0,.7); radius:5px
+ *   .map-layer-buttons a.on rgba(0,154,225,1); 700; + span:after 1px 흰 밑줄
+ *   왼쪽 아래 갱신시각, 오른쪽 아래 줌·축척, 지도 위 노란 관측 말풍선
+ *
+ * 바탕지도는 진단 뷰어와 같은 VWorld 를 쓴다(`v8/viewer/web/app.js:tiles`) —
+ * 두 화면이 다른 바탕을 쓰면 같은 자리가 달라 보인다. */
+'use strict';
+
+var map = null, ovLayer = null, rgbLayer = null;
+var gHot = null, gSite = null;
+var baseLayers = {}, labelLayer = null, fitted = false;
+
+/* ── 배경지도 ────────────────────────────────────────────────────────
+ * 배경을 고르는 기준은 예쁨이 아니라 **판정 오버레이가 읽히는가** 다.
+ * 우리 램프가 파랑→청록→연두→주황→빨강인데, 위성사진의 물이 청록색이라
+ * 램프의 낮은 쪽과 색이 섞인다. 그래서 어두운 판·밝은 판을 같이 둔다.
+ * 2026-08-24 에 대청호 회남수역 실측 비교 — 근거는 v9/docs/UI.md.
+ *
+ * ⚠ maxNative 를 꼭 준다. Esri 는 이 지역 z19 부터 "Map data not yet available"
+ *   **회색 단색 타일**을 200 으로 돌려준다(평균 RGB 205·표준편차 5). maxNative 를
+ *   안 걸면 확대했을 때 지도가 통째로 회색이 된다 — Leaflet 이 z18 을 늘리게 둔다.
+ */
+var VW = 'https://xdworld.vworld.kr/2d/{L}/service/{z}/{x}/{y}.{E}';
+function vw(layer, ext) { return VW.replace('{L}', layer).replace('{E}', ext); }
+
+var BASES = [
+  { id: 'sat',   name: '위성',      url: vw('Satellite', 'jpeg'), maxNative: 19,
+    cite: '국토교통부 VWorld' },
+  { id: 'sathy', name: '위성+지명', url: vw('Satellite', 'jpeg'), maxNative: 19,
+    labels: vw('Hybrid', 'png'), cite: '국토교통부 VWorld',
+    note: '위성에 도로·지명만 얹은 것' },
+  { id: 'base',  name: '일반',      url: vw('Base', 'png'), maxNative: 19,
+    cite: '국토교통부 VWorld' },
+  { id: 'night', name: '야간',      url: vw('midnight', 'png'), maxNative: 19,
+    cite: '국토교통부 VWorld',
+    note: '어두운 배경 — 판정이 가장 또렷하다' },
+  { id: 'esri',  name: 'Esri 대조', url: 'https://server.arcgisonline.com/ArcGIS/rest/'
+      + 'services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNative: 18,
+    cite: 'Esri, Maxar, Earthstar Geographics',
+    note: '촬영 시기가 달라 물 경계가 우리 판정과 어긋난다' },
+  { id: 'none',  name: '없음',      url: null, cite: null,
+    note: '판정만 본다' },
+];
+function baseSpec(id) {
+  return BASES.filter(function (b) { return b.id === (id || S.base); })[0] || BASES[0];
+}
+function tiles(spec) {
+  return L.tileLayer(spec.url, { maxZoom: 21, maxNativeZoom: spec.maxNative || 19 });
+}
+
+function initMap() {
+  /* zoomSnap 0.25 — 촬영 구역은 좁고 길어서 정수 줌으로 맞추면 한 단계를 통째로
+   * 손해 본다(20220812 는 14.87 이 맞는데 14 로 내려가 화면의 1/3 만 쓴다).
+   * 0 으로 두면 타일이 늘 흐려지므로 1/4 단계로 끊는다. */
+  map = L.map('map', {
+    zoomControl: false, attributionControl: false,
+    zoomSnap: 0.25, zoomDelta: 0.5,
+  }).setView([36.436, 127.579], 14);
+  /* 겹치는 순서를 못 박는다 — 바탕 < 드론 RGB < 지명 < 판정 < 말풍선.
+   * 지명을 판정 **아래**에 두는 것은 의도다. 위에 두면 글자가 녹조 덩어리를
+   * 가리는데, 판정은 반투명이라 아래에 둬도 지명이 비쳐 읽힌다. */
+  map.createPane('rgbPane').style.zIndex = 350;
+  map.createPane('labelPane').style.zIndex = 400;
+  map.createPane('gradePane').style.zIndex = 450;
+  map.getPane('labelPane').style.pointerEvents = 'none';
+  gHot = L.layerGroup().addTo(map);
+  gSite = L.layerGroup().addTo(map);
+
+  on($('zin'), 'click', function () { map.zoomIn(); });
+  on($('zout'), 'click', function () { map.zoomOut(); });
+  on($('fit-btn'), 'click', fitBounds);
+  on($('q-btn'), 'click', doSearch);
+  on($('q'), 'keydown', function (e) { if (e.key === 'Enter') doSearch(); });
+}
+
+function boundsLL() {
+  var b = S.st && S.st.bounds;              /* [서, 남, 동, 북] */
+  return b && b.length === 4 ? [[b[1], b[0]], [b[3], b[2]]] : null;
+}
+function fitBounds() {
+  var b = boundsLL();
+  if (b) map.fitBounds(b, { padding: [12, 12] });
+}
+
+/* ── 칩 ──────────────────────────────────────────────────────────── */
+function chip(label, isOn, onClick, disabledWhy, small) {
+  var b = el('button', 'chip' + (isOn ? ' on' : '') + (small ? ' sm' : ''));
+  b.innerHTML = '<span>' + esc(label) + '</span>';
+  if (disabledWhy) { b.disabled = true; b.title = disabledWhy; }
+  else on(b, 'click', onClick);
+  return b;
+}
+
+function renderChips() {
+  var row1 = clear($('chips-method')), row2 = clear($('chips-layer'));
+
+  S.cfg.methods.forEach(function (m) {
+    var why = S.st.methods[m.id] ? null
+            : (skipReason(m.id) || '이 굽기에는 이 판정이 없습니다');
+    row1.appendChild(chip(m.short, S.method === m.id && !S.noneOn, function () {
+      S.method = m.id; S.noneOn = false; render();
+    }, why));
+  });
+  row1.appendChild(chip('판정 없음', !!S.noneOn, function () {
+    S.noneOn = !S.noneOn; render();
+  }));
+
+  var png = (blk() || {}).png || {};
+  row2.appendChild(chip('물가 ' + S.cfg.shore_m + 'm 제외', S.shore === '10', function () {
+    S.shore = S.shore === '10' ? '0' : '10'; render();
+  }, png['10'] ? null : '이 촬영일에는 깎은 그림이 없습니다', true));
+
+  row2.appendChild(chip('드론 원본', S.rgb, function () {
+    S.rgb = !S.rgb; render();
+  }, S.st.rgb_png ? null : '이 촬영일에는 원본 RGB 가 없습니다', true));
+
+  row2.appendChild(chip('핫스팟', S.spots, function () { S.spots = !S.spots; render(); }, null, true));
+  row2.appendChild(chip('감시지점', S.sites, function () { S.sites = !S.sites; render(); }, null, true));
+  row2.appendChild(baseChip());
+}
+
+/* 배경 고르기 — 다섯을 칩으로 늘어놓으면 지도를 가린다. 칩 하나에 목록을 단다.
+   (기상청도 레이어가 많은 화면은 칩 대신 패널로 뺀다) */
+function baseChip() {
+  var spec = baseSpec();
+  var wrap = el('span');
+  wrap.style.position = 'relative';
+
+  var b = el('button', 'chip sm');
+  b.innerHTML = '<span>' + esc(spec.name) + ' ▾</span>';
+  wrap.appendChild(b);
+
+  var pop = el('div', 'basepick');
+  pop.hidden = true;
+  BASES.forEach(function (o) {
+    var it = el('button', 'basepick-i' + (o.id === spec.id ? ' on' : ''));
+    it.innerHTML = '<b>' + esc(o.name) + '</b>'
+      + (o.note ? '<i>' + esc(o.note) + '</i>' : '');
+    on(it, 'click', function (e) {
+      e.stopPropagation();
+      S.base = o.id;
+      render();
+    });
+    pop.appendChild(it);
+  });
+  wrap.appendChild(pop);
+
+  on(b, 'click', function (e) {
+    e.stopPropagation();
+    var was = !pop.hidden;
+    document.querySelectorAll('.basepick').forEach(function (p) { p.hidden = true; });
+    pop.hidden = was;
+  });
+  return wrap;
+}
+
+/* ── 그림 ────────────────────────────────────────────────────────── */
+function drawBase() {
+  var spec = baseSpec();
+  /* 레이어는 **처음 고를 때 만든다** — 다섯을 미리 만들면 안 보는 배경까지 타일을 받는다 */
+  BASES.forEach(function (b) {
+    var on_ = (b.id === spec.id) && !!b.url;
+    if (on_ && !baseLayers[b.id]) baseLayers[b.id] = tiles(b);
+    var L_ = baseLayers[b.id];
+    if (!L_) return;
+    if (on_) { if (!map.hasLayer(L_)) L_.addTo(map); }
+    else if (map.hasLayer(L_)) map.removeLayer(L_);
+  });
+
+  /* 지명 오버레이 (위성+지명) */
+  if (labelLayer) { map.removeLayer(labelLayer); labelLayer = null; }
+  if (spec.labels) {
+    labelLayer = L.tileLayer(spec.labels, {
+      maxZoom: 21, maxNativeZoom: spec.maxNative || 19, pane: 'labelPane',
+    }).addTo(map);
+  }
+}
+
+function drawRGB() {
+  if (rgbLayer) { map.removeLayer(rgbLayer); rgbLayer = null; }
+  if (!S.rgb || !S.st.rgb_png) return Promise.resolve();
+  var b = S.st.rgb_bounds || S.st.bounds;
+  return fetch('api/overlay?kind=rgb&date=' + S.date).then(function (r) {
+    if (!r.ok) return;
+    var hb = r.headers.get('X-Bounds');
+    if (hb) { try { b = JSON.parse(hb); } catch (e) { /* 헤더가 없으면 색인 값 */ } }
+    return r.blob().then(function (blob) {
+      rgbLayer = L.imageOverlay(URL.createObjectURL(blob),
+        [[b[1], b[0]], [b[3], b[2]]], { pane: 'rgbPane' }).addTo(map);
+    });
+  }).catch(function () { /* 그림이 없으면 조용히 넘어간다 */ });
+}
+
+function drawOverlay() {
+  if (ovLayer) { map.removeLayer(ovLayer); ovLayer = null; }
+  var b = blk(), png = (b || {}).png || {};
+  if (S.noneOn || !b || !png[S.shore]) { renderMapNote(); return Promise.resolve(false); }
+
+  return fetch('api/overlay?date=' + S.date + '&method=' + S.method + '&shore=' + S.shore)
+    .then(function (r) {
+      if (!r.ok) return false;
+      var bb = JSON.parse(r.headers.get('X-Bounds') || 'null') || S.st.bounds;
+      return r.blob().then(function (blob) {
+        ovLayer = L.imageOverlay(URL.createObjectURL(blob),
+          [[bb[1], bb[0]], [bb[3], bb[2]]],
+          { opacity: S.opacity, pane: 'gradePane' }).addTo(map);
+        return true;
+      });
+    }).catch(function () { return false; });
+}
+
+/* 관측 말풍선 — 원본의 노란 지점 라벨 (서수도 4.3㎧) */
+function bubble(cls, top, bottom) {
+  return L.divIcon({
+    className: 'leaflet-div-icon plain',
+    iconSize: null, iconAnchor: [34, 34],
+    html: '<div class="bubble ' + cls + '"><b>' + esc(top) + '</b><i>' + esc(bottom) + '</i></div>',
+  });
+}
+
+function drawMarkers() {
+  gHot.clearLayers(); gSite.clearLayers();
+  var b = blk(), sc = scaleOf();
+  if (!b) return;
+
+  if (S.spots) {
+    (b.hotspots || []).forEach(function (h) {
+      var c = gradeHex(h.grade, sc, S.cfg.ramp);
+      L.circle([h.lat, h.lon], {
+        radius: Math.max(h.radius_m || 30, 25), color: c, weight: 2,
+        fillColor: c, fillOpacity: 0.28,
+      }).addTo(gHot);
+      L.marker([h.lat, h.lon], {
+        icon: bubble(h.grade >= S.cfg.severe ? 'severe' : '',
+                     h.id + ' ' + ha(h.ha) + 'ha',
+                     fixVal(h.value && h.value.p50, sc)),
+      }).addTo(gHot).on('click', function () { openHotspot(h); });
+    });
+  }
+  if (S.sites) {
+    (b.sites || []).forEach(function (s) {
+      L.circleMarker([s.lat, s.lon], {
+        radius: 5, color: '#1e6fd9', weight: 2, fillColor: '#fff', fillOpacity: 1,
+      }).addTo(gSite);
+      L.marker([s.lat, s.lon], {
+        icon: bubble('site', s.name, S.cfg.grade_names[s.grade || 0]),
+      }).addTo(gSite);
+    });
+  }
+}
+
+function renderMapNote() {
+  var n = $('map-note'), b = blk();
+  var msgs = [];
+  if (S.noneOn) msgs.push('판정 레이어를 껐습니다.');
+  else if (b && !((b.png || {})[S.shore])) {
+    msgs.push(isDemo()
+      ? '표본에는 판정 래스터가 없습니다. 지도에는 핫스팟과 감시지점만 그립니다 — '
+        + '없는 그림을 지어내면 「여기는 녹조가 없다」로 읽히기 때문입니다.'
+      : '이 촬영일·설정에는 구워 둔 판정 그림이 없습니다.');
+  }
+  n.innerHTML = msgs.join(' ');
+  n.hidden = !msgs.length;
+}
+
+function renderStamp() {
+  var st = S.st, f = st.flight, cite = baseSpec().cite;
+  $('map-stamp').innerHTML = esc(ymd(st.date) + '(' + weekday(st.date) + ')'
+      + (f && f.start ? ' ' + hm(f.start) : '') + ' 촬영')
+    /* 배경 출처 표기는 VWorld·Esri 모두 이용조건이다 — 지우지 말 것 */
+    + (cite ? '<i class="cite">배경 © ' + esc(cite) + '</i>' : '');
+}
+
+/* 범례 컬러바 — 연속 램프 + 기준선 눈금 (화면은 연속, 대응은 기준선) */
+function renderLegend() {
+  var box = $('legend'), sc = scaleOf(), b = blk();
+  if (!sc || !b || S.noneOn) { box.hidden = true; return; }
+  box.hidden = false;
+  var stops = S.cfg.ramp.map(function (r) {
+    return r[1] + ' ' + (r[0] * 100).toFixed(0) + '%';
+  }).join(', ');
+  var ticks = sc.ticks.map(function (t) {
+    return '<i class="tick" style="left:' + (t.t * 100).toFixed(2) + '%"><span>'
+      + esc(t.name) + (t.act ? '·대응' : '') + '</span></i>';
+  }).join('');
+  box.innerHTML =
+    '<span>' + esc(sc.range[0]) + '</span>'
+    + '<span class="bar" style="background:linear-gradient(90deg,' + stops + ')">'
+    + ticks + '</span>'
+    + '<span>' + esc(sc.range[1]) + '</span>'
+    + '<span style="margin-left:6px;white-space:nowrap">' + esc(methodSpec().short)
+    + (sc.method === 'chla' ? ' µg/L' : '') + ' · 고정 눈금</span>';
+  box.style.paddingBottom = '26px';
+}
+
+function focusHotspot(h) {
+  map.setView([h.lat, h.lon], Math.max(map.getZoom(), 16));
+}
+
+function doSearch() {
+  var q = ($('q').value || '').trim();
+  if (!q) return;
+  var b = blk(); if (!b) return;
+  var all = (b.hotspots || []).map(function (h) { return { n: h.id, lat: h.lat, lon: h.lon }; })
+    .concat((b.sites || []).map(function (s) { return { n: s.name, lat: s.lat, lon: s.lon }; }));
+  var hit = all.filter(function (x) { return x.n.indexOf(q) >= 0; })[0];
+  if (hit) map.setView([hit.lat, hit.lon], 16);
+  else $('q').setAttribute('placeholder', '「' + q + '」 을(를) 못 찾았습니다');
+}
+
+function renderMap() {
+  if (!map) initMap();
+  renderChips();
+  drawBase();
+  if (!fitted) {                     /* 오버레이보다 먼저 — bounds 는 색인에 이미 있다 */
+    map.invalidateSize();
+    fitBounds();
+    fitted = true;
+  }
+  drawMarkers();
+  renderStamp();
+  renderLegend();
+  drawRGB();
+  drawOverlay().then(renderMapNote);
+}
+
+/* 바깥을 누르면 배경 목록을 닫는다 (품질 도움말과 같은 태도) */
+document.addEventListener('click', function () {
+  document.querySelectorAll('.basepick').forEach(function (p) { p.hidden = true; });
+});

@@ -84,10 +84,14 @@ RGB_VIEW = os.environ.get("ALGAE_RGB_VIEW", "avg")
 
 
 # ── 판정 모델 (detect/) ─────────────────────────────────────────────
-# 1차 학습모델 두 종 중 unet2 를 기본으로 둔다 (재검수 12일로 학습 · runs/*/best.json).
-#   unet2     IoU 0.879 · dice 0.936 · τ 0.30      ← 기본
-#   attunet2  IoU 0.855 · dice 0.922 · τ 0.10
+# 1차 학습모델. 재검수 12일(2,673 장)로 학습했고 수치는 runs/<이름>/best.json 에 있다.
+#   unet2     IoU 0.879 · dice 0.936 · τ 0.30      ← 기본 · **지금 들어 있는 것**
+#   attunet2  IoU 0.855 · dice 0.922 · τ 0.10        (아직 이 PC 에 없다)
 # τ 는 체크포인트에 박혀 있다 (학습 때 검증셋에서 고른 값). --tau 로 덮어쓸 수 있다.
+#
+# 2026-08-24 에 `runs/unet` (IoU 0.865 · τ 0.35) 을 걷어내고 unet2 를 넣었다. 폴더 이름을
+# 바꿔 끼운 것은 의도다 — 확률 캐시 태그가 `<폴더이름>_t<타일>` 이라(detect/infer.py:tag)
+# 같은 이름에 다른 가중치를 넣으면 **옛 모델이 캐시해 둔 확률이 조용히 재사용된다.**
 def _active_ckpt():
     """학습 앱이 「판정에 적용」을 누르면 `runs/active.txt` 에 경로 한 줄을 남긴다.
 
@@ -117,11 +121,15 @@ CKPT = _active_ckpt()
 # 예전에는 이 갈래가 폴더 둘이었다 (v4 = 규칙식 :8012 · v6 = AI :8013). 코드는 이미
 # 한 벌이었고 다른 것은 손잡이 둘뿐이라, v7 은 손잡이만 남기고 폴더를 합쳤다.
 #
-#   python v8/serve.py                 규칙식 · :8012 · data/ndci
-#   python v8/serve.py --primary ai    AI    · :8013 · data/ai
+#   python v9/serve.py                 규칙식 · :8014 · data/ndci
+#   python v9/serve.py --primary ai    AI    · :8015 · data/ai
 #
 # 산출·현장상태를 판정별로 나눠 두는 것은 의도다 — 경보·출동 지시가 서로 다른 판정을
 # 따르므로 섞이면 상황실이 어느 쪽을 따르는지 알 수 없다.
+#
+# ⚠ 화면은 2026-08-25 에 v9(녹조누리) 한 벌이 됐다. 여기 남은 것은 **자료 경로**뿐이고,
+#   v9 가 이 상수들과 grade·methods·alert·ops 를 그대로 import 한다. 옛 화면
+#   (v8/serve.py · service/app · service/api)은 archive/v8-service-screen/ 으로 물러났다.
 PRIMARY = os.environ.get("ALGAE_PRIMARY", "ndci")
 
 DATA = os.environ.get("ALGAE_OPS_DATA", os.path.join(HERE, "data", PRIMARY))
@@ -129,10 +137,9 @@ INDEX_DIR = os.path.join(DATA, "index")       # service/index/build.py 산출
 ALERT_DIR = os.path.join(DATA, "alerts")      # service/alert/rules.py 산출
 OPS_DIR = os.path.join(DATA, "ops")           # 인력·장비·티켓 (사람이 바꾼다)
 CONFIG_DIR = os.path.join(DATA, "config")     # 감시지점 등 현장 자료
-APP_DIR = os.path.join(HERE, "service", "app")
 
-_DEFAULT_PORT = {"ndci": "8012", "ai": "8013"}
-PORT = int(os.environ.get("ALGAE_OPS_PORT", _DEFAULT_PORT.get(PRIMARY, "8012")))
+# 화면 폴더·포트는 **v9 가 자기 것을 갖는다** (v9/paths.py:APP_DIR · PORT).
+# 여기 있던 APP_DIR·PORT 는 옛 화면 것이라 같이 물러났다.
 
 WEB_DIR = os.path.join(HERE, "viewer", "web")          # 진단 뷰어
 VIEW_PORT = int(os.environ.get("ALGAE_VIEW_PORT", "8011"))

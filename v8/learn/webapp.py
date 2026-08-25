@@ -45,6 +45,12 @@ except Exception:
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+
+PRE_STRIDE = int(os.environ.get("ALGAE_PRE_STRIDE", "4"))
+"""전처리 기본 stride — 물러난 전처리.bat 과 같은 값이다(archive/bat/).
+두 길이 다른 학습셋을 만들면 안 되므로 옮길 때 값을 그대로 가져왔다."""
+# 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
+KIT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webkit")
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
 # 데이터셋 공통 NDCI 임계값. _meta.json 에 값이 없을 때만 쓰는 최후 기본값이며,
@@ -205,8 +211,13 @@ def job_status(date):
         return dict(j) if j else {"state": "idle"}
 
 
-def start_job(date):
-    """전처리를 백그라운드 스레드로 시작. 이미 돌고 있으면 그대로 둔다."""
+def start_job(date, stride=PRE_STRIDE):
+    """전처리를 백그라운드 스레드로 시작. 이미 돌고 있으면 그대로 둔다.
+
+    `stride` 는 **N 장마다 한 장**이다. 프레임 중첩이 70~80% 라 1 로 두면 사실상
+    같은 그림이 서너 장씩 학습셋에 들어간다 (`preprocess.py:184` 도 3~4 를 권한다).
+    예전에는 앱이 1 로 못 박고 있었고, 고르려면 전처리.bat 을 따로 써야 했다.
+    """
     with _job_lock:
         j = _jobs.get(date)
         if j and j.get("state") == "running":
@@ -228,7 +239,7 @@ def start_job(date):
             sys.path.insert(0, HERE)
             # 지연 임포트 — 라벨링만 하는 팀원은 cv2/tifffile/PIL 없이도 앱이 뜬다.
             import preprocess as pp
-            pp.build_one(date, RAW, ROOT, 1, 0, progress=prog)
+            pp.build_one(date, RAW, ROOT, stride, 0, progress=prog)
             with _job_lock:
                 j = _jobs[date]
                 if j.get("stage") == "error":
@@ -587,13 +598,16 @@ class H(BaseHTTPRequestHandler):
                 return self._file("index.html")
             if re.fullmatch(r"/(app\.js|style\.css|gl\.js)", p):
                 return self._file(p[1:])
+            if re.fullmatch(r"/_kit/[a-z0-9_.-]+\.css", p):   # 공용 키트 (v8/webkit)
+                return self._file(p[1:])
             if p == "/api/dates":
                 return self._json(date_dirs())
             if p == "/api/raw":
                 return self._json(raw_dates())
             if p == "/api/config":
                 return self._json({"raw": RAW, "root": ROOT, "roots": ROOTS,
-                                   "raw_exists": os.path.isdir(RAW)})
+                                   "raw_exists": os.path.isdir(RAW),
+                                   "stride": PRE_STRIDE})
             if p == "/api/suspects":
                 return self._json(suspects_list())
             if p == "/api/models":
@@ -656,7 +670,15 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         mp = re.fullmatch(r"/api/preprocess/(\d+)", path)
         if mp:
-            return self._json(start_job(mp.group(1)))
+            try:
+                o = json.loads(self._read_body() or b"{}")
+            except Exception:
+                o = {}
+            try:
+                st = max(1, min(12, int(o.get("stride", PRE_STRIDE))))
+            except (TypeError, ValueError):
+                st = PRE_STRIDE
+            return self._json(start_job(mp.group(1), st))
 
         ma = re.fullmatch(r"/api/ai/(\d+)", path)     # AI 사전 라벨 시작
         if ma:
@@ -707,6 +729,13 @@ class H(BaseHTTPRequestHandler):
             return self._send(500, str(ex).encode(), "text/plain")
 
     def _file(self, name):
+        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다)
+        if name.startswith("_kit/"):
+            k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
+            if not k.startswith(os.path.normpath(KIT_DIR) + os.sep) or not os.path.isfile(k):
+                return self._send(404, b"not found", "text/plain")
+            with open(k, "rb") as f:
+                return self._send(200, f.read(), "text/css; charset=utf-8")
         path = os.path.join(WEB, name)
         if not os.path.exists(path):
             return self._send(404, b"not found", "text/plain")

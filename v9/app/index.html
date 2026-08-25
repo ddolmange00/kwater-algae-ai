@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0b1f65">
+<title>대청호 녹조누리</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+<a class="skip" href="#content">본문 바로가기</a>
+
+<!-- ══ A. 상단 유틸 — 원본 [날씨·전국·폭염·태풍] + [전국특보 발효중] ══════ -->
+<div class="util">
+  <div class="container">
+    <div class="util-tabs" id="scope-tabs" role="tablist"></div>
+    <span class="util-spacer"></span>
+    <button class="alert-badge quiet" id="alert-badge"><i></i><span>경보 없음</span></button>
+  </div>
+</div>
+
+<!-- ══ 브랜드 줄 ══════════════════════════════════════════════════════ -->
+<div class="brand">
+  <div class="container">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
+      </svg>
+    </div>
+    <div>
+      <h1 class="brand-t">대청호 녹조누리</h1>
+      <p class="brand-s">드론 다중분광 녹조 대응 시스템</p>
+    </div>
+    <div class="brand-org">
+      <b>서울시립대학교 · 한국수자원공사</b>
+      회남수역 드론 다중분광 모니터링
+    </div>
+    <button class="theme-btn" id="theme-btn" title="밝게/어둡게" aria-label="밝게/어둡게">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+        <circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2
+          M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- ══ B. GNB ═════════════════════════════════════════════════════════ -->
+<nav class="gnb"><div class="container" id="gnb" role="tablist"></div></nav>
+
+<main id="content">
+  <div class="container">
+
+    <div id="boot" class="loading">불러오는 중…</div>
+
+    <!-- ══ 현황 ══════════════════════════════════════════════════════ -->
+    <div class="tabpane" id="pane-now" hidden>
+
+      <div class="top2">
+        <!-- 왼쪽: 검색 + 지도 -->
+        <div class="col-map">
+          <div class="searchbar">
+            <input id="q" type="text" placeholder="핫스팟·감시지점 이름으로 찾기" aria-label="지점 검색">
+            <button id="q-btn">검색</button>
+            <button class="ghost" id="fit-btn">범위 맞추기</button>
+          </div>
+          <div class="mapbox">
+            <div id="map"></div>
+            <div class="chips">
+              <div class="chiprow" id="chips-method"></div>
+              <div class="chiprow" id="chips-layer"></div>
+            </div>
+            <div class="map-note" id="map-note" hidden></div>
+            <div class="map-stamp" id="map-stamp">—</div>
+            <div class="map-tools">
+              <button id="zin"  title="확대" aria-label="확대">＋</button>
+              <button id="zout" title="축소" aria-label="축소">－</button>
+            </div>
+          </div>
+          <div class="legend" id="legend" hidden></div>
+
+          <section class="sec" style="margin-top:20px">
+            <div class="sec-head">
+              <h2>대응 대상</h2>
+              <span class="sub">넓은 것부터 · 누르면 지시를 냅니다</span>
+              <div class="right"><span class="sub" id="hot-count"></span></div>
+            </div>
+            <div id="hot-list"></div>
+          </section>
+        </div>
+
+        <!-- 오른쪽: 지점 · 히어로 · 품질 · 감시지점 -->
+        <div class="col-info">
+          <div class="place">
+            <span class="pin" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
+              </svg>
+            </span>
+            <h2 id="place-name">—</h2>
+            <span class="kind" id="place-kind" hidden>표본</span>
+            <div class="datenav">
+              <button id="d-prev" title="이전 비행" aria-label="이전 비행">◀</button>
+              <select id="d-sel" aria-label="촬영일 고르기"></select>
+              <button id="d-next" title="다음 비행" aria-label="다음 비행">▶</button>
+            </div>
+          </div>
+          <p class="updated" id="updated">—</p>
+
+          <div class="hero">
+            <div class="hero-main">
+              <span class="hero-val num" id="hero-val">—<small>ha</small></span>
+              <span class="hero-side" id="hero-side"></span>
+            </div>
+            <p class="hero-cmp" id="hero-cmp"></p>
+            <div><span class="hero-grade" id="hero-grade" hidden></span></div>
+          </div>
+
+          <ul class="trio" id="trio"></ul>
+          <div class="flightline" id="flightline"></div>
+
+          <section class="quality">
+            <h3 class="q-head">판정 신뢰도</h3>
+            <div class="q-row" id="q-row"></div>
+            <p class="q-src" id="q-src"></p>
+          </section>
+
+          <section class="sec" style="margin-top:18px">
+            <div class="sec-head">
+              <h2>가까운 감시지점</h2>
+              <div class="right">
+                <div class="tbl-seg" id="site-seg">
+                  <button data-v="now" class="on">실황</button>
+                  <button data-v="max">최대</button>
+                </div>
+              </div>
+            </div>
+            <div id="site-tbl"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ══ H. 비행 이력 (원본 「일별 예보」 자리) ═══════════════════ -->
+      <section class="sec">
+        <div class="sec-head">
+          <h2>비행 이력</h2>
+          <span class="sub">왼쪽이 과거 · 오른쪽 끝이 최신</span>
+          <div class="right"><span class="sub" id="hist-count"></span></div>
+        </div>
+        <div class="gridwrap"><div class="fgrid" id="hist"></div></div>
+        <p class="tbl-note">기상청 「일별 예보」 자리입니다. <b>우리는 예보를 하지 않습니다</b> —
+          드론이 뜬 날의 기록이고, 시간축이 미래가 아니라 과거로 갑니다.</p>
+      </section>
+
+      <!-- ══ I. 면적 추이 (원본 「시간별 예보」 자리) ═════════════════ -->
+      <section class="sec">
+        <div class="sec-head">
+          <h2>면적 추이</h2>
+          <div class="right">
+            <div class="tbl-seg" id="trend-seg">
+              <button data-v="act" class="on">대응 대상</button>
+              <button data-v="severe">심각</button>
+              <button data-v="both">둘 다</button>
+            </div>
+            <div class="viewbtns" id="trend-view">
+              <button data-v="both" class="on" title="차트+표">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 4h18M3 10l5-4 4 4 6-5"/><path d="M3 15h18M3 20h18"/></svg></button>
+              <button data-v="chart" title="차트만">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 19V5M3 19h18"/><path d="M6 15l4-5 4 4 5-8"/></svg></button>
+              <button data-v="table" title="표만">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div id="trend-chart"></div>
+        <div class="gridwrap" id="trend-grid-wrap"><div class="fgrid" id="trend-grid"></div></div>
+      </section>
+    </div>
+
+    <!-- ══ 경보 ══════════════════════════════════════════════════════ -->
+    <div class="tabpane" id="pane-alert" hidden>
+      <section class="sec"><div class="sec-head"><h2>발령된 사건</h2>
+        <div class="right"><span class="sub" id="alert-when"></span></div></div>
+        <div id="alert-list"></div></section>
+      <section class="sec"><div class="sec-head"><h2>판정을 믿기 전에 볼 것</h2></div>
+        <div id="alert-caveat"></div></section>
+    </div>
+
+    <!-- ══ 대응 ══════════════════════════════════════════════════════ -->
+    <div class="tabpane" id="pane-ops" hidden>
+      <section class="sec"><div class="sec-head"><h2>출동 지시</h2>
+        <div class="right"><div class="tbl-seg" id="ops-seg">
+          <button data-v="ticket" class="on">지시</button>
+          <button data-v="crew">인력</button>
+          <button data-v="asset">장비</button>
+        </div></div></div>
+        <div id="ops-body"></div></section>
+
+      <!-- ══ 스컴 후처리 ═══════════════════════════════════════════
+           판정 산출물을 고치는 유일한 곳. 예전에는 녹조스컴.bat 으로만 돌릴 수
+           있었는데, 「이 날은 흰 스컴이 빠졌네」를 알아차리는 곳이 이 화면이라
+           여기서 바로 돌릴 수 있어야 한다. -->
+      <section class="sec">
+        <div class="sec-head">
+          <h2>놓친 스컴 되찾기</h2>
+          <span class="sub">판정이 비워 둔 흰 구멍만 채웁니다</span>
+          <div class="right"><span class="sub" id="scum-state"></span></div>
+        </div>
+        <div class="callout">
+          가장 두꺼운 흰 스컴은 <b>NIR 이 튀어 물마스크가 육지로 밀어냅니다.</b>
+          밀려나면 판정은 볼 기회조차 없습니다. 지수도 AI 도 <b>체계적으로</b> 빠뜨리는
+          자리라, 값이 아니라 <b>가시광 흰색과 위치</b>(호수 ∩ 도로 아님)로 찾아 채웁니다.
+        </div>
+        <div id="scum-list"></div>
+        <pre id="scum-log" hidden></pre>
+      </section>
+    </div>
+
+    <!-- ══ 정보 ══════════════════════════════════════════════════════ -->
+    <div class="tabpane" id="pane-info" hidden>
+      <div class="prose" id="info-body"></div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    <div class="foot-links">
+      <a href="https://water.nier.go.kr/" target="_blank" rel="noopener">물환경정보시스템</a>
+      <a href="https://www.kwater.or.kr/" target="_blank" rel="noopener">한국수자원공사</a>
+      <a href="https://www.uos.ac.kr/" target="_blank" rel="noopener">서울시립대학교</a>
+      <a href="https://www.me.go.kr/" target="_blank" rel="noopener">환경부</a>
+      <a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>
+    </div>
+    <p class="foot-info">
+      <b>대청호 녹조누리</b> — 드론 5밴드 다중분광 영상에서 픽셀별 녹조를 판별해 좌표 붙은 분포도로 냅니다.<br>
+      이 화면은 <b>법정 조류경보를 발령하지 않습니다.</b> 조류경보(관심·경계·조류대발생)는 채수 지점의
+      남조류 세포수 2회 연속 기준이고, 드론이 주는 것은 지점 농도가 아니라 면적·분포입니다.<br>
+      <span id="foot-src"></span>
+    </p>
+  </div>
+</footer>
+
+<div id="modal" hidden>
+  <div class="mask" id="modal-mask"></div>
+  <div class="sheet" id="modal-card" role="dialog" aria-modal="true"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/util.js"></script>
+<script src="js/state.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/quality.js"></script>
+<script src="js/mapview.js"></script>
+<script src="js/history.js"></script>
+<script src="js/trend.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -60,7 +60,69 @@ async function boot() {
   ]);
   S.susp = sus.items || [];
 
-  /* ① 전처리 끝난 촬영일 — 누르면 바로 라벨링 */
+  /* 슬라이더 배선 — boot 이 화면을 다시 그릴 때마다 한 번만 붙는다 */
+  const _sl = $('#sStride');
+  if (_sl && !_sl.dataset.wired) {
+    _sl.dataset.wired = '1';
+    _sl.oninput = () => setStride(_sl.value);
+  }
+
+  /* 전처리 간격 — 프레임 중첩이 70~80% 라 1 로 두면 같은 그림이 서너 장씩 들어간다.
+   예전에는 앱이 1 로 못 박혀 있어서 고르려면 전처리.bat 을 따로 써야 했다
+   (그 실행기는 2026-08-25 에 archive/bat/ 으로 물러났다). */
+function setStride(v) {
+  S.stride = Math.max(1, Math.min(8, +v || 4));
+  const sl = $('#sStride'); if (sl) sl.value = S.stride;
+  const b = $('#strideV'); if (b) b.textContent = S.stride;
+  const n = $('#strideNote');
+  if (n) n.innerHTML = S.stride === 1
+    ? '<b>전부</b> 씁니다 — 겹친 프레임이 그대로 들어갑니다'
+    : `<b>${S.stride}장마다 1장</b> — 원본 200장이면 약 ${Math.round(200 / S.stride)}캡처`;
+}
+
+/* 히어로 — 녹조누리의 「33.5℃ 체감(33.6℃)」 자리.
+   그 자리에 무엇을 놓느냐가 화면의 첫 결정이다. 라벨링에서 사람이 먼저 알아야 할
+   하나는 **얼마나 칠했나** 다 — 학습을 돌릴지 더 칠할지가 그 숫자에서 갈린다. */
+function fillHero(dates, raws) {
+  const big = $('#heroBig'); if (!big) return;
+  const done = dates.reduce((s, d) => s + (d.done || 0), 0);
+  const cap  = dates.reduce((s, d) => s + (d.captures || 0), 0);
+  const ai   = dates.reduce((s, d) => s + (d.ai || 0), 0);
+  const left = cap - done;
+  const frac = cap ? done / cap : 0;
+
+  big.innerHTML = `${done}<small>장</small>`;
+  $('#heroSide').innerHTML = cap ? `전체(<b>${cap}</b>)` : '';
+
+  const cmp = $('#heroCmp');
+  cmp.innerHTML = !cap
+    ? '<span class="dim">전처리된 촬영일이 없습니다</span>'
+    : left === 0
+      ? '<b class="up">다 칠했습니다</b> — 학습을 돌릴 수 있습니다'
+      : `아직 <b>${left}장</b> 남았습니다`;
+
+  const tag = $('#heroTag');
+  tag.hidden = !cap;
+  if (cap) {
+    tag.textContent = frac >= .95 ? '학습 가능' : frac >= .4 ? '칠하는 중' : '더 칠할 것';
+    tag.style.background = frac >= .95 ? 'var(--ok)'
+      : frac >= .4 ? 'var(--warn)' : 'var(--danger)';
+  }
+
+  $('#heroTrio').innerHTML = [
+    ['칠한 비율', cap ? (100 * frac).toFixed(0) : '—', '%'],
+    ['AI 사전', ai || '—', ai ? '장' : ''],
+    ['촬영일', dates.length, '일'],
+  ].map(t => `<li><span class="k">${t[0]}</span><span class="v num">${t[1]}` +
+             (t[2] ? `<small>${t[2]}</small>` : '') + '</span></li>').join('');
+
+  $('#heroFacts').innerHTML =
+    `<span class="g">전처리 대기 <b>${raws.filter(r => !r.preprocessed).length}일</b></span>`
+    + '<span class="grow"></span>'
+    + '<span class="g">라벨 규칙 <b>NDCI 임계 + 사람 덮어쓰기</b></span>';
+}
+
+/* ① 전처리 끝난 촬영일 — 누르면 바로 라벨링 */
   const list = $('#dateList'); list.innerHTML = '';
   for (const d of dates) {
     const ds = S.susp.filter(s => s.date === d.date);
@@ -106,6 +168,7 @@ async function boot() {
   try { cfg = await fetch('/api/config').then(r => r.json()); } catch {}
   const inp = $('#rawPath'), note = $('#rawPathNote');
   if (cfg.raw && document.activeElement !== inp) inp.value = cfg.raw;
+  if (S.stride == null) setStride(cfg.stride || 4);
   note.classList.remove('ok', 'warn');
   if (raws.length) {
     note.classList.add('ok');
@@ -116,6 +179,8 @@ async function boot() {
   } else {
     note.textContent = '[폴더 찾기]로 원본 폴더를 고르거나 경로를 붙여넣고 [적용]을 누른다.';
   }
+
+  fillHero(dates, raws);
 
   const empty = !dates.length && !raws.length;
   $('#pickEmpty').classList.toggle('hidden', !empty);
@@ -156,7 +221,12 @@ async function startPre(date, el) {
   const btn = el.querySelector('.btn-pre');
   btn.disabled = true; btn.textContent = '시작 중…';
   let j;
-  try { j = await fetch(`/api/preprocess/${date}`, { method: 'POST' }).then(r => r.json()); }
+  try {
+    j = await fetch(`/api/preprocess/${date}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stride: S.stride }),
+    }).then(r => r.json());
+  }
   catch { btn.disabled = false; btn.textContent = '전처리 시작'; return toast('시작 실패'); }
   if (j.state === 'busy') {
     toast(j.msg || '다른 전처리가 진행 중이다');
@@ -833,6 +903,30 @@ function counts() {
   $('#cntYes').textContent = y.toLocaleString();
   $('#cntNo').textContent = n.toLocaleString();
   $('#cntIg').textContent = g.toLocaleString();
+  fillPanelHero(y, n, g);
+}
+
+/* 패널 히어로 — 임계값을 밀 때 보는 숫자 하나.
+   「학습에 들어가는 화소 중 녹조로 저장될 비율」이다. 제외(255)는 학습에서 빠지므로
+   분모에서도 뺀다 — 안 그러면 경계를 넓게 칠할수록 비율이 저절로 내려간다. */
+function fillPanelHero(y, n, g) {
+  const big = $('#wpBig'); if (!big) return;
+  const used = y + n, all = y + n + g;
+  const pct = used ? 100 * y / used : 0;
+  big.innerHTML = used ? `${pct.toFixed(1)}<small>%</small>` : '—<small>%</small>';
+  $('#wpSide').innerHTML = used ? `녹조 <b>${y.toLocaleString()}</b>` : '';
+
+  const cmp = $('#wpCmp');
+  cmp.innerHTML = !used ? '<span class="dim">아직 셀 것이 없습니다</span>'
+    : pct >= 60 ? '<b class="hi">임계값이 너무 낮습니다</b> — 물까지 녹조로 갑니다'
+      : pct < 0.5 ? '<b class="lo">거의 안 잡힙니다</b> — 임계값을 내려 보십시오'
+        : `학습에 들어갈 화소 <b>${used.toLocaleString()}</b>장 중`;
+
+  $('#wpTrio').innerHTML = [
+    ['녹조', y, 'algae'], ['없음', n, 'noalgae'], ['제외', g, 'exclude'],
+  ].map(t => `<li><span class="k"><i class="sw ${t[2]}"></i>${t[0]}</span>` +
+    `<span class="v num">${(100 * t[1] / Math.max(all, 1)).toFixed(0)}<small>%</small></span></li>`
+  ).join('');
 }
 async function save(silent) {
   if (!S.cap) return;

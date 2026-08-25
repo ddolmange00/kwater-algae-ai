@@ -1,0 +1,398 @@
+/* 컴포넌트 — 날씨누리 실측 스펙을 우리 자료에 맞춘 것.
+ * 각 블록 머리에 원본 셀렉터와 실측값을 적어 둔다. 근거는 v9/docs/UI.md. */
+
+/* ══ 2단 배치 ══════════════════════════════════════════════════════
+ * 날씨누리 메인: 왼쪽 지도 / 오른쪽 현재값 패널. 그 아래로 전폭 섹션들. */
+.top2 { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 18px; margin-top: 18px; }
+.col-map, .col-info { min-width: 0; }
+
+/* ══ 지점 머리 ═════════════════════════════════════════════════════
+ * 원본: ⊕ 서울특별시 동작구 신대방2동  ★  ?   / ⏱ 08.24.(월) 13:10 현재 */
+.place { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.place .pin { color: var(--sky); display: grid; place-items: center; }
+.place h2 { font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.place .kind {
+  font-size: 12px; color: var(--ink-3); border: 1px solid var(--grid);
+  border-radius: 3px; padding: 1px 6px;
+}
+/* 촬영일 넘기기 — 날씨누리에는 없다. 우리는 "지금"이 아니라 "그날"을 보므로 필요하다. */
+.datenav { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.datenav button {
+  width: 28px; height: 28px; border: 1px solid var(--grid); border-radius: var(--r-chip);
+  display: grid; place-items: center; color: var(--ink-2);
+}
+.datenav button:disabled { opacity: .3; cursor: default; }
+.datenav select {
+  height: 28px; border: 1px solid var(--grid); border-radius: var(--r-chip);
+  background: var(--page); color: var(--ink); font: 600 13px var(--font-num); padding: 0 6px;
+}
+/* 원본 .cmp-cmn-para.odam-updated .updated-at — 14~16px, 시계 아이콘 */
+.updated { margin-top: 6px; text-align: right; font-size: 13px; color: var(--ink-2); }
+.updated b { font-weight: 600; }
+
+/* ══ 히어로 ════════════════════════════════════════════════════════
+ * 원본 .cmp-cur-weather:
+ *   .tmp   font-size:50px; line-height:68px; font-weight:500
+ *   small  font-size:.5em; vertical-align:super
+ *   .chill 20px/500        .w-txt 21px center
+ * 우리는 33.5℃ 자리에 「대응 대상 면적」을 놓는다. */
+.hero { padding: 16px 4px 4px; text-align: center; }
+.hero-main { display: flex; align-items: flex-start; justify-content: center; gap: 10px; }
+.hero-val {
+  font: 500 50px/68px var(--font-num); letter-spacing: -.03em; color: var(--ink);
+}
+.hero-val small { font-size: .38em; vertical-align: super; font-weight: 600; margin-left: 2px; }
+.hero-side { font: 500 20px/68px var(--font-num); color: var(--ink-2); letter-spacing: -.02em; }
+.hero-side b { color: var(--up); font-weight: 700; }
+/* 원본 .w-txt — "어제보다 1℃ 높아요" */
+.hero-cmp { font-size: 21px; letter-spacing: -.02em; margin-top: -4px; }
+.hero-cmp b { font-weight: 700; }
+.hero-cmp .up { color: var(--up); } .hero-cmp .down { color: var(--down); }
+.hero-grade {
+  display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 20px;
+  font-size: 13px; font-weight: 700; color: #fff;
+}
+
+/* 3분할 보조지표 — 원본 .wrap-2 li { width:calc(99.9%/3) } + 1px×44px 세로선 */
+.trio { display: flex; margin-top: 12px; }
+.trio li { flex: 1 1 0; min-width: 0; position: relative; padding: 4px 2px; text-align: center; }
+.trio li + li::before {
+  content: ''; position: absolute; left: 0; top: 6px;
+  width: 1px; height: 44px; background: var(--rule);
+}
+.trio .lbl { display: block; font-size: 15px; font-weight: 500; line-height: 26px; color: var(--ink-2); }
+.trio .val { display: block; font: 500 15px/26px var(--font-num); color: var(--ink); }
+.trio .val small { font-size: 12px; color: var(--ink-2); margin-left: 2px; }
+
+/* 촬영 시각 — 원본 .wrap-3 (일출·일몰 줄) */
+.flightline {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-top: 10px; padding: 8px 6px; border-top: 1px solid var(--rule);
+  font-size: 13.5px; color: var(--ink-2);
+}
+.flightline .g { display: inline-flex; align-items: center; gap: 5px; }
+.flightline .g b { font-family: var(--font-num); color: var(--ink); font-weight: 600; }
+.flightline .spacer { flex: 1; }
+
+/* ══ 품질 도넛 (대기질 자리) ═══════════════════════════════════════
+ * 원본 .air-lvv-wrap: 76×76px, 배경 PNG 5장(ic_bg_air_lvl_00~04) 중 등급으로 한 장.
+ * 우리 값(물가편중·겹침·커버리지)은 연속값이라 SVG 링으로 그린다 — 같은 76px·같은
+ * 4색 팔레트를 쓰되 **실제 비율만큼 찬다.** 의도한 개선이다. */
+.quality { margin-top: 14px; }
+.q-head {
+  font-size: 15px; font-weight: 600; text-align: center;
+  padding: 11px 8px; background: var(--sky-soft);   /* 원본 .cmp-cur-weather-head */
+}
+.q-row { display: flex; padding: 14px 0 8px; }
+.q-item { flex: 1 1 0; min-width: 0; text-align: center; position: relative; }
+.q-ring { width: 76px; height: 76px; margin: 0 auto; display: block; }
+.q-ring .track { fill: none; stroke: var(--grid); stroke-width: 7; }
+.q-ring .bar { fill: none; stroke-width: 7; stroke-linecap: round;
+               transform: rotate(-90deg); transform-origin: 50% 50%;
+               transition: stroke-dasharray .5s cubic-bezier(.22,1,.36,1); }
+.q-ring .v { font: 600 16px/1 var(--font-num); fill: var(--ink); }
+.q-ring .u { font: 400 11px/1 var(--font); fill: var(--ink-2); }
+.q-lbl { display: block; margin-top: 8px; font-size: 15px; font-weight: 500; line-height: 20px; }
+.q-lvl { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; }
+.q-help {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 3px;
+  border-radius: 50%; border: 1px solid var(--ink-3); color: var(--ink-3);
+  font-size: 10px; font-weight: 700; vertical-align: 1px;
+}
+/* 원본 .cmp-air-legend .shadow-box — 도움말 팝오버 */
+.q-pop {
+  position: absolute; left: 50%; transform: translateX(-50%); top: 100%; z-index: 20;
+  width: 250px; margin-top: 6px; padding: 14px 16px; text-align: left;
+  background: var(--page); border: 1px solid var(--tab-line);
+  border-radius: var(--r-box); box-shadow: var(--shadow);
+}
+.q-pop h5 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.q-pop p { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+/* 원본 .air-legend li:after { height:4px } — 4칸 색 띠 */
+.q-scale { display: flex; margin-top: 10px; }
+.q-scale li { flex: 1; text-align: center; font-size: 11px; color: var(--ink-2); }
+.q-scale li i { display: block; height: 4px; margin: 4px 2px 0; border-radius: 2px; }
+.q-src { padding: 2px 6px 12px; text-align: right; font-size: 12px; color: var(--ink-3); line-height: 1.7; }
+
+/* ══ 지도 ══════════════════════════════════════════════════════════ */
+.mapbox { position: relative; border: 1px solid var(--grid); border-radius: var(--r-box); overflow: hidden; }
+#map { height: 560px; background: var(--sky-soft); }
+.leaflet-container { font: inherit; }
+
+/* 검색 줄 — 원본 [주요지명으로 입력 🔍] [읍면동으로 선택] */
+.searchbar { display: flex; gap: 6px; margin-bottom: 10px; }
+.searchbar input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px;
+  border: 1px solid var(--tab-line); border-radius: var(--r-chip);
+  background: var(--page); color: var(--ink); font: 400 15px var(--font);
+}
+.searchbar button {
+  height: 40px; padding: 0 14px; border-radius: var(--r-chip);
+  background: var(--ink-2); color: #fff; font-size: 14px; font-weight: 600;
+}
+.searchbar button.ghost { background: var(--page); color: var(--ink-2); border: 1px solid var(--tab-line); }
+
+/* 레이어 칩 — 원본 .map-layer-buttons
+ *   a    { padding:10px; font:500 14px; color:#fff; background:rgba(0,0,0,.7); radius:5px }
+ *   a.on { background:rgba(0,154,225,1); font-weight:700 }
+ *   a.on span:after { 1px 흰 밑줄 }                       ← 활성 표시의 정체 */
+.chips { position: absolute; left: 10px; top: 10px; z-index: 500; display: grid; gap: 6px; }
+.chiprow { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  position: relative; padding: 9px 11px; border-radius: var(--r-chip);
+  background: rgba(0, 0, 0, .7); color: #fff; font: 500 13.5px/14px var(--font);
+}
+.chip.on { background: rgba(0, 154, 225, 1); font-weight: 700; }
+.chip.on::after {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px;
+  height: 1px; background: #fff;
+}
+.chip:disabled { opacity: .4; cursor: not-allowed; }
+.chip.sm { padding: 7px 9px; font-size: 12.5px; }
+
+/* 지도 우하단 — 갱신 시각 · 축척 (원본과 같은 자리) */
+.map-stamp {
+  position: absolute; left: 10px; bottom: 10px; z-index: 500;
+  padding: 5px 9px; border-radius: 3px; background: rgba(0, 0, 0, .72);
+  color: #fff; font: 500 12px/1.3 var(--font-num);
+}
+.map-tools { position: absolute; right: 10px; bottom: 10px; z-index: 500; display: grid; gap: 6px; }
+.map-tools button {
+  width: 34px; height: 34px; border-radius: var(--r-chip);
+  background: rgba(0, 0, 0, .6); color: #fff; display: grid; place-items: center;
+}
+.map-note {
+  position: absolute; right: 10px; bottom: 10px; z-index: 500; max-width: 260px;
+  padding: 8px 10px; border-radius: var(--r-chip);
+  background: rgba(255, 255, 255, .94); color: #333;
+  font-size: 12px; line-height: 1.5; box-shadow: var(--shadow);
+}
+
+/* 관측 말풍선 — 원본 지도의 노란 지점 라벨 (서수도 4.3㎧) */
+.bubble {
+  min-width: 62px; white-space: nowrap; padding: 4px 6px 5px; border-radius: 6px;
+  background: #fdf3c3; border: 1px solid #d9c66a; text-align: center;
+  font: 500 11px/1.3 var(--font-num); color: #222; box-shadow: 0 1px 4px rgba(0,0,0,.25);
+}
+.bubble b { display: block; font-size: 11.5px; font-weight: 700; }
+.bubble i { display: block; font-style: normal; font-size: 11px; }
+.bubble.site { background: #e6f2ff; border-color: #7fb3e8; }
+.bubble.severe { background: #ffe0dd; border-color: #e08b84; }
+.leaflet-div-icon.plain { background: none; border: 0; }
+
+/* 범례 컬러바 */
+.legend {
+  display: flex; align-items: center; gap: 10px; margin-top: 10px;
+  padding: 10px 12px; border: 1px solid var(--grid); border-radius: var(--r-box);
+  font-size: 12.5px; color: var(--ink-2);
+}
+.legend .bar { position: relative; flex: 1; height: 12px; border-radius: 3px; }
+.legend .tick { position: absolute; top: -3px; width: 1px; height: 18px; background: #000c; }
+.legend .tick span {
+  position: absolute; top: 19px; left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: 11px; color: var(--ink-2);
+}
+.legend .ends { display: flex; justify-content: space-between; font-family: var(--font-num); }
+
+/* ══ 표 — 원본 basic.css .table-col ════════════════════════════════
+ *   border-top:3px solid #000  ← 한국 공공 웹 표의 서명
+ *   th { border-bottom:1px solid #000; 18px/700 }  td { 17px }  padding:15px 5px */
+.tbl { border-top: 3px solid var(--ink); background: var(--page); }
+.tbl th, .tbl td { padding: 11px 5px; text-align: center; border-left: 1px solid var(--grid); }
+.tbl th {
+  border-bottom: 1px solid var(--ink); font-size: 15px; font-weight: 700;
+  background: var(--sky-soft);
+}
+.tbl td { border-bottom: 1px solid var(--grid); font-size: 15px; font-family: var(--font-num); }
+.tbl th:first-child, .tbl td:first-child { border-left: 0; }
+.tbl .lbl { background: var(--sky-soft); font-weight: 600; font-family: var(--font); }
+.tbl .up { color: var(--up); } .tbl .down { color: var(--down); }
+.tbl-note { margin-top: 8px; font-size: 12.5px; color: var(--ink-3); }
+.tbl-seg { display: flex; gap: 4px; }
+.tbl-seg button {
+  height: 26px; padding: 0 11px; border-radius: var(--r-chip);
+  border: 1px solid var(--tab-line); background: var(--page);
+  font-size: 12.5px; color: var(--ink-2);
+}
+.tbl-seg button.on { background: var(--sky); border-color: var(--sky); color: #fff; font-weight: 700; }
+
+/* ══ 비행 이력 / 추이 — 고정 라벨 열 + 가로 스크롤 ══════════════════
+ * 원본은 .item-lbl 을 position:absolute 로 띄우고 행 높이를 nth-child 로 하나씩
+ * 하드코딩했다(25/55/110/30/36/40/30/80px). 우리는 grid + sticky 로 같은 그림을
+ * 낸다 — 행을 하나 늘려도 안 깨진다. */
+.gridwrap { position: relative; overflow-x: auto; border: 1px solid var(--grid); border-top: 0; }
+.gridwrap::-webkit-scrollbar { height: 8px; }
+.gridwrap::-webkit-scrollbar-thumb { background: #0003; border-radius: 4px; }
+.fgrid { display: grid; grid-auto-flow: column; grid-auto-columns: max-content;
+         justify-content: start; min-width: max-content; }
+.fcol { display: grid; }
+.fcol.lbl {
+  position: sticky; left: 0; z-index: 3; width: var(--w-lbl);
+  background: var(--page); border-right: 1px solid var(--grid);
+}
+.fcol.lbl .c { font-size: 13px; font-weight: 600; color: var(--ink-2); background: var(--sky-soft); }
+.fcol .c {
+  display: grid; place-items: center; padding: 0 6px; text-align: center;
+  border-bottom: 1px solid var(--grid); font: 500 14px/1.25 var(--font-num);
+  white-space: nowrap;
+}
+.fcol.data { min-width: 92px; }
+.fcol.data.now { background: #009ae10f; box-shadow: inset 0 0 0 2px var(--sky); }
+.fcol .c.head { font-family: var(--font); font-weight: 700; font-size: 14px; background: var(--sky-soft); }
+.fcol .c.head small { display: block; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+.fcol .c.icon { padding: 4px; }
+.fcol .c.dim { color: var(--ink-3); }
+.fcol .c button { width: 100%; height: 100%; }
+.fcol.data.click:hover { background: #009ae11a; cursor: pointer; }
+
+/* 등급 원 아이콘 — 날씨 아이콘 자리 */
+.gicon { display: grid; place-items: center; gap: 2px; }
+.gicon .dot { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0002; }
+.gicon .nm { font: 500 11px/1 var(--font); color: var(--ink-2); }
+
+/* 경보 레벨 띠 — 원본 하단 「폭염영향」 색 띠 자리 */
+.lvband { display: grid; place-items: center; height: 24px; min-width: 46px; padding: 0 8px;
+          border-radius: 3px; font-size: 12px; font-weight: 700; color: #fff; }
+.lvband.none { background: var(--grid); color: var(--ink-3); }
+
+/* ══ 추이 차트 ═════════════════════════════════════════════════════
+ * 원본은 Highcharts 를 쓴다. 우리는 SVG 를 직접 그린다 — 사내망·오프라인 PC 라
+ * CDN 을 못 받고, 점이 다섯 개면 라이브러리가 필요 없다. */
+.viewbtns { display: flex; gap: 4px; }
+.viewbtns button {
+  width: 34px; height: 34px; border-radius: var(--r-chip);
+  border: 1px solid var(--grid); background: var(--page);
+  display: grid; place-items: center; color: var(--ink-2);
+}
+.viewbtns button.on { border-color: var(--ink-2); background: var(--page); color: var(--sky); }
+.chart { display: block; height: 210px; }   /* 폭은 열 수로 정해진다 (trend.js) */
+.chart .axis { stroke: var(--grid); stroke-width: 1; }
+.chart .glabel { font: 400 11px var(--font-num); fill: var(--ink-3); }
+.chart .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .area { opacity: .12; }
+.chart .pt { stroke: var(--page); stroke-width: 2; }
+.chart .ptlbl { font: 600 11.5px var(--font-num); fill: var(--ink); text-anchor: middle; }
+.chart .band { opacity: .5; }
+
+/* ══ 목록 카드 (핫스팟·감시지점·경보·지시) ════════════════════════ */
+.cards { display: grid; gap: 8px; margin-top: 12px; }
+.card {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 12px 14px; border: 1px solid var(--grid); border-radius: var(--r-box);
+  background: var(--page);
+}
+.card:hover { border-color: var(--sky); }
+.card .rank {
+  width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  color: #fff; font: 700 13px var(--font-num);
+}
+.card .body { flex: 1; min-width: 0; }
+.card .t { display: block; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.card .d { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+.card .n { font: 700 17px var(--font-num); text-align: right; }
+.card .n small { display: block; font: 400 11.5px var(--font); color: var(--ink-3); }
+
+/* 경보 레벨 태그 */
+.lv { display: inline-block; padding: 2px 8px; border-radius: 3px; color: #fff;
+      font-size: 12px; font-weight: 700; }
+
+/* ══ 정보 탭 ══════════════════════════════════════════════════════ */
+.prose { max-width: 860px; }
+.prose h3 { margin: 22px 0 8px; font-size: 17px; font-weight: 800; }
+.prose p  { margin: 8px 0; font-size: 14.5px; line-height: 1.75; color: var(--ink-2); }
+.prose ul { margin: 8px 0; padding-left: 18px; list-style: disc; }
+.prose li { font-size: 14.5px; line-height: 1.8; color: var(--ink-2); }
+.prose code {
+  padding: 1px 5px; border-radius: 3px; background: var(--sky-soft);
+  font: 400 13px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink);
+}
+.prose b { color: var(--ink); }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 0; border-top: 2px solid var(--ink); }
+.kv dt, .kv dd { padding: 10px 12px; border-bottom: 1px solid var(--grid); font-size: 14px; }
+.kv dt { background: var(--sky-soft); font-weight: 600; }
+.kv dd { color: var(--ink-2); word-break: break-all; }
+.callout {
+  margin: 14px 0; padding: 13px 15px; border-left: 4px solid var(--sky);
+  background: var(--sky-soft); font-size: 14px; line-height: 1.7; color: var(--ink-2);
+}
+.callout.warn { border-left-color: var(--warn); }
+
+/* ══ 모달 — 핫스팟 상세 · 지시 발행 ═══════════════════════════════
+ * 날씨누리의 `.modal-pop` 자리. 원본은 지점 검색·환경설정에 쓰지만 우리가 띄울 것은
+ * 「여기로 배를 보낼 것인가」다. 좌표는 핫스팟에서 그대로 가져오고 사람이 옮겨 적지
+ * 않는다 — 옮겨 적는 순간 판정과 지시가 다른 곳을 가리킨다. */
+#modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; }
+#modal .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+#modal .sheet {
+  position: relative; width: min(520px, 94vw); max-height: 86vh; overflow: auto;
+  background: var(--page); border-radius: var(--r-box); box-shadow: var(--shadow);
+}
+.mo-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px; border-bottom: 2px solid var(--ink);
+}
+.mo-head h3 { font-size: 18px; font-weight: 800; }
+.mo-head .x { margin-left: auto; width: 30px; height: 30px; font-size: 19px; color: var(--ink-3); }
+.mo-body { padding: 4px 16px 16px; }
+.mo-foot { display: flex; gap: 8px; padding: 0 16px 16px; }
+.mo-foot button {
+  flex: 1; height: 42px; border-radius: var(--r-chip); font-size: 15px; font-weight: 700;
+}
+.mo-foot .go { background: var(--sky); color: #fff; }
+.mo-foot .no { border: 1px solid var(--tab-line); color: var(--ink-2); }
+.mo-field { margin-top: 12px; }
+.mo-field label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+.mo-field select, .mo-field input, .mo-field textarea {
+  width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--tab-line);
+  border-radius: var(--r-chip); background: var(--page); color: var(--ink);
+  font: 400 15px var(--font);
+}
+.mo-field textarea { height: 72px; padding: 8px 10px; resize: vertical; }
+.mo-msg { margin-top: 10px; font-size: 13px; font-weight: 600; }
+
+/* 표는 좁은 화면에서 **통째로 가로 스크롤**한다 — 열을 접거나 줄바꿈하면 어느 지점의
+ * 어느 값인지 못 읽는다. 기상청도 같은 처리를 한다(.over-scroll). */
+#site-tbl, .tblwrap { overflow-x: auto; }
+#site-tbl > table, .tblwrap > table { min-width: 420px; }
+/* 좁은 화면에서는 칸을 조여서 스크롤 없이 들어가게 한다 — 표를 옆으로 밀게 하면
+ * 「거리」 같은 뒷 열을 아무도 안 본다. */
+@media (max-width: 560px) {
+  #site-tbl > table { min-width: 0; }
+  #site-tbl th, #site-tbl td { padding: 8px 3px; font-size: 13px; }
+}
+
+/* ══ 배경 고르기 ═══════════════════════════════════════════════════
+ * 배경이 다섯이라 칩으로 늘어놓으면 지도를 가린다. 칩 하나에 목록을 단다.
+ * 목록에 **왜 이 배경인지**를 같이 적는다 — 「야간」이 그냥 취향이 아니라
+ * 판정이 제일 잘 보이는 배경이라는 것을 골라야 할 사람이 알아야 한다. */
+.basepick {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 600;
+  width: 210px; padding: 4px; border-radius: var(--r-box);
+  background: rgba(20, 24, 30, .95); box-shadow: var(--shadow);
+}
+.basepick-i {
+  display: block; width: 100%; text-align: left; padding: 7px 9px;
+  border-radius: 3px; color: #e8edf3;
+}
+.basepick-i:hover { background: rgba(255, 255, 255, .12); }
+.basepick-i.on { background: rgba(0, 154, 225, 1); }
+.basepick-i b { display: block; font-size: 13px; font-weight: 700; }
+.basepick-i i {
+  display: block; margin-top: 1px; font-style: normal;
+  font-size: 11px; line-height: 1.4; color: #b9c5d3;
+}
+.basepick-i.on i { color: #dbeeff; }
+
+/* 배경 출처 — VWorld·Esri 모두 표기가 이용조건이다 */
+.map-stamp .cite {
+  display: block; margin-top: 2px; font-style: normal;
+  font-size: 10.5px; font-weight: 400; color: #c9d3de;
+}
+
+/* 스컴 후처리 로그 — v8/scum/apply.py 가 그대로 남기는 줄 */
+#scum-log {
+  max-height: 260px; overflow: auto; margin: 12px 0 0; padding: 12px 14px;
+  background: var(--soft); border: 1px solid var(--grid); border-radius: var(--r-box);
+  font: 400 12px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--ink-2); white-space: pre-wrap;
+}

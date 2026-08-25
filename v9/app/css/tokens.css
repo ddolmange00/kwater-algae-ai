@@ -1,0 +1,95 @@
+/* 토큰 — 기상청 날씨누리에서 **실측한 값**이다. 추정이 아니다.
+ *
+ * 2026-08-24 에 www.weather.go.kr/w/index.do 와 그 스타일시트를 받아 뽑았다:
+ *   styles.css       Tailwind 빌드 (헤더·푸터) → brand · grayscale · 컨테이너 폭
+ *   common-ui.css    2021 레거시 컴포넌트      → 히어로 · 도넛 · 칩 · 슬라이더
+ *   basic.css        표 스타일                 → .table-col 격자
+ * 근거와 원본 CSS 조각은 v9/docs/UI.md 에 있다.
+ *
+ * ⚠ 색·구간·기준선 중 **등급에 관한 것은 여기 없다.** 그것은 서버(v8/service/grade.py)가
+ *   /api/config 로 내려보낸다 — 화면이 자기 눈금을 가지면 두 화면이 갈린다(SERVICE.md).
+ */
+
+:root {
+  /* ── 글꼴 ─────────────────────────────────────────────────────
+   * 날씨누리는 'Pretendard GOV' subset woff2 를 자체 호스팅한다. 우리는 사내망·
+   * 오프라인 PC 라 웹폰트를 안 받는다 — 설치돼 있으면 쓰고 아니면 맑은 고딕으로 내려간다. */
+  --font: "Pretendard Variable", Pretendard, "Pretendard GOV", -apple-system,
+          BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-num: "Pretendard Variable", Pretendard, ui-sans-serif, system-ui, sans-serif;
+
+  /* ── 색 ───────────────────────────────────────────────────── */
+  --brand:      #0b1f65;   /* Tailwind text-brand — GNB·푸터 정부 남색 */
+  --sky:        #009ae1;   /* 시그니처 하늘색 — 활성 칩·활성 탭 */
+  --sky-deep:   #0b5fa5;
+  --sky-soft:   #EEF2F7;   /* 섹션 헤더·탭바 배경 */
+  --tab-off:    #DAE0E8;   /* 비활성 탭 */
+  --tab-line:   #B9C5D3;   /* 탭 테두리 */
+  --grid:       #e0e6ef;   /* 표 격자 */
+  --rule:       #D4D4D4;   /* 히어로 3분할 세로 구분선 */
+
+  --ink:        #111111;
+  --ink-2:      #535353;   /* Tailwind grayscale-2 */
+  --ink-3:      #767676;
+  --page:       #ffffff;
+  --page-2:     #f4f5f6;   /* Tailwind grayscale-5 — 푸터 */
+
+  --down:       #16a7ef;   /* .table-col .tmn — 감소 (기상청 최저기온) */
+  --up:         #f21b2a;   /* .table-col .tmx — 증가 (기상청 최고기온) */
+  --warn:       #e60044;   /* .cmp-impact-fct span.wrn */
+
+  /* 품질 4단계 — 기상청 대기질 범례 그대로 (.air-legend-1~4).
+   * 우리는 이 색으로 「판정을 얼마나 믿을 수 있나」를 칠한다. */
+  --q1: #1787FF;   /* 좋음     */
+  --q2: #4DBD78;   /* 보통     */
+  --q3: #F29D52;   /* 나쁨     */
+  --q4: #E52B27;   /* 매우나쁨 */
+
+  /* 경보 4단계 — v8/service/alert/rules.py:LEVELS (확인·주의·경보·위험) */
+  --lv-확인: #6b7785;
+  --lv-주의: #e6a100;
+  --lv-경보: #f26b21;
+  --lv-위험: #e52b27;
+
+  /* ── 치수 ─────────────────────────────────────────────────── */
+  --w-page:     1280px;  /* Tailwind max-w-7xl */
+  --r-chip:     5px;     /* .map-layer-buttons a — 칩·박스 */
+  --r-box:      5px;     /* .cmp-air-legend .shadow-box .inner */
+  --r-pill:     47px;    /* .maintab button */
+  --h-tab:      50px;    /* .dfs-tab-head */
+  --h-tabbar:   60px;    /* .dfs-tab */
+  --w-lbl:      64px;    /* .item-lbl width:55px — 한글 4자가 들어가게 조금 넓혔다 */
+  --shadow:     0 0 10px 0 rgba(0,0,0,.2);   /* .shadow-box */
+
+  /* 비행 이력·추이 표의 행 높이. 기상청은 .item-lbl li:nth-child(n) 으로 하나씩
+   * 하드코딩했는데(25/55/110/30/36/40/30/80/30px), 우리는 grid-template-rows 로
+   * 한 줄에 둔다 — 같은 그림에 깨지지 않는 구현이다. */
+  --row-h:      30px;
+  --row-icon:   56px;
+  --row-tall:   44px;
+}
+
+/* 야간 상황실 — 날씨누리에는 없지만 우리는 유지한다.
+ * 등급 램프는 서버가 주므로 여기서 뒤집지 않는다. 뒤집는 것은 지면과 글자뿐이다. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page:    #14181d;
+    --page-2:  #0e1216;
+    --sky-soft:#1b222b;
+    --tab-off: #232b35;
+    --tab-line:#37424f;
+    --grid:    #2b333d;
+    --rule:    #2b333d;
+    --ink:     #e9eef4;
+    --ink-2:   #a8b3c0;
+    --ink-3:   #7f8b98;
+    --brand:   #dbe6fb;
+    --shadow:  0 0 10px 0 rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"] {
+  --page:    #14181d;  --page-2: #0e1216;  --sky-soft:#1b222b;
+  --tab-off: #232b35;  --tab-line:#37424f; --grid:   #2b333d;  --rule: #2b333d;
+  --ink:     #e9eef4;  --ink-2: #a8b3c0;   --ink-3:  #7f8b98;  --brand:#dbe6fb;
+  --shadow:  0 0 10px 0 rgba(0,0,0,.6);
+}

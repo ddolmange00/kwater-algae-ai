@@ -83,6 +83,8 @@ function pickDate(d) {
   Array.prototype.forEach.call($('dates').children, function (b) {
     b.classList.toggle('on', b.dataset.d === d);
   });
+  /* 머리에도 지금 보는 날을 적는다 — 패널을 스크롤해도 무엇을 보는지 남아야 한다 */
+  if ($('hdr-date')) $('hdr-date').textContent = fmtDate(d) + ' 촬영';
   Object.keys(st).forEach(function (k) {
     if (st[k].layer) map.removeLayer(st[k].layer);
     if (st[k].url) URL.revokeObjectURL(st[k].url);
