@@ -28,7 +28,7 @@
       </svg>
     </span>
     <b>녹조 라벨링</b>
-    <span class="pk-sub">모델이 배울 정답을 사람이 칠한다</span>
+    <span class="pk-sub">학습용 정답 라벨 작성</span>
     <span class="pk-grow"></span>
     <span class="pk-ai" id="aiPill" hidden><i></i><span></span></span>
     <span class="pk-org">서울시립대학교 · 한국수자원공사</span>
@@ -38,7 +38,7 @@
 
     <!-- 진척 한 줄 — 목록 위에 앉는다. 큰 숫자 하나 + 곁수치. -->
     <div class="pk-sum">
-      <span class="pk-k">칠한 캡처</span>
+      <span class="pk-k">라벨 완료</span>
       <span class="pk-big num" id="heroBig">—<small>장</small></span>
       <span class="pk-side" id="heroSide"></span>
       <span class="pk-sep"></span>
@@ -57,14 +57,14 @@
       <div class="pk-sech">
         <h2>촬영일</h2>
         <span class="pk-n" id="nDays"></span>
-        <span class="pk-note">원본 → 전처리 → AI 사전 → 칠하기 순으로 진행합니다</span>
+        <span class="pk-note">진행 순서: 원본 → 전처리 → AI 사전 라벨 → 라벨링</span>
         <span class="pk-grow"></span>
         <!-- 「전체 선택」은 늘 보인다. 일괄 막대 안에 뒀더니 하나를 먼저 골라야
              막대가 뜨고, 그래야 전체선택이 보였다 — 닭이 먼저인 문이었다. -->
         <label class="chk pk-all"><input type="checkbox" id="bulkAll"><span>전체 선택</span></label>
         <div class="pk-filter" id="dayFilter">
           <button data-f="all" class="on">전체</button>
-          <button data-f="todo">할 일</button>
+          <button data-f="todo">미완료</button>
           <button data-f="done">완료</button>
         </div>
       </div>
@@ -72,7 +72,7 @@
       <!-- 일괄 작업 — 여러 날을 한꺼번에 -->
       <div class="pk-bulk" id="bulkBar" hidden>
         <b id="bulkN">0개 선택</b>
-        <span class="pk-note">고른 날에 한꺼번에 돌립니다 — 서버는 한 번에 하나씩 처리합니다</span>
+        <span class="pk-note">선택한 촬영일 일괄 처리 (순차 실행)</span>
         <span class="pk-grow"></span>
         <button class="btn btn-sm" id="bulkPre">전처리</button>
         <button class="btn btn-sm" id="bulkAI">AI 사전 라벨</button>
@@ -90,12 +90,12 @@
       <section class="pk-sec">
         <div class="pk-sech">
           <h2>파일</h2>
-          <span class="pk-note">쌓이는 자리 — [열기] 로 탐색기가 열립니다</span>
+          <span class="pk-note">저장 위치 · [열기] 로 탐색기 실행</span>
         </div>
         <div class="fol-list" id="folderList"></div>
 
         <div class="fol-edit">
-          <label class="fol-lbl">원본 폴더 바꾸기 <i>날짜 폴더(20220812 …)들이 든 폴더</i></label>
+          <label class="fol-lbl">원본 폴더 변경 <i>날짜 폴더(20220812 …)의 상위 폴더</i></label>
           <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
                  placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
           <div class="pk-btns">
@@ -106,40 +106,35 @@
         </div>
       </section>
 
-      <section class="pk-sec">
-        <div class="pk-sech">
-          <h2>전처리 간격</h2>
-          <span class="pk-n" id="strideV">4</span>
-          <span class="pk-note">N 장마다 한 장</span>
-        </div>
-        <input id="sStride" type="range" min="1" max="8" step="1" value="4">
-        <p class="mini" id="strideNote"></p>
-        <p class="mini">드론 프레임은 <b>70~80% 가 겹칩니다.</b> 1 로 두면 사실상 같은
-          그림이 서너 장씩 학습셋에 들어가 — 자료가 는 게 아니라 <b>같은 것을 여러 번</b>
-          보게 됩니다. <b>3~4 를 권합니다.</b></p>
-      </section>
+      <div class="pk-col">
+        <section class="pk-sec">
+          <div class="pk-sech"><h2>설정</h2></div>
+          <dl class="pk-set">
+            <dt>전처리 간격 <span class="pk-n" id="strideV">4</span></dt>
+            <dd>
+              <input id="sStride" type="range" min="1" max="8" step="1" value="4">
+              <p class="mini" id="strideNote"></p>
+              <p class="mini">드론 프레임 중첩률 70~80% · 간격 1은 유사 프레임 중복 학습 · <b>권장 3~4</b></p>
+            </dd>
+            <dt>AI 사전 라벨 모델</dt>
+            <dd>
+              <select id="aiModelPick" class="inp"></select>
+              <p class="mini" id="aiModelNote"></p>
+              <p class="mini">모델이 <b>육지(없음)</b>·<b>테두리(제외)</b>만 사전 라벨링 · 녹조 유무는 NDCI 임계값으로 판정 · 수동 라벨은 유지</p>
+            </dd>
+          </dl>
+        </section>
 
-      <section class="pk-sec">
-        <div class="pk-sech"><h2>AI 사전 라벨</h2></div>
-        <label class="field"><span>모델</span>
-          <select id="aiModelPick"></select>
-        </label>
-        <p class="mini" id="aiModelNote"></p>
-        <p class="mini">모델이 <b>육지(없음)</b> 와 그 <b>테두리(제외)</b> 만 미리 깝니다 —
-          녹조 유무는 여기서도 NDCI 임계값이 정합니다. 사람 손질은 유지됩니다.</p>
-      </section>
-
-      <section class="pk-sec">
-        <div class="pk-sech"><h2>라벨 규칙</h2></div>
-        <p class="mini"><b>사람은 최소한만 칠합니다.</b> 물의 녹조 유무는
-          <b>NDCI 임계값</b>이 자동으로 정하고, 사람이 손대는 것은
-          <b>경계 · 육지 · 놓친 곳</b> 셋뿐입니다.</p>
-        <ul class="pk-rule">
-          <li><i class="sw yes"></i><b>녹조 있음</b> 자동이 놓친 스컴</li>
-          <li><i class="sw no"></i><b>녹조 없음</b> 육지 · 정반사 · 오탐</li>
-          <li><i class="sw ig"></i><b>학습 제외</b> 땅↔물 경계 — <b>애매하면 이것</b></li>
-        </ul>
-      </section>
+        <section class="pk-sec">
+          <div class="pk-sech"><h2>라벨 규칙</h2></div>
+          <p class="mini">물의 녹조 유무는 <b>NDCI 임계값</b>으로 자동 판정 · 수동 작업 범위는 <b>경계 · 육지 · 누락 녹조</b></p>
+          <ul class="pk-rule">
+            <li><i class="sw yes"></i><b>녹조 있음</b> 자동 판정이 놓친 녹조·스컴</li>
+            <li><i class="sw no"></i><b>녹조 없음</b> 육지 · 정반사 · 오탐</li>
+            <li><i class="sw ig"></i><b>학습 제외</b> 물·육지 경계 등 판단 곤란 구역</li>
+          </ul>
+        </section>
+      </div>
     </div>
   </div>
 </div>
@@ -196,22 +191,22 @@
       <span class="ai-dev" id="aiDev"></span>
       <span class="ai-sep"></span>
       <label class="ai-rad" id="lblTau"
-             title="모델 확률이 이 값 이하면 '녹조 아님' = 육지. 높일수록 육지를 넓게 잡는다">
+             title="육지 판정 확률 기준 · 높을수록 육지 범위 확대">
         τ <input type="range" id="sAITau" min="0.05" max="0.95" step="0.05" value="0.8"><b id="vAITau">0.80</b></label>
-      <label class="ai-rad" title="육지 경계를 원으로 두르는 폭 — 이 띠는 학습에서 빠진다">
+      <label class="ai-rad" title="육지 경계 제외 폭 (학습 제외)">
         테두리 <input type="range" id="sAIR" min="0" max="30" value="5"><b id="vAIR">5</b>px</label>
       <span class="ai-sep"></span>
       <select id="aiMode" class="select ai-mode"
-              title="기존 라벨을 어떻게 할지 — 덮어쓰기는 사람이 칠한 것을 지운다">
-        <option value="merge">사람 손질 유지</option>
+              title="기존 라벨 처리 방식">
+        <option value="merge">기존 라벨 유지</option>
         <option value="overwrite">AI 결과로 덮어쓰기</option>
       </select>
-      <label class="chk" id="lblSkip"><input type="checkbox" id="aiSkip" checked><span>라벨된 캡처 건너뛰기</span></label>
-      <label class="chk"><input type="checkbox" id="aiLabel"><span>label.npy 까지 저장</span></label>
+      <label class="chk" id="lblSkip"><input type="checkbox" id="aiSkip" checked><span>라벨 완료 캡처 제외</span></label>
+      <label class="chk"><input type="checkbox" id="aiLabel"><span>label.npy 함께 저장</span></label>
       <span class="ai-note" id="aiNote2"></span>
       <span class="spacer"></span>
-      <button class="pill ai-btn" id="btnAICap" disabled title="지금 보고 있는 캡처만">이 캡처</button>
-      <button class="pill primary ai-btn" id="btnAIDate" disabled>이 날짜 전체</button>
+      <button class="pill ai-btn" id="btnAICap" disabled title="현재 캡처만">현재 캡처</button>
+      <button class="pill primary ai-btn" id="btnAIDate" disabled>촬영일 전체</button>
     </div>
 
     <!-- 추론 중 (날짜 전체) — 여기가 '로딩창' -->
@@ -229,23 +224,23 @@
 
     <!-- 도구 레일 -->
     <nav class="rail" id="rail">
-      <button class="rtool" data-t="hand" title="손 — 끌어서 화면 이동 (H · Space)">
+      <button class="rtool" data-t="hand" title="손: 화면 이동 (H · Space)">
         <svg viewBox="0 0 24 24"><path d="M8 13.5V6a1.5 1.5 0 0 1 3 0v5.5"/><path d="M11 12V4.5a1.5 1.5 0 0 1 3 0V12"/><path d="M14 12V6.5a1.5 1.5 0 0 1 3 0V13"/><path d="M17 8.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-1.5a7 7 0 0 1-5-2.1l-3.4-3.5a1.6 1.6 0 0 1 2.3-2.3L8 13.5"/></svg>
         <em>손</em></button>
       <div class="rail-sep"></div>
-      <button class="rtool on" data-t="brush" title="붓 — 자유롭게 칠한다 (B)">
+      <button class="rtool on" data-t="brush" title="붓 (B)">
         <svg viewBox="0 0 24 24"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.02 3.02 0 0 0-3-3.02Z"/></svg>
         <em>붓</em></button>
-      <button class="rtool" data-t="fill" title="페인트 통 — 경계로 둘러싸인 안쪽을 한 번에 채운다 (K)">
+      <button class="rtool" data-t="fill" title="채우기: 닫힌 영역 일괄 채움 (K)">
         <svg viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
         <em>채우기</em></button>
-      <button class="rtool" data-t="lasso" title="올가미 — 자유 형태로 감싼다 (L)">
+      <button class="rtool" data-t="lasso" title="올가미 (L)">
         <svg viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><path d="M5 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>
         <em>올가미</em></button>
-      <button class="rtool" data-t="poly" title="다각형 — 점을 찍어 잇는다. 더블클릭·Enter 로 닫기 (P)">
+      <button class="rtool" data-t="poly" title="다각형: 더블클릭·Enter 로 닫기 (P)">
         <svg viewBox="0 0 24 24"><path d="m12 19 7-7 3 3-7 7-3-3Z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
         <em>다각형</em></button>
-      <button class="rtool" data-t="rect" title="사각형 — 끌어서 한 번에 (M)">
+      <button class="rtool" data-t="rect" title="사각형 (M)">
         <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
         <em>사각형</em></button>
       <div class="rail-sep"></div>
@@ -263,7 +258,7 @@
             <span class="tag ref">참조</span>
             <select id="bgSel" class="select"></select>
             <span class="spacer"></span>
-            <span class="pane-note">원본만 · 편집 안 함</span>
+            <span class="pane-note">원본 · 편집 불가</span>
           </div>
           <div class="canvas-wrap" id="wrapL"><canvas id="cvL"></canvas></div>
         </section>
@@ -277,8 +272,8 @@
               <span class="ck"><i class="d ig"></i>제외</span>
             </span>
             <span class="spacer"></span>
-            <button class="pill ghost pane-btn" id="btnOrig" title="원본 이미지 보기 — 라벨 오버레이를 잠깐 끈다 (\\ 키 꾹 눌러도 됨)">원본 보기</button>
-            <span class="pane-note" id="hint">여기서 칠한다</span>
+            <button class="pill ghost pane-btn" id="btnOrig" title="원본 보기: 라벨 오버레이 숨김 (\\ 키)">원본 보기</button>
+            <span class="pane-note" id="hint">오른쪽 화면에서 라벨링</span>
           </div>
           <div class="canvas-wrap" id="wrapR"><canvas id="cvR"></canvas><svg id="ovl" class="ovl"></svg>
             <!-- AI 가 이 캡처를 추론하는 동안의 스캔 효과 + 끝났을 때의 반짝임 -->
@@ -310,7 +305,7 @@
       <ul class="wp-trio" id="wpTrio"></ul>
 
       <section class="sec">
-        <h3>판정 — 이 붓으로 칠하면</h3>
+        <h3>라벨 종류</h3>
         <div class="brush-list" id="brushList"></div>
         <div class="explain" id="brushExplain"></div>
       </section>
@@ -329,35 +324,34 @@
       </section>
 
       <section class="sec">
-        <h3>녹조 임계값 — 이 위 NDCI = 녹조</h3>
+        <h3>녹조 임계값 (NDCI)</h3>
         <div class="slider big"><label>임계값 <b id="vThresh">+0.100</b>
-          <span class="hint-inline">촬영일별로 정한다</span></label>
+          <span class="hint-inline">촬영일별 설정</span></label>
           <input type="range" id="sThresh" min="-0.1" max="0.4" step="0.005" value="0.1"></div>
-        <p class="mini" title="실측이 없으므로 눈으로 정한다 — 초록이 실제 녹조에만 남을 때까지 민다">
-          안 칠한 물은 임계 위면 녹조, 아래면 없음으로 저장된다. <b>초록이 실제 녹조에만 남을 때까지</b> 민다.</p>
+        <p class="mini">미작업 수면: 임계값 이상 녹조 · 미만 없음<br><b>초록이 실제 녹조 범위와 일치</b>하도록 조정</p>
       </section>
 
       <!-- 자주 안 보는 것은 접어 둔다 — 화면이 768px 이면 패널이 한 화면에 들어야 한다 -->
       <details class="sec">
-        <summary><h3>내 라벨 — 지금 이렇게 저장된다</h3></summary>
+        <summary><h3>저장 규칙</h3></summary>
         <div class="legend">
           <div class="lg"><i class="sw algae"></i>
             <div><b>녹조 있음</b> <span id="cntYes">0</span>
-              <em>label = <b>1</b> · 임계 위(자동) + 칠한 곳 → 학습 <b>“녹조”</b></em></div></div>
+              <em>label <b>1</b> · 임계값 이상(자동) + 수동 라벨</em></div></div>
           <div class="lg"><i class="sw noalgae"></i>
             <div><b>녹조 없음</b> <span id="cntNo">0</span>
-              <em>label = <b>0</b> · 임계 아래(자동) + 육지·오탐 → 학습 <b>“아님”</b></em></div></div>
+              <em>label <b>0</b> · 임계값 미만(자동) + 육지·오탐</em></div></div>
           <div class="lg"><i class="sw exclude"></i>
             <div><b>학습 제외</b> <span id="cntIg">0</span>
-              <em>label = <b>255</b> · 경계·무효 → 학습·평가에서 <b>빠진다</b></em></div></div>
+              <em>label <b>255</b> · 경계·무효 · 학습·평가 제외</em></div></div>
         </div>
       </details>
 
       <details class="sec">
         <summary><h3>화면</h3></summary>
-        <p class="mini" style="margin-top:0">배경(RGB/Red/RedEdge/위색)은 <b>왼쪽 위</b>에서 고른다 — 양쪽이 같이 바뀐다.</p>
+        <p class="mini" style="margin-top:0">배경 선택: 왼쪽 상단 (양쪽 화면 동시 적용)</p>
         <div class="slider"><label>라벨 진하기 <b id="vAlpha">65</b>%
-            <span class="hint-inline">0·1·255 오버레이 투명도</span></label>
+            <span class="hint-inline">오버레이 투명도</span></label>
           <input type="range" id="sAlpha" min="0" max="100" value="65"></div>
       </details>
 
@@ -367,8 +361,8 @@
             <button data-v="all" class="on">전체</button>
             <button data-v="sus">의심 <b id="nSusDate">0</b></button>
           </span></h3>
-        <p class="mini sus-note hidden" id="susNote">두 모델은 서로 일치하는데 라벨과 어긋난 캡처.
-          <b>누락</b>=라벨이 안 칠함 · <b>과다</b>=라벨이 너무 칠함. 저장하면 ✓ 처리된다.</p>
+        <p class="mini sus-note hidden" id="susNote">두 모델 판정은 일치하나 라벨과 상이한 캡처 ·
+          <b>누락</b>: 라벨 부족 · <b>과다</b>: 라벨 과잉 · 저장 시 확인 처리</p>
         <div class="cap-list" id="capList"></div>
       </section>
     </aside>
@@ -378,63 +372,59 @@
 <!-- 도움말 -->
 <div id="help" class="modal hidden">
   <div class="modal-box">
-    <h2>녹조 있다/없다 · 3-상태 라벨</h2>
-    <p class="mini" style="margin:0 0 14px">모델은 5밴드만 보고 <b>녹조 유/무(0/1)</b>를 배운다. NDCI 수식은 라벨 만들 때만 쓴다.</p>
+    <h2>라벨링 안내</h2>
+    <p class="mini" style="margin:0 0 14px">모델 입력: 5밴드 · 출력: 녹조 유무(0/1) · NDCI 는 라벨 생성에만 사용</p>
     <div class="two">
       <div class="card">
-        <b>👀 왼쪽 · 참조</b>
-        <p>원본만 본다. <b>배경을 RGB · Red · RedEdge · 위색</b> 중에 고른다.<br>
-          <span>편집 안 함. 오른쪽과 확대·이동이 함께 움직인다.</span></p>
+        <b>왼쪽 · 참조</b>
+        <p>원본 영상 · 배경 선택 (RGB · Red · RedEdge · 위색)<br>
+          <span>편집 불가 · 오른쪽과 확대·이동 연동</span></p>
       </div>
       <div class="card">
-        <b>🎨 오른쪽 · 라벨 (RGB 위에)</b>
-        <p><b>초록=녹조(1) · 파랑=없음(0) · 하양=제외(255)</b>. <b>임계값 슬라이더</b>로 초록 범위를 맞춘다.<br>
-          <span>여기서 칠한다. 칠하면 곧바로 반영된다. 진하기 슬라이더로 투명도 조절.</span></p>
+        <b>오른쪽 · 라벨</b>
+        <p><b>초록 녹조(1) · 파랑 없음(0) · 흰색 제외(255)</b><br>
+          <span>라벨링 화면 · 임계값 슬라이더로 초록 범위 조정 · 진하기 슬라이더로 투명도 조정</span></p>
       </div>
     </div>
     <div class="two" style="margin-top:12px">
       <div class="card green">
-        <b>순서</b>
-        <p>① <b>학습 제외</b>로 땅↔물·스컴↔땅 경계를 <b>두껍게</b> 칠한다.<br>
-          ② <b>채우기(페인트 통)</b> 로 육지 안쪽을 <b>녹조 없음</b>으로 채운다.</p>
+        <b>작업 순서 ①②</b>
+        <p>① <b>학습 제외</b>로 물·육지 경계, 스컴·육지 경계를 두껍게 표시<br>
+          ② <b>채우기</b>로 육지 내부를 <b>녹조 없음</b> 처리</p>
       </div>
       <div class="card red">
-        <b>그다음</b>
-        <p>③ 물은 <b>임계값</b>이 자동 판정 — 초록이 실제 녹조에 맞게 민다.<br>
-          ④ 놓친 녹조·스컴은 <b>녹조 있음</b>으로 덧칠한다.</p>
+        <b>작업 순서 ③④</b>
+        <p>③ 수면은 <b>임계값</b>으로 자동 판정 · 초록이 실제 녹조 범위와 일치하도록 조정<br>
+          ④ 누락된 녹조·스컴은 <b>녹조 있음</b>으로 추가</p>
       </div>
     </div>
     <div class="tip ai">
-      <b>AI 사전 라벨</b> — 화면 <b>맨 위 보라색 바</b>에서 모델을 고르고 <b>[이 날짜 전체]</b> 를 누르면,
-      모델이 <b>육지</b>를 <b>녹조 없음</b>으로 칠하고 그 <b>테두리</b>를 반경만큼 원으로 둘러
-      <b>학습 제외</b>로 뺀다. <b>녹조는 손대지 않는다</b> — 물은 위 ③ 임계값이 그대로 정한다.
-      사람은 <b>AI 가 놓친 육지</b>와 <b>놓친 녹조</b>만 손보면 된다. 칠한 곳은 다시 돌려도 안 지워진다.<br>
-      <b>τ</b> 는 확률 칼금 — 올리면 육지를 넓게, 내리면 확실한 것만 잡는다 (기본 0.8).
-      모델은 <b>IoU</b> 높은 것을 고르면 된다.<br>
-      모드를 <b>[AI 결과로 덮어쓰기]</b> 로 바꾸면 <b>이미 라벨된 캡처도 AI 결과로 갈아엎는다</b> —
-      사람이 칠한 것이 지워지므로 바가 빨갛게 바뀌고 한 번 더 묻는다.
-      원본은 <code>_edit.orig.npy</code> 로 백업되고,
-      <code>python v1\tools\ai_prefill.py --data &lt;촬영일폴더&gt; --restore</code> 로 되돌린다.
+      <b>AI 사전 라벨</b><br>
+      · 상단 [AI 사전 라벨] 바에서 모델 선택 후 [촬영일 전체] 실행<br>
+      · 모델이 <b>육지 → 녹조 없음</b>, 육지 테두리 → <b>학습 제외</b> 처리 · 녹조는 임계값 판정 유지<br>
+      · 수동 작업 범위: AI 가 놓친 육지 · 누락 녹조 · 수동 라벨은 재실행해도 유지<br>
+      · <b>τ</b>: 육지 판정 확률 기준 (기본 0.8) · 높을수록 육지 범위 확대 · 모델은 IoU 높은 것 선택<br>
+      · <b>[AI 결과로 덮어쓰기]</b>: 기존 라벨 삭제 후 교체 · 실행 전 재확인 · 원본은 <code>_edit.orig.npy</code> 백업 ·
+        복구: <code>python v1\tools\ai_prefill.py --data &lt;촬영일폴더&gt; --restore</code>
     </div>
     <div class="tip">
-      <b>페인트 통(채우기)</b> 은 클릭한 곳과 같은 상태의 연결영역을 한 번에 채운다.
-      먼저 <b>학습 제외로 경계를 닫아</b> 두면, 그 안을 <b>녹조 없음</b>으로 깔끔하게 채울 수 있다.
-      배경을 <b>위색(NIR)</b> 으로 두면 나무·스컴이 둘 다 빨갛다 — 주변이 물이면 스컴, 육지면 나무.
+      <b>채우기</b> · 클릭 지점과 같은 상태의 연결 영역 일괄 채움 · 학습 제외로 경계를 닫은 뒤 사용<br>
+      <b>위색(NIR) 배경</b> · 나무·스컴 모두 적색 표시 · 주변이 물이면 스컴, 육지면 나무
     </div>
     <h2 style="margin-top:22px">단축키</h2>
     <div class="keys">
-      <div><kbd>A / N / X / R</kbd><span>녹조 있음 · 없음 · 학습 제외 · 자동(임계값)</span></div>
+      <div><kbd>A / N / X / R</kbd><span>녹조 있음 · 없음 · 학습 제외 · 자동</span></div>
       <div><kbd>B / K / L / P / M</kbd><span>붓 · 채우기 · 올가미 · 다각형 · 사각형</span></div>
-      <div><kbd>H</kbd><span>손 도구 — 끌어서 이동</span></div>
+      <div><kbd>H</kbd><span>손 (화면 이동)</span></div>
       <div><kbd>← →</kbd><span>이전 · 다음 캡처 (자동 저장)</span></div>
-      <div><kbd>휠</kbd><span>커서 기준 확대 (한계까지만)</span></div>
-      <div><kbd>Space+드래그</kbd><span>이동 (가운데 버튼도 가능)</span></div>
-      <div><kbd>\</kbd><span>꾹 — 오버레이를 잠깐 끈다 (원본 대조)</span></div>
+      <div><kbd>휠</kbd><span>커서 기준 확대</span></div>
+      <div><kbd>Space+드래그</kbd><span>화면 이동 (가운데 버튼 가능)</span></div>
+      <div><kbd>\</kbd><span>누르는 동안 오버레이 숨김 (원본 대조)</span></div>
       <div><kbd>[ ]</kbd><span>붓 크기</span></div>
       <div><kbd>Enter / 더블클릭</kbd><span>다각형 닫기</span></div>
-      <div><kbd>Esc</kbd><span>그리던 것 취소</span></div>
-      <div><kbd>F</kbd><span>전체보기</span></div>
-      <div><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd><span>되돌리기 / 다시</span></div>
+      <div><kbd>Esc</kbd><span>작업 취소</span></div>
+      <div><kbd>F</kbd><span>전체 보기</span></div>
+      <div><kbd>Ctrl+Z / Ctrl+Shift+Z</kbd><span>되돌리기 / 다시 실행</span></div>
       <div><kbd>Ctrl+S</kbd><span>저장</span></div>
     </div>
     <button class="pill primary" id="btnHelpClose">닫기</button>
@@ -446,13 +436,13 @@
   <div class="modal-box wide">
     <div class="ai-head">
       <b id="aiTitle">AI 결과</b>
-      <span class="mini">위: RGB · 정답 · UNet　아래: AttUNet · 오차맵(주황=과검출 · 파랑=미검출)　—　클릭하면 확대</span>
+      <span class="mini">위: RGB · 정답 · UNet　아래: AttUNet · 오차맵(주황 과검출 · 파랑 미검출)　·　클릭 시 확대</span>
       <span class="spacer"></span>
       <button class="pill ghost" id="btnAIClose">닫기 (V·Esc)</button>
     </div>
     <div class="ai-scroll"><img id="aiImg" alt="AI 결과"></div>
-    <p class="mini" id="aiNote">이 이미지는 마지막 전수 평가 시점의 것 — 지금 라벨을 고쳐도 여기엔 반영되지 않는다
-      (다음 평가 때 갱신). 정답 패널과 오차맵을 보고 <b>라벨이 틀린 곳</b>을 찾은 뒤 닫고 수정할 것.</p>
+    <p class="mini" id="aiNote">마지막 전수 평가 시점 이미지 · 현재 라벨 수정은 미반영 (다음 평가 시 갱신) ·
+      정답 패널·오차맵으로 <b>라벨 오류 위치</b> 확인 후 수정</p>
   </div>
 </div>
 

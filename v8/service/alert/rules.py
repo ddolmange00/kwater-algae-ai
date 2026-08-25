@@ -66,16 +66,16 @@ def evaluate(idx):
         at = {"lat": s["lat"], "lon": s["lon"], "id": s["id"], "name": s["name"]}
         if (s.get("severe_ha") or 0) >= SITE_SEVERE_HA:
             out.append(_ev("위험", "site_severe", "%s 반경 안 심각구역" % s["name"],
-                           "반경 %dm 안에 심각 %.2f ha · 짙음이상 %.2f ha"
+                           "반경 %dm 내 심각 %.2f ha · 짙음 이상 %.2f ha"
                            % (s.get("radius_m", 300), s["severe_ha"], s.get("act_ha") or 0),
                            at, site=s["id"]))
         elif s.get("severe_m") is not None and s["severe_m"] <= SITE_NEAR_M:
             out.append(_ev("경보", "site_near", "%s 앞 %dm 까지 접근" % (s["name"], s["severe_m"]),
-                           "심각구역이 감시지점 %dm 거리까지 왔습니다." % s["severe_m"],
+                           "심각 구역이 감시지점 %dm 이내 접근" % s["severe_m"],
                            at, site=s["id"]))
         elif (s.get("act_ha") or 0) > 0:
             out.append(_ev("주의", "site_act", "%s 반경 안 짙음" % s["name"],
-                           "반경 %dm 안 짙음이상 %.2f ha (심각 없음)"
+                           "반경 %dm 내 짙음 이상 %.2f ha (심각 없음)"
                            % (s.get("radius_m", 300), s["act_ha"]), at, site=s["id"]))
 
     # ── 면적 ────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ def evaluate(idx):
                           p["severe_ha"] / max(idx["water_ha"], 1e-6) * 100)))
     if p.get("act_ha", 0) >= ACT_HA:
         out.append(_ev("주의", "act_area", "짙음이상 %.1f ha" % p["act_ha"],
-                       "대응 대상 면적이 %.1f ha 입니다 (임계 %.0f ha)." % (p["act_ha"], ACT_HA)))
+                       "대응 대상 면적 %.1f ha (기준 %.0f ha)" % (p["act_ha"], ACT_HA)))
 
     # ── 증감 ────────────────────────────────────────────────────
     dl = idx.get("delta")
@@ -96,31 +96,30 @@ def evaluate(idx):
                        "짙음이상 면적 %+.2f ha (직전 비행 %s 대비)" % (dl["act_ha"], idx["prev"])))
     elif not idx.get("prev"):
         out.append(_ev("확인", "no_prev", "이전 비행 없음",
-                       "증감을 비교할 직전 비행이 없습니다. 추세 판단은 다음 비행부터."))
+                       "비교할 직전 비행 없음 · 추세 판단은 다음 비행부터"))
 
     # ── 판정을 믿기 전에 ────────────────────────────────────────
     sr = q.get("shore_ratio")
     if sr is not None and sr >= SHORE_RATIO:
         out.append(_ev("확인", "shore_bias", "물가 편중 %.1f배" % sr,
-                       "상위 10%% 판정이 물가 %dm 띠에 %.1f배 몰려 있습니다. 혼합화소 오탐일 수 "
-                       "있으니 출동 전 현장 확인을 권합니다. (대응 좌표는 물가 %dm 를 깎고 뽑았습니다)"
+                       "상위 10%% 판정의 물가 %dm 이내 편중 %.1f배 · 혼합화소 오탐 가능 · "
+                       "출동 전 현장 확인 권장 (대응 좌표는 물가 %dm 제외 기준)"
                        % (10, sr, 10)))
     if q.get("count_median") is not None and q["count_median"] < COUNT_MIN:
         out.append(_ev("확인", "low_overlap", "겹침 %d장" % q["count_median"],
-                       "화소당 겹친 프레임이 적어 판정 산포가 큽니다."))
+                       "화소당 중첩 프레임 부족 · 판정 산포 큼"))
     c = idx.get("compare")
     if c and (c.get("act") or {}).get("iou") is not None and c["act"]["iou"] < CROSS_IOU:
         A = idx["methods"][c["a"]]["short"]
         B = idx["methods"][c["b"]]["short"]
-        out.append(_ev("확인", "cross_method", "두 판정이 갈립니다 (겹침 %.0f%%)"
+        out.append(_ev("확인", "cross_method", "판정 방법 간 불일치 (겹침 %.0f%%)"
                        % (c["act"]["iou"] * 100),
-                       "%s 와 %s 가 같은 넓이(%.1f·%.1f ha)를 잡았지만 겹치는 곳은 %.1f ha "
-                       "뿐입니다. 겹치는 구역부터 나가고, 한쪽만 잡은 곳은 현장에서 "
-                       "확인하십시오."
+                       "%s·%s 판정 면적 %.1f·%.1f ha, 중첩 %.1f ha · "
+                       "중첩 구역 우선 대응 · 단독 판정 구역은 현장 확인"
                        % (A, B, c["act"]["a_ha"], c["act"]["b_ha"], c["act"]["both_ha"])))
     if q.get("cov_frac") is not None and q["cov_frac"] < COV_MIN:
         out.append(_ev("확인", "low_cov", "촬영 범위 %.0f%%" % (q["cov_frac"] * 100),
-                       "격자 중 판정이 있는 부분이 좁습니다 — 안 찍은 곳은 '없음'이 아닙니다."))
+                       "판정 범위 협소 · 미촬영 구역은 녹조 없음이 아님"))
 
     rank = {l: i for i, l in enumerate(LEVELS)}
     out.sort(key=lambda e: -rank[e["level"]])

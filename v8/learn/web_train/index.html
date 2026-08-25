@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1f65">
-<title>녹조 학습 — 칠한 라벨로 이 PC 에서</title>
+<title>녹조 학습</title>
 <!-- 무드는 키트에서, 모양은 이 앱이 정한다 (v8/webkit/MOOD.md) -->
 <link rel="stylesheet" href="_kit/tokens.css">
 <link rel="stylesheet" href="_kit/kit.css">
@@ -23,9 +23,9 @@
     </svg>
   </span>
   <b>녹조 학습</b>
-  <span class="wz-sub">칠한 라벨로 이 PC 에서 판정 모델을 다시 만든다</span>
+  <span class="wz-sub">라벨 자료로 판정 모델 학습 (로컬 PC)</span>
   <span class="wz-grow"></span>
-  <span class="wz-model" id="activeModel" title="지금 녹조 판정이 쓰는 체크포인트">
+  <span class="wz-model" id="activeModel" title="현재 판정에 적용된 모델">
     <i></i><span id="activeName">모델 확인 중…</span>
   </span>
 </header>
@@ -33,9 +33,9 @@
 <!-- ══ 단계 — 탭이 아니다. 되돌아갈 수 없으므로 누를 수 없다 ══════ -->
 <nav class="wz-rail" aria-label="진행 단계">
   <ol class="steps">
-    <li data-step="setup" class="on"><i>1</i><span class="wz-steptxt"><b>준비</b><em>자료를 나눈다</em></span><span class="wz-line"></span></li>
-    <li data-step="run"><i>2</i><span class="wz-steptxt"><b>학습</b><em>이 PC 에서 돌린다</em></span><span class="wz-line"></span></li>
-    <li data-step="done"><i>3</i><span class="wz-steptxt"><b>적용</b><em>견주고 갈아끼운다</em></span><span class="wz-line"></span></li>
+    <li data-step="setup" class="on"><i>1</i><span class="wz-steptxt"><b>준비</b><em>자료 분할</em></span><span class="wz-line"></span></li>
+    <li data-step="run"><i>2</i><span class="wz-steptxt"><b>학습</b><em>로컬 실행</em></span><span class="wz-line"></span></li>
+    <li data-step="done"><i>3</i><span class="wz-steptxt"><b>적용</b><em>비교 · 교체</em></span><span class="wz-line"></span></li>
   </ol>
 </nav>
 
@@ -46,10 +46,9 @@
   <div class="wz-page">
 
     <div class="wz-head">
-      <h1>학습에 쓸 촬영일을 나눕니다</h1>
-      <p>촬영일을 <b>통째로</b> 나눕니다 — 같은 날의 옆 화소가 학습과 검증에 같이
-         들어가면 성적이 실제보다 좋게 나옵니다. <b>시험일은 학습 중 한 번도 열지 않습니다</b> —
-         그래야 끝나고 나온 숫자가 「처음 보는 날에 얼마나 하나」가 됩니다.</p>
+      <h1>촬영일 분할</h1>
+      <p>· <b>촬영일 단위 분할</b> — 같은 날 화소가 학습·검증에 섞이면 성적 과대평가<br>
+         · <b>시험일은 학습 중 미사용</b> — 최종 성적 산출에만 사용</p>
     </div>
 
     <section class="wz-sec">
@@ -57,12 +56,12 @@
         <h2>촬영일</h2>
         <div class="splitkey">
           <span><i class="sw tr"></i>학습</span>
-          <span><i class="sw va"></i>검증 — 매 에폭 채점</span>
-          <span><i class="sw te"></i>시험 — 학습 중 열지 않음</span>
+          <span><i class="sw va"></i>검증 (매 에폭 채점)</span>
+          <span><i class="sw te"></i>시험 (학습 중 미사용)</span>
         </div>
         <div class="wz-sech-end" id="rootPick"></div>
       </div>
-      <p class="wz-hint">칸을 눌러 학습 → 검증 → 시험 순으로 바꿉니다.</p>
+      <p class="wz-hint">행 클릭 시 학습 → 검증 → 시험 순으로 변경</p>
       <div class="datelist" id="dateList"></div>
       <div class="splitsum" id="splitSummary"></div>
     </section>
@@ -71,7 +70,7 @@
          한 화면에 다 보여야 「학습 시작」을 누르기 전에 무엇을 고른 건지 안다. -->
     <div class="wz-cols wz-cols3">
       <section class="wz-sec">
-        <div class="wz-sech"><h2>얼마나 학습할까</h2></div>
+        <div class="wz-sech"><h2>학습량</h2></div>
         <div class="presets" id="presets"></div>
       </section>
 
@@ -92,12 +91,12 @@
       </section>
 
       <section class="wz-sec">
-        <div class="wz-sech"><h2>이 PC 에서 돕니다</h2></div>
+        <div class="wz-sech"><h2>실행 환경</h2></div>
         <div class="gpucard" id="gpu">
           <div class="gpu-icon"></div>
           <div>
             <div class="gpu-name" id="gpuName">확인 중…</div>
-            <div class="gpu-sub" id="gpuSub">torch 를 여는 중입니다</div>
+            <div class="gpu-sub" id="gpuSub">torch 확인 중</div>
           </div>
         </div>
         <div class="factline" id="envFacts"></div>
@@ -137,7 +136,7 @@
       <section class="wz-sec">
         <div class="wz-sech">
           <h2>검증 성적</h2>
-          <span class="wz-note">학습에 쓰지 않은 날짜로 매 에폭 채점합니다</span>
+          <span class="wz-note">검증일 기준 · 매 에폭 채점</span>
         </div>
         <canvas id="chartIou" height="210"></canvas>
         <div class="chartkey">
@@ -150,7 +149,7 @@
       <section class="wz-sec">
         <div class="wz-sech">
           <h2>손실</h2>
-          <span class="wz-note">BCE + Dice — 낮아지면 학습이 되고 있는 것</span>
+          <span class="wz-note">BCE + Dice · 감소 시 정상 학습</span>
         </div>
         <canvas id="chartLoss" height="210"></canvas>
       </section>
@@ -159,14 +158,13 @@
     <section class="wz-sec">
       <div class="wz-sech">
         <h2>기록</h2>
-        <span class="wz-note">train.py 가 그대로 남기는 줄</span>
+        <span class="wz-note">train.py 로그</span>
       </div>
       <pre id="log"></pre>
     </section>
 
     <div class="callout warn">
-      창을 닫아도 <b>학습은 계속 돕니다.</b> 다시 열면 이 화면으로 돌아옵니다.
-      완전히 멈추려면 아래 「중지」를 누르십시오.
+      창을 닫아도 <b>학습은 계속됨</b> · 재접속 시 이 화면으로 복귀 · 완전 중지는 [중지] 버튼
     </div>
   </div>
 
@@ -199,31 +197,29 @@
 
     <section class="wz-sec">
       <div class="wz-sech">
-        <h2>지금 쓰는 모델과 견주기</h2>
-        <span class="wz-note">시험일 성적 — 학습 중 한 번도 열지 않은 날</span>
+        <h2>현재 모델과 비교</h2>
+        <span class="wz-note">시험일 성적 (학습 중 미사용 촬영일)</span>
       </div>
       <div id="compare"></div>
     </section>
 
     <div class="wz-cols">
       <section class="wz-sec">
-        <div class="wz-sech"><h2>이번 성적</h2></div>
+        <div class="wz-sech"><h2>이번 학습 성적</h2></div>
         <div class="bignums" id="bigNums"></div>
       </section>
 
       <section class="wz-sec">
-        <div class="wz-sech"><h2>지금까지 만든 모델</h2></div>
+        <div class="wz-sech"><h2>모델 목록</h2></div>
         <div class="runlist" id="runList"></div>
       </section>
     </div>
 
     <div class="callout">
-      적용은 <b>runs\active.txt 한 줄</b>입니다. 다음 판정부터 이 모델이 씁니다.
-      되돌리려면 위 목록에서 이전 모델을 다시 고르면 됩니다.
+      적용 = <b>runs\active.txt</b> 갱신 · 다음 판정부터 반영 · 이전 모델 재선택으로 복귀 가능
     </div>
     <div class="callout warn">
-      바꾼 뒤에는 <b>확률 캐시가 폴더 이름으로 갈립니다.</b> 같은 이름에 다른 가중치를
-      넣으면 옛 모델이 캐시해 둔 확률이 조용히 재사용됩니다 — 이름을 새로 주십시오.
+      확률 캐시는 <b>모델 폴더명 기준</b> · 같은 이름에 다른 가중치를 넣으면 이전 캐시 재사용 · 새 이름 사용
     </div>
   </div>
 

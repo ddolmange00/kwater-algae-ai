@@ -176,8 +176,8 @@ function renderTrend() {
   var chartBox = $('trend-chart'), gridWrap = $('trend-grid-wrap');
 
   if (!rows.length) {
-    chartBox.innerHTML = '<div class="empty"><b>그릴 촬영일이 없습니다</b>'
-      + '촬영일이 둘 이상 쌓이면 선이 그려집니다.</div>';
+    chartBox.innerHTML = '<div class="empty"><b>촬영일 없음</b>'
+      + '촬영일 2일 이상 시 추이 표시</div>';
     gridWrap.hidden = true;
     return;
   }
@@ -215,8 +215,7 @@ function renderTrend() {
 
   if (rows.length === 1) {
     chartBox.insertAdjacentHTML('beforeend',
-      '<p class="tbl-note">촬영일이 하나뿐이라 선이 아니라 점입니다. '
-      + '<b>「어제보다 나빠졌나」가 이 화면의 본질</b>인데, 그것은 촬영일이 둘 이상이라야 '
-      + '보입니다 — <code>python v8/build.py &lt;날짜&gt;</code> 로 더 구우십시오.</p>');
+      '<p class="tbl-note">촬영일 1일 · 추이(비행 간 증감)는 촬영일 2일 이상 시 표시 · '
+      + '추가 산출: <code>python v8/build.py &lt;날짜&gt;</code></p>');
   }
 }

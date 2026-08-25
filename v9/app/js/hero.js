@@ -53,14 +53,14 @@ function renderHero() {
   if (d && d.act_ha != null) {
     var up = d.act_ha > 0, same = Math.abs(d.act_ha) < 0.05;
     cmp.innerHTML = same
-      ? '지난 비행과 <b>비슷해요</b>'
-      : '지난 비행보다 <b class="' + (up ? 'up' : 'down') + '">' + ha(Math.abs(d.act_ha))
-        + ' ha</b> ' + (up ? '넓어요' : '좁아요')
+      ? '직전 비행과 <b>동등</b>'
+      : '직전 비행 대비 <b class="' + (up ? 'up' : 'down') + '">' + ha(Math.abs(d.act_ha))
+        + ' ha</b> ' + (up ? '증가' : '감소')
         + (d.days ? ' <span style="color:var(--ink-3);font-size:.72em">('
                     + d.days + '일 만)</span>' : '');
   } else {
     cmp.innerHTML = '<span style="color:var(--ink-3);font-size:.8em">'
-      + '견줄 이전 비행이 없습니다</span>';
+      + '직전 비행 없음</span>';
   }
 
   /* 최고 등급 알약 */
@@ -80,11 +80,11 @@ function renderTrio() {
   var b = blk(), sc = scaleOf(), box = clear($('trio'));
   var rows = [
     { lbl: '물 면적', val: ha(b.water_ha), unit: 'ha',
-      tip: 'NDWI > 0 으로 가른 물 화소의 넓이' },
+      tip: 'NDWI > 0 물 화소 면적' },
     { lbl: '최고 지수', val: fixVal(b.value && b.value.max, sc), unit: sc.method === 'chla' ? 'µg/L' : '',
       tip: '물 화소 안 최댓값 (고정 눈금)' },
     { lbl: '물가 편중', val: pct(b.shore_share), unit: '',
-      tip: '대응 대상 중 물가 ' + S.cfg.shore_m + ' m 띠 안의 비율' },
+      tip: '대응 대상 중 물가 ' + S.cfg.shore_m + ' m 이내 비율' },
   ];
   rows.forEach(function (r) {
     var li = el('li');
@@ -118,7 +118,7 @@ function renderFlightline() {
   if (f && f.clock_skew) {
     var w = el('span', 'g');
     w.style.color = 'var(--warn)';
-    w.textContent = '⚠ 프레임 시각이 겹칩니다 (카메라 시계 어긋남)';
+    w.textContent = '⚠ 프레임 시각 중복 (카메라 시계 오차)';
     box.appendChild(w);
   }
 }

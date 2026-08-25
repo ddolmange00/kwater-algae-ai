@@ -11,7 +11,7 @@ function renderSites() {
   var rows = (b && b.sites) || [];
   if (!rows.length) {
     box.innerHTML = '<div class="empty"><b>등록된 감시지점이 없습니다</b>'
-      + 'v8/data/&lt;판정&gt;/config/sites.json 에 취수탑·감시지점 좌표를 넣으면 여기에 뜹니다.</div>';
+      + 'v8/data/&lt;판정&gt;/config/sites.json 에 좌표 등록 시 표시</div>';
     return;
   }
   var isNow = S.siteView === 'now';
@@ -43,8 +43,7 @@ function renderSites() {
   });
   html += '</tbody></table>';
   box.innerHTML = html
-    + '<p class="tbl-note">※ 지점 반경 안의 물 화소만 세어 낸 값입니다. '
-    + '「대응 ha」 는 짙음 이상, 「심각」 은 최상위 등급입니다.</p>';
+    + '<p class="tbl-note">※ 지점 반경 내 물 화소 기준 · 대응 ha: 짙음 이상 · 심각: 최상위 등급</p>';
 }
 
 /* ── 경보 ────────────────────────────────────────────────────────── */
@@ -55,7 +54,7 @@ function renderAlerts() {
   var box = $('alert-list');
   if (!evs.length) {
     box.innerHTML = '<div class="empty"><b>발령된 사건이 없습니다</b>'
-      + '이 촬영일은 경보 규칙(v8/service/alert/rules.py)에 걸린 것이 없습니다.</div>';
+      + '해당 촬영일 경보 규칙 해당 없음</div>';
   } else {
     box.innerHTML = '<div class="cards">' + evs.map(function (e) {
       return '<div class="card"><span class="lv" style="background:var(--lv-'
@@ -70,17 +69,16 @@ function renderAlerts() {
   if (b && b.shore_share >= 0.25) {
     out.push(['물가 편중 ' + pct(b.shore_share),
       '대응 대상 ' + ha(b.act_ha) + ' ha 중 ' + ha(b.act_ha - (b.act_inner_ha || 0))
-      + ' ha 가 물가 ' + S.cfg.shore_m + ' m 띠 안입니다. 실제 연안 녹조인지 경계 '
-      + '혼합화소 오탐인지 원본 RGB 로 가르십시오 — 지도 칩 「드론 원본」.']);
+      + ' ha 가 물가 ' + S.cfg.shore_m + ' m 이내 · 실제 연안 녹조 여부를 원본 RGB '
+      + '(지도 칩 「드론 원본」)로 확인']);
   }
   if (q.count_median != null && q.count_median < 12) {
     out.push(['겹침 ' + q.count_median + '장',
-      '한 수면 화소를 덮은 프레임이 적습니다. 태양반사·물결이 안 지워져 값이 흔들립니다.']);
+      '수면 화소당 프레임 수 부족 · 태양반사·물결 미제거로 값 불안정']);
   }
   if (q.cov_frac != null && q.cov_frac < 0.9) {
     out.push(['촬영 커버리지 ' + pct(q.cov_frac),
-      '계획 범위의 ' + pct(1 - q.cov_frac) + ' 가 합성에 안 들어갔습니다. '
-      + '안 찍힌 곳은 「녹조 없음」이 아니라 「못 봄」입니다.']);
+      '계획 범위의 ' + pct(1 - q.cov_frac) + ' 합성 미포함 · 미촬영 구역은 「녹조 없음」이 아니라 「미관측」']);
   }
   Object.keys((st && st.skipped) || {}).forEach(function (k) {
     var m = methodSpec(k);
@@ -93,7 +91,7 @@ function renderAlerts() {
           + '<span class="body"><span class="t">' + esc(r[0]) + '</span>'
           + '<span class="d">' + esc(r[1]) + '</span></span></div>';
       }).join('') + '</div>'
-    : '<div class="empty">이 촬영일은 눈에 걸리는 품질 문제가 없습니다.</div>';
+    : '<div class="empty">품질 특이사항 없음</div>';
 }
 
 /* ── 대응 ────────────────────────────────────────────────────────── */
@@ -105,8 +103,8 @@ function renderOps() {
   if (!rows || !rows.length) {
     box.innerHTML = '<div class="empty"><b>등록된 자료가 없습니다</b>'
       + (v === 'ticket'
-        ? '핫스팟에서 출동 지시를 만들면 여기에 쌓입니다.'
-        : 'v8/data/&lt;판정&gt;/ops/ 에 실제 편성·장비 대장을 넣으면 표본이 밀려납니다.') + '</div>';
+        ? '핫스팟에서 출동 지시 작성 시 표시'
+        : 'v8/data/&lt;판정&gt;/ops/ 에 실제 대장 등록 시 표본 대체') + '</div>';
     return;
   }
   var STCOL = { 대기: 'var(--lv-주의)', 진행: 'var(--sky)', 완료: 'var(--q2)' };
@@ -169,38 +167,34 @@ function renderInfo() {
   }).join('');
 
   $('info-body').innerHTML =
-    '<h3>등급 눈금 — 고정입니다</h3>'
-    + '<p>진단 뷰어는 색범위를 <b>그날 물화소 2~98% 분위수</b>로 잡습니다. 한 장을 잘 보이게 '
-    + '하는 데는 옳지만, 모니터링은 「지난 비행보다 나빠졌나」가 본질이라 매일 다시 '
-    + '정규화하면 어느 날이든 비슷해 보입니다. 그래서 서비스는 눈금을 못 박았습니다.</p>'
+    '<h3>등급 눈금 (고정)</h3>'
+    + '<ul><li>진단 뷰어: 당일 물 화소 2~98% 분위수로 색범위 결정 (단일 영상 판독용)</li>'
+    + '<li>녹조누리: <b>고정 눈금</b> · 비행 간 증감 비교가 목적이므로 날짜별 재정규화 없음</li></ul>'
     + '<table class="tbl"><thead><tr><th>등급</th><th>기준선</th><th>이 날 면적</th><th>대응</th></tr></thead>'
     + '<tbody>' + scaleRows + '</tbody></table>'
     + '<p class="tbl-note">근거: ' + esc(sc.basis) + '</p>'
 
-    + '<div class="callout">화면은 <b>연속</b>, 대응은 <b>기준선</b>입니다. 지도는 고정 구간을 '
-    + '파랑→빨강 램프로 이어 칠하고, 그 위에 기준선 둘(대응 대상 · 심각)만 긋습니다. '
-    + '등급으로 잘라 칠하면 경계 한 칸 차이가 색을 통째로 바꿔서, 실제로는 이어진 분포가 '
-    + '계단으로 보입니다.</div>'
+    + '<div class="callout">· 지도 표시: 고정 구간 <b>연속 램프</b>(파랑→빨강)<br>'
+    + '· 대응 판단: <b>기준선 2개</b>(대응 대상 · 심각)<br>'
+    + '· 등급별 단색 표시는 경계 부근 분포를 계단형으로 왜곡하므로 미사용</div>'
 
-    + '<h3>이 등급이 <b>아닌</b> 것</h3>'
+    + '<h3>등급의 한계</h3>'
     + '<ul>'
-    + '<li><b>농도가 아닙니다.</b> v1 반사율은 상대반사율이라 절대값이 물리량이 아닙니다. '
-    + '실측 채수값과 회귀 보정을 붙이기 전까지 이 지수는 <b>순서만</b> 쓸 수 있습니다 — '
-    + 'mg/m³ · cells/mL 로 환산하면 안 됩니다.</li>'
-    + '<li><b>법정 조류경보 단계가 아닙니다.</b> 조류경보(관심·경계·조류대발생)는 채수 지점의 '
-    + '남조류 세포수 2회 연속 기준입니다. 드론이 주는 것은 그 지점이 아니라 <b>면적과 분포</b>이고, '
-    + '이 화면은 두 축을 섞지 않습니다.</li>'
-    + '<li><b>판정을 사람이 고치지 못합니다.</b> 쓰기가 닿는 곳은 대응(ops) 뿐입니다.</li>'
+    + '<li><b>농도 아님</b> · v1 반사율은 상대값 · 실측 채수값 회귀 보정 전까지 순서 비교만 가능 · '
+    + 'mg/m³ · cells/mL 환산 불가</li>'
+    + '<li><b>법정 조류경보 단계 아님</b> · 조류경보(관심·경계·조류대발생)는 채수 지점 남조류 세포수 '
+    + '2회 연속 기준 · 본 시스템은 면적·분포 정보</li>'
+    + '<li><b>판정 수정 불가</b> · 쓰기 가능 영역은 대응(ops) 뿐</li>'
     + '</ul>'
 
-    + '<h3>이 판정은 무엇인가</h3>'
+    + '<h3>판정 방법</h3>'
     + '<p>' + esc(methodSpec().note || '') + '</p>'
 
     + '<h3>자료 출처</h3>'
     + '<dl class="kv">'
     + row('촬영일', ymd(st.date) + '(' + weekday(st.date) + ')'
-        + (isDemo() ? ' — 표본' : ''))
-    + row('굽기', (st.source || 'v1') + ' 반사율')
+        + (isDemo() ? ' (표본)' : ''))
+    + row('산출', (st.source || 'v1') + ' 반사율')
     + row('해상도', (st.res_m != null ? st.res_m.toFixed(3) : '—') + ' m/화소')
     + row('물 면적', ha(st.water_ha) + ' ha')
     + row('겹침 중앙', (st.quality.count_median != null ? st.quality.count_median + ' 장' : '—'))
@@ -209,18 +203,15 @@ function renderInfo() {
     + row('촬영 커버리지', pct(st.quality.cov_frac))
     + row('쓴 프레임', (st.quality.frames_used != null ? st.quality.frames_used + ' 장' : '—'))
     + row('자료원', S.cfg.source === 'demo'
-        ? '표본 (v9/demo/data) — 굽기가 들어오면 자동으로 밀려납니다'
+        ? '표본 (v9/demo/data) · 실제 산출물 등록 시 자동 대체'
         : 'v8/data/' + S.cfg.primary + '/index')
     + '</dl>'
 
-    + '<h3>이 화면의 생김새는 어디서 왔나</h3>'
-    + '<p>기상청 <b>날씨누리</b>(weather.go.kr)의 정보 위계와 컴포넌트 문법을 옮겼습니다. '
-    + '큰 숫자 하나 → 보조지표 셋 → 지도 → 이력 → 품질 도넛 → 출처 순서가 그것입니다. '
-    + '치수·색은 실제 스타일시트에서 재서 <code>v9/app/css/tokens.css</code> 에 적어 두었고, '
-    + '무엇을 어떻게 바꿨는지는 <code>v9/docs/UI.md</code> 에 있습니다.</p>'
-    + '<div class="callout warn">정부상징·기상청 로고·「날씨누리」 명칭과 날씨 아이콘 이미지는 '
-    + '<b>가져오지 않았습니다.</b> 옮긴 것은 레이아웃·정보 위계·컴포넌트 문법입니다. '
-    + '「예보」·「특보」 같은 기상 용어도 쓰지 않습니다 — 우리는 예보를 하지 않습니다.</div>';
+    + '<h3>화면 설계 근거</h3>'
+    + '<ul><li>기상청 날씨누리(weather.go.kr)의 정보 위계·컴포넌트 구성 참고 · '
+    + '큰 숫자 → 보조지표 → 지도 → 이력 → 품질 → 출처 순</li>'
+    + '<li>색상: 서울시립대학교 전용색 (<code>v8/webkit/tokens.css</code>) · 근거 <code>v9/docs/UI.md</code></li>'
+    + '<li>정부상징·기상청 로고·날씨 아이콘 미사용 · 「예보」「특보」 등 기상 용어 미사용</li></ul>';
 
   function row(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }
 }
@@ -241,7 +232,7 @@ function renderScum() {
 
     $('scum-state').textContent = running
       ? job.date + ' ' + (job.mode === 'restore' ? '되돌리는' : '처리하는') + ' 중…'
-      : job.state === 'error' ? '마지막 실행이 실패했습니다' : '';
+      : job.state === 'error' ? '마지막 실행 실패' : '';
 
     box.innerHTML = '<div class="cards">' + (r.dates || []).map(function (d) {
       var why = d.why;
@@ -253,14 +244,14 @@ function renderScum() {
         + (d.done ? ' <span class="lv" style="background:var(--q2)">후처리됨</span>' : '')
         + '</span><span class="d">'
         + esc(why || (d.done
-            ? '판정에 스컴이 심어져 있습니다 — 되돌리면 후처리 이전으로 갑니다'
-            : '가시광 흰색 ∩ 호수 − 도로 로 찾아 판정의 흰 구멍만 채웁니다'))
+            ? '스컴 보정 적용됨 · 되돌리기 시 보정 이전으로 복귀'
+            : '가시광 흰색 ∩ 호수 − 도로 기준 탐지 · 누락 구역만 보정'))
         + '</span></span>'
         + (d.can
             ? '<span style="display:flex;gap:6px">'
               + '<button class="btn btn-sm" data-scum="' + esc(d.date) + '"'
               + (running ? ' disabled' : '') + '>'
-              + (d.done ? '다시 돌리기' : '되찾기') + '</button>'
+              + (d.done ? '재실행' : '보정 실행') + '</button>'
               + (d.done
                   ? '<button class="btn btn-sm btn-danger" data-undo="' + esc(d.date) + '"'
                     + (running ? ' disabled' : '') + '>되돌리기</button>'
@@ -271,15 +262,15 @@ function renderScum() {
     }).join('') + '</div>';
 
     if (!(r.dates || []).length) {
-      box.innerHTML = '<div class="empty"><b>구워 둔 촬영일이 없습니다</b>'
-        + 'python v8/build.py &lt;날짜&gt; → python v8/detect/infer.py &lt;날짜&gt; 순서로 구우면 여기에 뜹니다.</div>';
+      box.innerHTML = '<div class="empty"><b>산출된 촬영일 없음</b>'
+        + 'python v8/build.py &lt;날짜&gt; → python v8/detect/infer.py &lt;날짜&gt; 순서로 실행 시 표시</div>';
     }
 
     Array.prototype.forEach.call(box.querySelectorAll('[data-scum],[data-undo]'), function (b) {
       on(b, 'click', function () {
         var undo = b.hasAttribute('data-undo');
         var date = undo ? b.dataset.undo : b.dataset.scum;
-        if (undo && !confirm(ymd(date) + ' 을 후처리 이전으로 되돌립니다. 계속할까요?')) return;
+        if (undo && !confirm(ymd(date) + ' 스컴 보정을 되돌립니다. 계속하시겠습니까?')) return;
         startScum(date, undo);
       });
     });
@@ -303,7 +294,7 @@ function renderScum() {
     }
     box.dataset.was = running ? 'running' : '';
   }).catch(function () {
-    box.innerHTML = '<div class="empty">스컴 상태를 읽지 못했습니다.</div>';
+    box.innerHTML = '<div class="empty">스컴 상태 조회 실패</div>';
   });
 }
 

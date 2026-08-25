@@ -62,22 +62,22 @@ METHODS = (
     {"id": "ndci", "file": "score.tif", "band": "ndci",
      "label": "규칙식 (NDWI+NDCI)", "short": "규칙식", "unit": "",
      "kind": "1단계 NDWI · 2단계 NDCI",
-     "note": "① NDWI=(Green−NIR)/(Green+NIR)>0 으로 물만 남기고 "
-             "② 그 안에서 NDCI=(RedEdge−Red)/(RedEdge+Red) 로 녹조를 잰다. "
-             "밴드 비율만 쓰므로 반사율 절대 눈금이 틀려도 견딘다. "
-             "약한 곳은 물가 — 물·육지가 섞인 화소에서 값이 치솟는다."},
+     "note": "① 물 추출: NDWI=(Green−NIR)/(Green+NIR) > 0 · "
+             "② 녹조 지수: NDCI=(RedEdge−Red)/(RedEdge+Red) · "
+             "밴드 비율 기반이므로 반사율 절대 눈금 오차에 강건 · "
+             "취약 구역: 물가(물·육지 혼합 화소에서 값 상승)"},
     {"id": "chla", "file": "chla.tif", "band": "chla",
      "label": "Chl-a 운영식 (참고)", "short": "Chl-a", "unit": "µg/L",
      "kind": "K-water 기존 운영식",
-     "note": "K-water 회남 지점 운영 알고리즘 (로그반사율 5 + 밴드비 8, 13항). "
-             "5밴드를 전부 쓰므로 NDCI 와 독립이지만 밴드 간 비율이 맞아야 산다 — "
-             "v1 반사율에서는 물 화소 전부 0 µg/L 로 붕괴해 색인이 뺀다. "
-             "map-tool 보정 반사율로는 살아나지만 그 굽기는 물러났다 — 다시 보려면 python v8/build.py <날짜> 로 따로 구워야 한다."},
+     "note": "K-water 회남 지점 운영 알고리즘 (로그반사율 5 + 밴드비 8, 13항) · "
+             "5밴드 전부 사용(NDCI 와 독립) · 밴드 간 비율 정합 필요 · "
+             "v1 반사율에서는 물 화소 전부 0 µg/L 로 붕괴하여 색인 제외 · "
+             "map-tool 보정 반사율에서만 유효 (python v8/build.py <날짜> 로 별도 산출)"},
     {"id": "ai", "file": "ai.tif", "band": "ai",
      "label": "AI 모델 (v1 1차)", "short": "AI", "unit": "",
      "kind": "U-Net 게이트 × NDCI",
-     "note": "v1 1차 학습모델(U-Net, 5밴드 → 녹조 유/무)이 물 안에서 녹조라고 한 곳에만 "
-             "NDCI 값을 남긴 것이다 — 값은 NDCI 에서 오고 모델은 게이트만 한다"
+     "note": "v1 1차 학습모델(U-Net, 5밴드 → 녹조 유/무)이 녹조로 판정한 물 화소에만 "
+             "NDCI 값 유지 · 값은 NDCI, 모델은 위치 판정"
              "(docs/DESIGN.md §6). 규칙식과 단위·눈금이 같으므로 차이는 "
              "'같은 물에서 어디를 녹조로 보나' 뿐이다. 모델이 v1 반사율로 학습돼 "
              "지금 굽기(v1 반사율)에서만 성립한다. 구우려면 v8/detect/infer.py."},

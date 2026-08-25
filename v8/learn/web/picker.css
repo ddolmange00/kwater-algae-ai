@@ -208,13 +208,17 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 .day.busy { background: var(--sky-dim); }
 .day-pick { display: flex; align-items: center; flex: none; cursor: pointer; }
 
-.day-id { flex: none; width: 104px; }
+.day-id { flex: none; width: 176px; }
 .day-date { font: 700 15px/1.2 var(--font-num); letter-spacing: -.02em; }
 
-/* 생애주기 — 네 칸. 지나온 칸만 찬다 */
-.pipe { display: flex; gap: 3px; margin-top: 5px; }
-.pipe i { width: 17px; height: 4px; border-radius: 2px; background: var(--tab-off); }
-.pipe i.on { background: var(--sky); }
+/* 생애주기 — 낱말 넷. 지나온 단계만 진하다. 점 넷으로 뒀더니 무슨 단계인지 알 수 없었다 */
+.pipe { display: flex; gap: 0; margin-top: 4px; }
+.pipe i {
+  font-style: normal; font-size: 11px; color: var(--ink-3); opacity: .55;
+  padding-right: 8px; margin-right: 8px; border-right: 1px solid var(--line); line-height: 1.2;
+}
+.pipe i:last-child { padding-right: 0; margin-right: 0; border-right: 0; }
+.pipe i.on { opacity: 1; color: var(--sky-deep); font-weight: 700; }
 
 .day-mid { flex: 1; min-width: 0; }
 .day-bits { font-size: 12px; color: var(--ink-2); }
@@ -293,5 +297,17 @@ html:has(#picker:not(.hidden)), body:has(#picker:not(.hidden)) { background: var
 .fol-lbl { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; }
 .fol-lbl i { font-style: normal; font-weight: 400; color: var(--ink-3); margin-left: 4px; }
 
-/* 파일 칸이 길어 세 칸으로 쪼개면 줄이 흩어진다 — 두 칸 2×2 로 읽는다 */
-.pk-cfg { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
+/* 두 단 — 왼쪽 파일, 오른쪽에 설정과 라벨 규칙을 세로로. 2×2 로 두면 칸 높이가
+   제각각이라 오른쪽 아래가 멀리 떨어져 앉았다. */
+.pk-cfg { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
+.pk-col { display: grid; gap: 22px; align-content: start; }
+.pk-set { display: grid; gap: 4px 14px; grid-template-columns: 120px minmax(0, 1fr); margin: 0; }
+.pk-set dt { font-size: 13px; font-weight: 700; padding-top: 4px; }
+.pk-set dt .pk-n { margin-left: 6px; }
+.pk-set dd { margin: 0 0 12px; min-width: 0; }
+.pk-set dd .mini { margin-top: 6px; }
+.pk-set select.inp { height: 34px; font-size: 13px; }
+@media (max-width: 900px) {
+  .pk-cfg { grid-template-columns: 1fr; }
+  .pk-set { grid-template-columns: 1fr; }
+}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1f65">
-<title>진단 뷰어 — 구워 둔 정사영상을 뜯어본다</title>
+<title>진단 뷰어</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <!-- 무드는 키트에서, 모양은 이 앱이 정한다 (v8/webkit/MOOD.md) -->
 <link rel="stylesheet" href="_kit/tokens.css">
@@ -24,7 +24,7 @@
     </svg>
   </span>
   <b>진단 뷰어</b>
-  <span class="ins-sub">구워 둔 정사영상을 뜯어본다</span>
+  <span class="ins-sub">산출 정사영상 검토</span>
 
   <span class="ins-sep"></span>
   <span class="ins-field">
@@ -35,7 +35,7 @@
   </span>
 
   <span class="ins-field">
-    <label>얹는 방식</label>
+    <label>표시 방식</label>
     <span id="mode" class="seg">
       <button data-m="warp" class="on">4326 워핑</button>
       <button data-m="maptool">map-tool</button>
@@ -43,7 +43,7 @@
   </span>
 
   <span class="ins-grow"></span>
-  <span class="ins-warn" title="이 화면의 색 눈금">그날 분위수 눈금 — 날짜 간 비교 불가</span>
+  <span class="ins-warn" title="이 화면의 색 눈금">당일 분위수 눈금 · 날짜 간 비교 불가</span>
 </header>
 
 <div class="ins-body">
@@ -70,35 +70,32 @@
   <aside class="ins-side">
 
     <section class="ins-sec">
-      <h2>올릴 것</h2>
-      <p class="note">겹치는 순서는 목록 순서입니다.</p>
+      <h2>레이어</h2>
+      <p class="note">중첩 순서: 목록 순</p>
       <div id="layers" class="list"></div>
     </section>
 
     <section class="ins-sec">
-      <h2>나눠 보기</h2>
+      <h2>분할 보기</h2>
       <label class="chk" for="split">
         <input type="checkbox" id="split">
         <span>오른쪽에 드론 RGB</span>
       </label>
-      <p class="note">가운데 선을 끌면 경계가 움직입니다. 오른쪽은
-        <b>판정 없는 실제 색</b>이라 초록으로 뜬 곳이 진짜 녹조인지 바로 대조됩니다.</p>
+      <p class="note">중앙 선 드래그로 경계 이동 · 오른쪽은 <b>판정 없는 원본 색</b> (녹조 판정 대조용)</p>
       <p class="note" id="split-src"></p>
     </section>
 
     <section class="ins-sec" id="shore-sec">
       <h2>물가 제외 <b class="ins-v" id="shore-v">0 m</b></h2>
       <input id="shore" type="range" min="0" max="30" step="5" value="0">
-      <p class="note">물가 화소는 물·육지가 섞여 RedEdge 가 높아집니다 — 오탐인지
-        실제 연안 녹조인지 가르는 조작입니다. <b>기본은 0(안 깎음)</b>이고,
-        대신 편중을 왼쪽 판독에 수치로 보여줍니다.</p>
+      <p class="note">물가 화소는 물·육지 혼합으로 RedEdge 상승 · 오탐/실제 연안 녹조 판별용 ·
+        <b>기본 0 m (미적용)</b>, 편중은 하단 판독에 수치 표시</p>
       <p class="note" id="shore-stat"></p>
     </section>
 
     <section class="ins-sec">
-      <h2>이 화면이 하는 일</h2>
-      <p class="note">판정을 <b>만들지 않습니다.</b>
-        <code>sfm/&lt;날짜&gt;/</code> 에 이미 구워 둔 것만 얹습니다.</p>
+      <h2>이 화면의 범위</h2>
+      <p class="note">판정 생성 없음 · <code>sfm/&lt;날짜&gt;/</code> 산출물 표시 전용</p>
       <p class="note" id="mode-note"></p>
     </section>
 

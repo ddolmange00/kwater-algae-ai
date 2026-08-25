@@ -25,9 +25,9 @@ SOURCES = {
     "sfm": SFM_DIR,         # pose/sfm.py 의 자체 모자이크 (규칙이 다르다 — 아래)
 }
 
-COMPOSE_RULE = ("합성 — 물은 w 가중평균 · 육지는 w 최대 최선뷰 (w = 페더12% × cos⁴) · "
-                "반사율은 v1")
-SFM_RULE = "자체 모자이크 — 화소별 중앙값 (소수 프레임의 태양반사를 지우는 규칙)"
+COMPOSE_RULE = ("합성 · 물: w 가중평균 · 육지: w 최대 최선뷰 (w = 페더12% × cos⁴) · "
+                "반사율 v1")
+SFM_RULE = "자체 모자이크 · 화소별 중앙값 (소수 프레임 태양반사 제거)"
 
 
 def composite(src, name, rule, prefix=None):
@@ -46,10 +46,10 @@ def composite(src, name, rule, prefix=None):
         {"id": f"{p}_chla", "src": src, "file": "chla.tif", "kind": "score",
          "label": f"Chl-a 기존식 · {name}", "ramp": "chla", "opacity": 0.75,
          "note": f"K-water 회남 13항 로그회귀(µg/L) · NDCI 와 독립 · {rule} · "
-                 "물 화소 2~98% 분위수로 색범위 — **절대값은 못 믿는다**"},
+                 "물 화소 2~98% 분위수로 색범위 · 절대값 신뢰 불가"},
         {"id": f"{p}_count", "src": src, "file": "score.tif", "kind": "count",
          "label": f"겹침 장수 · {name}", "opacity": 0.8,
-         "note": "화소마다 몇 장이 겹쳤나 — 겹침이 어디에 몰렸는지"},
+         "note": "화소별 중첩 프레임 수"},
     ]
 
 
@@ -62,7 +62,7 @@ LAYERS = composite("compose", "v1 반사율", COMPOSE_RULE, prefix="cp") + [
      "note": "NDCI · " + SFM_RULE},
     {"id": "sfm_classes", "src": "sfm", "file": "map_ndci_classes_rgb.tif", "kind": "keyed",
      "label": "NDCI 등급 · 중앙값", "opacity": 0.8,
-     "note": "이미 색을 입혀 둔 등급도 — 회색조(배경)는 빼고 얹는다"},
+     "note": "채색된 등급도 · 회색조 배경 제외"},
 ]
 
 BY_ID = {ly["id"]: ly for ly in LAYERS}

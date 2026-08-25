@@ -48,13 +48,13 @@ async function loadEnv() {
   if (e.state === 'probing') return setTimeout(loadEnv, 700);
   $('#gpuName').textContent = e.name || 'CPU';
   $('#gpuSub').textContent = e.cuda
-    ? '이 PC 의 GPU 로 학습합니다 — 서버가 필요 없습니다'
+    ? 'GPU 학습 (로컬)'
     : (e.note || 'GPU 없음');
   const f = [];
   if (e.vram_gb) f.push(['GPU 메모리', e.vram_gb + ' GB']);
   f.push(['연산', e.cuda ? (e.bf16 ? 'CUDA · bf16' : 'CUDA · fp16') : 'CPU']);
   if (e.torch) f.push(['torch', e.torch]);
-  f.push(['자료 전송', '없음 — 이 PC 안에서만']);
+  f.push(['자료 전송', '없음 (로컬 처리)']);
   $('#envFacts').innerHTML = f.map(([k, v]) =>
     `<span class="g">${k} <b>${v}</b></span>`).join('');
   if (!e.cuda) $('#gpu').style.opacity = .7;
@@ -115,7 +115,7 @@ function renderDates() {
         ${d.algae !== null ? `<span class="algae">녹조 ${d.algae}% ${d.algae_tag}</span>` : ''}</div>
     </div>`;
   }).join('') + un.map(d => `<div class="dcard off">
-      <div class="d">${d.date}</div><div class="m">라벨 없음 — 라벨링부터</div></div>`).join('');
+      <div class="d">${d.date}</div><div class="m">라벨 없음</div></div>`).join('');
   $$('#dateList .dcard[data-d]').forEach(el => el.onclick = () => {
     const nxt = { train: 'val', val: 'test', test: 'train' };
     S.roles[el.dataset.d] = nxt[S.roles[el.dataset.d] || 'train'];
@@ -142,10 +142,10 @@ function summarize(ds) {
   const labelled = ds.reduce((s, d) => s + (d.labeled || 0), 0);
   const total = ds.reduce((s, d) => s + d.captures, 0);
   const cmp = $('#heroCmp');
-  if (!total) cmp.innerHTML = '<span class="dim">촬영일이 없습니다</span>';
+  if (!total) cmp.innerHTML = '<span class="dim">촬영일 없음</span>';
   else if (labelled < total * 0.3)
-    cmp.innerHTML = `칠한 것이 <b class="down">${labelled}장</b> 뿐입니다 — 라벨링을 더 하십시오`;
-  else cmp.innerHTML = `${ds.length}일 중 <b>${tr.length + va.length + te.length}일</b>을 씁니다`;
+    cmp.innerHTML = `라벨 <b class="down">${labelled}장</b> · 라벨링 추가 필요`;
+  else cmp.innerHTML = `${ds.length}일 중 <b>${tr.length + va.length + te.length}일</b> 사용`;
 
   const tag = $('#heroTag');
   tag.hidden = false;
@@ -157,9 +157,9 @@ function summarize(ds) {
   ].map(([k, n, c]) =>
     `<li><span class="k"><i class="sw ${c}"></i>${k}</span>` +
     `<span class="v num">${n}<small>일</small></span></li>`).join('');
-  const bad = !tr.length ? '학습에 쓸 날짜가 없습니다.'
-    : !va.length ? '검증 날짜를 하나 이상 고르십시오.'
-      : !te.length ? '시험 날짜를 하나 이상 고르십시오.' : '';
+  const bad = !tr.length ? '학습 촬영일 없음'
+    : !va.length ? '검증 촬영일 1일 이상 필요'
+      : !te.length ? '시험 촬영일 1일 이상 필요' : '';
   $('#startErr').textContent = bad;
   $('#startBtn').disabled = !!bad;
 }
@@ -221,13 +221,13 @@ async function poll() {
   if (b && S.activeIou != null) {
     const g = b.iou - S.activeIou;
     cmpEl.innerHTML = Math.abs(g) < 5e-4
-      ? '지금 쓰는 모델과 <b>비슷합니다</b>'
-      : `지금 쓰는 모델보다 <b class="${g > 0 ? 'up' : 'down'}">${Math.abs(g).toFixed(4)}</b> `
-        + (g > 0 ? '좋습니다' : '나쁩니다');
+      ? '현재 모델과 <b>동등</b>'
+      : `현재 모델 대비 <b class="${g > 0 ? 'up' : 'down'}">${Math.abs(g).toFixed(4)}</b> `
+        + (g > 0 ? '우수' : '열세');
   } else if (b) {
-    cmpEl.innerHTML = '<span class="dim">견줄 활성 모델이 없습니다</span>';
+    cmpEl.innerHTML = '<span class="dim">비교할 활성 모델 없음</span>';
   } else {
-    cmpEl.innerHTML = '<span class="dim">첫 채점을 기다리는 중…</span>';
+    cmpEl.innerHTML = '<span class="dim">첫 채점 대기 중…</span>';
   }
 
   if (st.log && st.log.length) {
@@ -294,12 +294,12 @@ function drawLines(cv, rows, series, ymin, ymax) {
 /* ══════════ ③ 완료 ══════════ */
 async function showDone(st) {
   const b = st.best;
-  $('#doneTitle').textContent = st.state === 'error' ? '학습이 중간에 멈췄습니다'
-    : st.state === 'stopped' ? '중지했습니다 — 여기까지의 최고 모델이 남았습니다'
-      : '학습이 끝났습니다';
+  $('#doneTitle').textContent = st.state === 'error' ? '학습 중단 (오류)'
+    : st.state === 'stopped' ? '학습 중지 · 최고 성적 모델 보존'
+      : '학습 완료';
   $('#doneSub').textContent = b
-    ? `${st.name} · ${st.done} 에폭 · ${hhmm(st.elapsed)} · 최고 성적은 epoch ${b.epoch}`
-    : `${st.name} · 기록된 에폭이 없습니다`;
+    ? `${st.name} · ${st.done} 에폭 · ${hhmm(st.elapsed)} · 최고 성적 epoch ${b.epoch}`
+    : `${st.name} · 기록된 에폭 없음`;
 
   const { runs, active } = await api('/api/runs');
   const cur = runs.find(r => r.active);
@@ -312,7 +312,7 @@ async function showDone(st) {
     if (v !== null && o !== null && o !== undefined) {
       const g = v - o;
       d = `<span class="delta ${g > .0005 ? 'up' : g < -.0005 ? 'down' : 'same'}">
-             ${g >= 0 ? '▲' : '▼'} ${Math.abs(g).toFixed(4)} · 지금 쓰는 모델 대비</span>`;
+             ${g >= 0 ? '▲' : '▼'} ${Math.abs(g).toFixed(4)} · 현재 모델 대비</span>`;
     }
     return `<div class="bn"><label>${lab}</label><b>${fmt(v, 4)}</b>${d}</div>`;
   }).join('');
@@ -325,25 +325,25 @@ async function showDone(st) {
   if (nv != null && ov != null) {
     const g = nv - ov;
     dc.innerHTML = Math.abs(g) < 5e-4
-      ? `지금 쓰는 <b>${cur.name}</b> 과 비슷합니다`
-      : `지금 쓰는 <b>${cur.name}</b> 보다 `
+      ? `현재 모델(<b>${cur.name}</b>)과 동등`
+      : `현재 모델(<b>${cur.name}</b>) 대비 `
         + `<b class="${g > 0 ? 'up' : 'down'}">${Math.abs(g).toFixed(4)}</b> `
-        + (g > 0 ? '좋습니다' : '나쁩니다');
+        + (g > 0 ? '우수' : '열세');
   } else {
-    dc.innerHTML = '<span class="dim">견줄 활성 모델이 없습니다</span>';
+    dc.innerHTML = '<span class="dim">비교할 활성 모델 없음</span>';
   }
   const dt = $('#doneTag');
   dt.hidden = nv == null;
   if (nv != null) {
     const better = ov == null || nv > ov;
-    dt.textContent = better ? '적용할 만합니다' : '지금 모델이 낫습니다';
+    dt.textContent = better ? '적용 권장' : '현재 모델 유지 권장';
     dt.style.background = better ? 'var(--ok)' : 'var(--warn)';
   }
 
   /* 견주기 표 — 날씨누리 표 문법 (border-top 3px) */
   $('#compare').innerHTML = cur
     ? `<table class="tbl"><thead><tr><th>지표</th><th>${esc2(st.name)}</th>` +
-      `<th>${esc2(cur.name)} <small>지금</small></th><th>차</th></tr></thead><tbody>` +
+      `<th>${esc2(cur.name)} <small>현재</small></th><th>차</th></tr></thead><tbody>` +
       cells.map(([lab, k]) => {
         const v = mine ? mine[k] : (b ? b[k] : null);
         const o = cur[k];
@@ -353,9 +353,8 @@ async function showDone(st) {
                `<td>${fmt(o, 4)}</td><td class="${cls}">` +
                (g == null ? '—' : (g >= 0 ? '+' : '') + g.toFixed(4)) + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="tbl-note">시험일 성적입니다 — 학습 중 한 번도 열지 않은 날. ' +
-      '검증일 성적은 매 에폭 골라 쓰느라 이미 조금 좋게 나옵니다.</p>'
-    : '<div class="empty"><b>견줄 모델이 없습니다</b>지금 판정에 적용된 모델이 없습니다.</div>';
+      '<p class="tbl-note">시험일 성적 (학습 중 미사용 촬영일) · 검증일 성적은 에폭 선택에 쓰여 과대평가 경향</p>'
+    : '<div class="empty"><b>비교 대상 없음</b>판정에 적용된 모델 없음</div>';
   $('#applyBtn').disabled = !mine;
   $('#applyBtn').onclick = async () => {
     const r = await api('/api/apply', {
@@ -363,7 +362,7 @@ async function showDone(st) {
       body: JSON.stringify({ name: st.name })
     });
     $('#applyMsg').textContent = r.error ? r.error
-      : '적용했습니다 — 다음 「녹조누리」 실행부터 이 모델이 판정합니다.';
+      : '적용 완료 · 다음 녹조누리 실행부터 반영';
     loadRuns();
   };
   loadRuns();
@@ -383,8 +382,8 @@ async function loadRuns() {
         <span><i>P</i>${fmt(r.precision, 3)}</span><span><i>R</i>${fmt(r.recall, 3)}</span>
         <span><i>epoch</i>${r.epoch ?? '—'}</span>
       </span>
-      ${r.active ? '<span class="badge">판정에 사용 중</span>'
-      : `<button data-n="${r.name}">이 모델로 바꾸기</button>`}
+      ${r.active ? '<span class="badge">적용 중</span>'
+      : `<button data-n="${r.name}">적용</button>`}
     </div>`).join('');
   $$('.rrow button').forEach(b => b.onclick = async () => {
     await api('/api/apply', {

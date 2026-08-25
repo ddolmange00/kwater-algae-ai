@@ -47,8 +47,8 @@ function renderHistory() {
 
   if (!rows.length) {
     box.parentNode.innerHTML =
-      '<div class="empty"><b>아직 색인된 촬영일이 없습니다</b>'
-      + 'python v8/build.py &lt;날짜&gt; 로 굽고 python v8/index.py 로 색인하면 여기에 쌓입니다.</div>';
+      '<div class="empty"><b>색인된 촬영일 없음</b>'
+      + 'python v8/build.py &lt;날짜&gt; → python v8/index.py 실행 시 표시</div>';
     return;
   }
 

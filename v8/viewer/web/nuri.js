@@ -92,8 +92,8 @@
         document.querySelectorAll('#layers input[type="checkbox"]'))
         .filter(function (c) { return c.checked; }).length;
       Q('roNote').innerHTML = onCount
-        ? '지금 켠 층은 값이 아니라 그림입니다 — <b>NDCI</b> 를 켜면 분포가 나옵니다'
-        : '오른쪽에서 올릴 층을 고르십시오';
+        ? '현재 레이어는 값 없는 영상 · <b>NDCI</b> 레이어 선택 시 분포 표시'
+        : '오른쪽에서 레이어 선택';
       return;
     }
 
@@ -106,8 +106,8 @@
 
     Q('roNote').innerHTML = r == null ? ''
       : r >= 3
-        ? '상위 10% 판정이 물가에 <b>' + r.toFixed(2) + '배</b> 몰려 있습니다 — 경계 인공물 의심'
-        : '물가 편중이 고른 편입니다';
+        ? '상위 10% 판정의 물가 편중 <b>' + r.toFixed(2) + '배</b> · 경계 인공물 의심'
+        : '물가 편중 양호';
   }
 
   /* ── 배선 ────────────────────────────────────────────────────── */

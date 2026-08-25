@@ -91,7 +91,7 @@
           <section class="sec" style="margin-top:20px">
             <div class="sec-head">
               <h2>대응 대상</h2>
-              <span class="sub">넓은 것부터 · 누르면 지시를 냅니다</span>
+              <span class="sub">면적 순 · 클릭 시 출동 지시 작성</span>
               <div class="right"><span class="sub" id="hot-count"></span></div>
             </div>
             <div id="hot-list"></div>
@@ -157,8 +157,7 @@
           <div class="right"><span class="sub" id="hist-count"></span></div>
         </div>
         <div class="gridwrap"><div class="fgrid" id="hist"></div></div>
-        <p class="tbl-note">기상청 「일별 예보」 자리입니다. <b>우리는 예보를 하지 않습니다</b> —
-          드론이 뜬 날의 기록이고, 시간축이 미래가 아니라 과거로 갑니다.</p>
+        <p class="tbl-note">비행 기록 (예보 아님) · 촬영일 기준</p>
       </section>
 
       <!-- ══ I. 면적 추이 (원본 「시간별 예보」 자리) ═════════════════ -->
@@ -214,14 +213,14 @@
            여기서 바로 돌릴 수 있어야 한다. -->
       <section class="sec">
         <div class="sec-head">
-          <h2>놓친 스컴 되찾기</h2>
-          <span class="sub">판정이 비워 둔 흰 구멍만 채웁니다</span>
+          <h2>스컴 후처리</h2>
+          <span class="sub">판정에서 누락된 흰 스컴 구역 보정</span>
           <div class="right"><span class="sub" id="scum-state"></span></div>
         </div>
         <div class="callout">
-          가장 두꺼운 흰 스컴은 <b>NIR 이 튀어 물마스크가 육지로 밀어냅니다.</b>
-          밀려나면 판정은 볼 기회조차 없습니다. 지수도 AI 도 <b>체계적으로</b> 빠뜨리는
-          자리라, 값이 아니라 <b>가시광 흰색과 위치</b>(호수 ∩ 도로 아님)로 찾아 채웁니다.
+          · 두꺼운 흰 스컴은 NIR 상승으로 물 마스크에서 <b>육지로 분류</b> → 판정 대상에서 누락<br>
+          · 지수·AI 공통 누락 구역<br>
+          · <b>가시광 흰색 + 위치</b>(호수 내 · 도로 제외) 기준으로 탐지·보정
         </div>
         <div id="scum-list"></div>
         <pre id="scum-log" hidden></pre>
@@ -246,9 +245,9 @@
       <a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>
     </div>
     <p class="foot-info">
-      <b>대청호 녹조누리</b> — 드론 5밴드 다중분광 영상에서 픽셀별 녹조를 판별해 좌표 붙은 분포도로 냅니다.<br>
-      이 화면은 <b>법정 조류경보를 발령하지 않습니다.</b> 조류경보(관심·경계·조류대발생)는 채수 지점의
-      남조류 세포수 2회 연속 기준이고, 드론이 주는 것은 지점 농도가 아니라 면적·분포입니다.<br>
+      <b>대청호 녹조누리</b> · 드론 5밴드 다중분광 영상 기반 녹조 분포도<br>
+      <b>법정 조류경보와 무관</b> · 조류경보(관심·경계·조류대발생)는 채수 지점 남조류 세포수 2회 연속 기준 ·
+      본 시스템은 면적·분포 정보 제공<br>
       <span id="foot-src"></span>
     </p>
   </div>

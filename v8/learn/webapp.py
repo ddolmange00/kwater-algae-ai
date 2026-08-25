@@ -298,7 +298,7 @@ def folders():
     out.append({"key": "root", "name": "학습셋 (전처리·라벨)", "path": os.path.abspath(ROOT),
                 "exists": os.path.isdir(ROOT),
                 "note": (f"촬영일 {len(ds)}일 · 캡처 {sum(d['captures'] for d in ds)}장 · "
-                         f"칠함 {sum(d['done'] for d in ds)}장") if ds else "아직 비었음",
+                         f"라벨 {sum(d['done'] for d in ds)}장") if ds else "자료 없음",
                 "gb": gb(ROOT) if os.path.isdir(ROOT) else None})
 
     ml = model_list()

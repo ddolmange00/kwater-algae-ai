@@ -8,11 +8,10 @@ var mode = 'warp', shoreM = 0;
 var sp = { on: false, f: 0.5, id: null, layer: null, url: null, busy: false };
 
 var MODE_NOTE = {
-  warp:    'EPSG:4326 으로 다시 구운 뒤 얹습니다 — 기본값. V-World 위성 타일 대조 실측 '
-         + '회전 −0.079°, 이동 3.8 m(산포 ±6.2 m 로 0 과 구분 안 됨).',
-  maptool: 'map/run.py 와 같은 방식 — UTM 격자를 그대로 얹습니다. 값이 원본 그대로인 대신 '
-         + '격자북과 진북이 어긋난 만큼 돌아갑니다(수렴각 −0.84° · 실측 회전 −0.356° · 모서리 32~42 m). '
-         + 'map/ 화면과 똑같이 볼 때만 쓰십시오.'
+  warp:    'EPSG:4326 재투영 후 표시 (기본) · V-World 위성 타일 대조: 회전 −0.079°, '
+         + '이동 3.8 m (산포 ±6.2 m, 0과 구분 불가)',
+  maptool: 'map/run.py 방식 · UTM 격자 직접 표시 · 격자북–진북 차이만큼 회전 '
+         + '(수렴각 −0.84° · 실측 회전 −0.356° · 모서리 32~42 m) · map/ 화면 대조용'
 };
 
 function $(id) { return document.getElementById(id); }
@@ -65,7 +64,7 @@ function init() {
   splitInit();
 
   fetch('/api/dates').then(function (r) { return r.json(); }).then(function (j) {
-    if (!j.dates.length) { say('sfm/<YYYYMMDD>/ 아래에 정사영상이 없습니다.'); return; }
+    if (!j.dates.length) { say('sfm/<YYYYMMDD>/ 정사영상 없음'); return; }
     $('dates').innerHTML = j.dates.map(function (d) {
       return '<button class="date" data-d="' + d + '">' + fmtDate(d) + '</button>';
     }).join('');
@@ -73,7 +72,7 @@ function init() {
       b.onclick = function () { pickDate(b.dataset.d); };
     });
     pickDate(j.dates[0]);
-  }).catch(function () { say('서버에 연결하지 못했습니다.'); });
+  }).catch(function () { say('서버 연결 실패'); });
 }
 
 /* ── 촬영일 고르기 ────────────────────────────────────────── */
@@ -99,7 +98,7 @@ function pickDate(d) {
     // 첫 화면 — 정사영상 한 장은 켜 둔다
     if (layers.length) toggle(layers[0].id, true);
     splitLoad();
-    say(layers.length + '개 레이어 · 체크하면 지도에 올라갑니다.');
+    say('레이어 ' + layers.length + '개 · 체크 시 지도 표시');
   });
 }
 
@@ -165,7 +164,7 @@ function toggle(id, on) {
       s.bounds = bd;
       if ($('ck-' + id).checked) s.layer.addTo(map);
       if (!fitted) { fitted = true; map.fitBounds(bd, { padding: [24, 24] }); }
-      say('올렸습니다.');
+      say('표시 완료');
       splitLoad();               // 출처가 바뀌었으면 오른쪽 RGB 도 따라간다
     })
     .catch(function (e) { say('실패: ' + e.message); $('ck-' + id).checked = false; })
@@ -182,7 +181,7 @@ function redraw() {
   });
   splitClear();
   splitLoad();
-  if (!on.length) { say('방식을 ' + mode + ' 로 바꿨습니다.'); return; }
+  if (!on.length) { say('표시 방식: ' + mode); return; }
   on.forEach(function (k) { toggle(k, true); });
 }
 
@@ -233,7 +232,7 @@ function splitClear() {
 function splitLoad() {
   if (!sp.on || !curDate) return;
   var want = splitPick();
-  if (!want) { $('split-src').textContent = '이 촬영일에는 RGB 가 없습니다.'; return; }
+  if (!want) { $('split-src').textContent = '해당 촬영일 RGB 없음'; return; }
   if (want === sp.id && sp.layer) { splitClip(); return; }
   splitClear();
   sp.id = want;
@@ -297,7 +296,7 @@ function showStats(st) {
   var r = st.shore_ratio;
   $('shore-stat').innerHTML =
     '상위 10% 판정의 <b>물가 편중 ' + r.toFixed(2) + '배</b>' +
-    (r >= 3 ? ' — 경계 인공물 의심' : '') +
+    (r >= 3 ? ' · 경계 인공물 의심' : '') +
     ' · 표시 화소 ' + st.n.toLocaleString() +
     ' · 중앙 ' + st.median.toFixed(4);
   $('shore-stat').className = 'note' + (r >= 3 ? ' warn' : '');

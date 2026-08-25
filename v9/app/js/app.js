@@ -84,9 +84,9 @@ function renderBadge() {
 function renderFootSrc() {
   if (!S.cfg) return;
   $('foot-src').innerHTML = S.cfg.source === 'demo'
-    ? '지금 보이는 값은 <b>표본</b>입니다 — 굽기가 들어오면 자동으로 밀려납니다 '
+    ? '표시 값은 <b>표본</b> · 실제 산출물 등록 시 자동 대체 '
       + '(v9/demo/make.py).'
-    : '자료: v8/data/' + esc(S.cfg.primary) + '/index · 굽기 '
+    : '자료: v8/data/' + esc(S.cfg.primary) + '/index · 산출 '
       + esc((S.st && S.st.source) || 'v1') + ' 반사율';
 }
 

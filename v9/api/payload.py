@@ -79,19 +79,19 @@ def _demo_alerts(idx):
     if b["severe_ha"] >= 1.0:
         ev.append({"level": "경보", "rule": "severe_area",
                    "title": "심각 %.1f ha" % b["severe_ha"],
-                   "detail": "심각 등급이 1 ha 를 넘었습니다. 대응 대상 %.1f ha."
+                   "detail": "심각 등급 1 ha 초과 · 대응 대상 %.1f ha"
                              % b["act_ha"]})
     d = idx.get("delta") or {}
     if (d.get("act_pct") or 0) >= 30:
         ev.append({"level": "주의", "rule": "growth",
                    "title": "%d일 만에 %+.0f%%" % (d.get("days", 0), d["act_pct"]),
-                   "detail": "대응 대상 면적이 %+.1f ha 늘었습니다 (%s 대비)."
+                   "detail": "대응 대상 면적 %+.1f ha (%s 대비)"
                              % (d.get("act_ha", 0), d.get("from", "이전 비행"))})
     if b["shore_share"] >= 0.28:
         ev.append({"level": "확인", "rule": "shore_bias",
                    "title": "물가 편중 %.0f%%" % (b["shore_share"] * 100),
-                   "detail": "대응 대상의 %.0f%% 가 물가 10 m 띠 안입니다 — 실제 연안 "
-                             "녹조인지 경계 혼합화소 오탐인지 눈으로 가르십시오."
+                   "detail": "대응 대상의 %.0f%% 가 물가 10 m 이내 · 실제 연안 녹조 여부 "
+                             "육안 확인 필요"
                              % (b["shore_share"] * 100)})
     return ev
 

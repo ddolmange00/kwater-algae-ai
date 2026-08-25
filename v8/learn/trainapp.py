@@ -81,11 +81,11 @@ ALGAE = {
 # 프리셋 — 인자 열두 개를 셋으로 줄인다. 값은 runs/unet2 (지금 쓰는 모델) 설정 기준이다.
 PRESETS = {
     "quick": {"label": "빠르게", "epochs": 12, "patience": 6, "ppi": 4, "bs": 8,
-              "note": "라벨을 조금 고쳤을 때 — 방향만 확인"},
+              "note": "라벨 소폭 수정 후 · 경향 확인용"},
     "normal": {"label": "기본", "epochs": 40, "patience": 10, "ppi": 8, "bs": 8,
                "note": "촬영일 한 날을 새로 칠했을 때"},
     "full": {"label": "정밀", "epochs": 80, "patience": 14, "ppi": 8, "bs": 8,
-             "note": "라벨 기준이 바뀌었을 때 — 처음부터 다시"},
+             "note": "라벨 기준 변경 시 · 처음부터 재학습"},
 }
 
 DATA_ROOTS = ["./data/dataset_v3", "./dataset", "./dataset_pending", "./dataset_archive"]

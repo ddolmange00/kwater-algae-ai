@@ -30,7 +30,7 @@ var STAGES = [
   { k: 'raw',  n: '원본' },
   { k: 'pre',  n: '전처리' },
   { k: 'ai',   n: 'AI 사전' },
-  { k: 'hand', n: '칠하기' },
+  { k: 'hand', n: '라벨링' },
 ];
 
 function dayStage(r) {
@@ -45,9 +45,9 @@ function nextAction(r) {
   if (r.preJob === 'running') return { label: '전처리 중…', busy: true };
   if (r.aiJob === 'running') return { label: 'AI 사전 라벨 중…', busy: true };
   if (!r.captures) return { label: '전처리 시작', act: 'pre', go: true };
-  if (r.done >= r.captures) return { label: '다시 보기', act: 'open' };
-  if (r.done > 0) return { label: '이어서 칠하기', act: 'open', go: true };
-  return { label: '칠하기 시작', act: 'open', go: true };
+  if (r.done >= r.captures) return { label: '열기', act: 'open' };
+  if (r.done > 0) return { label: '이어서 작업', act: 'open', go: true };
+  return { label: '라벨링 시작', act: 'open', go: true };
 }
 
 /* ── 합치기 ──────────────────────────────────────────────────────── */
@@ -97,7 +97,7 @@ function pipeHTML(r) {
   if (r.ai > 0 && reached < 3) reached = 3;
   return '<span class="pipe">' + STAGES.map(function (s, i) {
     var on = i < reached;
-    return '<i class="' + (on ? 'on' : '') + '" title="' + s.n + '"></i>';
+    return '<i class="' + (on ? 'on' : '') + '">' + s.n + '</i>';
   }).join('') + '</span>';
 }
 
@@ -118,8 +118,7 @@ function renderDays() {
   $('#pickEmpty').classList.toggle('hidden', !!DAYS.rows.length);
   if (!DAYS.rows.length) {
     $('#pickEmpty').textContent =
-      '전처리된 자료도, 원본 촬영일 폴더도 없습니다. 아래 [원본 폴더]에서 폴더를 고르면 '
-      + '여기서 바로 전처리할 수 있습니다.';
+      '전처리 자료·원본 촬영일 폴더 없음 · 아래 [파일]에서 원본 폴더 지정';
   }
 
   box.innerHTML = rows.map(function (r) {
@@ -131,7 +130,7 @@ function renderDays() {
     var bits = [];
     if (r.raw_captures) bits.push('원본 ' + r.raw_captures + '장');
     if (r.captures) bits.push('<b>' + r.captures + '</b>캡처');
-    if (r.captures) bits.push('칠함 <b>' + r.done + '</b>');
+    if (r.captures) bits.push('라벨 <b>' + r.done + '</b>');
     if (r.ai) bits.push('AI 사전 ' + r.ai);
     if (r.susLeft) bits.push('<em class="sus">의심 ' + r.susLeft + '</em>');
 
@@ -152,7 +151,7 @@ function renderDays() {
       + '<span class="day-algae ' + algaeCls(r.algae) + '" title="촬영일의 녹조 면적 비율"><i></i>'
       + '<b>' + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b>' + esc(r.algae_tag) + '</span>'
       + '<span class="day-st st-' + st + '">' + ({
-          raw: '원본만', pre: '전처리됨', hand: '칠하는 중', done: '완료',
+          raw: '원본만', pre: '전처리됨', hand: '진행 중', done: '완료',
         }[st]) + '</span>'
       + '<div class="day-do">'
       + '<button class="btn btn-sm' + (act.go ? ' btn-go' : '') + '"'
@@ -193,7 +192,7 @@ function moreMenu(anchor, date) {
   var items = [];
   if (r.raw_captures) items.push(['다시 전처리', function () { startPreDay(date); }]);
   if (r.captures) items.push(['AI 사전 라벨', function () { startAIDay(date); }]);
-  if (r.captures) items.push(['칠하기 열기', function () { openDate(date); }]);
+  if (r.captures) items.push(['라벨링 열기', function () { openDate(date); }]);
   m.innerHTML = items.map(function (it, i) {
     return '<button data-i="' + i + '">' + esc(it[0]) + '</button>';
   }).join('');
@@ -250,7 +249,7 @@ async function pollDays() {
         r.preJob = j.state;
         /* 단계 이름 + 몇/몇. 「처리 중…」만 두면 멈춘 건지 도는 건지 모른다 */
         var nm = STAGE[j.stage] || '';
-        r.preMsg = j.state === 'error' ? ('오류 — ' + (j.error || j.msg || ''))
+        r.preMsg = j.state === 'error' ? ('오류: ' + (j.error || j.msg || ''))
           : j.total ? (nm + '  ' + j.done + ' / ' + j.total
                        + '  (' + Math.round(100 * j.done / j.total) + '%)')
           : (nm ? nm + '…' : (j.msg || ''));
@@ -298,8 +297,8 @@ async function loadAIModels() {
   S.aiModel = ms.length ? ms[0].path : '';
   sel.onchange = function () { S.aiModel = sel.value; };
   $('#aiModelNote').innerHTML = ms.length
-    ? '<code>' + esc((j.dir || '').split(/[\\\\/]/).slice(-2).join('/')) + '</code> 에서 찾았습니다'
-    : '<b>runs/</b> 에 학습된 체크포인트가 없습니다 — 학습.bat 으로 먼저 만드십시오';
+    ? '경로 <code>' + esc((j.dir || '').split(/[\\\\/]/).slice(-2).join('/')) + '</code>'
+    : '<b>runs/</b> 에 체크포인트 없음 · 학습 앱에서 먼저 생성';
 }
 
 /* ── 파일 — 쌓이는 자리 ──────────────────────────────────────────
@@ -336,7 +335,7 @@ async function loadFolders() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
     on(b, 'click', async function () {
       var r = await post('/api/reveal', { path: b.dataset.open });
-      if (r && !r.ok) alert(r.error || '열 수 없습니다');
+      if (r && !r.ok) alert(r.error || '열 수 없음');
     });
   });
 }
@@ -368,7 +367,7 @@ function wireDays() {
         var r = DAYS.rows.filter(function (x) { return x.date === d; })[0];
         return r && r.raw_captures;
       });
-      if (!ds.length) { alert('고른 날에 원본이 없습니다.'); return; }
+      if (!ds.length) { alert('선택한 촬영일에 원본 없음'); return; }
       /* 서버가 한 번에 하나만 돌린다 — 순서대로 넣고 진행을 지켜본다 */
       markPending(ds, false);
       renderDays();
@@ -381,7 +380,7 @@ function wireDays() {
         var r = DAYS.rows.filter(function (x) { return x.date === d; })[0];
         return r && r.captures;
       });
-      if (!ds.length) { alert('고른 날에 전처리된 캡처가 없습니다.'); return; }
+      if (!ds.length) { alert('선택한 촬영일에 전처리 캡처 없음'); return; }
       markPending(ds, true);
       renderDays();
       ds.reduce(function (p, d) {

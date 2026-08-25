@@ -31,18 +31,18 @@ var BASES = [
     cite: '국토교통부 VWorld' },
   { id: 'sathy', name: '위성+지명', url: vw('Satellite', 'jpeg'), maxNative: 19,
     labels: vw('Hybrid', 'png'), cite: '국토교통부 VWorld',
-    note: '위성에 도로·지명만 얹은 것' },
+    note: '위성 + 도로·지명' },
   { id: 'base',  name: '일반',      url: vw('Base', 'png'), maxNative: 19,
     cite: '국토교통부 VWorld' },
   { id: 'night', name: '야간',      url: vw('midnight', 'png'), maxNative: 19,
     cite: '국토교통부 VWorld',
-    note: '어두운 배경 — 판정이 가장 또렷하다' },
+    note: '어두운 배경 · 판정 대비 최대' },
   { id: 'esri',  name: 'Esri 대조', url: 'https://server.arcgisonline.com/ArcGIS/rest/'
       + 'services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNative: 18,
     cite: 'Esri, Maxar, Earthstar Geographics',
-    note: '촬영 시기가 달라 물 경계가 우리 판정과 어긋난다' },
+    note: '촬영 시기 상이 · 물 경계 불일치 가능' },
   { id: 'none',  name: '없음',      url: null, cite: null,
-    note: '판정만 본다' },
+    note: '판정만 표시' },
 ];
 function baseSpec(id) {
   return BASES.filter(function (b) { return b.id === (id || S.base); })[0] || BASES[0];
@@ -99,7 +99,7 @@ function renderChips() {
 
   S.cfg.methods.forEach(function (m) {
     var why = S.st.methods[m.id] ? null
-            : (skipReason(m.id) || '이 굽기에는 이 판정이 없습니다');
+            : (skipReason(m.id) || '해당 산출물에 이 판정 없음');
     row1.appendChild(chip(m.short, S.method === m.id && !S.noneOn, function () {
       S.method = m.id; S.noneOn = false; render();
     }, why));
@@ -111,11 +111,11 @@ function renderChips() {
   var png = (blk() || {}).png || {};
   row2.appendChild(chip('물가 ' + S.cfg.shore_m + 'm 제외', S.shore === '10', function () {
     S.shore = S.shore === '10' ? '0' : '10'; render();
-  }, png['10'] ? null : '이 촬영일에는 깎은 그림이 없습니다', true));
+  }, png['10'] ? null : '해당 촬영일 물가 제외 영상 없음', true));
 
   row2.appendChild(chip('드론 원본', S.rgb, function () {
     S.rgb = !S.rgb; render();
-  }, S.st.rgb_png ? null : '이 촬영일에는 원본 RGB 가 없습니다', true));
+  }, S.st.rgb_png ? null : '해당 촬영일 원본 RGB 없음', true));
 
   row2.appendChild(chip('핫스팟', S.spots, function () { S.spots = !S.spots; render(); }, null, true));
   row2.appendChild(chip('감시지점', S.sites, function () { S.sites = !S.sites; render(); }, null, true));
@@ -255,12 +255,11 @@ function drawMarkers() {
 function renderMapNote() {
   var n = $('map-note'), b = blk();
   var msgs = [];
-  if (S.noneOn) msgs.push('판정 레이어를 껐습니다.');
+  if (S.noneOn) msgs.push('판정 레이어 숨김');
   else if (b && !((b.png || {})[S.shore])) {
     msgs.push(isDemo()
-      ? '표본에는 판정 래스터가 없습니다. 지도에는 핫스팟과 감시지점만 그립니다 — '
-        + '없는 그림을 지어내면 「여기는 녹조가 없다」로 읽히기 때문입니다.'
-      : '이 촬영일·설정에는 구워 둔 판정 그림이 없습니다.');
+      ? '표본 자료: 판정 래스터 없음 · 핫스팟·감시지점만 표시'
+      : '해당 촬영일·설정의 판정 영상 없음');
   }
   n.innerHTML = msgs.join(' ');
   n.hidden = !msgs.length;
@@ -308,7 +307,7 @@ function doSearch() {
     .concat((b.sites || []).map(function (s) { return { n: s.name, lat: s.lat, lon: s.lon }; }));
   var hit = all.filter(function (x) { return x.n.indexOf(q) >= 0; })[0];
   if (hit) map.setView([hit.lat, hit.lon], 16);
-  else $('q').setAttribute('placeholder', '「' + q + '」 을(를) 못 찾았습니다');
+  else $('q').setAttribute('placeholder', '「' + q + '」 검색 결과 없음');
 }
 
 function renderMap() {

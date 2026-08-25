@@ -16,12 +16,11 @@ function renderHotList() {
   $('hot-count').textContent = rows.length ? rows.length + '곳' : '';
 
   if (!rows.length) {
-    box.innerHTML = '<div class="empty"><b>대응 대상 덩어리가 없습니다</b>'
+    box.innerHTML = '<div class="empty"><b>대응 대상 구역 없음</b>'
       + (b && b.act_ha > 0
-        ? '짙음 이상이 ' + ha(b.act_ha) + ' ha 있지만 배를 띄울 크기의 덩어리로는 '
-          + '뭉치지 않았습니다 — 물가를 ' + S.cfg.shore_m + ' m 깎고 나면 '
-          + ha(b.act_inner_ha) + ' ha 만 남습니다.'
-        : '이 촬영일에는 짙음 이상이 없습니다.') + '</div>';
+        ? '짙음 이상 ' + ha(b.act_ha) + ' ha · 출동 규모의 연속 구역 없음 · 물가 '
+          + S.cfg.shore_m + ' m 제외 시 ' + ha(b.act_inner_ha) + ' ha'
+        : '해당 촬영일 짙음 이상 없음') + '</div>';
     return;
   }
 
@@ -72,8 +71,8 @@ function openHotspot(h) {
     + kv('판정', methodSpec().label)
     + kv('촬영일', ymd(S.date))
     + '</dl>'
-    + '<div class="callout">이 좌표는 <b>물가 ' + S.cfg.shore_m + ' m 를 깎은</b> 판정에서 '
-    + '뽑았습니다. 화면 그림은 안 깎은 값이라 지도에서 보이는 덩어리보다 조금 작습니다.</div>'
+    + '<div class="callout">좌표 산출 기준: <b>물가 ' + S.cfg.shore_m + ' m 제외</b> 판정 · '
+    + '지도 표시는 미제외 값이므로 구역이 다소 넓게 보임</div>'
     + '</div>'
     + '<div class="mo-foot"><button class="no" onclick="closeModal()">닫기</button>'
     + '<button class="go" id="mk-ticket">출동 지시 만들기</button></div>');
@@ -98,13 +97,13 @@ function openTicketForm(h) {
     + '<div class="mo-body">'
     + '<div class="callout">대상 ' + ha(h.ha) + ' ha · '
     + h.lat.toFixed(6) + ', ' + h.lon.toFixed(6)
-    + ' — <b>판정에서 그대로 실립니다.</b> 손으로 고치지 않습니다.</div>'
+    + ' · <b>판정값 그대로 기재</b> (수동 수정 불가)</div>'
     + '<div class="mo-field"><label for="tk-work">작업</label>'
     + '<select id="tk-work">' + works + '</select></div>'
     + '<div class="mo-field"><label for="tk-who">담당</label>'
     + '<select id="tk-who">' + crew + '</select></div>'
     + '<div class="mo-field"><label for="tk-memo">메모</label>'
-    + '<textarea id="tk-memo" placeholder="현장에서 알아야 할 것"></textarea></div>'
+    + '<textarea id="tk-memo" placeholder="현장 전달 사항"></textarea></div>'
     + '<p class="mo-msg" id="tk-msg"></p></div>'
     + '<div class="mo-foot"><button class="no" onclick="closeModal()">취소</button>'
     + '<button class="go" id="tk-send">발행</button></div>');
@@ -125,7 +124,7 @@ function openTicketForm(h) {
     }).then(function (r) { return r.json(); }).then(function (t) {
       if (t.error) throw new Error(t.error);
       $('tk-msg').style.color = 'var(--q2)';
-      $('tk-msg').textContent = t.id + ' 발행했습니다 — 대응 탭에서 볼 수 있습니다.';
+      $('tk-msg').textContent = t.id + ' 발행 완료 · 대응 탭에서 확인';
       return loadOps().then(function () {
         renderOps();
         setTimeout(function () { closeModal(); setTab('ops'); }, 900);
@@ -133,7 +132,7 @@ function openTicketForm(h) {
     }).catch(function (e) {
       btn.disabled = false;
       $('tk-msg').style.color = 'var(--warn)';
-      $('tk-msg').textContent = '발행하지 못했습니다 — ' + (e.message || e);
+      $('tk-msg').textContent = '발행 실패 · ' + (e.message || e);
     });
   });
 }

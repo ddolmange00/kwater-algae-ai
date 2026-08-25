@@ -18,24 +18,24 @@ const ST = { AUTO: 0, NO: 1, YES: 2, IGNORE: 3 };
 
 const BRUSH = {
   yes:    { st: ST.YES, key: 'a', name: '녹조 있음', col: '#3cf15c',
-    ex: '이 화소를 <b>녹조(1)</b>로 고정한다. 임계값과 무관.<br>놓친 녹조 · 스컴처럼 자동이 못 잡은 곳에.' },
+    ex: '<b>녹조(1)</b> 고정 · 임계값 무관<br>자동 판정이 놓친 녹조·스컴' },
   no:     { st: ST.NO, key: 'n', name: '녹조 없음', col: '#3ca3ff',
-    ex: '이 화소를 <b>녹조 아님(0)</b>으로 고정한다.<br>육지 · 나무 · 정반사 · 그림자가 녹조로 잡힌 곳에.' },
+    ex: '<b>녹조 없음(0)</b> 고정<br>육지 · 나무 · 정반사 · 그림자 오탐' },
   ignore: { st: ST.IGNORE, key: 'x', name: '학습 제외', col: '#ffffff',
-    ex: '<b>학습·평가에서 제외(255)</b>된다.<br>땅↔물 · 스컴↔땅 <b>경계를 두껍게</b> 칠해 애매한 화소를 뺀다.' },
-  auto:   { st: ST.AUTO, key: 'r', name: '자동 (임계값)', col: '#5e5e63',
-    ex: '칠한 걸 지운다 → <b>NDCI 임계값 규칙</b>으로 되돌아간다.<br>임계 위=녹조, 아래=없음.' },
+    ex: '<b>학습·평가 제외(255)</b><br>물·육지 경계, 스컴·육지 경계를 두껍게' },
+  auto:   { st: ST.AUTO, key: 'r', name: '자동', col: '#5e5e63',
+    ex: '수동 라벨 삭제 · <b>NDCI 임계값</b> 규칙으로 복귀<br>임계값 이상 녹조 · 미만 없음' },
 };
 
 /* 배경 — 왼쪽에서 고르면 양쪽이 같이 바뀐다 */
 const BG = [['자연색 RGB', 0], ['Red', 1], ['RedEdge', 2], ['위색 (NIR)', 3]];
 
 const HINT = {
-  hand: '끌어서 화면을 옮긴다', brush: '오른쪽에서 칠한다',
-  lasso: '자유롭게 감싸고 놓으면 안쪽이 칠해진다',
-  poly: '점을 찍어 잇는다 · 더블클릭 또는 Enter 로 닫기 · Esc 취소',
-  rect: '끌어서 놓으면 사각형이 한 번에 칠해진다',
-  fill: '경계로 둘러싸인 안쪽을 한 번에 채운다 (페인트 통)',
+  hand: '드래그: 화면 이동', brush: '오른쪽 화면에서 라벨링',
+  lasso: '드래그로 영역 지정 · 놓으면 내부 채움',
+  poly: '클릭으로 꼭짓점 추가 · 더블클릭/Enter 닫기 · Esc 취소',
+  rect: '드래그로 사각형 지정',
+  fill: '닫힌 영역 일괄 채움',
 };
 
 const S = {
@@ -76,8 +76,8 @@ function setStride(v) {
   const b = $('#strideV'); if (b) b.textContent = S.stride;
   const n = $('#strideNote');
   if (n) n.innerHTML = S.stride === 1
-    ? '<b>전부</b> 씁니다 — 겹친 프레임이 그대로 들어갑니다'
-    : `<b>${S.stride}장마다 1장</b> — 원본 200장이면 약 ${Math.round(200 / S.stride)}캡처`;
+    ? '<b>전체 사용</b> · 중첩 프레임 포함'
+    : `<b>${S.stride}장당 1장</b> · 원본 200장 기준 약 ${Math.round(200 / S.stride)}캡처`;
 }
 
 /* 히어로 — 녹조누리의 「33.5℃ 체감(33.6℃)」 자리.
@@ -96,21 +96,21 @@ function fillHero(dates, raws) {
 
   const cmp = $('#heroCmp');
   cmp.innerHTML = !cap
-    ? '<span class="dim">전처리된 촬영일이 없습니다</span>'
+    ? '<span class="dim">전처리된 촬영일 없음</span>'
     : left === 0
-      ? '<b class="up">다 칠했습니다</b> — 학습을 돌릴 수 있습니다'
-      : `아직 <b>${left}장</b> 남았습니다`;
+      ? '<b class="up">라벨링 완료</b> · 학습 가능'
+      : `잔여 <b>${left}장</b>`;
 
   const tag = $('#heroTag');
   tag.hidden = !cap;
   if (cap) {
-    tag.textContent = frac >= .95 ? '학습 가능' : frac >= .4 ? '칠하는 중' : '더 칠할 것';
+    tag.textContent = frac >= .95 ? '학습 가능' : frac >= .4 ? '진행 중' : '라벨 부족';
     tag.style.background = frac >= .95 ? 'var(--ok)'
       : frac >= .4 ? 'var(--warn)' : 'var(--danger)';
   }
 
   $('#heroTrio').innerHTML = [
-    ['칠한 비율', cap ? (100 * frac).toFixed(0) : '—', '%'],
+    ['완료율', cap ? (100 * frac).toFixed(0) : '—', '%'],
     ['AI 사전', ai || '—', ai ? '장' : ''],
     ['촬영일', dates.length, '일'],
   ].map(t => `<li><span class="k">${t[0]}</span><span class="v num">${t[1]}` +
@@ -119,7 +119,7 @@ function fillHero(dates, raws) {
   $('#heroFacts').innerHTML =
     `<span class="g">전처리 대기 <b>${raws.filter(r => !r.preprocessed).length}일</b></span>`
     + '<span class="grow"></span>'
-    + '<span class="g">라벨 규칙 <b>NDCI 임계 + 사람 덮어쓰기</b></span>';
+    + '<span class="g">판정 규칙 <b>NDCI 임계값 + 수동 라벨 우선</b></span>';
 }
 
 /* 촬영일 목록은 days.js 가 그린다 — 두 응답(/api/dates · /api/raw)을 날짜로
@@ -135,12 +135,12 @@ function fillHero(dates, raws) {
   note.classList.remove('ok', 'warn');
   if (raws.length) {
     note.classList.add('ok');
-    note.textContent = `이 폴더에서 촬영일 ${raws.length}개를 찾았다.`;
+    note.textContent = `촬영일 폴더 ${raws.length}개 확인`;
   } else if (cfg.raw_exists) {
     note.classList.add('warn');
-    note.textContent = '이 폴더 안에 날짜 폴더(20220812 …)가 없다 — 상위/하위 폴더인지 확인할 것.';
+    note.textContent = '날짜 폴더(20220812 …) 없음 · 상위/하위 폴더 확인';
   } else {
-    note.textContent = '[폴더 찾기]로 원본 폴더를 고르거나 경로를 붙여넣고 [적용]을 누른다.';
+    note.textContent = '[폴더 찾기] 또는 경로 입력 후 [적용]';
   }
 
   fillHero(dates, raws);
@@ -156,13 +156,13 @@ function fillHero(dates, raws) {
   const empty = !dates.length && !raws.length;
   $('#pickEmpty').classList.toggle('hidden', !empty);
   if (empty) $('#pickEmpty').textContent =
-    '전처리된 데이터도, 원본 촬영일 폴더도 없다. 위 [원본 폴더]에서 폴더를 고르면 여기서 바로 전처리할 수 있다.';
+    '전처리 자료·원본 촬영일 폴더 없음 · 아래 [파일]에서 원본 폴더 지정';
 }
 
 /* ══════════ 원본 폴더 고르기 ══════════ */
 async function applyRaw(path) {
   path = (path != null ? path : $('#rawPath').value).trim();
-  if (!path) return toast('폴더 경로를 입력하거나 [폴더 찾기]로 고를 것');
+  if (!path) return toast('폴더 경로 입력 또는 [폴더 찾기] 선택');
   const btn = $('#btnApplyRaw'); btn.disabled = true;
   let j;
   try {
@@ -172,8 +172,8 @@ async function applyRaw(path) {
     }).then(r => r.json());
   } catch { btn.disabled = false; return toast('요청 실패'); }
   btn.disabled = false;
-  if (!j.ok) return toast(j.error || '폴더를 열 수 없다');
-  toast(j.warn || `원본 폴더 적용 — 촬영일 ${j.dates.length}개`);
+  if (!j.ok) return toast(j.error || '폴더를 열 수 없음');
+  toast(j.warn || `원본 폴더 적용 · 촬영일 ${j.dates.length}개`);
   boot();
 }
 
@@ -184,14 +184,14 @@ async function browseRaw() {
     const j = await fetch('/api/browse', { method: 'POST' }).then(r => r.json());
     if (j.error) toast(j.error);
     else if (j.path) { $('#rawPath').value = j.path; await applyRaw(j.path); }
-  } catch { toast('폴더 창을 열 수 없다 — 경로를 직접 붙여넣을 것'); }
+  } catch { toast('폴더 창 열기 실패 · 경로 직접 입력'); }
   finally { btn.disabled = false; btn.textContent = old; }
 }
 
 /* 전처리·AI 사전 라벨을 시작하고 진행을 지켜보는 일은 days.js 로 옮겼다 —
    옛 함수들은 카드 DOM(`el.querySelector('.btn-pre')`)에 매여 있어서 새 줄에서는
    못 쓴다. 단계 이름표만 남겨 days.js 가 쓴다. */
-const STAGE = { start: '준비 중', index: '촬영시각으로 캡처 묶는 중', align: '밴드 정합 계산 중',
+const STAGE = { start: '준비 중', index: '캡처 묶는 중', align: '밴드 정합 중',
   capture: '캡처 처리', done: '완료', error: '오류' };
 
 async function openDate(date, cid) {
@@ -299,11 +299,11 @@ async function aiLoadModels() {
   try {
     const r = await fetch('/api/models');
     if (r.status === 404)
-      err = '이 서버에는 AI 기능이 없다 — 서버 창을 닫고 라벨링.bat 을 다시 실행할 것.';
-    else if (!r.ok) err = `모델 목록을 못 받았다 (HTTP ${r.status}).`;
+      err = 'AI 기능 없는 서버 · 서버 재시작 필요';
+    else if (!r.ok) err = `모델 목록 수신 실패 (HTTP ${r.status})`;
     else j = await r.json();
   } catch (e) {
-    err = `서버에 연결하지 못했다 (${e.message}) — 라벨링 서버 창이 켜져 있는지 확인할 것.`;
+    err = `서버 연결 실패 (${e.message}) · 서버 실행 여부 확인`;
   }
   j = j || {};
   console.log('[AI] /api/models', j);          // 원인 추적용 — F12 콘솔에 원본이 남는다
@@ -319,7 +319,7 @@ async function aiLoadModels() {
     sel.add(o);
   }
   for (const m of bad) {                       // 못 읽는 것도 숨기지 않는다
-    const o = new Option(`${m.name} — 읽을 수 없음`, '');
+    const o = new Option(`${m.name} (읽기 실패)`, '');
     o.disabled = true; o.title = m.error;
     sel.add(o);
   }
@@ -333,11 +333,11 @@ async function aiLoadModels() {
   $('#aiDev').title = dev;
 
   if (!err && !good.length) {
-    if (bad.length) err = `체크포인트를 못 읽는다 — ${bad[0].name}: ${bad[0].error}`;
+    if (bad.length) err = `체크포인트 읽기 실패 · ${bad[0].name}: ${bad[0].error}`;
     else if (j.error) err = j.error;
-    else err = `모델이 없다 — ${j.dir || 'runs'} 아래 <이름>/best.pt 를 두고 서버를 다시 켤 것.`;
+    else err = `모델 없음 · ${j.dir || 'runs'}/<이름>/best.pt 배치 후 서버 재시작`;
   } else if (!err && bad.length) {
-    err = `${bad.length}개는 못 읽는다 (${bad.map(m => m.name).join(', ')}) — 나머지는 쓸 수 있다.`;
+    err = `${bad.length}개 읽기 실패 (${bad.map(m => m.name).join(', ')}) · 나머지 사용 가능`;
   }
   S.aiErr = err;
   if (err && !good.length) toast(err);          // 놓칠 수 없게 한 번 띄운다
@@ -350,8 +350,8 @@ async function aiLoadModels() {
 function aiNote() {
   const note = $('#aiNote2'), ov = $('#aiMode').value === 'overwrite';
   const msg = S.aiErr ||
-    (ov ? '덮어쓰기 — 사람이 칠한 라벨을 지우고 AI 결과로 바꾼다 (원본은 .orig.npy 로 백업)'
-        : '육지 = 녹조 없음 · 테두리 = 학습 제외. 녹조는 임계값이 정한다.');
+    (ov ? '덮어쓰기: 기존 라벨 삭제 후 AI 결과로 교체 (원본 .orig.npy 백업)'
+        : '육지 → 녹조 없음 · 테두리 → 학습 제외 · 녹조는 임계값으로 판정');
   note.textContent = msg;
   note.title = msg;
   note.classList.toggle('warn', !!(S.aiErr || ov));
@@ -380,15 +380,15 @@ function aiFlash() {                     // 새 라벨이 깔리는 순간 한 �
 async function aiRun(scope) {
   if (!S.date || !S.cap || S.aiRunning) return;
   const sel = $('#aiModel');
-  if (!sel.value) return toast('고를 모델이 없다 — runs/<이름>/best.pt 를 확인할 것');
+  if (!sel.value) return toast('선택 가능한 모델 없음 · runs/<이름>/best.pt 확인');
   const ov = $('#aiMode').value === 'overwrite';
   if (ov && !confirm(
-      `덮어쓰기 — ${S.date} ${scope === 'cap' ? `IMG_${S.cap.cid} 1장` : `캡처 ${S.caps.length}장`}의 ` +
-      `사람이 칠한 라벨을 AI 결과로 교체한다.\n\n` +
-      `· 사람이 칠한 녹조 있음 / 없음 / 학습 제외 표시가 모두 지워진다\n` +
-      `· 이미 저장된 label.npy 도 새로 만들어진다\n` +
-      `· 원본은 _edit.orig.npy / _label.orig.npy 로 한 번만 백업된다 (복구 가능)\n\n` +
-      `계속할까?`)) return;
+      `덮어쓰기 · ${S.date} ${scope === 'cap' ? `IMG_${S.cap.cid} 1장` : `캡처 ${S.caps.length}장`} · ` +
+      `기존 라벨을 AI 결과로 교체\n\n` +
+      `· 기존 라벨(녹조 있음 / 없음 / 학습 제외) 삭제\n` +
+      `· 저장된 label.npy 재생성\n` +
+      `· 원본은 _edit.orig.npy / _label.orig.npy 로 1회 백업 (복구 가능)\n\n` +
+      `계속하시겠습니까?`)) return;
 
   if (S.dirty) await save(true);          // 서버가 edit.npy 를 덮는다 → 먼저 내 것부터 저장
   const body = {
@@ -408,7 +408,7 @@ async function aiRun(scope) {
       body: JSON.stringify(body),
     }).then(r => r.json());
   } catch { return toast('AI 추론 시작 실패'); }
-  if (j.state === 'busy') return toast(j.msg || '다른 촬영일의 AI 추론이 진행 중이다');
+  if (j.state === 'busy') return toast(j.msg || '다른 촬영일 AI 추론 진행 중');
   aiPoll(scope);
 }
 
@@ -420,7 +420,7 @@ async function aiPoll(scope) {
   $('#aibar').classList.remove('err');
   aiBusy(true);
   if (cap) aiScan(true);                  // 캔버스 스캔 (이 캡처)
-  msg$.textContent = cap ? `IMG_${S.cap.cid} 추론 중…` : '모델 올리는 중…';
+  msg$.textContent = cap ? `IMG_${S.cap.cid} 추론 중…` : '모델 로딩 중…';
   pct$.textContent = '';
 
   let ok = true;
@@ -454,14 +454,14 @@ async function aiPoll(scope) {
   S.caps = await (await fetch(`/api/captures/${date}`)).json();
   await loadCap(S.idx);                    // 서버가 쓴 edit.npy 를 다시 읽어 화면에 반영
   aiFlash();
-  toast(cap ? 'AI 사전 라벨 완료 — 육지·테두리를 확인할 것'
-            : 'AI 사전 라벨 완료 — 캡처를 넘기며 확인·수정할 것');
+  toast(cap ? 'AI 사전 라벨 완료 · 육지·테두리 확인'
+            : 'AI 사전 라벨 완료 · 캡처별 확인·수정');
 }
 
 async function aiStop() {
   if (!S.date) return;
   try { await fetch(`/api/aijob/${S.date}/cancel`, { method: 'POST' }); } catch {}
-  $('#aiRunMsg').textContent = '이 캡처까지만 하고 멈춘다…';
+  $('#aiRunMsg').textContent = '현재 캡처까지 처리 후 중지…';
 }
 
 function buildCapList() {
@@ -799,8 +799,8 @@ function showCursor(p) {
   let lab;
   if (!c.valid[i]) lab = '제외 (무효)';
   else if (e === ST.IGNORE) lab = '제외';
-  else if (e === ST.NO) lab = '없음 (칠함)';
-  else if (e === ST.YES) lab = '녹조 (칠함)';
+  else if (e === ST.NO) lab = '없음 (수동)';
+  else if (e === ST.YES) lab = '녹조 (수동)';
   else lab = nd > S.thresh ? '녹조 (자동)' : '없음 (자동)';
   $('#cursor').textContent = `(${p.x}, ${p.y})   NDCI ${(nd >= 0 ? '+' : '') + nd.toFixed(3)}  →  ${lab}`;
 }
@@ -839,10 +839,10 @@ function fillPanelHero(y, n, g) {
   $('#wpSide').innerHTML = used ? `녹조 <b>${y.toLocaleString()}</b>` : '';
 
   const cmp = $('#wpCmp');
-  cmp.innerHTML = !used ? '<span class="dim">아직 셀 것이 없습니다</span>'
-    : pct >= 60 ? '<b class="hi">임계값이 너무 낮습니다</b> — 물까지 녹조로 갑니다'
-      : pct < 0.5 ? '<b class="lo">거의 안 잡힙니다</b> — 임계값을 내려 보십시오'
-        : `학습에 들어갈 화소 <b>${used.toLocaleString()}</b>장 중`;
+  cmp.innerHTML = !used ? '<span class="dim">집계 대상 없음</span>'
+    : pct >= 60 ? '<b class="hi">임계값 과소</b> · 수면 전체가 녹조로 판정'
+      : pct < 0.5 ? '<b class="lo">녹조 판정 거의 없음</b> · 임계값 하향 검토'
+        : `학습 대상 화소 <b>${used.toLocaleString()}</b> 중`;
 
   $('#wpTrio').innerHTML = [
     ['녹조', y, 'algae'], ['없음', n, 'noalgae'], ['제외', g, 'exclude'],
