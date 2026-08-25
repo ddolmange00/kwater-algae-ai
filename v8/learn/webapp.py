@@ -267,6 +267,69 @@ def start_job(date, stride=PRE_STRIDE):
 # 학습된 모델로 '육지(녹조 없음)'와 '육지 테두리(학습 제외)'만 미리 칠해 둔다.
 # 녹조 유무는 지금까지처럼 NDCI 임계값이 정한다 — 모델 값을 쓰지 않는다.
 # 자세한 규칙은 v8/learn/ai_prefill.py 머리말 참고.
+def folders():
+    """어디에 무엇이 쌓이는지. 앱 안에서 파일을 만지려면 먼저 **보여야** 한다.
+
+    경로만 적어 두면 사람은 그 폴더가 실제로 있는지, 안에 뭐가 얼마나 들었는지
+    알 수 없어서 결국 탐색기를 따로 연다. 그래서 여는 단추까지 여기서 준다.
+    """
+    def gb(path):                      # 폴더 용량 — 큰 폴더에서 느려지지 않게 얕게 센다
+        tot = 0
+        for root, _dirs, files in os.walk(path):
+            for f in files:
+                try:
+                    tot += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+            if tot > 200 << 30:        # 200GB 넘어가면 그만 — 표시에는 충분하다
+                break
+        return round(tot / (1 << 30), 1)
+
+    out = []
+    raw_days = [r for r in os.listdir(RAW)] if os.path.isdir(RAW) else []
+    out.append({"key": "raw", "name": "원본 (드론 촬영)", "path": os.path.abspath(RAW),
+                "exists": os.path.isdir(RAW),
+                "note": f"날짜 폴더 {len(raw_days)}개" if raw_days else "날짜 폴더 없음",
+                "gb": gb(RAW) if os.path.isdir(RAW) else None, "pick": True})
+
+    ds = date_dirs()
+    out.append({"key": "root", "name": "학습셋 (전처리·라벨)", "path": os.path.abspath(ROOT),
+                "exists": os.path.isdir(ROOT),
+                "note": (f"촬영일 {len(ds)}일 · 캡처 {sum(d['captures'] for d in ds)}장 · "
+                         f"칠함 {sum(d['done'] for d in ds)}장") if ds else "아직 비었음",
+                "gb": gb(ROOT) if os.path.isdir(ROOT) else None})
+
+    ml = model_list()
+    out.append({"key": "models", "name": "모델 (학습 결과)", "path": ml["dir"],
+                "exists": os.path.isdir(MODELS),
+                "note": (f"체크포인트 {len(ml['models'])}개" if ml.get("models")
+                         else (ml.get("error") or "없음")),
+                "gb": gb(MODELS) if os.path.isdir(MODELS) else None})
+    return out
+
+
+def reveal(path):
+    """탐색기로 연다. **아는 폴더 아래**만 — 창을 여는 것도 바깥에서 시키면 안 된다."""
+    if not path:
+        return {"ok": False, "error": "경로가 없다"}
+    tgt = os.path.abspath(path)
+    ok = any(tgt == os.path.abspath(r) or tgt.startswith(os.path.abspath(r) + os.sep)
+             for r in [RAW, ROOT, MODELS, REPORT] + ROOTS)
+    if not ok:
+        return {"ok": False, "error": "아는 폴더가 아니다"}
+    if not os.path.isdir(tgt):
+        return {"ok": False, "error": "폴더가 아직 없다"}
+    try:
+        if sys.platform == "win32":
+            os.startfile(tgt)                                   # noqa: S606
+        else:
+            import subprocess
+            subprocess.Popen(["xdg-open", tgt])
+        return {"ok": True}
+    except OSError as e:
+        return {"ok": False, "error": str(e)}
+
+
 def model_list():
     """고를 수 있는 체크포인트 목록. 실패해도 '왜' 를 반드시 같이 돌려준다.
 
@@ -596,7 +659,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if p == "/" or p == "/index.html":
                 return self._file("index.html")
-            if re.fullmatch(r"/(app\.js|style\.css|gl\.js)", p):
+            if re.fullmatch(r"/(app\.js|style\.css|picker\.css|tool\.css|days\.js|gl\.js)", p):
                 return self._file(p[1:])
             if re.fullmatch(r"/_kit/[a-z0-9_.-]+\.css", p):   # 공용 키트 (v8/webkit)
                 return self._file(p[1:])
@@ -608,6 +671,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"raw": RAW, "root": ROOT, "roots": ROOTS,
                                    "raw_exists": os.path.isdir(RAW),
                                    "stride": PRE_STRIDE})
+            if p == "/api/folders":
+                return self._json(folders())
             if p == "/api/suspects":
                 return self._json(suspects_list())
             if p == "/api/models":
@@ -691,6 +756,13 @@ class H(BaseHTTPRequestHandler):
         mc = re.fullmatch(r"/api/aijob/(\d+)/cancel", path)
         if mc:
             return self._json(ai_cancel(mc.group(1)))
+
+        if path == "/api/reveal":                     # 탐색기로 폴더 열기
+            try:
+                o = json.loads(self._read_body() or b"{}")
+            except Exception:
+                o = {}
+            return self._json(reveal(o.get("path")))
 
         if path == "/api/browse":                     # OS 폴더 선택 창
             return self._json(browse_folder())

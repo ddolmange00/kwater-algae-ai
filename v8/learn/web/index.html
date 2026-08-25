@@ -8,157 +8,140 @@
 <!-- 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md) -->
 <link rel="stylesheet" href="/_kit/tokens.css">
 <link rel="stylesheet" href="/_kit/kit.css">
-<link rel="stylesheet" href="/_kit/nuri.css">
+<link rel="stylesheet" href="/picker.css">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/tool.css">
 </head>
 <body>
 
 <!-- ══════════ 촬영일 선택 ══════════ -->
 <div id="picker" class="screen">
 
-  <!-- ══ A. 유틸 줄 ══════════════════════════════════════════════ -->
-  <div class="nuri-util">
-    <div class="wrap">
-      <div class="nuri-scope">
-        <button class="on">라벨링</button>
-        <button disabled title="학습.bat 으로 엽니다 (:8770)">학습</button>
-        <button disabled title="녹조누리.bat 으로 엽니다 (:8014)">대응</button>
-      </div>
-      <span class="grow"></span>
-      <span class="nuri-pill" id="aiPill" hidden><i></i><span></span></span>
+  <!-- ══ 얇은 머리 — 목록 화면이다. 상황판 3단을 쓰지 않는다 ══════ -->
+  <header class="pk-top">
+    <span class="pk-mark" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
+      </svg>
+    </span>
+    <b>녹조 라벨링</b>
+    <span class="pk-sub">모델이 배울 정답을 사람이 칠한다</span>
+    <span class="pk-grow"></span>
+    <span class="pk-ai" id="aiPill" hidden><i></i><span></span></span>
+    <span class="pk-org">서울시립대학교 · 한국수자원공사</span>
+  </header>
+
+  <div class="pk-body">
+
+    <!-- 진척 한 줄 — 목록 위에 앉는다. 큰 숫자 하나 + 곁수치. -->
+    <div class="pk-sum">
+      <span class="pk-k">칠한 캡처</span>
+      <span class="pk-big num" id="heroBig">—<small>장</small></span>
+      <span class="pk-side" id="heroSide"></span>
+      <span class="pk-sep"></span>
+      <ul class="pk-trio" id="heroTrio"></ul>
+      <span class="pk-grow"></span>
+      <span class="pk-tag" id="heroTag" hidden></span>
+      <span class="pk-cmp" id="heroCmp"></span>
     </div>
-  </div>
+    <div class="pk-facts" id="heroFacts"></div>
 
-  <!-- ══ 브랜드 줄 ══════════════════════════════════════════════ -->
-  <div class="nuri-brand">
-    <div class="wrap">
-      <div class="nuri-mark" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-          <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-          <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-        </svg>
-      </div>
-      <div>
-        <h1 class="nuri-t">녹조 라벨링</h1>
-        <p class="nuri-s">모델이 배울 정답을 사람이 칠한다</p>
-      </div>
-      <div class="nuri-org">
-        <b>서울시립대학교 · 한국수자원공사</b>
-        대청호 회남수역
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ B. GNB ═════════════════════════════════════════════════ -->
-  <nav class="nuri-gnb">
-    <div class="wrap">
-      <button class="on">촬영일 고르기</button>
-      <button disabled title="촬영일을 고르면 열립니다">칠하기</button>
-      <button disabled title="학습.bat 에 있습니다">학습</button>
-    </div>
-  </nav>
-
-  <main class="nuri-main">
-  <div class="wrap">
-    <div class="nuri-2col">
-
-      <!-- 왼쪽: 촬영일 -->
-      <div>
-        <section id="secReady">
-          <div class="nuri-place">
-            <span class="pin" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M4 7h16M4 12h16M4 17h10"/></svg>
-            </span>
-            <h2>라벨링 가능</h2>
-            <span class="badge" id="nReady"></span>
-          </div>
-          <p class="nuri-stamp">누르면 바로 칠하기로 들어갑니다.</p>
-          <div id="dateList" class="date-list"></div>
-        </section>
-
-        <section class="sec hidden" id="secRaw">
-          <div class="sec-head">
-            <h2>원본 촬영일</h2>
-            <span class="sub">고르면 전처리(방사보정 · 밴드정합 · RGB)를 여기서 바로 돌립니다</span>
-            <div class="right"><span class="badge" id="nRaw"></span></div>
-          </div>
-          <div id="rawList" class="date-list"></div>
-        </section>
-
-        <div class="empty hidden" id="pickEmpty"></div>
-      </div>
-
-      <!-- 오른쪽: 히어로 + 원본 폴더 + 규칙 -->
-      <div>
-        <div class="nuri-hero">
-          <div class="nuri-hero-main">
-            <span class="nuri-big num" id="heroBig">—<small>장</small></span>
-            <span class="nuri-side" id="heroSide"></span>
-          </div>
-          <p class="nuri-cmp" id="heroCmp"></p>
-          <div><span class="nuri-tag" id="heroTag" hidden></span></div>
+    <!-- ── 촬영일 하나 = 한 줄. 생애주기가 축이다 ──────────────
+         예전에는 「라벨링 가능」과 「원본 촬영일」 두 목록이었는데, 같은 날이
+         양쪽에 나와 정보가 갈렸다 (20221013 이 두 번 떴다). 사람은 목록이 아니라
+         **촬영일**로 생각한다 — 한 줄에 모으고 다음에 할 일을 그 줄에 둔다. -->
+    <section class="pk-sec">
+      <div class="pk-sech">
+        <h2>촬영일</h2>
+        <span class="pk-n" id="nDays"></span>
+        <span class="pk-note">원본 → 전처리 → AI 사전 → 칠하기 순으로 진행합니다</span>
+        <span class="pk-grow"></span>
+        <!-- 「전체 선택」은 늘 보인다. 일괄 막대 안에 뒀더니 하나를 먼저 골라야
+             막대가 뜨고, 그래야 전체선택이 보였다 — 닭이 먼저인 문이었다. -->
+        <label class="chk pk-all"><input type="checkbox" id="bulkAll"><span>전체 선택</span></label>
+        <div class="pk-filter" id="dayFilter">
+          <button data-f="all" class="on">전체</button>
+          <button data-f="todo">할 일</button>
+          <button data-f="done">완료</button>
         </div>
+      </div>
 
-        <ul class="nuri-trio" id="heroTrio"></ul>
-        <div class="nuri-facts" id="heroFacts"></div>
+      <!-- 일괄 작업 — 여러 날을 한꺼번에 -->
+      <div class="pk-bulk" id="bulkBar" hidden>
+        <b id="bulkN">0개 선택</b>
+        <span class="pk-note">고른 날에 한꺼번에 돌립니다 — 서버는 한 번에 하나씩 처리합니다</span>
+        <span class="pk-grow"></span>
+        <button class="btn btn-sm" id="bulkPre">전처리</button>
+        <button class="btn btn-sm" id="bulkAI">AI 사전 라벨</button>
+      </div>
 
-        <section class="sec">
-          <div class="sec-head">
-            <h2>원본 폴더</h2>
-            <span class="sub">날짜 폴더(20220812 …)들이 든 폴더</span>
-          </div>
-          <div class="raw-picker">
-            <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
-                   placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
-          </div>
-          <div class="raw-btns">
+      <div id="dayList" class="day-list"></div>
+      <div class="empty hidden" id="pickEmpty"></div>
+    </section>
+
+    <!-- ── 파일·모델 — 자주 안 만진다 ─────────────────────────── -->
+    <div class="pk-cfg">
+      <!-- ── 파일 — 어디에 무엇이 쌓이는지 ─────────────────────
+           경로 한 줄만 두면 그 폴더가 실제로 있는지, 안에 뭐가 얼마나 들었는지
+           알 수 없어 결국 탐색기를 따로 연다. 그래서 상태와 여는 단추를 같이 둔다. -->
+      <section class="pk-sec">
+        <div class="pk-sech">
+          <h2>파일</h2>
+          <span class="pk-note">쌓이는 자리 — [열기] 로 탐색기가 열립니다</span>
+        </div>
+        <div class="fol-list" id="folderList"></div>
+
+        <div class="fol-edit">
+          <label class="fol-lbl">원본 폴더 바꾸기 <i>날짜 폴더(20220812 …)들이 든 폴더</i></label>
+          <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
+                 placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
+          <div class="pk-btns">
             <button class="btn" id="btnBrowse">폴더 찾기…</button>
             <button class="btn btn-go" id="btnApplyRaw">적용</button>
           </div>
           <p class="mini raw-note" id="rawPathNote"></p>
-        </section>
-
-        <section class="sec">
-          <div class="sec-head">
-            <h2>전처리 간격</h2>
-            <span class="sub">N 장마다 한 장</span>
-            <div class="right"><span class="badge" id="strideV">4</span></div>
-          </div>
-          <input id="sStride" type="range" min="1" max="8" step="1" value="4">
-          <p class="mini" id="strideNote"></p>
-          <div class="callout">
-            드론 프레임은 <b>70~80% 가 겹칩니다.</b> 1 로 두면 사실상 같은 그림이
-            서너 장씩 학습셋에 들어가 — 자료가 늘어난 게 아니라 <b>같은 것을 여러 번</b>
-            보게 됩니다. <b>3~4 를 권합니다.</b>
-          </div>
-          
-        </section>
-
-        <div class="callout">
-          <b>사람은 최소한만 칠합니다.</b> 물의 녹조 유무는 <b>NDCI 임계값</b>이 자동으로
-          정하고, 사람이 손대는 것은 <b>경계 · 육지 · 놓친 곳</b> 셋뿐입니다.
         </div>
-        <div class="callout warn">
-          라벨은 <b>3-상태</b>입니다 — 녹조 없음(육지·정반사) · 녹조 있음(놓친 스컴) ·
-          학습 제외(땅↔물 경계). 애매하면 <b>제외</b>가 정답입니다.
+      </section>
+
+      <section class="pk-sec">
+        <div class="pk-sech">
+          <h2>전처리 간격</h2>
+          <span class="pk-n" id="strideV">4</span>
+          <span class="pk-note">N 장마다 한 장</span>
         </div>
-      </div>
+        <input id="sStride" type="range" min="1" max="8" step="1" value="4">
+        <p class="mini" id="strideNote"></p>
+        <p class="mini">드론 프레임은 <b>70~80% 가 겹칩니다.</b> 1 로 두면 사실상 같은
+          그림이 서너 장씩 학습셋에 들어가 — 자료가 는 게 아니라 <b>같은 것을 여러 번</b>
+          보게 됩니다. <b>3~4 를 권합니다.</b></p>
+      </section>
+
+      <section class="pk-sec">
+        <div class="pk-sech"><h2>AI 사전 라벨</h2></div>
+        <label class="field"><span>모델</span>
+          <select id="aiModelPick"></select>
+        </label>
+        <p class="mini" id="aiModelNote"></p>
+        <p class="mini">모델이 <b>육지(없음)</b> 와 그 <b>테두리(제외)</b> 만 미리 깝니다 —
+          녹조 유무는 여기서도 NDCI 임계값이 정합니다. 사람 손질은 유지됩니다.</p>
+      </section>
+
+      <section class="pk-sec">
+        <div class="pk-sech"><h2>라벨 규칙</h2></div>
+        <p class="mini"><b>사람은 최소한만 칠합니다.</b> 물의 녹조 유무는
+          <b>NDCI 임계값</b>이 자동으로 정하고, 사람이 손대는 것은
+          <b>경계 · 육지 · 놓친 곳</b> 셋뿐입니다.</p>
+        <ul class="pk-rule">
+          <li><i class="sw yes"></i><b>녹조 있음</b> 자동이 놓친 스컴</li>
+          <li><i class="sw no"></i><b>녹조 없음</b> 육지 · 정반사 · 오탐</li>
+          <li><i class="sw ig"></i><b>학습 제외</b> 땅↔물 경계 — <b>애매하면 이것</b></li>
+        </ul>
+      </section>
     </div>
   </div>
-  </main>
-
-  <footer class="nuri-foot">
-    <div class="wrap">
-      <p class="nuri-fine">
-        <b>녹조 라벨링</b> — 여기서 칠한 것이 <code>label.npy</code> 가 되고,
-        학습앱이 그것으로 판정 모델을 만듭니다.<br>
-        서울시립대학교 · 한국수자원공사
-      </p>
-    </div>
-  </footer>
 </div>
 
 <!-- ══════════ 작업 화면 ══════════ -->
@@ -166,24 +149,17 @@
      유지되어야 한다. 랜딩은 「보고 고르는」 화면이라 녹조누리와 같은 밝은 면이다. -->
 <div id="work" class="screen hidden dark">
 
-  <!-- 녹조누리 정체성 한 줄 — 편집기라 유틸줄·브랜드줄·GNB 셋을 다 얹을 수 없다.
-       나중에 녹조누리 탭으로 들어가면 이 줄이 빠지고 바깥 껍데기가 그 역할을 한다. -->
-  <div class="workbar">
-    <span class="workbar-mark" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  <header class="topbar">
+    <!-- 정체성은 막대 하나에 얹는다. 캔버스 도구라 가로 막대를 더 두면 그림이 준다 —
+         앞서 별도 줄(.workbar)을 뒀다가 걷어냈다. -->
+    <span class="tb-mark" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
         <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
         <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
       </svg>
     </span>
-    <b>녹조 라벨링</b>
-    <span class="workbar-s">모델이 배울 정답을 사람이 칠한다</span>
-    <span class="workbar-grow"></span>
-    <span class="workbar-org">서울시립대학교 · 한국수자원공사</span>
-  </div>
-
-  <header class="topbar">
     <button class="icon-btn" id="btnBack" title="촬영일 선택">
       <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
     <div class="title">
@@ -203,6 +179,8 @@
     <button class="icon-btn" id="btnRedo" title="다시 (Ctrl+Shift+Z)">
       <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button>
     <button class="pill ghost hidden" id="btnAI" title="AI 예측·오차맵 보기 (V)">AI 결과</button>
+    <button class="pill ghost" id="btnAIBar" title="AI 사전 라벨 열기/닫기"
+            aria-expanded="false">AI 사전 라벨</button>
     <button class="pill primary" id="btnSave" title="저장 (Ctrl+S)">저장</button>
     <button class="icon-btn" id="btnHelp" title="도움말 (?)">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
@@ -210,7 +188,7 @@
 
   <!-- ══ AI 사전 라벨 바 — 육지·테두리만 모델이 깐다 (docs/DESIGN.md §2.1) ══
        추론 중에는 이 바가 통째로 진행률 표시로 바뀐다 (.aibar.running). -->
-  <div class="aibar" id="aibar">
+  <div class="aibar folded" id="aibar">
     <span class="ai-tag">✦ AI 사전 라벨</span>
 
     <div class="ai-ctl">
@@ -480,6 +458,7 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="/gl.js"></script>
+<script src="/days.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

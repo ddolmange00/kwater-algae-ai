@@ -1,0 +1,79 @@
+/* 라벨링 작업 화면 — **작업대(workbench)**.
+ *
+ * 무드는 키트에서, 모양은 이 화면이 하는 일이 정합니다 (v8/webkit/MOOD.md).
+ * 캔버스·브러시·오버레이는 style.css 가 그대로 갖고 있고, 여기는 **껍데기**만 다룹니다.
+ *
+ * 2026-08-25. 이 화면의 본업은 그림을 칠하는 것이라 **가로 막대가 곧 손실**입니다.
+ * 앞서 정체성 줄(.workbar)을 따로 뒀다가 걷어내고 도구막대 하나로 합쳤고,
+ * AI 사전 라벨 줄은 접었습니다 — 한 번씩 쓰는 일괄 작업이 늘 44px 을 먹을 이유가 없습니다.
+ *
+ *     전:  정체성 20 + 도구막대 52 + AI 44 = 116px
+ *     후:  도구막대 52px               (AI 는 눌러야 열림)
+ *
+ * 판독(지금 녹조로 저장될 비율)은 오른쪽 패널 맨 위입니다 — 임계값을 밀 때 보는
+ * 숫자라 조작 옆에 있어야 합니다.
+ */
+
+/* ── 도구막대에 얹은 정체성 ─────────────────────────────────────── */
+.tb-mark {
+  width: 22px; height: 22px; border-radius: 6px; flex: none;
+  background: linear-gradient(140deg, var(--accent) 0%, #12b886 100%);
+  display: grid; place-items: center; color: #fff; margin-right: 2px;
+}
+
+/* ── AI 사전 라벨 — 접힌다 ──────────────────────────────────────── */
+.aibar.folded { display: none !important; }
+#btnAIBar[aria-expanded="true"] {
+  background: var(--accent-dim); border-color: var(--accent); color: var(--accent-hi);
+}
+
+/* ── 오른쪽 패널 — 판독이 맨 위 ─────────────────────────────────
+ * 무드 규칙 「큰 숫자는 화면당 하나」. 이 화면의 그 하나는 **지금 녹조로 저장될
+ * 비율**이다 — 임계값 슬라이더를 밀면서 보는 숫자. 예전에는 같은 자료가 패널
+ * 맨 아래 글로 묻혀 있어서 아무도 안 봤다. */
+.wpanel-hero {
+  padding: 12px 13px 8px; border-bottom: 1px solid var(--line);
+}
+.wp-main { display: flex; align-items: baseline; gap: 8px; }
+.wp-big {
+  font: 500 34px/38px var(--font-num); letter-spacing: -.03em; color: var(--txt);
+}
+.wp-big small { font-size: .40em; vertical-align: super; font-weight: 600; margin-left: 1px; }
+.wp-side { font: 500 13px var(--font-num); color: var(--txt-2); }
+.wp-side b { color: var(--algae); font-weight: 700; }
+.wp-cmp { margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--txt-2); }
+.wp-cmp b { font-weight: 700; }
+.wp-cmp .hi { color: var(--warn); }
+.wp-cmp .lo { color: var(--accent-hi); }
+.wp-cmp .dim { color: var(--txt-3); }
+
+.wp-trio {
+  display: flex; margin: 0; padding: 9px 13px; list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+.wp-trio li { flex: 1 1 0; min-width: 0; position: relative; text-align: center; }
+.wp-trio li + li::before {
+  content: ""; position: absolute; left: 0; top: 2px;
+  width: 1px; height: 30px; background: var(--line);
+}
+.wp-trio .k { display: block; font-size: 11.5px; font-weight: 500; color: var(--txt-2); }
+.wp-trio .v { display: block; margin-top: 1px; font: 700 15px var(--font-num); color: var(--txt); }
+.wp-trio .v small { font-size: 10.5px; font-weight: 500; color: var(--txt-3); margin-left: 1px; }
+.wp-trio .sw {
+  display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px;
+}
+.wp-trio .sw.algae { background: var(--algae); }
+.wp-trio .sw.noalgae { background: var(--none); }
+.wp-trio .sw.exclude { background: var(--exclude); }
+
+/* ── 섹션 머리 — 무드의 2px 굵은 밑줄 ───────────────────────────── */
+.panel .sec > h3 {
+  display: flex; align-items: baseline; gap: 8px;
+  padding-bottom: 6px; margin-bottom: 9px;
+  border-bottom: 2px solid var(--txt);
+  font-size: 13.5px; font-weight: 800; letter-spacing: -.02em;
+  color: var(--txt); text-transform: none;
+}
+.panel .sec > h3 .prog, .panel .sec > h3 .hint-inline {
+  margin-left: auto; font-size: 11.5px; font-weight: 500; color: var(--txt-3);
+}

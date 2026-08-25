@@ -6,175 +6,116 @@
 <meta name="theme-color" content="#0b1f65">
 <title>진단 뷰어 — 구워 둔 정사영상을 뜯어본다</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<!-- 녹조누리 껍데기 — 나중에 탭으로 합칠 수 있게 같은 뼈대를 입는다 (v8/webkit/README.md) -->
+<!-- 무드는 키트에서, 모양은 이 앱이 정한다 (v8/webkit/MOOD.md) -->
 <link rel="stylesheet" href="_kit/tokens.css">
 <link rel="stylesheet" href="_kit/kit.css">
-<link rel="stylesheet" href="_kit/nuri.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- ══ A. 유틸 줄 ══════════════════════════════════════════════════ -->
-<div class="nuri-util">
-  <div class="wrap">
-    <div class="nuri-scope">
-      <button class="on">진단</button>
-      <button disabled title="녹조누리.bat 으로 엽니다 (:8014)">대응</button>
-      <button disabled title="라벨링.bat 으로 엽니다 (:8800)">라벨링</button>
-    </div>
-    <span class="grow"></span>
-    <span class="nuri-pill" id="scalePill" title="이 화면의 색 눈금">
-      <i></i>그날 분위수 눈금
+<!-- ══ 얇은 머리 — 검사대다. 상황판 3단을 쓰지 않는다 ══════════════ -->
+<header class="ins-top">
+  <span class="ins-mark" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+      <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
+      <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
+    </svg>
+  </span>
+  <b>진단 뷰어</b>
+  <span class="ins-sub">구워 둔 정사영상을 뜯어본다</span>
+
+  <span class="ins-sep"></span>
+  <span class="ins-field">
+    <label for="dSel">촬영일</label>
+    <button id="dPrev" class="ins-step" title="이전 촬영일">◀</button>
+    <select id="dSel" aria-label="촬영일 고르기"></select>
+    <button id="dNext" class="ins-step" title="다음 촬영일">▶</button>
+  </span>
+
+  <span class="ins-field">
+    <label>얹는 방식</label>
+    <span id="mode" class="seg">
+      <button data-m="warp" class="on">4326 워핑</button>
+      <button data-m="maptool">map-tool</button>
     </span>
+  </span>
+
+  <span class="ins-grow"></span>
+  <span class="ins-warn" title="이 화면의 색 눈금">그날 분위수 눈금 — 날짜 간 비교 불가</span>
+</header>
+
+<div class="ins-body">
+
+  <!-- ── 지도 — 주인공. 남는 높이를 전부 쓴다 ──────────────────── -->
+  <div class="ins-stage">
+    <div id="map"><div id="swipe" hidden><i></i></div></div>
+    <div class="mapchips" id="baseChips"></div>
+
+    <!-- 판독 스트립 — 조작하면서 보는 자리. 대시보드 히어로가 아니다. -->
+    <div class="readout">
+      <span class="ro-k">중앙값</span>
+      <span class="ro-big num" id="roBig">—</span>
+      <span class="ro-sep"></span>
+      <span class="ro-item"><i>물가 편중</i><b class="num" id="roShore">—</b></span>
+      <span class="ro-item"><i>표시 화소</i><b class="num" id="roN">—</b></span>
+      <span class="ro-item"><i>물가 제외</i><b class="num" id="roCut">0 m</b></span>
+      <span class="ro-grow"></span>
+      <span class="ro-note" id="roNote"></span>
+    </div>
   </div>
-</div>
 
-<!-- ══ 브랜드 줄 ═══════════════════════════════════════════════════ -->
-<div class="nuri-brand">
-  <div class="wrap">
-    <div class="nuri-mark" aria-hidden="true">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-      </svg>
-    </div>
-    <div>
-      <h1 class="nuri-t">진단 뷰어</h1>
-      <p class="nuri-s">구워 둔 정사영상을 위성지도 위에 얹어 뜯어본다</p>
-    </div>
-    <div class="nuri-org">
-      <b>서울시립대학교 · 한국수자원공사</b>
-      대청호 회남수역
-    </div>
-  </div>
-</div>
+  <!-- ── 조작 패널 — 얇게. 여기는 「무엇을 얹고 어떻게 볼까」다 ──── -->
+  <aside class="ins-side">
 
-<!-- ══ B. GNB ══════════════════════════════════════════════════════ -->
-<nav class="nuri-gnb">
-  <div class="wrap">
-    <button class="on">겹쳐 보기</button>
-    <button disabled title="촬영일이 둘 이상 색인되면 켜집니다">날짜 견주기</button>
-    <button disabled title="녹조누리의 정보 탭에 있습니다">눈금 설명</button>
-  </div>
-</nav>
+    <section class="ins-sec">
+      <h2>올릴 것</h2>
+      <p class="note">겹치는 순서는 목록 순서입니다.</p>
+      <div id="layers" class="list"></div>
+    </section>
 
-<main class="nuri-main">
-<div class="wrap">
-  <div class="nuri-2col">
+    <section class="ins-sec">
+      <h2>나눠 보기</h2>
+      <label class="chk" for="split">
+        <input type="checkbox" id="split">
+        <span>오른쪽에 드론 RGB</span>
+      </label>
+      <p class="note">가운데 선을 끌면 경계가 움직입니다. 오른쪽은
+        <b>판정 없는 실제 색</b>이라 초록으로 뜬 곳이 진짜 녹조인지 바로 대조됩니다.</p>
+      <p class="note" id="split-src"></p>
+    </section>
 
-    <!-- ── 왼쪽: 지도 ─────────────────────────────────────────── -->
-    <div>
-      <div class="mapbox">
-        <div id="map"><div id="swipe" hidden><i></i></div></div>
-        <div class="mapchips" id="baseChips"></div>
-        <div class="map-stamp" id="mapStamp">—</div>
-        <div class="map-tools">
-          <button id="zin" title="확대" aria-label="확대">＋</button>
-          <button id="zout" title="축소" aria-label="축소">－</button>
-        </div>
-      </div>
+    <section class="ins-sec" id="shore-sec">
+      <h2>물가 제외 <b class="ins-v" id="shore-v">0 m</b></h2>
+      <input id="shore" type="range" min="0" max="30" step="5" value="0">
+      <p class="note">물가 화소는 물·육지가 섞여 RedEdge 가 높아집니다 — 오탐인지
+        실제 연안 녹조인지 가르는 조작입니다. <b>기본은 0(안 깎음)</b>이고,
+        대신 편중을 왼쪽 판독에 수치로 보여줍니다.</p>
+      <p class="note" id="shore-stat"></p>
+    </section>
 
-      <section class="sec">
-        <div class="sec-head">
-          <h2>올릴 것</h2>
-          <span class="sub">겹치는 순서는 목록 순서입니다</span>
-        </div>
-        <div id="layers" class="list"></div>
-      </section>
-    </div>
+    <section class="ins-sec">
+      <h2>이 화면이 하는 일</h2>
+      <p class="note">판정을 <b>만들지 않습니다.</b>
+        <code>sfm/&lt;날짜&gt;/</code> 에 이미 구워 둔 것만 얹습니다.</p>
+      <p class="note" id="mode-note"></p>
+    </section>
 
-    <!-- ── 오른쪽: 지점 · 히어로 · 조작 ────────────────────────── -->
-    <div>
-      <div class="nuri-place">
-        <span class="pin" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
-          </svg>
-        </span>
-        <h2>대청호 회남수역</h2>
-        <div class="end">
-          <button id="dPrev" class="stepbtn" title="이전 촬영일">◀</button>
-          <select id="dSel" aria-label="촬영일 고르기"></select>
-          <button id="dNext" class="stepbtn" title="다음 촬영일">▶</button>
-        </div>
-      </div>
-      <p class="nuri-stamp" id="status">불러오는 중…</p>
-
-      <!-- 히어로 — 녹조누리의 「33.5℃」 자리. 여기서는 지금 얹은 층의 값 분포다. -->
-      <div class="nuri-hero">
-        <div class="nuri-hero-main">
-          <span class="nuri-big num" id="heroBig">—</span>
-          <span class="nuri-side" id="heroSide"></span>
-        </div>
-        <p class="nuri-cmp" id="heroCmp"></p>
-        <div><span class="nuri-tag" id="heroTag" hidden></span></div>
-      </div>
-
-      <ul class="nuri-trio" id="heroTrio"></ul>
-      <div class="nuri-facts" id="heroFacts"></div>
-
-      <!-- 이 화면이 녹조누리와 무엇이 다른지 — 헷갈리면 판정을 잘못 읽는다 -->
-      <div class="callout warn">
-        색범위를 <b>그날 물화소 2~98% 분위수</b>로 잡습니다. 한 장을 잘 보이게 하는 데는
-        옳지만 <b>날짜 간 비교는 안 됩니다</b> — 그건 녹조누리(고정 눈금)에서 보십시오.
-      </div>
-
-      <section class="sec">
-        <div class="sec-head"><h2>얹는 방식</h2></div>
-        <div id="mode" class="seg">
-          <button data-m="warp" class="on">4326 워핑</button>
-          <button data-m="maptool">map-tool</button>
-        </div>
-        <p class="note" id="mode-note"></p>
-      </section>
-
-      <section class="sec">
-        <div class="sec-head"><h2>나눠 보기</h2></div>
-        <label class="chk" for="split">
-          <input type="checkbox" id="split">
-          <span>오른쪽에 드론 RGB</span>
-        </label>
-        <p class="note">가운데 선을 끌면 경계가 움직입니다. 오른쪽은
-          <b>판정 없는 실제 색</b>이라 초록으로 뜬 곳이 진짜 녹조인지 바로 대조됩니다.</p>
-        <p class="note" id="split-src"></p>
-      </section>
-
-      <section class="sec" id="shore-sec">
-        <div class="sec-head"><h2>물가 제외</h2>
-          <div class="right"><span class="badge" id="shore-v">0 m</span></div>
-        </div>
-        <input id="shore" type="range" min="0" max="30" step="5" value="0">
-        <p class="note">물가 화소는 물·육지가 섞여 RedEdge 가 높아집니다 — 오탐인지
-          실제 연안 녹조인지 가르는 조작입니다. <b>기본은 0(안 깎음)</b>이고,
-          대신 편중을 수치로 보여줍니다.</p>
-        <p class="note" id="shore-stat"></p>
-      </section>
-
+    <div class="ins-foot">
       <button id="fit" class="btn btn-block">범위 맞추기</button>
-
-      <!-- 예전 배경 세그먼트 — 지도 칩으로 옮겼다. app.js 가 이 버튼들을 찾으므로 남긴다. -->
-      <div id="base" class="seg" hidden>
-        <button data-b="sat" class="on">위성</button>
-        <button data-b="plain">일반</button>
-        <button data-b="none">없음</button>
-      </div>
-      <div id="dates" class="list" hidden></div>
+      <p class="note" id="status">불러오는 중…</p>
     </div>
-  </div>
-</div>
-</main>
 
-<footer class="nuri-foot">
-  <div class="wrap">
-    <p class="nuri-fine">
-      <b>진단 뷰어</b> — 판정을 만들지 않습니다. <code>sfm/&lt;날짜&gt;/</code> 에 구워 둔
-      정사영상을 위성지도 위에 얹어 눈으로 뜯어보는 화면입니다.<br>
-      서울시립대학교 · 한국수자원공사 · 배경 © 국토교통부 VWorld
-    </p>
-  </div>
-</footer>
+    <!-- app.js 가 찾아 쓰는 그림자 컨트롤 — 머리·칩으로 옮겨 갔다 -->
+    <div id="base" class="seg" hidden>
+      <button data-b="sat" class="on">위성</button>
+      <button data-b="plain">일반</button>
+      <button data-b="none">없음</button>
+    </div>
+    <div id="dates" class="list" hidden></div>
+  </aside>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>

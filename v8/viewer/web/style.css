@@ -1,24 +1,65 @@
-/* 진단 뷰어 — 이 화면만의 것.
+/* 진단 뷰어 — **검사대(inspector)**.
  *
- * 껍데기(유틸줄·브랜드줄·GNB·2단·히어로·3분할)는 키트에서 온다
- * (v8/webkit/nuri.css). 나중에 녹조누리 탭으로 합칠 때 그 뼈대가 그대로 옮겨간다.
- * 여기 남는 것은 지도 · 스와이프 손잡이 · 레이어 카드뿐이다.
+ * 무드는 키트에서 옵니다 (v8/webkit/tokens.css · kit.css). 모양은 이 앱이 하는 일이
+ * 정합니다 — 근거는 v8/webkit/MOOD.md.
  *
- * 2026-08-24 재설계. 예전에는 왼쪽 세로 패널 하나에 조작이 전부 들어 있었는데,
- * 녹조누리와 같은 자리에 같은 것을 놓았다 — 지도는 왼쪽 넓게, 오른쪽에 큰 숫자
- * 하나(표시 화소 중앙값) → 보조지표 셋 → 조작.
+ * 2026-08-25 재설계. 앞서 녹조누리의 상황판 껍데기(유틸줄+브랜드줄+GNB+히어로+도넛)를
+ * 씌웠는데, 이 화면은 **한 장을 뜯어보는 도구**지 상태를 재는 판이 아닙니다:
+ *
+ *   · 「상태 요약」이 필요 없다. 지금 얹은 층이 어떤 값인지만 알면 된다
+ *   · 지도가 주인공이라 3단 머리(156px)가 높이를 먹으면 안 된다
+ *   · 조작(무엇을 얹고 어떻게 볼까)이 오른쪽의 본업이다
+ *
+ * 그래서 **판독값을 지도 아래 스트립**으로 내렸습니다. 사진·GIS 도구가 측정값을
+ * 캔버스 옆에 두는 이유와 같습니다 — 슬라이더를 밀면서 보는 숫자라서.
  *
  * ⚠ app.js 가 뱉는 클래스는 바꾸면 안 된다 — `.date` `.layer` `.row` `.name`
- *   `.note` `.op` `.busy` `.drag` `.on`. 그중 `.row` 는 키트에도 있어서
- *   `.layer` 안으로 범위를 좁혀 쓴다.
+ *   `.note` `.op` `.busy` `.drag` `.on`. `.row` 는 키트에도 있어 범위를 좁혀 쓴다.
  */
 
-/* ── 지도 ────────────────────────────────────────────────────────── */
-.mapbox {
-  position: relative; margin-top: 18px;
-  border: 1px solid var(--line); border-radius: var(--r-box); overflow: hidden;
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; background: var(--page-2); }
+
+/* ── 얇은 머리 — 조작 중 자주 바꾸는 것(촬영일·얹는 방식)이 여기 산다 ── */
+.ins-top {
+  display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap;
+  min-height: 46px; padding: 6px 16px;
+  background: var(--page); border-bottom: 2px solid var(--brand);
 }
-#map { height: 620px; background: var(--soft); }
+.ins-mark {
+  width: 26px; height: 26px; border-radius: 7px; flex: none;
+  background: linear-gradient(140deg, var(--sky) 0%, #12b886 100%);
+  display: grid; place-items: center; color: #fff;
+}
+.ins-top > b { font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
+.ins-sub { font-size: 12.5px; color: var(--ink-3); }
+.ins-sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+.ins-grow { flex: 1; }
+
+.ins-field { display: inline-flex; align-items: center; gap: 5px; }
+.ins-field > label { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ins-step {
+  width: 24px; height: 26px; border: 1px solid var(--line); border-radius: var(--r-chip);
+  display: grid; place-items: center; color: var(--ink-2); font-size: 10px;
+}
+.ins-step:disabled { opacity: .3; cursor: default; }
+#dSel {
+  height: 26px; border: 1px solid var(--line); border-radius: var(--r-chip);
+  background: var(--page); color: var(--ink); font: 700 12.5px var(--font-num); padding: 0 6px;
+}
+.ins-top .seg button { height: 26px; padding: 0 10px; font-size: 12px; }
+
+/* 이 화면의 눈금이 서비스와 다르다는 것 — 값 옆에 사유를 두는 무드 규칙 */
+.ins-warn {
+  padding: 4px 11px; border-radius: var(--r-chip);
+  background: var(--soft); color: var(--warn);
+  font-size: 11.5px; font-weight: 700;
+}
+
+/* ── 몸통 ────────────────────────────────────────────────────────── */
+.ins-body { flex: 1; min-height: 0; display: flex; }
+.ins-stage { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; }
+#map { flex: 1; min-height: 0; background: var(--soft); }
 .leaflet-container { font: inherit; background: var(--soft); }
 #map.busy { cursor: progress; }
 #map.busy::after {
@@ -28,16 +69,27 @@
   background: rgba(0, 0, 0, .74); color: #fff; font-size: 12.5px; font-weight: 600;
 }
 
-/* 배경 칩 — 원본 .map-layer-buttons (활성 표시는 1px 흰 밑줄) */
-/* Leaflet 이 왼쪽 위에 자기 줌 컨트롤을 둔다 — 그 오른쪽으로 비켜 앉는다 */
+/* 배경 칩 — Leaflet 줌 컨트롤 오른쪽으로 비켜 앉는다 */
 .mapchips { position: absolute; left: 52px; top: 10px; z-index: 500; display: flex; gap: 6px; }
-.map-stamp {
-  position: absolute; left: 10px; bottom: 10px; z-index: 500;
-  padding: 5px 9px; border-radius: 3px; background: rgba(0, 0, 0, .72);
-  color: #fff; font: 500 12px/1.3 var(--font-num);
+
+/* ── 판독 스트립 — 조작하면서 보는 자리 ─────────────────────────
+ * 무드 규칙 「큰 숫자는 화면당 하나」를 지키되, 그 하나를 **재는 대상 옆**에 둔다. */
+.readout {
+  flex: none; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 9px 16px; background: var(--page); border-top: 2px solid var(--ink);
 }
-/* 줌 버튼은 Leaflet 것이 이미 있다 — 두 벌 두지 않는다 */
-.map-tools { display: none; }
+.ro-k { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ro-big {
+  font: 500 30px/34px var(--font-num); letter-spacing: -.03em; color: var(--ink);
+}
+.ro-sep { width: 1px; height: 22px; background: var(--rule); align-self: center; }
+.ro-item { display: inline-flex; align-items: baseline; gap: 5px; }
+.ro-item i { font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.ro-item b { font: 700 14px var(--font-num); color: var(--ink); }
+.ro-item b.hi { color: var(--warn); }
+.ro-grow { flex: 1; }
+.ro-note { font-size: 12px; color: var(--ink-3); }
+.ro-note b { color: var(--warn); font-weight: 700; }
 
 /* 스와이프 손잡이 — 왼쪽 판정 / 오른쪽 원본 RGB 의 경계 */
 #swipe {
@@ -59,21 +111,39 @@
 #swipe i::after { right: 4px; border-left-color: #fff; }
 #swipe.drag { width: 5px; }
 
-/* ── 촬영일 넘기기 (히어로 줄 오른쪽) ────────────────────────────── */
-.stepbtn {
-  width: 27px; height: 27px; border: 1px solid var(--line); border-radius: var(--r-chip);
-  display: grid; place-items: center; color: var(--ink-2); font-size: 11px;
+/* ── 조작 패널 — 얇게 ────────────────────────────────────────────── */
+.ins-side {
+  width: 300px; flex: none; display: flex; flex-direction: column;
+  overflow-y: auto; padding: 14px 15px 0;
+  background: var(--page); border-left: 1px solid var(--line);
 }
-.stepbtn:disabled { opacity: .3; cursor: default; }
-#dSel {
-  height: 27px; border: 1px solid var(--line); border-radius: var(--r-chip);
-  background: var(--page); color: var(--ink); font: 600 12.5px var(--font-num); padding: 0 6px;
+.ins-sec { margin-bottom: 18px; }
+.ins-sec > h2 {
+  display: flex; align-items: baseline; gap: 8px;
+  padding-bottom: 6px; margin-bottom: 8px;
+  border-bottom: 2px solid var(--ink);           /* 무드 — 2px 는 섹션 */
+  font-size: 14px; font-weight: 800; letter-spacing: -.02em;
+}
+.ins-v { margin-left: auto; font: 700 12.5px var(--font-num); color: var(--ink-2); }
+.ins-foot {
+  margin-top: auto; position: sticky; bottom: 0;
+  padding: 12px 0 14px; background: var(--page); border-top: 1px solid var(--line);
+}
+.ins-foot .note { margin-top: 7px; text-align: center; }
+
+/* app.js 가 뱉는 설명 문단 */
+.note { margin-top: 5px; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.note.warn { color: var(--warn); font-weight: 600; }
+.note strong, .note b { color: var(--ink-2); }
+.note code {
+  padding: 1px 4px; border-radius: 3px; background: var(--soft);
+  font: 400 11.5px var(--font-mono); color: var(--ink-2);
 }
 
 /* ── 올릴 것 (레이어) ────────────────────────────────────────────── */
-.list { display: grid; gap: 7px; }
+.list { display: grid; gap: 6px; }
 .layer {
-  padding: 11px 13px; border: 1px solid var(--line);
+  padding: 10px 11px; border: 1px solid var(--line);
   border-radius: var(--r-box); background: var(--card);
 }
 .layer.on { border-color: var(--sky); }
@@ -84,29 +154,29 @@
 }
 .layer .row:hover, .chk:hover { border: 0; }
 .layer .name, .chk span {
-  font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer;
+  font-size: 13.5px; font-weight: 700; color: var(--ink); cursor: pointer;
 }
 .chk { cursor: pointer; }
 input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--sky); flex: none; }
 
-.op { display: flex; align-items: center; gap: 9px; margin-top: 8px; }
+.op { display: flex; align-items: center; gap: 9px; margin-top: 7px; }
 .op input[type="range"] { flex: 1; }
 .op span {
-  min-width: 40px; text-align: right;
-  font: 600 12px var(--font-num); color: var(--ink-2);
+  min-width: 38px; text-align: right;
+  font: 700 11.5px var(--font-num); color: var(--ink-2);
 }
 
-/* app.js 가 뱉는 설명 문단 */
-.note { margin-top: 6px; font-size: 12.5px; line-height: 1.65; color: var(--ink-3); }
-.note.warn { color: var(--warn); font-weight: 600; }
-.note strong, .note b { color: var(--ink-2); }
-.dim { color: var(--ink-3); font-size: .85em; }
-
-/* 숨긴 원본 조작부 — app.js 가 찾아 쓰는 그림자 컨트롤 */
 #base[hidden], #dates[hidden] { display: none !important; }
 
 /* ── 좁은 화면 ───────────────────────────────────────────────────── */
-@media (max-width: 960px) {
-  #map { height: 380px; }
-  .mapbox { margin-top: 12px; }
+@media (max-width: 900px) {
+  .ins-body { flex-direction: column; }
+  .ins-side {
+    width: 100%; max-height: 42vh;
+    border-left: 0; border-top: 1px solid var(--line);
+  }
+  .ins-stage { min-height: 44vh; }
+  .ins-sub, .ins-warn { display: none; }
+  .readout { padding: 8px 12px; gap: 9px; }
+  .ro-big { font-size: 24px; line-height: 28px; }
 }

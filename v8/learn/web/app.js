@@ -122,46 +122,9 @@ function fillHero(dates, raws) {
     + '<span class="g">라벨 규칙 <b>NDCI 임계 + 사람 덮어쓰기</b></span>';
 }
 
-/* ① 전처리 끝난 촬영일 — 누르면 바로 라벨링 */
-  const list = $('#dateList'); list.innerHTML = '';
-  for (const d of dates) {
-    const ds = S.susp.filter(s => s.date === d.date);
-    const left = ds.filter(s => !s.fixed).length;
-    const el = document.createElement('div');
-    el.className = 'date-card';
-    el.innerHTML = `<div><div class="d">${d.date}</div>
-      <div class="m">${d.captures}캡처 · 라벨 완료 <b>${d.done}</b>${
-        d.ai ? ` · AI 사전 <b>${d.ai}</b>` : ''}</div></div>
-      <div class="bar"><i style="width:${d.captures ? 100 * d.done / d.captures : 0}%"></i></div>` +
-      (ds.length ? `<span class="chip sus${left ? '' : ' ok'}">${
-        left ? `의심 ${left}` : '의심 ✓'}</span>` : '') +
-      `<span class="chip ${algaeCls(d.algae)}">녹조 ${d.algae.toFixed(1)}% · ${d.algae_tag}</span>`;
-    el.onclick = () => openDate(d.date);
-    list.appendChild(el);
-  }
-  $('#nReady').textContent = dates.length ? `${dates.length}개` : '';
-  $('#secReady').classList.toggle('hidden', !dates.length);
-
-  /* ② 원본 촬영일 — 여기서 전처리를 돌린다 (진행률 표시) */
-  const rl = $('#rawList'); rl.innerHTML = '';
-  for (const r of raws) {
-    const ok = r.preprocessed > 0;
-    const el = document.createElement('div');
-    el.className = 'date-card raw' + (ok ? ' ok' : '');
-    el.innerHTML = `<div class="rawinfo">
-        <div class="d">${r.date}</div>
-        <div class="m">원본 ${r.raw_captures}장 · ${ok
-          ? `전처리됨 <b>${r.preprocessed}</b>캡처` : '전처리 필요'}</div>
-        <div class="prog hidden"><div class="pbar"><i></i></div><div class="ptxt"></div></div>
-      </div>
-      <span class="chip ${algaeCls(r.algae)}">녹조 ${r.algae.toFixed(1)}% · ${r.algae_tag}</span>
-      <button class="pill ${ok ? '' : 'primary'} btn-pre">${ok ? '다시 전처리' : '전처리 시작'}</button>`;
-    el.querySelector('.btn-pre').onclick = e => { e.stopPropagation(); startPre(r.date, el); };
-    rl.appendChild(el);
-    if (r.job && r.job.state === 'running') pollJob(r.date, el);   // 새로고침해도 이어서 표시
-  }
-  $('#nRaw').textContent = raws.length ? `${raws.length}개` : '';
-  $('#secRaw').classList.toggle('hidden', !raws.length);
+/* 촬영일 목록은 days.js 가 그린다 — 두 응답(/api/dates · /api/raw)을 날짜로
+     합쳐 한 줄씩. 예전에는 여기서 목록 둘을 따로 그렸고, 같은 날이 양쪽에 나와
+     한 촬영일이 두 번 떴다. */
 
   /* ③ 원본 폴더 — 현재 경로 표시 + 상태 안내 */
   let cfg = {};
@@ -181,6 +144,14 @@ function fillHero(dates, raws) {
   }
 
   fillHero(dates, raws);
+
+  /* 촬영일 목록 — 두 응답을 날짜로 합쳐 한 줄씩 그린다 (days.js) */
+  DAYS.rows = mergeDays(dates, raws);
+  wireDays();
+  renderDays();
+  pollDays();
+  loadAIModels();
+  loadFolders();
 
   const empty = !dates.length && !raws.length;
   $('#pickEmpty').classList.toggle('hidden', !empty);
@@ -217,60 +188,11 @@ async function browseRaw() {
   finally { btn.disabled = false; btn.textContent = old; }
 }
 
-async function startPre(date, el) {
-  const btn = el.querySelector('.btn-pre');
-  btn.disabled = true; btn.textContent = '시작 중…';
-  let j;
-  try {
-    j = await fetch(`/api/preprocess/${date}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stride: S.stride }),
-    }).then(r => r.json());
-  }
-  catch { btn.disabled = false; btn.textContent = '전처리 시작'; return toast('시작 실패'); }
-  if (j.state === 'busy') {
-    toast(j.msg || '다른 전처리가 진행 중이다');
-    btn.disabled = false; btn.textContent = '전처리 시작';
-    return;
-  }
-  pollJob(date, el);
-}
-
+/* 전처리·AI 사전 라벨을 시작하고 진행을 지켜보는 일은 days.js 로 옮겼다 —
+   옛 함수들은 카드 DOM(`el.querySelector('.btn-pre')`)에 매여 있어서 새 줄에서는
+   못 쓴다. 단계 이름표만 남겨 days.js 가 쓴다. */
 const STAGE = { start: '준비 중', index: '촬영시각으로 캡처 묶는 중', align: '밴드 정합 계산 중',
   capture: '캡처 처리', done: '완료', error: '오류' };
-
-async function pollJob(date, el) {
-  const wrap = el.querySelector('.prog'), bar = el.querySelector('.pbar'),
-        fill = el.querySelector('.pbar i'), txt = el.querySelector('.ptxt'),
-        btn = el.querySelector('.btn-pre');
-  wrap.classList.remove('hidden');
-  btn.disabled = true; btn.textContent = '전처리 중…';
-  for (;;) {
-    let j;
-    try { j = await fetch(`/api/job/${date}`).then(r => r.json()); }
-    catch { await sleep(900); continue; }
-
-    if (j.state === 'error') {
-      wrap.classList.add('err'); bar.classList.remove('indet'); fill.style.width = '100%';
-      txt.textContent = `오류 — ${j.error || j.msg || ''}`;
-      btn.disabled = false; btn.textContent = '다시 시도';
-      return;
-    }
-    const pct = j.total ? Math.round(100 * j.done / j.total) : null;
-    bar.classList.toggle('indet', pct === null);          // 단계 시작 전엔 불확정 막대
-    fill.style.width = (pct === null ? 100 : pct) + '%';
-    if (j.state === 'done') {
-      bar.classList.remove('indet'); fill.style.width = '100%';
-      txt.textContent = j.msg || '완료';
-      await sleep(800);
-      return boot();                                      // 목록 새로고침 → 라벨링 가능으로 이동
-    }
-    txt.textContent = pct === null
-      ? `${STAGE[j.stage] || '준비 중'}…`
-      : `${STAGE[j.stage] || ''}  ${j.done} / ${j.total}  (${pct}%)`;
-    await sleep(700);
-  }
-}
 
 async function openDate(date, cid) {
   S.date = date;
@@ -1039,6 +961,12 @@ function buildUI() {
   $('#help').onclick = e => { if (e.target.id === 'help') $('#help').classList.add('hidden'); };
 
   $('#btnAI').onclick = aiToggle;
+  /* AI 사전 라벨 줄 — 한 번씩 쓰는 일괄 작업이라 접어 둔다. 캔버스 도구에서
+     가로 막대는 곧 그림이 줄어드는 것이다 (v8/webkit/MOOD.md). */
+  $('#btnAIBar').onclick = () => {
+    const bar = $('#aibar'), open = bar.classList.toggle('folded') === false;
+    $('#btnAIBar').setAttribute('aria-expanded', String(open));
+  };
   $('#btnAIClose').onclick = aiClose;
   $('#aiview').onclick = e => { if (e.target.id === 'aiview') aiClose(); };
   $('#aiImg').onclick = () => $('#aiImg').classList.toggle('zoom');
