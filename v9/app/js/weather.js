@@ -51,7 +51,7 @@ function wxDay(d) {
   return n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : md(d);
 }
 /* 저작자표시 — 공공데이터포털 이용허락(공공누리 제1유형). 기상 자료가 보이는 곳마다 붙인다 */
-function wxCredit() { return '<div class="wx-credit">자료: <b>기상청</b> 단기예보 · 지상관측(ASOS) — 공공데이터포털 · 공공누리 제1유형(저작자표시)</div>'; }
+function wxCredit() { return '<div class="wx-credit">자료: <b>기상청</b> · 공공데이터포털 (저작자표시)</div>'; }
 function wxSetup() { return '<a href="#weather" class="wx-setup">설정 › 기상청 API</a>'; }
 function bindWxSetup(box) {
   Array.prototype.forEach.call(box.querySelectorAll('.wx-setup'), function (a) { on(a, 'click', function (e) { e.preventDefault(); setPage('weather'); }); });
@@ -69,24 +69,22 @@ function wxBlock(cb) {
     html += '<div class="wx-now"><span class="wx-ic">' + skyIcon(n.sky, n.pty) + '</span>'
       + '<span class="wx-t"><b class="num">' + (n.t != null ? n.t.toFixed(1) : '—') + '</b><small>℃</small></span>'
       + '<span class="wx-g">바람 <b>' + esc(n.wd_txt || '') + ' ' + (n.ws != null ? n.ws.toFixed(1) : '—') + '</b><small>m/s</small></span>'
-      + '<span class="wx-g">1시간 비 <b>' + (n.rn1 != null ? n.rn1 : 0) + '</b><small>mm</small></span>'
-      + '<span class="wx-g">습도 <b>' + (n.reh != null ? Math.round(n.reh) : '—') + '</b><small>%</small></span>'
+      + ((n.rn1 || 0) >= 0.5 ? '<span class="wx-g">비 <b>' + n.rn1 + '</b><small>mm</small></span>' : '')
       + '<span class="wx-g">' + esc(skyTxt(n.sky, n.pty) || '') + '</span>'
-      + '<span class="wx-src">실황 ' + esc((n.base || '').slice(8, 10)) + ':00 · 격자 ' + w.grid.nx + ',' + w.grid.ny + (w.stale ? ' · ' + esc(w.stale) : '') + '</span></div>';
+      + '<span class="wx-src">' + esc((n.base || '').slice(8, 10)) + ':00 실황' + (w.stale ? ' · ' + esc(w.stale) : '') + '</span></div>';
   }
   /* 3일 */
   var byd = {}; (w.windows || []).forEach(function (x) { byd[x.date] = x; });
   html += '<div class="wx-days">' + (w.days || []).slice(0, 3).map(function (d) {
     var win = byd[d.date];
     var winHtml = !win ? '' : win.quality === 'no'
-      ? '<span class="wx-win no">촬영 창 없음<small>' + esc(win.why || '') + '</small></span>'
-      : '<span class="wx-win ' + win.quality + '">촬영 ' + win.from + '~' + win.to + '시 <b>' + (win.quality === 'good' ? '좋음' : '가능') + '</b>'
-        + '<small>바람 ≤' + win.ws_max.toFixed(0) + ' m/s · ' + esc(skyTxt(win.sky, 0)) + '</small></span>';
+      ? '<span class="wx-win no">촬영 불가 · ' + esc(win.why || '') + '</span>'
+      : '<span class="wx-win ' + win.quality + '">촬영 ' + win.from + '~' + win.to + '시 <b>' + (win.quality === 'good' ? '좋음' : '가능') + '</b></span>';
     return '<div class="wx-day"><span class="wx-d"><b>' + wxDay(d.date) + '</b><small>' + md(d.date) + '(' + weekday(d.date) + ')</small></span>'
       + '<span class="wx-sky"><i>' + skyIcon(d.sky, 0) + '</i>' + esc(skyTxt(d.sky, 0)) + '</span>'
       + '<span class="wx-tt"><b class="num hi">' + (d.tmax != null ? Math.round(d.tmax) : '—') + '°</b> / <b class="num lo">' + (d.tmin != null ? Math.round(d.tmin) : '—') + '°</b></span>'
-      + '<span class="wx-r">비 <b>' + d.pop + '</b>% ' + (d.pcp >= 0.5 ? '<b>' + d.pcp.toFixed(0) + '</b> mm' : '') + '</span>'
-      + '<span class="wx-w">바람 <b>' + (d.ws_day != null ? d.ws_day.toFixed(1) : (d.ws_max != null ? d.ws_max.toFixed(1) : '—')) + '</b> m/s ' + esc(d.wd_txt || '') + (d.ws_max != null ? ' <small>최대 ' + d.ws_max.toFixed(0) + '</small>' : '') + '</span>'
+      + '<span class="wx-r">비 <b>' + d.pop + '</b>%' + (d.pcp >= 0.5 ? ' · <b>' + d.pcp.toFixed(0) + '</b> mm' : '') + '</span>'
+      + '<span class="wx-w">바람 <b>' + (d.ws_day != null ? d.ws_day.toFixed(1) : (d.ws_max != null ? d.ws_max.toFixed(1) : '—')) + '</b> m/s</span>'
       + winHtml + '</div>';
   }).join('') + '</div>';
   /* 녹조 신호 */
@@ -94,8 +92,7 @@ function wxBlock(cb) {
   if (s) {
     var A = { up: ['↗', 'up'], up1: ['↗', 'up1'], down: ['↘', 'down'], flat: ['→', 'flat'] }[s.dir] || ['→', 'flat'];
     html += '<div class="wx-sig ' + A[1] + '"><b>' + A[0] + '</b><span>날씨 → <strong>' + esc(s.text) + '</strong></span>'
-      + (s.why.length ? '<small>' + s.why.map(esc).join(' · ') + '</small>' : '<small>고온·무풍·강우·강풍 어느 것도 아님</small>')
-      + '<small class="note">' + esc(s.note) + ' · 숫자는 안 바꾼다 — 방향만</small></div>';
+      + (s.why.length ? '<small>' + s.why.slice(0, 2).map(function (x) { return esc(x.split(' → ')[0]); }).join(' · ') + '</small>' : '') + '</div>';
   }
   return html + wxCredit() + '</div>';
 }
@@ -117,10 +114,13 @@ function wxTile(cls) {
   if (wins.length) {
     var best = wins.filter(function (x) { return x.quality === 'good'; })[0] || wins[0];
     text = wxDay(best.date) + ' ' + best.from + '~' + best.to + '시 · ' + (best.quality === 'good' ? '좋음' : '가능');
-    sub = '바람 ≤' + best.ws_max.toFixed(0) + ' m/s · ' + skyTxt(best.sky, 0) + ' · ' + best.hours + '시간';
+    sub = '';
   } else {
     var why = (w.windows || []).map(function (x) { return x.why; }).filter(Boolean);
     text = '3일 안 창 없음'; sub = why.length ? why[0] : '';
+  }
+  if (cls === 'tr') {
+    return '<tr><th class="l">촬영 적기</th><td class="l"><b>' + esc(text) + '</b></td></tr>';
   }
   if (cls === 'fp-todo') {
     return '<div class="fp-todo"><span class="ic">' + ico('sun') + '</span><div class="tx"><span class="k">촬영 적기</span><b>' + esc(text) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div></div>';
@@ -131,16 +131,17 @@ function wxTile(cls) {
 
 /* ── 비행별 기록 — 그날 기상 한 줄 ─────────────────────────────────── */
 var WX_FLAG = { rain: 'rain', wind: 'wind', cloud: 'cloud', calm: 'calm' };
+var WX_SHORT = { rain: '⚠ 탁수', wind: '⚠ 강풍 · 과소평가', cloud: '흐림', calm: '잔잔' };
 function wxFlagPills(st) {
   return (st && st.flags || []).map(function (f) {
-    return '<span class="wx-flag ' + (WX_FLAG[f.k] || '') + '" title="' + esc(f.d) + '">' + (f.k === 'calm' ? '' : '⚠ ') + esc(f.t) + '</span>';
+    return '<span class="wx-flag ' + (WX_FLAG[f.k] || '') + '" title="' + esc(f.t + ' · ' + f.d) + '">' + esc(WX_SHORT[f.k] || f.t) + '</span>';
   }).join('');
 }
 function wxStatsRow(rows, lbl, col, cb) {
   var w = S.wxFlights;
   if (!wxfEnsure(cb)) return lbl('날씨') + rows.map(function (r, i) { return col(i, 'wx', '<small>불러오는 중…</small>'); }).join('');
   var st = w.station || {};
-  var head = '날씨<small>' + (st.name ? '기상청 ASOS ' + esc(st.name) + ' · ' + st.km + ' km' : '') + '</small>';
+  var head = '날씨<small>' + (st.name ? '기상청 ' + esc(st.name) : '') + '</small>';
   if (w.error && !Object.keys(w.flights || {}).length) {
     return lbl(head) + rows.map(function (r, i) { return col(i, 'wx', '<small>' + (w.error === '서비스키 없음' ? '키 없음 · ' + wxSetup() : esc(w.error)) + '</small>'); }).join('');
   }
@@ -150,9 +151,27 @@ function wxStatsRow(rows, lbl, col, cb) {
     return col(i, 'wx', '<span class="wx-line"><b class="num">' + (x.t_avg != null ? x.t_avg.toFixed(0) : '—') + '</b><small>℃</small> · <b class="num">' + (x.ws_avg != null ? x.ws_avg.toFixed(1) : '—') + '</b><small>m/s</small>'
       + (x.rain >= 1 ? ' · 비 <b class="num">' + x.rain.toFixed(0) + '</b><small>mm</small>' : '')
       + (x.rain_prev >= 1 ? ' · 전일 <b class="num">' + x.rain_prev.toFixed(0) + '</b><small>mm</small>' : '') + '</span>'
-      + '<small>' + (x.cloud != null ? '구름 ' + x.cloud.toFixed(0) + '/10 · ' : '') + (x.sun_hr != null ? '일조 ' + x.sun_hr.toFixed(1) + 'h · ' : '') + '최대풍 ' + (x.ws_max != null ? x.ws_max.toFixed(0) : '—') + ' ' + esc(x.wd_txt || '') + '</small>'
       + '<span class="wx-flags">' + wxFlagPills(x) + '</span>');
   }).join('');
+}
+
+/* 통계 새 격자(kgRow) 용 — 한 줄. rows 는 {date} 배열, cb 는 다시 그릴 함수 */
+function wxKgRow(rows, cb) {
+  if (typeof kgRow !== 'function') return '';
+  var w = S.wxFlights;
+  if (!wxfEnsure(cb)) return kgRow('날씨', rows.map(function () { return '<small class="dim">…</small>'; }));
+  var st = w.station || {};
+  var head = '날씨' + (st.name ? '<small>' + esc(st.name) + '</small>' : '');
+  if (w.error && !Object.keys(w.flights || {}).length) {
+    return kgRow(head, rows.map(function () { return { html: '<small>' + (w.error === '서비스키 없음' ? wxSetup() : esc(w.error)) + '</small>', cls: 'wx' }; }));
+  }
+  return kgRow(head, rows.map(function (r) {
+    var x = (w.flights || {})[r.date];
+    if (!x) return { html: '<small class="dim">—</small>', cls: 'wx' };
+    return { cls: 'wx', html: '<span class="wx-line"><b class="num">' + (x.t_avg != null ? x.t_avg.toFixed(0) : '—') + '</b><small>℃</small> · <b class="num">' + (x.ws_avg != null ? x.ws_avg.toFixed(1) : '—') + '</b><small>m/s</small>'
+      + (x.rain >= 1 ? ' · <b class="num">' + x.rain.toFixed(0) + '</b><small>mm</small>' : '') + (x.rain_prev >= 1 ? ' · 전일 <b class="num">' + x.rain_prev.toFixed(0) + '</b><small>mm</small>' : '') + '</span>'
+      + (x.flags.length ? '<span class="wx-flags">' + wxFlagPills(x) + '</span>' : '') };
+  }));
 }
 
 /* ── 히어로 촬영 시각 줄 — 그날 날씨 ──────────────────────────────── */
@@ -244,12 +263,11 @@ PAGES.weather.enter = function () { loadWeather(true).then(renderWeatherCfg); };
 function ensureWxPane() {
   if ($('pane-wx')) return;
   var pane = el('div', 'tabpane nr'); pane.id = 'pane-wx'; pane.hidden = true;
-  pane.innerHTML = '<div class="sgt-head"><h1>날씨</h1><span class="sub" id="wxp-sub"></span>'
+  pane.innerHTML = '<div class="wxp-head"><h1>날씨</h1><span class="sub" id="wxp-sub"></span>'
     + '<div class="right" style="margin-left:auto"><button class="btn btn-sm" id="wxp-refresh">새로 받기</button></div></div>'
     + '<div id="wxp-top"></div>'
-    + '<section class="sec"><div class="sec-head"><h2>시간별</h2><span class="sub">72시간 · 열이 시각 · 아래 띠는 촬영 품질 (초록 좋음 · 파랑 가능 · 빨강 불가 · 옅음 낮 아님)</span></div><div class="sgt-wrap" id="wxp-hours"></div></section>'
-    + '<section class="sec"><div class="sec-head"><h2>지난 비행 날씨</h2><span class="sub" id="wxp-fsub">그날 ASOS 일자료 · 꼬리표는 판정 해석용</span></div><div class="tblwrap" id="wxp-flights"></div></section>'
-    + '<p class="st-note" id="wxp-note"></p>';
+    + '<section class="sec"><div class="sec-head"><h2>시간별</h2><span class="sub">아래 띠 = 촬영 <i class="wxq-lg good"></i>좋음 <i class="wxq-lg ok"></i>가능 <i class="wxq-lg no"></i>불가</span></div><div class="wxg-wrap" id="wxp-hours"></div></section>'
+    + '<section class="sec"><div class="sec-head"><h2>지난 비행 날씨</h2><span class="sub" id="wxp-fsub"></span></div><div class="tblwrap" id="wxp-flights"></div></section>';
   ($('pane-forecast') || $('pane-stats') || $('pane-hist')).insertAdjacentElement('afterend', pane);
   on($('wxp-refresh'), 'click', function () {
     $('wxp-refresh').disabled = true;
@@ -276,10 +294,10 @@ function wxHourGrid(w) {
   var n = hs.length, CW = 58, LBL = 96, L = w.limits || {};
   var col = function (i, cls, html) {
     var h = hs[i];
-    return '<div class="sgt-c wxh' + (h.h === 0 ? ' day0' : '') + (i === 0 ? ' now' : '') + (cls ? ' ' + cls : '') + '">' + html + '</div>';
+    return '<div class="wxg-c' + (h.h === 0 ? ' day0' : '') + (i === 0 ? ' now' : '') + (cls ? ' ' + cls : '') + '">' + html + '</div>';
   };
-  var lbl = function (html, cls) { return '<div class="sgt-l' + (cls ? ' ' + cls : '') + '">' + html + '</div>'; };
-  var html = '<div class="sgt" style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + CW + 'px)">';
+  var lbl = function (html, cls) { return '<div class="wxg-l' + (cls ? ' ' + cls : '') + '">' + html + '</div>'; };
+  var html = '<div class="wxg" style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + CW + 'px)">';
   html += lbl('시각', 'head') + hs.map(function (h, i) {
     return col(i, 'head', '<small>' + (h.h === 0 || i === 0 ? wxDay(h.date) : '&nbsp;') + '</small><b class="num">' + h.h + '시</b>');
   }).join('');
@@ -288,13 +306,13 @@ function wxHourGrid(w) {
   var ts = hs.map(function (h) { return h.t; }), tmin = Math.min.apply(null, ts), tmax = Math.max.apply(null, ts), H = 70, top = 22, bot = 60;
   var Y = function (v) { return tmax === tmin ? (top + bot) / 2 : bot - (v - tmin) / (tmax - tmin) * (bot - top); };
   var pts = hs.map(function (h, i) { return [i * CW + CW / 2, Y(h.t)]; });
-  var svg = '<svg class="sgt-svg" width="' + (n * CW) + '" height="' + H + '" viewBox="0 0 ' + (n * CW) + ' ' + H + '">'
+  var svg = '<svg class="wxg-svg" width="' + (n * CW) + '" height="' + H + '" viewBox="0 0 ' + (n * CW) + ' ' + H + '">'
     + '<path d="M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + '" fill="none" stroke="var(--danger)" stroke-width="2"/>'
     + pts.map(function (p, i) {
       return (i % 3 === 0 ? '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] - 8).toFixed(1) + '" text-anchor="middle" class="wxh-t">' + Math.round(hs[i].t) + '°</text>' : '')
         + '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.5" fill="var(--danger)"/>';
     }).join('') + '</svg>';
-  html += lbl('기온 <small>℃</small>') + '<div class="sgt-c line" style="grid-column: 2 / span ' + n + '">' + svg + '</div>';
+  html += lbl('기온 <small>℃</small>') + '<div class="wxg-c line" style="grid-column: 2 / span ' + n + '">' + svg + '</div>';
   html += lbl('강수확률 <small>%</small>') + hs.map(function (h, i) {
     return col(i, 'pop', '<span class="wxh-bar"><i style="height:' + Math.round((h.pop || 0) * 0.28) + 'px"></i></span><b class="num' + ((h.pop || 0) >= 60 ? ' blue' : '') + '">' + (h.pop != null ? h.pop : '—') + '</b>');
   }).join('');
@@ -303,9 +321,6 @@ function wxHourGrid(w) {
   }).join('');
   html += lbl('바람 <small>m/s</small>') + hs.map(function (h, i) {
     return col(i, 'wind', '<b class="num' + ((h.ws || 0) > (L.wind_ok || 6) ? ' red' : '') + '">' + (h.ws != null ? h.ws.toFixed(0) : '—') + '</b><small>' + esc(wd16js(h.wd)) + '</small>');
-  }).join('');
-  html += lbl('습도 <small>%</small>') + hs.map(function (h, i) {
-    return col(i, '', '<span class="dim num">' + (h.reh != null ? Math.round(h.reh) : '—') + '</span>');
   }).join('');
   html += lbl('촬영', 'last') + hs.map(function (h, i) {
     var q = wxQ(h, L);
@@ -318,16 +333,16 @@ function wxFlightTable() {
   if (!wxfEnsure(renderWxPage)) return '<div class="empty">불러오는 중…</div>';
   var dates = Object.keys(w.flights || {}).sort().reverse();
   if (!dates.length) return '<div class="empty"><b>' + (w.error ? esc(w.error) : '색인된 비행 없음') + '</b></div>';
-  return '<table class="table-col"><thead><tr><th>촬영일</th><th>기온 평균 · 최고</th><th>바람 평균 · 최대</th><th>비 당일 · 전일 · 3일</th><th>구름 · 일조</th><th>해석</th></tr></thead><tbody>'
+  return '<table class="table-col"><thead><tr><th>촬영일</th><th>기온</th><th>바람 <small>평균 · 최대</small></th><th>비 <small>당일 · 전일</small></th><th>구름</th><th></th></tr></thead><tbody>'
     + dates.map(function (d) {
       var x = w.flights[d];
-      if (!x) return '<tr><td><b>' + ymd(d) + '</b></td><td colspan="5" class="dim">자료 없음 (어제·오늘은 다음 날 나온다)</td></tr>';
-      return '<tr><td><b>' + ymd(d) + '</b><small> ' + weekday(d) + '</small></td>'
-        + '<td class="num">' + (x.t_avg != null ? x.t_avg.toFixed(1) : '—') + ' · ' + (x.t_max != null ? x.t_max.toFixed(1) : '—') + ' ℃</td>'
-        + '<td class="num">' + (x.ws_avg != null ? x.ws_avg.toFixed(1) : '—') + ' · ' + (x.ws_max != null ? x.ws_max.toFixed(1) : '—') + ' m/s ' + esc(x.wd_txt || '') + '</td>'
-        + '<td class="num">' + (x.rain || 0).toFixed(0) + ' · ' + (x.rain_prev || 0).toFixed(0) + ' · ' + (x.rain_3d || 0).toFixed(0) + ' mm</td>'
-        + '<td class="num">' + (x.cloud != null ? x.cloud.toFixed(0) + '/10' : '—') + ' · ' + (x.sun_hr != null ? x.sun_hr.toFixed(1) + ' h' : '—') + '</td>'
-        + '<td><span class="wx-flags left">' + (wxFlagPills(x) || '<span class="dim">—</span>') + '</span></td></tr>';
+      if (!x) return '<tr><td><b>' + ymd(d) + '</b></td><td colspan="5" class="dim">자료 없음</td></tr>';
+      return '<tr><td><b>' + ymd(d) + '</b></td>'
+        + '<td class="num">' + (x.t_avg != null ? x.t_avg.toFixed(0) : '—') + ' ℃</td>'
+        + '<td class="num">' + (x.ws_avg != null ? x.ws_avg.toFixed(1) : '—') + ' · ' + (x.ws_max != null ? x.ws_max.toFixed(1) : '—') + ' m/s</td>'
+        + '<td class="num">' + (x.rain || 0).toFixed(0) + ' · ' + (x.rain_prev || 0).toFixed(0) + ' mm</td>'
+        + '<td class="num">' + (x.cloud != null ? x.cloud.toFixed(0) + '/10' : '—') + '</td>'
+        + '<td><span class="wx-flags left">' + wxFlagPills(x) + '</span></td></tr>';
     }).join('') + '</tbody></table>';
 }
 function renderWxPage() {
@@ -335,19 +350,13 @@ function renderWxPage() {
   var w = S.weather;
   if (!wxEnsure(renderWxPage) || !w) { $('wxp-top').innerHTML = '<div class="empty">불러오는 중…</div>'; return; }
   var base = (w.base && w.base.vfcst) || '';
-  $('wxp-sub').textContent = w.ok
-    ? (w.region || '') + ' · 격자 ' + w.grid.nx + ',' + w.grid.ny + (base ? ' · 발표 ' + base.slice(4, 6) + '.' + base.slice(6, 8) + ' ' + base.slice(8, 10) + '시' : '') + (w.stale ? ' · ' + w.stale : '')
-    : '';
+  $('wxp-sub').textContent = w.ok ? (base ? '발표 ' + base.slice(8, 10) + '시' : '') + (w.stale ? ' · ' + w.stale : '') : '';
   $('wxp-top').innerHTML = wxBlock(renderWxPage);
   bindWxSetup($('wxp-top'));
   $('wxp-hours').innerHTML = w.ok ? wxHourGrid(w) : '';
   $('wxp-flights').innerHTML = wxFlightTable();
   var st = S.wxFlights && S.wxFlights.station;
-  if (st) $('wxp-fsub').textContent = '기상청 ASOS ' + st.name + ' (' + st.id + ') · ' + st.km + ' km · 꼬리표는 판정 해석용';
-  var L = w.limits || {};
-  $('wxp-note').textContent = w.ok
-    ? '촬영 창: 바람 ≤ ' + L.wind_good + ' m/s 좋음 · ≤ ' + L.wind_ok + ' 가능 · 강수확률 ≤ ' + L.pop_max + ' % · 비 없음 · ' + L.hour_from + '~' + L.hour_to + '시. 기온은 수온의 대리값 · 격자 5 km 라 호수 국지풍은 못 잡는다. 기준은 설정 › 기상청 API.'
-    : '';
+  if (st) $('wxp-fsub').textContent = 'ASOS ' + st.name + ' · ' + st.km + ' km';
 }
 PAGES.wx.enter = function () {
   ensureWxPane();

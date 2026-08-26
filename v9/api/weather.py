@@ -663,7 +663,6 @@ def _stamp(day, prev, prev3):
                     ("바람 %.1f m/s" % day["ws_avg"]) if day.get("ws_avg") is not None else "",
                     ("비 %.0f mm" % day["rain"]) if (day.get("rain") or 0) >= 1.0 else "",
                     ("전일 비 %.0f mm" % rain_prev) if rain_prev >= 1.0 else "",
-                    ("구름 %.0f/10" % day["cloud"]) if day.get("cloud") is not None else "",
                 ] if x))
 
 
