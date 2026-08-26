@@ -1,3 +1,6 @@
+/* 녹조누리 한 판 안의 라벨링 — days.js (v8/learn/web/days.js 를 옮긴 것)
+   전역 없음. app.js 가 L.$·L.S·L.STAGE·L.openDate·L.boot 를 준다. */
+(function () {
 /* 촬영일 목록 — 랜딩의 본업.
  *
  * ## 왜 다시 짰나
@@ -22,6 +25,8 @@
  * 아직 전처리를 안 했거나(원본만).
  */
 'use strict';
+var L = window.LABEL._;                 /* app.js 와 나누는 것 — $·S·STAGE·openDate·boot */
+function $(s) { return L.root.querySelector(s); }   /* 판 뿌리 안에서만 찾는다 */
 
 var DAYS = { rows: [], filter: 'all', sel: {}, timer: null };
 
@@ -76,7 +81,7 @@ function mergeDays(dates, raws) {
     x.root = d.root;
     if (d.algae != null) { x.algae = d.algae; x.algae_tag = d.algae_tag; }
   });
-  (S.susp || []).forEach(function (s) {
+  (L.S.susp || []).forEach(function (s) {
     var x = by[s.date]; if (!x) return;
     x.sus++; if (!s.fixed) x.susLeft++;
   });
@@ -127,7 +132,7 @@ function cardHTML(r) {
     + '<button class="day-more" data-more="' + esc(r.date) + '" title="다른 작업">⋯</button>'
     + '</div>'
     + '<div class="kc-m">' + meta
-    + '<span class="algae ' + algaeCls(r.algae) + '" title="녹조 면적 비율 · ' + esc(r.algae_tag) + '"><i></i>녹조 <b>'
+    + '<span class="algae ' + L.algaeCls(r.algae) + '" title="녹조 면적 비율 · ' + esc(r.algae_tag) + '"><i></i>녹조 <b>'
     + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b></span>'
     + (r.captures ? '<span class="pct">' + pct + '%</span>' : '')
     + '</div>'
@@ -182,7 +187,7 @@ function bindDays(box) {
       e.stopPropagation();
       var d = b.dataset.d;
       if (b.dataset.act === 'pre') startPreDay(d);
-      else openDate(d);
+      else L.openDate(d);
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-sel]'), function (c) {
@@ -195,7 +200,7 @@ function bindDays(box) {
 
 /* ── 「⋯」 — 자주 안 쓰는 것들 ──────────────────────────────────── */
 function moreMenu(anchor, date) {
-  document.querySelectorAll('.day-menu').forEach(function (m) { m.remove(); });
+  L.root.querySelectorAll('.day-menu').forEach(function (m) { m.remove(); });
   var r = DAYS.rows.filter(function (x) { return x.date === date; })[0];
   if (!r) return;
   var m = el('div', 'day-menu');
@@ -206,7 +211,7 @@ function moreMenu(anchor, date) {
   var items = [];
   if (r.raw_captures) items.push(['다시 전처리', function () { startPreDay(date); }]);
   if (r.captures) items.push(['AI 사전 라벨', function () { startAIDay(date); }]);
-  if (r.captures) items.push(['라벨링 열기', function () { openDate(date); }]);
+  if (r.captures) items.push(['라벨링 열기', function () { L.openDate(date); }]);
   m.innerHTML = (facts.length ? '<div class="day-menu-f">' + esc(facts.join(' · ')) + '</div>' : '')
     + items.map(function (it, i) {
       return '<button data-i="' + i + '">' + esc(it[0]) + '</button>';
@@ -217,7 +222,8 @@ function moreMenu(anchor, date) {
   anchor.parentNode.appendChild(m);
 }
 document.addEventListener('click', function () {
-  document.querySelectorAll('.day-menu').forEach(function (m) { m.remove(); });
+  if (!L.active || !L.root) return;          /* 이 판이 보일 때만 */
+  L.root.querySelectorAll('.day-menu').forEach(function (m) { m.remove(); });
 });
 
 /* ── 일괄 ────────────────────────────────────────────────────────── */
@@ -239,16 +245,16 @@ function pickedDays() {
 async function startPreDay(date) {
   markPending([date], false);   /* 방금 시작한 것은 아직 idle 일 수 있다 */
   renderDays();
-  var r = await post('/api/preprocess/' + date, { stride: S.stride });
-  if (r && r.state === 'busy') { alert(r.msg); boot(); return; }
+  var r = await post('api/label/preprocess/' + date, { stride: L.S.stride });
+  if (r && r.state === 'busy') { alert(r.msg); L.boot(); return; }
   pollDays();
 }
 
 async function startAIDay(date) {
   markPending([date], true);
   renderDays();
-  var r = await post('/api/ai/' + date, { model: S.aiModel || undefined, skip_done: true });
-  if (r && r.state === 'busy') { alert(r.msg); boot(); return; }
+  var r = await post('api/label/ai/' + date, { model: L.S.aiModel || undefined, skip_done: true });
+  if (r && r.state === 'busy') { alert(r.msg); L.boot(); return; }
   pollDays();
 }
 
@@ -258,12 +264,12 @@ async function pollDays() {
   var live = false;
   await Promise.all(DAYS.rows.map(async function (r) {
     if (r.preJob === 'running' || r.pending) {
-      var j = await fetch('/api/job/' + r.date).then(function (x) { return x.json(); })
+      var j = await fetch('api/label/job/' + r.date).then(function (x) { return x.json(); })
         .catch(function () { return null; });
       if (j) {
         r.preJob = j.state;
         /* 단계 이름 + 몇/몇. 「처리 중…」만 두면 멈춘 건지 도는 건지 모른다 */
-        var nm = STAGE[j.stage] || '';
+        var nm = (L.STAGE || {})[j.stage] || '';
         r.preMsg = j.state === 'error' ? ('오류: ' + (j.error || j.msg || ''))
           : j.total ? (nm + '  ' + j.done + ' / ' + j.total
                        + '  (' + Math.round(100 * j.done / j.total) + '%)')
@@ -271,7 +277,7 @@ async function pollDays() {
       }
     }
     if (r.aiJob === 'running' || r.pendingAI) {
-      var a = await fetch('/api/aijob/' + r.date).then(function (x) { return x.json(); })
+      var a = await fetch('api/label/aijob/' + r.date).then(function (x) { return x.json(); })
         .catch(function () { return null; });
       if (a) {
         r.aiJob = a.state;
@@ -281,8 +287,8 @@ async function pollDays() {
     if (r.preJob === 'running' || r.aiJob === 'running') live = true;
   }));
   renderDays();
-  if (live) DAYS.timer = setTimeout(pollDays, 1200);
-  else if (DAYS.wasLive) { DAYS.wasLive = false; boot(); }   /* 끝났으면 목록을 새로 읽는다 */
+  if (live && L.active) DAYS.timer = setTimeout(pollDays, 1200);
+  else if (DAYS.wasLive) { DAYS.wasLive = false; L.boot(); }   /* 끝났으면 목록을 새로 읽는다 */
   DAYS.wasLive = live;
 }
 
@@ -299,7 +305,7 @@ function markPending(dates, ai) {
 async function loadAIModels() {
   var sel = $('#aiModelPick');
   if (!sel) return;
-  var j = await fetch('/api/models').then(function (r) { return r.json(); })
+  var j = await fetch('api/label/models').then(function (r) { return r.json(); })
     .catch(function () { return { models: [] }; });
   var ms = j.models || [];
   sel.innerHTML = ms.length
@@ -309,8 +315,8 @@ async function loadAIModels() {
           + (m.tau != null ? ' · τ ' + m.tau : '') + '</option>';
       }).join('')
     : '<option value="">모델 없음</option>';
-  S.aiModel = ms.length ? ms[0].path : '';
-  sel.onchange = function () { S.aiModel = sel.value; };
+  L.S.aiModel = ms.length ? ms[0].path : '';
+  sel.onchange = function () { L.S.aiModel = sel.value; };
   $('#aiModelNote').innerHTML = ms.length
     ? '경로 <code>' + esc((j.dir || '').split(/[\\\\/]/).slice(-2).join('/')) + '</code>'
     : '<b>runs/</b> 에 체크포인트 없음 · 학습 앱에서 먼저 생성';
@@ -333,7 +339,7 @@ function shortPath(p) {
 async function loadFolders() {
   var box = $('#folderList');
   if (!box) return;
-  var fs = await fetch('/api/folders').then(function (r) { return r.json(); })
+  var fs = await fetch('api/label/folders').then(function (r) { return r.json(); })
     .catch(function () { return []; });
   box.innerHTML = (fs || []).map(function (f) {
     return '<div class="fol' + (f.exists ? '' : ' missing') + '">'
@@ -349,7 +355,7 @@ async function loadFolders() {
   }).join('');
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
     on(b, 'click', async function () {
-      var r = await post('/api/reveal', { path: b.dataset.open });
+      var r = await post('api/label/reveal', { path: b.dataset.open });
       if (r && !r.ok) alert(r.error || '열 수 없음');
     });
   });
@@ -374,7 +380,7 @@ function wireDays() {
       markPending(ds, false);
       renderDays();
       ds.reduce(function (p, d) {
-        return p.then(function () { return post('/api/preprocess/' + d, { stride: S.stride }); });
+        return p.then(function () { return post('api/label/preprocess/' + d, { stride: L.S.stride }); });
       }, Promise.resolve()).then(pollDays);
     });
     on($('#bulkAI'), 'click', function () {
@@ -387,7 +393,7 @@ function wireDays() {
       renderDays();
       ds.reduce(function (p, d) {
         return p.then(function () {
-          return post('/api/ai/' + d, { model: S.aiModel || undefined, skip_done: true });
+          return post('api/label/ai/' + d, { model: L.S.aiModel || undefined, skip_done: true });
         });
       }, Promise.resolve()).then(pollDays);
     });
@@ -408,3 +414,8 @@ function post(u, body) {
 }
 function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
 function on(n, ev, fn) { if (n) n.addEventListener(ev, fn); }
+
+/* app.js 가 쓰는 것 */
+Object.assign(L, { DAYS: DAYS, mergeDays: mergeDays, wireDays: wireDays, renderDays: renderDays,
+                   pollDays: pollDays, loadAIModels: loadAIModels, loadFolders: loadFolders });
+})();

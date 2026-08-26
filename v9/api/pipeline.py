@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+"""산출 단계표 · 설정값 · 모델 목록 — **읽기만 한다.**
+
+## 산출 단계표 (`dates()`)
+
+촬영일 하나가 화면에 뜨기까지 파일이 이렇게 생긴다 (v8/paths.py 머리말):
+
+    원본  data/raw_kwater/<지역>/<날짜>/{Blue,…}/*.tif
+    자세  sfm/<날짜>/poses.npz                       pose/sfm.py
+    산출  v8/out/<날짜>/score.tif · map_rgb.tif        build.py
+    AI    v8/out/<날짜>/ai.tif                        detect/infer.py
+    색인  v8/data/<판정>/index/<날짜>.json             index.py
+    경보  v8/data/<판정>/alerts/<날짜>.json            index.py (rules)
+    스컴  v8/out/<날짜>/ai_orig.tif (보정 흔적)        scum/apply.py
+
+어느 단계까지 왔는지를 폴더에서 그대로 읽는다. 상태를 따로 적어 두지 않는다 —
+명령창으로 돌린 것과 화면으로 돌린 것이 같은 표에 같이 보여야 하기 때문이다.
+
+## 설정값 (`settings()`)
+
+임계값은 코드에 있다 (`v8/service/grade.py` · `alert/rules.py`). 화면은 **보여 주기만**
+한다 — 화면에서 고치게 하면 두 화면이 다른 자를 쓰게 된다 (docs/SERVICE.md). 대신
+어느 파일의 어느 줄인지를 값 옆에 적는다.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+
+from v8 import paths
+from v8.service import grade
+from v8.service.alert import rules
+from v9.api import jobs
+from v9.paths import ROOT
+
+
+def _n_frames(d):
+    p = os.path.join(paths.RAW_ROOT, d, "Blue")
+    try:
+        return sum(1 for f in os.listdir(p) if f.lower().endswith((".tif", ".tiff")))
+    except OSError:
+        return 0
+
+
+def dates():
+    raw = set(paths.dates_in(paths.RAW_ROOT))
+    sfm = {d for d in paths.dates_in(paths.SFM_DIR)
+           if os.path.exists(os.path.join(paths.SFM_DIR, d, "poses.npz"))}
+    out = set(paths.dates_in(paths.OUT_DIR))
+    idx = set(paths.indexed_dates())
+    rows = []
+    for d in sorted(raw | sfm | out | idx, reverse=True):
+        o = os.path.join(paths.OUT_DIR, d)
+        rows.append({
+            "date": d,
+            "raw": d in raw, "frames": _n_frames(d) if d in raw else 0,
+            "sfm": d in sfm,
+            "bake": os.path.exists(os.path.join(o, "score.tif")),
+            "rgb": os.path.exists(os.path.join(o, "map_rgb.tif")),
+            "ai": os.path.exists(os.path.join(o, "ai.tif")),
+            "index": d in idx,
+            "alert": os.path.exists(paths.alert_json(d)),
+            "scum": os.path.exists(os.path.join(o, "ai_orig.tif")),
+        })
+    return {"dates": rows, "primary": paths.PRIMARY, "job": jobs.status()}
+
+
+def active_ckpt():
+    """`runs/active.txt` 를 **매번** 읽는다 — 학습 화면이 「판정에 적용」을 누르면
+    서버가 살아 있는 채로 바뀌기 때문이다 (v8/paths.CKPT 는 임포트 때 한 번만 읽는다)."""
+    p = os.environ.get("ALGAE_CKPT")
+    if p:
+        return p
+    mark = os.path.join(ROOT, "runs", "active.txt")
+    try:
+        with open(mark, encoding="utf-8") as f:
+            q = f.read().strip()
+        if q and os.path.exists(q):
+            return q
+    except OSError:
+        pass
+    return os.path.join(ROOT, "runs", "unet2", "best.pt")
+
+
+def models():
+    """`runs/<이름>/best.json` — 학습앱 runs_list 와 같은 파일을 읽는다."""
+    act = os.path.normpath(active_ckpt())
+    rows = []
+    for f in glob.glob(os.path.join(ROOT, "runs", "*", "best.json")):
+        name = os.path.basename(os.path.dirname(f))
+        if name.startswith("_"):
+            continue
+        try:
+            with open(f, encoding="utf-8") as fp:
+                b = json.load(fp)
+        except (OSError, ValueError):
+            continue
+        cfg = {}
+        try:
+            with open(os.path.join(os.path.dirname(f), "config.json"), encoding="utf-8") as fp:
+                cfg = json.load(fp)
+        except (OSError, ValueError):
+            pass
+        ck = os.path.join(os.path.dirname(f), "best.pt")
+        rows.append({"name": name, "epoch": b.get("epoch"), "tau": b.get("tau"),
+                     "iou": b.get("iou"), "dice": b.get("dice"),
+                     "precision": b.get("precision"), "recall": b.get("recall"),
+                     "arch": cfg.get("arch"), "ckpt": ck, "exists": os.path.exists(ck),
+                     "mtime": os.path.getmtime(f),
+                     "active": os.path.normpath(ck) == act})
+    rows.sort(key=lambda r: -r["mtime"])
+    return {"models": rows, "active": act, "dir": os.path.join(ROOT, "runs")}
+
+
+def settings():
+    rel = lambda p: os.path.relpath(p, ROOT) if os.path.abspath(p).startswith(os.path.abspath(ROOT)) else p   # noqa: E731
+    thresholds = [
+        ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시지점 반경 안 심각 면적 → 위험"),
+        ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시지점에 접근 → 위험"),
+        ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 경보"),
+        ("ACT_HA", rules.ACT_HA, "ha", "전체 짙음+심각 면적 → 경보"),
+        ("SURGE_PCT", rules.SURGE_PCT, "%", "직전 비행 대비 증가율 → 경보"),
+        ("SURGE_HA", rules.SURGE_HA, "ha", "증가 절대량 하한 (작은 값의 큰 비율 방지)"),
+        ("SHORE_RATIO", rules.SHORE_RATIO, "배", "상위 10% 판정의 물가 편중 → 확인"),
+        ("COUNT_MIN", rules.COUNT_MIN, "장", "화소당 겹친 프레임 중앙값 하한 → 확인"),
+        ("COV_MIN", rules.COV_MIN, "", "판정이 있는 격자 비율 하한 → 확인"),
+        ("CROSS_IOU", rules.CROSS_IOU, "", "두 판정의 겹침 하한 (덜 겹치면 확인)"),
+    ]
+    return {
+        "primary": paths.PRIMARY,
+        "paths": [
+            ("원본", rel(paths.RAW_ROOT), os.path.isdir(paths.RAW_ROOT), "ALGAE_RAW"),
+            ("자세 (SfM)", rel(paths.SFM_DIR), os.path.isdir(paths.SFM_DIR), ""),
+            ("산출", rel(paths.OUT_DIR), os.path.isdir(paths.OUT_DIR), "ALGAE_OUT"),
+            ("색인", rel(paths.INDEX_DIR), os.path.isdir(paths.INDEX_DIR), "ALGAE_OPS_DATA"),
+            ("경보", rel(paths.ALERT_DIR), os.path.isdir(paths.ALERT_DIR), ""),
+            ("현장 (인력·장비·지시)", rel(paths.OPS_DIR), os.path.isdir(paths.OPS_DIR), ""),
+            ("감시지점", rel(os.path.join(paths.CONFIG_DIR, "sites.json")),
+             os.path.exists(os.path.join(paths.CONFIG_DIR, "sites.json")), ""),
+            ("모델", "runs", os.path.isdir(os.path.join(ROOT, "runs")), "ALGAE_CKPT"),
+            ("판정 모델", rel(active_ckpt()), os.path.exists(active_ckpt()), "runs/active.txt"),
+            ("스컴 고정마스크", rel(os.path.join(paths.FIXED_DIR, paths.REGION)),
+             os.path.isdir(os.path.join(paths.FIXED_DIR, paths.REGION)), "ALGAE_REGION"),
+        ],
+        "grade": {
+            "act": grade.ACT, "severe": grade.SEVERE, "shore_m": grade.SHORE_M,
+            "names": list(grade.NAMES),
+            "scales": {m: grade.spec(m) for m in grade.SCALES},
+            "where": "v8/service/grade.py",
+        },
+        "alert": {"levels": list(rules.LEVELS), "thresholds": thresholds,
+                  "where": "v8/service/alert/rules.py",
+                  "rebuild": "python v8/index.py --all"},
+        "scum": {"white": paths.SCUM_WHITE, "value": paths.SCUM_VALUE, "region": paths.REGION,
+                 "where": "v8/paths.py"},
+        "sites": _sites(),
+        "python": jobs.python(),
+    }
+
+
+def _sites():
+    p = os.path.join(paths.CONFIG_DIR, "sites.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []

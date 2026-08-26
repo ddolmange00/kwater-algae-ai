@@ -1,28 +1,30 @@
 # -*- coding: utf-8 -*-
-"""오래 걸리는 작업 — 스컴 후처리.
+"""오래 걸리는 작업 — 산출 · AI 판정 · 색인 · 스컴 후처리.
 
 화면이 눌러서 시작하고, 진행을 물어보고, 끝나면 색인이 새로 구워져 있게 한다.
 
 ## 왜 화면에 붙였나
 
-스컴 후처리는 `녹조스컴.bat` 으로만 돌릴 수 있었다. 그런데 이것은 **판정 산출물을
-고치는 일**이라 대응 화면을 보다가 "이 날은 흰 스컴이 빠졌네" 를 알아차린 사람이
-바로 돌려야 한다. 명령창을 따로 열게 하면 그 순간에 안 돌린다.
+예전에는 스컴 후처리만 화면에서 돌릴 수 있었고, 산출(`v8/build.py`)·AI 판정
+(`v8/detect/infer.py`)·색인(`v8/index.py`)은 명령창이었다. 현장 PC 에서는 촬영일
+폴더를 넣은 사람이 그 자리에서 산출까지 돌려야 한다 — 명령창을 따로 열게 하면
+그 순간에 안 돌린다. 그래서 넷을 같은 자리(사이드바 「산출 › 촬영일」)에서 돌린다.
 
-## 무엇을 하는가 — `v8/scum/apply.py` 를 그대로 부른다
+## 무엇을 하는가 — 스크립트를 **하위 프로세스로 그대로** 부른다
 
-    ① 굽기 읽기        v8/out/<날짜>/{map_rgb, score, ai}.tif
-    ② 고정마스크 맞추기 도로·호수
-    ③ 스컴 찾기        가시광 짙은흰색 ∩ 호수 − 도로
-    ④ 판정에 심기      판정이 **비워 둔 흰 구멍만** 채운다
-    ⑤ 색인·경보 재빌드
+    build     v8/build.py <날짜>            ① 산출 (정사영상 · 지수)
+    infer     v8/detect/infer.py <날짜>     ② AI 판정
+    index     v8/index.py <날짜>            ③ 색인 · 경보
+    scum      v8/scum/apply.py <날짜>       ④ 스컴 후처리 (색인 재빌드 포함)
+    restore   v8/scum/apply.py <날짜> --restore
 
 로직을 여기로 옮기지 않는다 — 명령창으로 돌린 결과와 화면으로 돌린 결과가 갈리면
 안 되기 때문이다 (학습앱이 `train.py` 를 하위 프로세스로 부르는 것과 같은 태도).
+주 판정(`ALGAE_PRIMARY`)은 환경변수로 하위 프로세스에 그대로 내려간다.
 
 ## 한 번에 하나만
 
-굽기·색인이 같은 파일을 만지므로 동시에 두 개가 돌면 산출이 섞인다.
+산출·색인이 같은 파일을 만지므로 동시에 두 개가 돌면 산출이 섞인다.
 """
 from __future__ import annotations
 
@@ -33,9 +35,24 @@ import threading
 
 from v9.paths import ROOT
 
+KINDS = {
+    "build":   ("산출",          ("v8", "build.py")),
+    "infer":   ("AI 판정",       ("v8", "detect", "infer.py")),
+    "index":   ("색인",          ("v8", "index.py")),
+    "scum":    ("스컴 보정",     ("v8", "scum", "apply.py")),
+    "restore": ("스컴 되돌리기", ("v8", "scum", "apply.py")),
+}
+
 _LOCK = threading.Lock()
-_JOB = {"state": "idle", "date": None, "mode": None, "log": [], "rc": None}
+_JOB = {"state": "idle", "kind": None, "label": None, "date": None,
+        "log": [], "rc": None}
 _MAX_LOG = 400
+
+
+def python():
+    """설치.bat 이 만든 .venv 가 있으면 그것 — torch·rasterio 가 거기 들어 있다."""
+    v = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
+    return v if os.path.exists(v) else sys.executable
 
 
 def status():
@@ -52,17 +69,21 @@ def _push(line):
             del _JOB["log"][:len(_JOB["log"]) - _MAX_LOG]
 
 
-def start(date, restore=False):
-    """스컴 후처리를 하위 프로세스로 시작. 이미 돌고 있으면 그대로 둔다."""
+def start(kind, date):
+    """작업을 하위 프로세스로 시작. 이미 돌고 있으면 그대로 둔다."""
+    if kind not in KINDS:
+        return dict(status(), error="모르는 작업 — %s" % kind)
+    label, rel = KINDS[kind]
     with _LOCK:
         if _JOB["state"] == "running":
-            return dict(_JOB, error="이미 %s 를 처리하고 있습니다" % _JOB["date"])
-        _JOB.update(state="running", date=date,
-                    mode="restore" if restore else "apply", log=[], rc=None)
+            return dict(_JOB, log=list(_JOB["log"]),
+                        error="%s %s 진행 중 · 끝난 뒤 실행" % (_JOB["date"], _JOB["label"]))
+        _JOB.update(state="running", kind=kind, label=label, date=date, log=[], rc=None)
 
-    cmd = [sys.executable, os.path.join(ROOT, "v8", "scum", "apply.py"), date]
-    if restore:
+    cmd = [python(), os.path.join(ROOT, *rel), date]
+    if kind == "restore":
         cmd.append("--restore")
+    _push("$ " + " ".join(os.path.relpath(c, ROOT) if os.path.isabs(c) else c for c in cmd))
 
     def run():
         try:
@@ -73,10 +94,11 @@ def start(date, restore=False):
             for line in p.stdout:
                 _push(line.rstrip())
             rc = p.wait()
+            _push("끝 · 종료 코드 %d" % rc if rc else "끝")
             with _LOCK:
                 _JOB.update(state="done" if rc == 0 else "error", rc=rc)
-        except Exception as e:                      # 화면이 영영 「돌는 중」에 머물지 않게
-            _push("실행하지 못했습니다 — %s" % e)
+        except Exception as e:                      # 화면이 영영 「진행 중」에 머물지 않게
+            _push("실행 실패 — %s" % e)
             with _LOCK:
                 _JOB.update(state="error", rc=-1)
 
@@ -101,8 +123,8 @@ def scummable(dates, index_of):
             "demo": bool(idx.get("demo")),
             "can": has_ai and not idx.get("demo"),
             "done": done,
-            "why": ("표본에는 굽기가 없습니다" if idx.get("demo")
+            "why": ("표본 · 산출물 없음" if idx.get("demo")
                     else None if has_ai
-                    else "이 촬영일은 AI 판정을 아직 안 구웠습니다 (v8/detect/infer.py)"),
+                    else "AI 판정 미산출 (산출 › 촬영일 에서 실행)"),
         })
     return out

@@ -1,3 +1,9 @@
+/* 녹조누리 한 판 안의 라벨링 — gl.js (v8/learn/web/gl.js 를 옮긴 것)
+   전역에 아무것도 남기지 않는다. 세 파일(gl → days → app)은 window.LABEL._ 로만 만난다. */
+(function () {
+'use strict';
+var L = (window.LABEL = window.LABEL || {})._ || (window.LABEL._ = {});
+
 /* ══════════════════════════════════════════════════════════════
    WebGL2 렌더러 — 두 캔버스 (docs/DESIGN.md §2)
 
@@ -183,4 +189,5 @@ class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
-window.Renderer = Renderer;
+L.Renderer = Renderer;
+})();

@@ -123,14 +123,8 @@ python v8/build.py 20230831 --res 0.5 --water-z -21.5
 
 ### 2. 보기
 
-루트의 **`진단뷰어.bat`** 더블클릭. 또는
-
-```bash
-python v8/view.py
-python v8/view.py --port 9000 --no-open
-```
-
-`http://127.0.0.1:8011/` 이 열립니다. 포트는 `ALGAE_VIEW_PORT` 로도 바꿉니다.
+`녹조누리.bat` → **모델 › 진단 뷰어**. 독립 서버(`v8/view.py` :8011 · `진단뷰어.bat`)는
+2026-08-26 에 물러났고, 라우팅은 `v8/viewer/server.py:dispatch` 가 `/api/viewer/…` 로 받습니다.
 
 ### 3. 검증
 

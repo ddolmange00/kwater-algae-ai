@@ -1,23 +1,42 @@
 # -*- coding: utf-8 -*-
 """HTTP — 라우팅만. 판정도 눈금도 여기서 만들지 않는다.
 
-    GET  /                      화면 (v9/app)
+    GET  /                      화면 (v9/app) — 현장 · 산출 · 모델 · 설정 · 정보 전부 한 페이지
     GET  /api/config            눈금 · 등급 · 레벨 · 촬영일 목록
     GET  /api/series            모든 촬영일 요약 (비행 이력 · 추이)
     GET  /api/status?date=      그 촬영일 전체
     GET  /api/overlay?date=&method=&shore=   판정 PNG   (kind=rgb 면 원본)
     GET  /api/ops               인력 · 장비 · 지시
     GET  /api/scum              스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황
+    GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
+    GET  /api/settings          경로 · 임계값 · 감시지점 (읽기)
+    GET  /api/models            runs/<이름>/best.json
+    GET  /api/jobs              돌고 있는 작업 전부 (전처리 · AI 사전 라벨 · 학습 · 산출)
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
+    POST /api/run               산출 작업 시작 {kind: build|infer|index, date}
+    POST /api/jobs/cancel       작업 중단 {id}
+
+    /api/label/…    → v8/learn/webapp.dispatch     라벨링 (전처리 · 캡처 · 라벨 저장 · AI 사전 라벨)
+    /api/train/…    → v8/learn/trainapp.dispatch   학습 (GPU · 분할 · 시작 · 중지 · 적용)
+    /api/viewer/…   → v8/viewer/server.dispatch    진단 뷰어 (레이어 PNG)
+
+## 서버가 하나다 (2026-08-26)
+
+앱 넷(녹조누리 · 라벨링 · 학습 · 진단 뷰어)이 각자 서버였다. 현장 PC 에서는 .bat 넷을
+따로 더블클릭해야 했고, 학습을 걸어 두고 다른 창으로 오면 도는지 안 도는지 볼 곳이
+없었다. 이제 세 앱의 라우팅은 각 모듈의 `dispatch()` 로 남고 이 서버가 접두어로
+나눠 넘긴다. 경로 뒷부분·쿼리·본문은 독립 서버 시절과 같다 — 화면 JS 만
+`api/label/…` 로 부른다.
 
 ## 사람이 쓸 수 있는 곳
 
     ops/          인력 · 장비 · 출동 지시   — 상황실이 직접 바꾼다
+    라벨          dataset/<날짜>/*_label.npy — 라벨링 화면이 쓴다
     스컴 후처리   v8/out/<날짜>/ai.tif      — **판정 산출물을 고친다**
 
-두 번째는 예외다. docs/SERVICE.md 는 *"판정을 사람이 고치지 못한다"* 고 못 박았는데,
+마지막 것은 예외다. docs/SERVICE.md 는 *"판정을 사람이 고치지 못한다"* 고 못 박았는데,
 스컴 후처리는 **사람이 값을 정하는 것이 아니라 정해진 규칙을 다시 돌리는 것**이라
 그 원칙을 깨지 않는다 (가시광 흰색 ∩ 호수 − 도로 — `v8/scum/detect.py`).
 되돌리기가 항상 가능하고(`ai_orig.tif`), 몇 번을 돌려도 결과가 같다.
@@ -36,11 +55,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from v8 import webkit
+from v8.learn import trainapp, webapp
 from v8.service.ops import store
-from v9.api import jobs, payload
+from v8.viewer import server as viewer
+from v9.api import jobs, payload, pipeline, registry
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
-# 색·글꼴은 v8/webkit 한 벌을 넷이 나눠 쓴다 (v8/webkit/tokens.css 머리말)
+# 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
 KIT_DIR = webkit.DIR
 
 JSON = "application/json; charset=utf-8"
@@ -48,17 +69,20 @@ WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 �
 STATUSES = ("대기", "진행", "완료")
 CREW_STATUS = ("대기", "이동", "작업", "복귀")
 
+# 곁 화면 — 접두어 → 그 모듈의 dispatch
+MOUNTS = {"label": webapp.dispatch, "train": trainapp.dispatch, "viewer": viewer.dispatch}
+
 
 def now():
     return datetime.datetime.now().replace(microsecond=0).isoformat() + KST
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "nuri/9.0"
+    server_version = "nuri/9.1"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
-        pass                                  # 콘솔은 굽기 진행이 보여야 한다
+        pass                                  # 콘솔은 산출 진행이 보여야 한다
 
     # ── 보내기 ──────────────────────────────────────────────────
     def _send(self, code, body, ctype=JSON, extra=None):
@@ -72,7 +96,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (ConnectionError, OSError):
+                pass                          # 화면이 먼저 끊어도 서버는 산다
 
     def _json(self, code, obj):
         return self._send(code, json.dumps(obj, ensure_ascii=False), JSON)
@@ -89,8 +116,7 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, name):
         # 경로 탈출 방지 — APP_DIR 밖으로는 한 발도 못 나간다
         rel = posixpath.normpath("/" + (name or "index.html")).lstrip("/")
-        # 공용 키트(v8/webkit) 만 예외다 — 색·글꼴을 앱마다 따로 두면 넷이 갈린다.
-        # 넷 다 같은 파일을 받아 가고, 고칠 곳은 v8/webkit/tokens.css 한 곳이다.
+        # 공용 키트(v8/webkit) 만 예외다 — 색·글꼴을 앱마다 따로 두면 갈린다.
         if rel.startswith("_kit/"):
             return self._kit(rel[len("_kit/"):])
         p = os.path.normpath(os.path.join(APP_DIR, rel.replace("/", os.sep)))
@@ -98,7 +124,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "denied"})
         if os.path.isdir(p):
             p = os.path.join(p, "index.html")
-        return self._file(p)
+        ctype = mimetypes.guess_type(p)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype.endswith("javascript"):
+            ctype += "; charset=utf-8"
+        return self._file(p, ctype)
 
     def _kit(self, rel):
         """v8/webkit 아래 파일. 확장자를 못 박아 임의 파일 열람을 막는다."""
@@ -112,14 +141,39 @@ class Handler(BaseHTTPRequestHandler):
                  if rel.endswith(".woff2") else None)
         return self._file(p, webkit.ctype(p), extra)
 
-    def _body(self):
+    def _body_bytes(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if not n:
+        buf = b""
+        while len(buf) < n:
+            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
+    def _body(self):
+        raw = self._body_bytes()
+        if not raw:
             return {}
         try:
-            return json.loads(self.rfile.read(n).decode("utf-8"))
+            return json.loads(raw.decode("utf-8"))
         except ValueError:
             return {}
+
+    # ── 곁 화면으로 넘기기 ──────────────────────────────────────
+    def _mount(self, method, path, q, body=None):
+        """`/api/<앱>/<rest>` → 그 모듈의 dispatch(req, method, '/api/<rest>', q, body)."""
+        m = re.match(r"/api/(label|train|viewer)(/.*)?$", path)
+        if not m:
+            return False
+        fn = MOUNTS[m.group(1)]
+        sub = "/api" + (m.group(2) or "/")
+        if body is None and method == "POST":
+            body = self._body_bytes()
+        if fn(self, method, sub, q, body):
+            return True
+        self._json(404, {"error": "not found"})
+        return True
 
     # ── GET ─────────────────────────────────────────────────────
     def do_GET(self):
@@ -129,6 +183,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not u.path.startswith("/api/"):
                 return self._static(u.path.lstrip("/"))
+            if self._mount("GET", u.path, q):
+                return
 
             if u.path == "/api/config":
                 return self._json(200, dict(payload.config(),
@@ -156,6 +212,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {
                     "dates": jobs.scummable(dates, payload.index_of),
                     "job": jobs.status()})
+            if u.path == "/api/pipeline":
+                return self._json(200, pipeline.dates())
+            if u.path == "/api/settings":
+                return self._json(200, pipeline.settings())
+            if u.path == "/api/models":
+                return self._json(200, pipeline.models())
+            if u.path == "/api/jobs":
+                return self._json(200, registry.all_jobs())
             return self._json(404, {"error": "not found"})
         except Exception as e:                       # 화면이 통째로 죽지 않게
             import traceback
@@ -191,21 +255,31 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "no such shore"})
         return self._file(os.path.join(INDEX_DIR, nm), "image/png", hdr)
 
-    # ── POST — 닿는 곳은 ops/ 뿐이다 ────────────────────────────
+    # ── POST ────────────────────────────────────────────────────
     def do_POST(self):
         u = urlparse(self.path)
+        q = parse_qs(u.query)
         try:
+            if self._mount("POST", u.path, q):
+                return
             b = self._body()
             if u.path == "/api/ticket":
                 return self._json(200, self._ticket(b))
             if u.path == "/api/scum":
                 d = b.get("date")
                 if not d:
-                    return self._json(400, {"error": "촬영일이 필요합니다"})
-                return self._json(200, jobs.start(d, bool(b.get("restore"))))
+                    return self._json(400, {"error": "촬영일 필요"})
+                return self._json(200, jobs.start("restore" if b.get("restore") else "scum", d))
+            if u.path == "/api/run":
+                kind, d = b.get("kind"), b.get("date")
+                if kind not in ("build", "infer", "index") or not d:
+                    return self._json(400, {"error": "kind(build·infer·index) 와 date 필요"})
+                return self._json(200, jobs.start(kind, d))
+            if u.path == "/api/jobs/cancel":
+                return self._json(200, registry.cancel(str(b.get("id") or "")))
             if u.path == "/api/crew":
                 if not b.get("id"):
-                    return self._json(400, {"error": "id 가 필요합니다"})
+                    return self._json(400, {"error": "id 필요"})
                 row = {"id": b["id"], "reported_at": now()}
                 for k in ("status", "lat", "lon", "memo"):
                     if k in b:
@@ -238,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
         if b.get("hotspot"):
             src = next((h for h in blk.get("hotspots", []) if h["id"] == b["hotspot"]), None)
         if src is None and b.get("lat") is None:
-            return {"error": "대상이 없습니다 (hotspot 또는 lat/lon)"}
+            return {"error": "대상 없음 (hotspot 또는 lat/lon 필요)"}
         row = {
             "id": store.next_id("tickets", "T"),
             "created_at": now(), "date": date, "method": mid,
@@ -260,8 +334,8 @@ class Handler(BaseHTTPRequestHandler):
 def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
     src, dates = payload.source_of()
     if src == "none":
-        log("  ⚠ 색인이 없습니다 — python v9/demo/make.py 로 표본을 만들거나")
-        log("    python v8/build.py <날짜> → python v8/index.py 로 진짜 자료를 구우십시오.")
+        log("  ⚠ 색인 없음 — python v9/demo/make.py 로 표본 생성, 또는")
+        log("    산출 › 촬영일 화면에서 산출 → 색인 실행")
     else:
         log("  자료원 — %s · 촬영일 %d일 (%s)"
             % ("표본" if src == "demo" else "색인", len(dates), ", ".join(dates[:5])))
@@ -275,6 +349,6 @@ def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        log("\n  내립니다.")
+        log("\n  내립니다.  (돌고 있던 학습·산출도 같이 멈춥니다)")
     finally:
         srv.server_close()

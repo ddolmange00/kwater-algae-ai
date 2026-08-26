@@ -1,5 +1,11 @@
 /* 컴포넌트 — 날씨누리 실측 스펙을 우리 자료에 맞춘 것.
- * 각 블록 머리에 원본 셀렉터와 실측값을 적어 둔다. 근거는 v9/docs/UI.md. */
+ * 각 블록 머리에 원본 셀렉터와 실측값을 적어 둔다. 근거는 v9/docs/UI.md.
+ *
+ * ⚠ 화면이 읽는 것은 이 파일이 아니라 **components.scoped.css** 다 — 이 파일을
+ *   `.nr` 아래로 가둔 생성 파일 (python v9/tools/cssscope.py --build). 도구 판
+ *   (라벨링·학습·뷰어)이 .chips .legend .tbl .btn .sec 같은 이름을 같이 쓰기 때문에,
+ *   가두지 않으면 지도 칩의 position:absolute 가 라벨링 도구막대 위에 얹힌다 (실측).
+ *   여기를 고쳤으면 --build 를 다시 돌린다. */
 
 /* ══ 2단 배치 ══════════════════════════════════════════════════════
  * 날씨누리 메인: 왼쪽 지도 / 오른쪽 현재값 패널. 그 아래로 전폭 섹션들. */
@@ -398,3 +404,47 @@
   font: 400 12px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
   color: var(--ink-2); white-space: pre-wrap;
 }
+
+/* ══ base.css 에서 옮겨 온 것 — 섹션 머리 · 표본 · 로딩 · 빈 상태 · 단추 ══════ */
+/* ── 섹션 ─────────────────────────────────────────────────────────── */
+.sec { margin-top: 26px; }
+.sec-head {
+  display: flex; align-items: center; gap: 10px;
+  padding-bottom: 10px; border-bottom: 2px solid var(--ink); flex-wrap: wrap;
+}
+.sec-head h2 { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.sec-head .sub { font-size: 13px; color: var(--ink-3); }
+.sec-head .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+/* 표본 배지 — 지어낸 값이 진짜로 보이지 않게 (v8 ops/seed.py 와 같은 태도) */
+.sample {
+  display: inline-block; padding: 1px 7px; border-radius: 3px;
+  background: rgba(230, 161, 0, .13); border: 1px solid var(--warn); color: #8A6100;
+  font-size: 11px; font-weight: 700; vertical-align: middle;
+}
+@media (prefers-color-scheme: dark) { .sample { color: #F5C451; } }
+
+/* ── 로딩 · 빈 상태 ───────────────────────────────────────────────── */
+.loading { padding: 60px 0; text-align: center; color: var(--ink-3); font-size: 15px; }
+.empty {
+  padding: 34px 20px; text-align: center; color: var(--ink-3); font-size: 14px;
+  border: 1px dashed var(--grid); border-radius: var(--r-box); background: var(--page);
+}
+.empty b { display: block; color: var(--ink-2); font-size: 15px; margin-bottom: 6px; }
+
+/* ── 단추 — 키트(v8/webkit/kit.css .btn)와 같은 값 ───────────────────
+ * 녹조누리는 kit.css 를 읽지 않는다(.chip·.sec·.tbl 이 날씨누리 원본 이름과 겹친다).
+ * 그래서 대응 탭의 「되찾기 / 되돌리기」가 스타일 없는 <button> 으로 떠 맨글자였다.
+ * 값은 키트와 같아야 한다 — 네 앱에서 단추는 같은 단추여야 한다. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: var(--r-chip);
+  border: 1px solid var(--line-2); background: var(--page); color: var(--ink);
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--sky); color: var(--sky); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-go { background: var(--sky); border-color: var(--sky); color: var(--on-accent); }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }

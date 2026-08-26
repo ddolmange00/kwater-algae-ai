@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""라벨링 웹앱 — 서버 (docs/DESIGN.md §2·§3).
 
-    python v8/learn/webapp.py                    # 브라우저가 자동으로 열린다
-    python v8/learn/webapp.py --port 8800
+    녹조누리 서버가 /api/label/<…> 를 이 모듈의 dispatch() 에 넘긴다 (v9/api/server.py).
+    2026-08-26 까지는 독립 서버(:8765 · 라벨링.bat)였다 — 앱 넷을 한 서버·한 화면으로
+    합치면서 HTTP 껍데기(Handler·main)를 걷고 라우팅 함수만 남겼다.
 
 라벨은 3-상태다 (docs/DESIGN.md §2). 사람은 최소한만 칠하고, 물의 녹조 유무는
 NDCI 임계값이 자동으로 정한다.
@@ -21,17 +22,13 @@ NDCI 임계값이 자동으로 정한다.
 규칙·이유는 v8/learn/ai_prefill.py 머리말. torch·opencv 는 그때만 지연 임포트하므로,
 라벨링만 하는 팀원 환경은 이 기능을 안 쓰는 한 그대로 돌아간다.
 
-의존성 없음 (stdlib http.server). numpy 만 쓴다.
+numpy 만 쓴다 (torch·opencv 는 AI 사전 라벨 때만 지연 임포트).
 """
-import argparse
 import json
-import mimetypes
 import os
 import re
 import sys
 import threading
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
@@ -44,15 +41,10 @@ except Exception:
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from v8 import webkit   # noqa: E402  — sys.path 를 세운 뒤라야 보인다
-
-WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
 PRE_STRIDE = int(os.environ.get("ALGAE_PRE_STRIDE", "4"))
 """전처리 기본 stride — 물러난 전처리.bat 과 같은 값이다(archive/bat/).
 두 길이 다른 학습셋을 만들면 안 되므로 옮길 때 값을 그대로 가져왔다."""
-# 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
-KIT_DIR = webkit.DIR
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
 # 데이터셋 공통 NDCI 임계값. _meta.json 에 값이 없을 때만 쓰는 최후 기본값이며,
@@ -638,267 +630,200 @@ def _persist_threshold(date, thresh):
 
 
 # ────────────────────────── HTTP ──────────────────────────
-class H(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+# ── 라우팅 — 녹조누리 서버가 부른다 ──────────────────────────────────
+# `req` 는 v9/api/server.py 의 Handler 다. 여기서 쓰는 것은 둘뿐이다:
+#     req._send(code, bytes, ctype)     req._json(code, obj)
+# 경로는 원래 모양(/api/…)으로 들어온다 — 화면 JS 가 'api/label/…' 로 부르면 서버가
+# 'label/' 을 떼고 넘긴다. 그래서 아래 정규식은 독립 서버 시절과 한 글자도 다르지 않다.
 
-    def log_message(self, *a):
-        pass
+def _jsonable(obj):
+    return json.loads(json.dumps(obj, ensure_ascii=False, default=float))
 
-    def _send(self, code, body=b"", ctype="application/octet-stream", cache=False):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "max-age=31536000" if cache else "no-store")
-        self.end_headers()
-        if body:
-            self.wfile.write(body)
 
-    def _json(self, obj):
-        self._send(200, json.dumps(obj, ensure_ascii=False).encode(), "application/json")
+def dispatch(req, method, p, query, body=None):
+    """`/api/…` 하나를 처리한다. 처리했으면 True, 모르는 경로면 False."""
+    def J(obj, code=200):
+        req._json(code, _jsonable(obj))
+        return True
 
-    def do_GET(self):
-        p = self.path.split("?")[0]
-        try:
-            if p == "/" or p == "/index.html":
-                return self._file("index.html")
-            if re.fullmatch(r"/(app\.js|style\.css|picker\.css|tool\.css|days\.js|gl\.js)", p):
-                return self._file(p[1:])
-            if re.fullmatch(r"/_kit/(font/)?[A-Za-z0-9_.-]+\.(css|woff2)", p):   # 공용 키트
-                return self._file(p[1:])
-            if p == "/api/dates":
-                return self._json(date_dirs())
-            if p == "/api/raw":
-                return self._json(raw_dates())
-            if p == "/api/config":
-                return self._json({"raw": RAW, "root": ROOT, "roots": ROOTS,
-                                   "raw_exists": os.path.isdir(RAW),
-                                   "stride": PRE_STRIDE})
-            if p == "/api/folders":
-                return self._json(folders())
-            if p == "/api/suspects":
-                return self._json(suspects_list())
-            if p == "/api/models":
-                r = model_list()
-                # 서버 콘솔(검은 창)에도 결과를 남긴다 — F12 를 안 여는 사람도 원인을 본다
-                if r.get("error"):
-                    print(f"  [AI 모델] !! {r['error']}", flush=True)
-                else:
-                    for m in r["models"]:
-                        print(f"  [AI 모델] {m['name']:12s} {m['arch']:8s} "
-                              + (f"IoU {m['iou']}  τ {m['tau']}" if not m.get("error")
-                                 else f"!! {m['error']}"), flush=True)
-                return self._json(r)
+    def raw(code, data, ctype):
+        req._send(code, data, ctype)
+        return True
 
-            ma = re.fullmatch(r"/api/aijob/(\d+)", p)
-            if ma:
-                return self._json(ai_status(ma.group(1)))
+    if method == "GET":
+        if p == "/api/dates":
+            return J(date_dirs())
+        if p == "/api/raw":
+            return J(raw_dates())
+        if p == "/api/config":
+            return J({"raw": RAW, "root": ROOT, "roots": ROOTS,
+                      "raw_exists": os.path.isdir(RAW), "stride": PRE_STRIDE})
+        if p == "/api/folders":
+            return J(folders())
+        if p == "/api/suspects":
+            return J(suspects_list())
+        if p == "/api/models":
+            r = model_list()
+            # 서버 콘솔(검은 창)에도 결과를 남긴다 — F12 를 안 여는 사람도 원인을 본다
+            if r.get("error"):
+                print(f"  [AI 모델] !! {r['error']}", flush=True)
+            else:
+                for m in r["models"]:
+                    print(f"  [AI 모델] {m['name']:12s} {m['arch']:8s} "
+                          + (f"IoU {m['iou']}  τ {m['tau']}" if not m.get("error")
+                             else f"!! {m['error']}"), flush=True)
+            return J(r)
 
-            m = re.fullmatch(r"/api/aiimg/(\d+)/(\w+)", p)
-            if m:
-                path = os.path.join(REPORT, "full", f"{m.group(1)}_IMG_{m.group(2)}.jpg")
-                if not os.path.isfile(path):
-                    return self._send(404, b"no ai result", "text/plain")
-                with open(path, "rb") as f:
-                    return self._send(200, f.read(), "image/jpeg")
-
-            mj = re.fullmatch(r"/api/job/(\d+)", p)
-            if mj:
-                return self._json(job_status(mj.group(1)))
-
-            m = re.fullmatch(r"/api/captures/(\d+)", p)
-            if m:
-                return self._json(capture_list(m.group(1)))
-
-            m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/(info|bands|valid|edit)", p)
-            if m:
-                date, cid, what = m.groups()
-                rec = load_capture(date, cid)
-                if what == "info":
-                    return self._json(rec["info"])
-                return self._send(200, rec[{"bands": "x"}.get(what, what)].tobytes())
-
-            self._send(404, b"not found", "text/plain")
-        except Exception as ex:
-            import traceback
-            traceback.print_exc()
-            self._send(500, str(ex).encode(), "text/plain")
-
-    def _read_body(self):
-        n = int(self.headers.get("Content-Length", 0))
-        buf = b""
-        while len(buf) < n:
-            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
-            if not chunk:
-                break
-            buf += chunk
-        return buf
-
-    def do_POST(self):
-        path = self.path.split("?")[0]
-        mp = re.fullmatch(r"/api/preprocess/(\d+)", path)
-        if mp:
-            try:
-                o = json.loads(self._read_body() or b"{}")
-            except Exception:
-                o = {}
-            try:
-                st = max(1, min(12, int(o.get("stride", PRE_STRIDE))))
-            except (TypeError, ValueError):
-                st = PRE_STRIDE
-            return self._json(start_job(mp.group(1), st))
-
-        ma = re.fullmatch(r"/api/ai/(\d+)", path)     # AI 사전 라벨 시작
+        ma = re.fullmatch(r"/api/aijob/(\d+)", p)
         if ma:
-            try:
-                opts = json.loads(self._read_body() or b"{}")
-            except Exception:
-                opts = {}
-            return self._json(start_ai(ma.group(1), opts))
+            return J(ai_status(ma.group(1)))
 
-        mc = re.fullmatch(r"/api/aijob/(\d+)/cancel", path)
-        if mc:
-            return self._json(ai_cancel(mc.group(1)))
+        m = re.fullmatch(r"/api/aiimg/(\d+)/(\w+)", p)
+        if m:
+            path = os.path.join(REPORT, "full", f"{m.group(1)}_IMG_{m.group(2)}.jpg")
+            if not os.path.isfile(path):
+                return raw(404, b"no ai result", "text/plain")
+            with open(path, "rb") as f:
+                return raw(200, f.read(), "image/jpeg")
 
-        if path == "/api/reveal":                     # 탐색기로 폴더 열기
-            try:
-                o = json.loads(self._read_body() or b"{}")
-            except Exception:
-                o = {}
-            return self._json(reveal(o.get("path")))
+        mj = re.fullmatch(r"/api/job/(\d+)", p)
+        if mj:
+            return J(job_status(mj.group(1)))
 
-        if path == "/api/browse":                     # OS 폴더 선택 창
-            return self._json(browse_folder())
-        if path == "/api/raw":                        # 원본 폴더 바꾸기 (앱에서 고름)
-            try:
-                data = json.loads(self._read_body() or b"{}")
-            except Exception:
-                data = {}
-            return self._json(set_raw(data.get("path", "")))
+        m = re.fullmatch(r"/api/captures/(\d+)", p)
+        if m:
+            return J(capture_list(m.group(1)))
 
-        m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/save", path)
-        if not m:
-            return self._send(404, b"not found", "text/plain")
-        date, cid = m.groups()
-        q = self.path.split("?", 1)
-        thresh = 0.10
-        if len(q) > 1:
-            mm = re.search(r"thresh=([-\d.]+)", q[1])
-            if mm:
-                thresh = float(mm.group(1))
-        n = int(self.headers.get("Content-Length", 0))
-        buf = b""
-        while len(buf) < n:
-            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
-            if not chunk:
-                break
-            buf += chunk
+        m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/(info|bands|valid|edit)", p)
+        if m:
+            date, cid, what = m.groups()
+            rec = load_capture(date, cid)
+            if what == "info":
+                return J(rec["info"])
+            return raw(200, rec[{"bands": "x"}.get(what, what)].tobytes(),
+                       "application/octet-stream")
+        return False
+
+    if method != "POST":
+        return False
+
+    def obj():
         try:
-            info = load_capture(date, cid)["info"]
-            H_, W_ = info["h"], info["w"]
-            edit = np.frombuffer(buf[:H_ * W_], np.uint8).reshape(H_, W_)
-            return self._json(save_capture(date, cid, edit.copy(), thresh))
-        except Exception as ex:
-            import traceback
-            traceback.print_exc()
-            return self._send(500, str(ex).encode(), "text/plain")
+            return json.loads(body or b"{}")
+        except Exception:
+            return {}
 
-    def _file(self, name):
-        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다).
-        # 글꼴(font/*.woff2)도 여기서 나간다 — 사내망이라 CDN 을 못 받는다.
-        if name.startswith("_kit/"):
-            k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
-            if not k.startswith(os.path.normpath(KIT_DIR) + os.sep) or not os.path.isfile(k):
-                return self._send(404, b"not found", "text/plain")
-            with open(k, "rb") as f:
-                return self._send(200, f.read(), webkit.ctype(k))
-        path = os.path.join(WEB, name)
-        if not os.path.exists(path):
-            return self._send(404, b"not found", "text/plain")
-        ctype = mimetypes.guess_type(path)[0] or "text/plain"
-        with open(path, "rb") as f:
-            body = f.read()
-        self._send(200, body, ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
+    mp = re.fullmatch(r"/api/preprocess/(\d+)", p)
+    if mp:
+        o = obj()
+        try:
+            st = max(1, min(12, int(o.get("stride", PRE_STRIDE))))
+        except (TypeError, ValueError):
+            st = PRE_STRIDE
+        return J(start_job(mp.group(1), st))
+
+    ma = re.fullmatch(r"/api/ai/(\d+)", p)     # AI 사전 라벨 시작
+    if ma:
+        return J(start_ai(ma.group(1), obj()))
+
+    mc = re.fullmatch(r"/api/aijob/(\d+)/cancel", p)
+    if mc:
+        return J(ai_cancel(mc.group(1)))
+
+    if p == "/api/reveal":                     # 탐색기로 폴더 열기
+        return J(reveal(obj().get("path")))
+    if p == "/api/browse":                     # OS 폴더 선택 창
+        return J(browse_folder())
+    if p == "/api/raw":                        # 원본 폴더 바꾸기 (앱에서 고름)
+        return J(set_raw(obj().get("path", "")))
+
+    m = re.fullmatch(r"/api/cap/(\d+)/(\w+)/save", p)
+    if not m:
+        return False
+    date, cid = m.groups()
+    thresh = 0.10
+    tq = (query or {}).get("thresh")
+    if tq:
+        try:
+            thresh = float(tq[0])
+        except ValueError:
+            pass
+    buf = body or b""
+    try:
+        info = load_capture(date, cid)["info"]
+        H_, W_ = info["h"], info["w"]
+        edit = np.frombuffer(buf[:H_ * W_], np.uint8).reshape(H_, W_)
+        return J(save_capture(date, cid, edit.copy(), thresh))
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        return raw(500, str(ex).encode(), "text/plain")
 
 
-def main():
+# ── 작업 목록 — 녹조누리 「진행 중」 표시가 읽는다 (v9/api/registry.py) ─────
+def jobs_all():
+    """전처리·AI 사전 라벨 작업을 한 모양으로. 끝난 것도 남긴다 (화면이 「끝남」을 보여야 한다)."""
+    out = []
+    with _job_lock:
+        for d, j in _jobs.items():
+            out.append({"id": "pre:" + d, "kind": "pre", "label": "전처리", "target": d,
+                        "state": j.get("state"), "done": j.get("done", 0),
+                        "total": j.get("total", 0),
+                        "msg": j.get("error") or j.get("msg") or j.get("stage") or "",
+                        "page": "label", "cancel": False})
+    with _ai_lock:
+        for d, j in _aijobs.items():
+            out.append({"id": "ai:" + d, "kind": "ai", "label": "AI 사전 라벨", "target": d,
+                        "state": j.get("state"), "done": j.get("done", 0),
+                        "total": j.get("total", 0),
+                        "msg": j.get("error") or j.get("msg") or "",
+                        "page": "label", "cancel": j.get("state") == "running"})
+    return out
+
+
+def cancel(job_id):
+    if job_id.startswith("ai:"):
+        return ai_cancel(job_id[3:])
+    return {"error": "중단 불가 · 전처리는 끝날 때까지 대기"}
+
+
+# ── 설정 — 녹조누리 serve.py 가 한 번 부른다 ───────────────────────────
+def init(roots=None, raw=None, suspects=None, report=None, models=None, log=print):
+    """독립 서버 시절 main() 이 하던 일. 읽을 폴더·원본 폴더·모델 폴더를 정한다."""
     global ROOT, ROOTS, RAW, SUSPECTS, REPORT, MODELS
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--root", nargs="+", default=None, metavar="폴더",
-                    help="촬영일을 읽을 폴더들. 첫 번째가 새 전처리 결과를 쓸 곳이다. "
-                         "생략하면 dataset · dataset_pending · dataset_archive 중 있는 것을 자동으로 쓴다")
-    ap.add_argument("--raw", default=RAW, help="원본 촬영일 폴더들이 있는 경로")
-    ap.add_argument("--suspects", default=SUSPECTS,
-                    help="라벨 의심 CSV (find_label_issues.py 산출)")
-    ap.add_argument("--report", default=REPORT,
-                    help="전수 평가 리포트 폴더 (eval_all.py 산출, full/ 이미지 사용)")
-    ap.add_argument("--models", default=MODELS,
-                    help="학습된 체크포인트 폴더 (<이름>/best.pt 를 찾는다). 앱의 'AI 사전 라벨'에서 고른다")
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--no-open", action="store_true")
-    a = ap.parse_args()
-    default_raw = RAW
-    # --root 를 안 주면 있는 폴더를 알아서 다 읽는다. 데이터가 셋으로 갈려 있는데
+    # 폴더를 안 주면 있는 폴더를 알아서 다 읽는다. 데이터가 셋으로 갈려 있는데
     # 기본값이 dataset/ 하나뿐이면, 나머지 촬영일이 목록에서 통째로 사라진다.
-    roots = a.root or [d for d in ("./dataset", "./dataset_pending", "./dataset_archive")
-                       if os.path.isdir(d)] or ["./dataset"]
-    ROOTS = [os.path.normpath(r) for r in roots]
+    rs = roots or [d for d in ("./dataset", "./dataset_pending", "./dataset_archive")
+                   if os.path.isdir(d)] or ["./dataset"]
+    ROOTS = [os.path.normpath(r) for r in rs]
     ROOT = ROOTS[0]                       # 새 전처리 결과를 쓸 곳
-    SUSPECTS = a.suspects
-    REPORT = a.report
-    MODELS = a.models
+    if suspects:
+        SUSPECTS = suspects
+    if report:
+        REPORT = report
+    if models:
+        MODELS = models
     os.makedirs(ROOT, exist_ok=True)
 
-    # 원본 폴더: --raw 로 명시하면 그게 우선, 아니면 앱에서 고른 걸 기억(_labeler.json).
+    # 원본 폴더: 명시하면 그게 우선, 아니면 앱에서 고른 걸 기억(_labeler.json).
     cfg = _load_config()
-    if a.raw != default_raw:
-        RAW = a.raw
+    if raw:
+        RAW = raw
     elif cfg.get("raw") and os.path.isdir(cfg["raw"]):
         RAW = cfg["raw"]
-    else:
-        RAW = a.raw
 
-    # 전처리된 데이터가 없어도 서버는 뜬다 — 앱 첫 화면에서 원본을 골라 전처리할 수 있다.
     ds, rw = date_dirs(), raw_dates()
-    print("녹조 라벨링 웹앱  —  5밴드 → 녹조 이진(0/1)")
-    print("─" * 56)
     sus = suspects_list()
     if sus["available"]:
         left = sum(1 for s in sus["items"] if not s["fixed"])
-        print(f"  [라벨 의심] {len(sus['items'])}개  (미수정 {left})  ← 앱의 '의심' 탭")
-    for d in ds:
-        print(f"  [라벨링 가능] {d['date']}  {d['captures']:3d}캡처  완료 {d['done']:3d}  "
-              f"녹조 {d['algae']:4.1f}% {d['algae_tag']}")
-    # 체크포인트는 이름만 훑는다 — 여기서 torch 를 임포트하면 서버가 뜨는 데 몇 초씩
-    # 걸리고, 라벨링만 하는 사람에겐 필요도 없다. 실제 목록은 앱이 /api/models 로 받는다.
+        log(f"  [라벨 의심] {len(sus['items'])}개  (미수정 {left})")
+    log("  [라벨링] 촬영일 %d일 · 전처리 필요 %d일 · 읽는 폴더 %s"
+        % (len(ds), sum(1 for r in rw if not r["preprocessed"]), ", ".join(ROOTS)))
     import glob as _glob
     cks = sorted(n for n in (os.path.basename(os.path.dirname(f))
                              for f in _glob.glob(os.path.join(MODELS, "*", "best.pt")))
                  if not n.startswith("_"))
     if cks:
-        print(f"  [AI 사전 라벨] 모델 {len(cks)}개  ({', '.join(cks)})  ← 앱 맨 위 보라색 바")
+        log(f"  [AI 사전 라벨] 모델 {len(cks)}개  ({', '.join(cks)})")
     else:
-        print(f"  [AI 사전 라벨] 모델 없음 — {os.path.abspath(MODELS)} 아래 <이름>/best.pt 를 둘 것")
-    for r in rw:
-        if not r["preprocessed"]:
-            print(f"  [전처리 필요] {r['date']}  원본 {r['raw_captures']:3d}장  "
-                  f"녹조 {r['algae']:4.1f}% {r['algae_tag']}")
-    if not ds and not rw:
-        print(f"  !! 전처리된 데이터도 원본 폴더도 없다.")
-        print(f"     읽는 폴더: {', '.join(ROOTS)}")
-        print(f"     새 전처리 결과는 → {os.path.abspath(ROOT)}")
-        print(f"     원본 폴더: {os.path.abspath(RAW)}")
-    url = f"http://127.0.0.1:{a.port}/"
-    print("─" * 56)
-    print(f"  {url}   (Ctrl+C 로 종료)")
-
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
-    if not a.no_open:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        print("\n종료")
-
-
-if __name__ == "__main__":
-    main()
+        log(f"  [AI 사전 라벨] 모델 없음 — {os.path.abspath(MODELS)} 아래 <이름>/best.pt 를 둘 것")

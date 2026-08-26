@@ -32,8 +32,34 @@ v9/demo/                굽기가 없을 때 쓸 표본
 
 | | 화면 | 포트 |
 |---|---|---|
-| **v9** | **녹조누리** — 이 프로젝트의 유일한 대응 화면 | 8014 · 8015 |
-| v8/view.py | 진단 뷰어 (목적이 다름 — 그날 분위수 눈금) | 8011 |
+| **v9** | **녹조누리** — 현장 · 산출 · 모델(라벨링·학습·진단 뷰어) · 설정 · 정보 | 8014 · 8015 |
+
+## 서버 하나 · 화면 하나 (2026-08-26)
+
+라벨링(:8765) · 학습(:8770) · 진단 뷰어(:8011)가 각자 서버였던 것을 이 하나로 합쳤다.
+
+```
+v9/api/server.py        /api/label/…  → v8/learn/webapp.dispatch
+                        /api/train/…  → v8/learn/trainapp.dispatch
+                        /api/viewer/… → v8/viewer/server.dispatch
+                        /api/jobs     → v9/api/registry (전처리·AI 사전 라벨·학습·산출 한 목록)
+                        /api/pipeline · /api/settings · /api/models   산출 단계표 · 설정 · 모델 목록
+v9/app/index.html       레일(현장·산출·모델·설정·정보) + 사이드바 + 판(pane) 열여덟
+v9/app/js/nav.js        갈래·화면·주소(#화면/인자)      pages.js  새 화면들      jobsui.js  진행 표시
+v9/app/label.html · train.html · viewer.html          세 앱의 body 조각 (fetch 로 판에 넣는다)
+v9/app/js/label/ · train/ · viewer/                   IIFE · 전역은 LABEL · TRAIN · VIEWER 뿐
+v9/app/css/label.css · train.css · viewer.css         .pg-<앱> 아래로 가둔 CSS
+v9/app/css/kit.scoped.css · components.scoped.css     생성 파일 — python v9/tools/cssscope.py --build
+```
+
+**한 DOM 에 앱 넷을 얹는 규칙** — 각 앱의 CSS 는 판 뿌리(`.pg-label` 등) 아래로, 녹조누리
+자기 컴포넌트는 `.nr` 아래로 가둔다 (`v9/tools/cssscope.py`). 가두지 않으면 지도 칩의
+`position:absolute` 가 라벨링 도구막대 위에 얹힌다 — 실측한 일이다. 각 앱 JS 는
+`window.<APP> = {mount(root), show(), hide(), open(x)}` 만 내놓고, DOM 조회는 판 안에서만,
+전역 리스너는 `active` 로 막는다. 판은 숨겨도 떼지 않는다 — 캔버스에 칠하던 것이 남는다.
+
+**작업은 서버 안에서 돈다.** 어느 화면을 보든 계속 돌고, 레일 맨 아래 「진행 N」과 팝오버가
+`/api/jobs` 를 3초마다 읽어 보여 준다. 끝나면 토스트 한 줄, 산출물이 바뀐 화면은 다시 읽는다.
 
 옛 대응 화면(`v8/serve.py` :8012)은 2026-08-25 에
 [`archive/v8-service-screen/`](../archive/v8-service-screen/) 으로 물러났습니다.

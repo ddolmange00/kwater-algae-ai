@@ -1,0 +1,177 @@
+/* 작업 표시 — 레일 맨 아래 고리 · 팝오버 · 끝났다는 토스트.
+ *
+ * 전처리·AI 사전 라벨·학습·산출은 전부 서버 안에서 돈다. 어느 화면을 보고 있든 계속
+ * 돌지만, 보이지 않으면 사람은 「멈췄나」 하고 다시 누른다. 그래서 `/api/jobs` 하나를
+ * 3초마다 읽어 레일 아래에 「N」과 고리를 띄우고, 끝나면 한 줄 토스트로 알린다.
+ *
+ * 화면 쪽은 기억을 두 가지만 갖는다 — 어느 작업을 「돌고 있다」고 봤는지(끝남 감지용),
+ * 어느 끝난 작업을 사람이 지웠는지. 서버가 진실이고 화면은 그것을 그린다. */
+'use strict';
+
+var JOBS = { list: [], running: 0, seen: {}, dismissed: {}, timer: null, open: false, err: false };
+
+var JOB_STATE = { running: '진행 중', done: '끝남', error: '실패', stopped: '중지', busy: '대기', idle: '' };
+
+function pollJobs() {
+  clearTimeout(JOBS.timer);
+  get('api/jobs').then(function (r) {
+    var list = r.jobs || [];
+    list.forEach(function (j) {
+      var prev = JOBS.seen[j.id];
+      if (prev === 'running' && j.state !== 'running') jobFinished(j);
+      JOBS.seen[j.id] = j.state;
+    });
+    JOBS.list = list; JOBS.running = r.running || 0; JOBS.err = false;
+    renderJobsRail(); renderJobsPop(); renderSide();
+    JOBS.timer = setTimeout(pollJobs, JOBS.running ? 2500 : 8000);
+  }).catch(function () {
+    JOBS.err = true;
+    renderJobsRail();
+    JOBS.timer = setTimeout(pollJobs, 6000);
+  });
+}
+
+function visibleJobs() {
+  return JOBS.list.filter(function (j) { return j.state !== 'idle' && !JOBS.dismissed[j.id]; });
+}
+
+/* ── 레일 고리 ───────────────────────────────────────────────────── */
+function renderJobsRail() {
+  var b = $('rail-jobs');
+  var vis = visibleJobs();
+  var run = vis.filter(function (j) { return j.state === 'running'; });
+  var bad = vis.filter(function (j) { return j.state === 'error'; });
+  b.hidden = !vis.length;
+  if (!vis.length) return;
+  var first = run[0], pct = first && first.pct != null ? first.pct : null;
+  var C = 2 * Math.PI * 12;
+  b.classList.toggle('err', !run.length && !!bad.length);
+  b.classList.toggle('on', JOBS.open);
+  var ring = b.querySelector('.ring');
+  ring.classList.toggle('spin', !!run.length && pct == null);
+  var fg = ring.querySelector('.fg');
+  fg.setAttribute('stroke-dasharray',
+    run.length ? (pct == null ? C * 0.3 : C * pct / 100) + ' ' + C : C + ' ' + C);
+  b.querySelector('.n').textContent = run.length || vis.length;
+  b.querySelector('.lbl').textContent = run.length ? '진행' : bad.length ? '실패' : '끝남';
+  b.title = run.length
+    ? run.map(function (j) { return j.label + ' ' + (j.target || ''); }).join(' · ')
+    : '끝난 작업 ' + vis.length;
+}
+
+/* ── 팝오버 ──────────────────────────────────────────────────────── */
+function renderJobsPop() {
+  var pop = $('jobs-pop');
+  pop.hidden = !JOBS.open;
+  if (!JOBS.open) return;
+  var vis = visibleJobs();
+  var html = '<h4>작업 <span class="dim" style="font-weight:500;color:var(--ink-3)">'
+    + (JOBS.running ? '진행 ' + JOBS.running : '진행 중 없음') + '</span>'
+    + '<button class="x" id="jobs-x" aria-label="닫기">×</button></h4>';
+  if (!vis.length) {
+    html += '<div class="jobs-none">돌고 있는 작업 없음<br>'
+      + '<span style="font-size:12px">전처리 · AI 사전 라벨 · 학습 · 산출이 여기에 표시</span></div>';
+  }
+  vis.forEach(function (j) {
+    var st = j.state === 'running' ? 'run' : j.state === 'error' ? 'err' : 'ok';
+    var pct = j.pct != null ? j.pct : null;
+    html += '<div class="job" data-j="' + esc(j.id) + '">'
+      + '<span class="t">' + esc(j.label) + '<small>' + esc(j.target || '') + '</small></span>'
+      + '<span class="st ' + st + '">' + (j.state === 'running' && pct != null ? pct.toFixed(0) + '%'
+          : esc(JOB_STATE[j.state] || j.state)) + '</span>'
+      + (j.msg ? '<span class="m" title="' + esc(j.msg) + '">' + esc(j.msg) + '</span>' : '')
+      + (j.state === 'running'
+          ? '<span class="bar' + (pct == null ? ' ind' : '') + '"><i style="width:' + (pct == null ? 30 : pct) + '%"></i></span>'
+          : '')
+      + '<span class="acts">'
+      + (j.page ? '<button class="btn btn-sm" data-go="' + esc(j.page) + '" data-arg="' + esc(j.target || '') + '">보기</button>' : '')
+      + (j.cancel ? '<button class="btn btn-sm btn-danger" data-cancel="' + esc(j.id) + '">중단</button>' : '')
+      + (j.state !== 'running' ? '<button class="btn btn-sm" data-dismiss="' + esc(j.id) + '">지우기</button>' : '')
+      + '</span></div>';
+  });
+  pop.innerHTML = html;
+  on($('jobs-x'), 'click', function () { JOBS.open = false; renderJobsPop(); renderJobsRail(); });
+  Array.prototype.forEach.call(pop.querySelectorAll('[data-go]'), function (b) {
+    on(b, 'click', function () {
+      JOBS.open = false; renderJobsPop(); renderJobsRail();
+      var pg = b.dataset.go, arg = b.dataset.arg;
+      /* 라벨링·뷰어는 그 날짜로, 나머지는 화면만 */
+      setPage(pg, (pg === 'label' || pg === 'viewer') && /^\d{8}$/.test(arg) ? arg : null);
+    });
+  });
+  Array.prototype.forEach.call(pop.querySelectorAll('[data-cancel]'), function (b) {
+    on(b, 'click', function () {
+      if (!confirm('작업을 중단합니다. 계속하시겠습니까?')) return;
+      post('api/jobs/cancel', { id: b.dataset.cancel }).then(function (r) {
+        if (r.error) showToast(r.error, null, true);
+        pollJobs();
+      });
+    });
+  });
+  Array.prototype.forEach.call(pop.querySelectorAll('[data-dismiss]'), function (b) {
+    on(b, 'click', function () {
+      JOBS.dismissed[b.dataset.dismiss] = true;
+      renderJobsPop(); renderJobsRail(); renderSide();
+    });
+  });
+}
+
+/* ── 끝났을 때 ───────────────────────────────────────────────────── */
+function jobFinished(j) {
+  var ok = j.state === 'done';
+  var what = j.label + (j.target ? ' ' + j.target : '');
+  var act = null;
+  if (ok && j.page === 'label' && /^\d{8}$/.test(j.target || '')) {
+    act = { label: '라벨링 열기', fn: function () { setPage('label', j.target); } };
+  } else if (ok && j.page === 'train') {
+    act = { label: '모델 목록', fn: function () { setPage('models'); } };
+  } else if (ok && j.page === 'dates') {
+    act = { label: j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? '현황 보기' : '촬영일 보기',
+            fn: function () { setPage(j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? 'now' : 'dates'); } };
+  } else if (!ok) {
+    act = { label: '로그 보기', fn: function () { setPage(j.page === 'dates' ? 'joblog' : (j.page || 'joblog')); } };
+  }
+  showToast(what + (ok ? ' 완료' : j.state === 'stopped' ? ' 중지됨' : ' 실패' + (j.msg ? ' · ' + j.msg : '')), act, !ok && j.state !== 'stopped');
+
+  /* 산출물이 바뀌었으면 보고 있던 화면도 새로 읽는다 */
+  if (['build', 'infer', 'index', 'scum', 'restore'].indexOf(j.kind) >= 0) {
+    reloadAfterJob();
+    if (S.tab === 'dates' || S.tab === 'joblog') loadPipeline().then(renderPipelinePage);
+  }
+  if (j.kind === 'train') {
+    S.models = null;
+    if (S.tab === 'models') loadModels().then(renderModels);
+  }
+}
+
+var _toastT = null;
+function showToast(text, act, err) {
+  var t = $('toast-j');
+  t.className = 'toast-j' + (err ? ' err' : '');
+  t.innerHTML = '<span>' + esc(text) + '</span>' + (act ? '<button>' + esc(act.label) + '</button>' : '');
+  if (act) on(t.querySelector('button'), 'click', function () { t.hidden = true; act.fn(); });
+  t.hidden = false;
+  clearTimeout(_toastT);
+  _toastT = setTimeout(function () { t.hidden = true; }, err ? 14000 : 9000);
+}
+
+/* 후처리·색인이 끝나면 판정·색인이 바뀌어 있다 — 보고 있던 화면도 새로 읽어야 한다 */
+function reloadAfterJob() {
+  Promise.all([loadConfig(), loadSeries()])
+    .then(function () { return loadDate(S.date || S.cfg.dates[0]); })
+    .then(function () { fitted = false; render(); })
+    .catch(function () { /* 색인이 아직 없으면 그대로 둔다 */ });
+}
+
+function initJobsUI() {
+  on($('rail-jobs'), 'click', function (e) {
+    e.stopPropagation();
+    JOBS.open = !JOBS.open;
+    renderJobsPop(); renderJobsRail();
+  });
+  on($('jobs-pop'), 'click', function (e) { e.stopPropagation(); });
+  document.addEventListener('click', function () {
+    if (JOBS.open) { JOBS.open = false; renderJobsPop(); renderJobsRail(); }
+  });
+  pollJobs();
+}

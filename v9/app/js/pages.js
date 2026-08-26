@@ -1,0 +1,351 @@
+/* 새 화면들 — 산출(촬영일 · 실행 로그 · 판정 방법) · 모델 목록 · 설정 넷 · 설치 안내,
+ * 그리고 도구 판 셋(라벨링 · 학습 · 진단 뷰어)을 셸에 붙이는 일.
+ *
+ * 값 옆에 사유를 적는다 (MOOD ⑧). 설정은 **읽기만** 한다 — 임계값을 화면에서 고치게
+ * 하면 명령으로 돌린 색인과 화면이 다른 자를 쓰게 된다. 대신 어느 파일인지를 적는다. */
+'use strict';
+
+/* ── 불러오기 ────────────────────────────────────────────────────── */
+function loadPipeline() { return get('api/pipeline').then(function (p) { S.pipe = p; return p; }); }
+function loadSettings() {
+  if (S.settings) return Promise.resolve(S.settings);
+  return get('api/settings').then(function (s) { S.settings = s; return s; });
+}
+function loadModels() { return get('api/models').then(function (m) { S.models = m; return m; }); }
+
+/* ── 도구 판 — 라벨링 · 학습 · 진단 뷰어 ──────────────────────────
+ * 각 앱은 window.LABEL / TRAIN / VIEWER 로 {mount, show, hide, open} 만 내놓는다.
+ * mount 는 한 번, show/hide 는 화면을 오갈 때마다. 판은 숨겨도 떼지 않는다 —
+ * 캔버스에 칠하던 것이 남아야 한다. */
+var APPS = {};
+function ensureApp(name) {
+  var A = window[name];
+  if (!A) return Promise.reject(new Error(name + ' 없음'));
+  if (!APPS[name]) {
+    var id = { LABEL: 'label', TRAIN: 'train', VIEWER: 'viewer' }[name];
+    APPS[name] = Promise.resolve(A.mount($('pane-' + id))).catch(function (e) {
+      $('pane-' + id).innerHTML = '<div class="empty" style="margin:40px auto;max-width:560px">'
+        + '<b>화면을 불러오지 못했습니다</b>' + esc(String(e.message || e)) + '</div>';
+      throw e;
+    });
+  }
+  return APPS[name];
+}
+function appEnter(name, id) {
+  return function (arg) {
+    ensureApp(name).then(function () {
+      if (S.tab !== id) return;
+      window[name].show();
+      if (arg) window[name].open(arg);
+    }).catch(function () { /* 위에서 적었다 */ });
+  };
+}
+function appLeave(name) {
+  return function () { if (APPS[name] && window[name]) window[name].hide(); };
+}
+
+/* ── 산출 › 촬영일 ────────────────────────────────────────────────── */
+var _pipeTimer = null;
+function renderPipelinePage() {
+  if (S.tab === 'dates') renderDates();
+  if (S.tab === 'joblog') renderJoblog();
+  clearTimeout(_pipeTimer);
+  if (S.pipe && S.pipe.job && S.pipe.job.state === 'running' && (S.tab === 'dates' || S.tab === 'joblog')) {
+    _pipeTimer = setTimeout(function () { loadPipeline().then(renderPipelinePage); }, 1500);
+  }
+}
+
+function mark(ok, label) {
+  return ok ? '<span class="st-ok" title="' + esc(label) + ' 있음">✓</span>'
+            : '<span class="st-no" title="' + esc(label) + ' 없음">–</span>';
+}
+
+function renderDates() {
+  var box = $('dates-body'), p = S.pipe;
+  if (!p) return;
+  var job = p.job || {}, busy = job.state === 'running';
+  var ai = p.primary === 'ai';
+  $('dates-sub').textContent = '주 판정 ' + (ai ? 'AI' : '규칙식') + ' · 폴더에서 그대로 읽음 · 명령으로 돌린 것도 같이 표시';
+  $('dates-state').innerHTML = busy
+    ? '<b class="run">' + esc(job.date + ' ' + job.label) + ' 진행 중…</b>'
+    : job.state === 'error' ? '<b class="err">마지막 실행 실패</b> · <a href="#joblog" style="text-decoration:underline">로그</a>'
+    : '';
+
+  if (!p.dates.length) {
+    box.innerHTML = '<div class="empty"><b>촬영일 없음</b>'
+      + '원본 폴더(설정 › 폴더·포트)에 YYYYMMDD 폴더를 넣으면 여기에 표시</div>';
+    return;
+  }
+  var html = '<table class="tbl"><thead><tr>'
+    + '<th>촬영일</th><th>원본</th><th>자세</th><th>산출</th><th>AI 판정</th><th>색인</th><th>경보</th><th>스컴</th><th>다음 단계</th>'
+    + '</tr></thead><tbody>';
+  p.dates.forEach(function (d) {
+    var next = '', why = '';
+    if (!d.bake) {
+      if (d.sfm) next = btnRun('build', d.date, '산출', busy);
+      else why = d.raw ? '자세 없음 · python v8/pose/sfm.py ' + d.date : '원본 없음';
+    } else if (ai && !d.ai) {
+      next = btnRun('infer', d.date, 'AI 판정', busy);
+    } else if (!d.index) {
+      next = btnRun('index', d.date, '색인', busy);
+    } else {
+      next = '<a class="btn btn-sm" href="#now">현황</a> '
+        + (d.ai ? '' : btnRun('infer', d.date, 'AI 판정', busy, true) + ' ')
+        + btnRun('index', d.date, '다시 색인', busy, true);
+    }
+    html += '<tr><td class="num"><b>' + esc(ymd(d.date)) + '</b></td>'
+      + '<td>' + (d.raw ? '<span class="st-ok">✓</span> <span class="dim">' + d.frames + '장</span>' : mark(false, '원본')) + '</td>'
+      + '<td>' + mark(d.sfm, '자세') + '</td>'
+      + '<td>' + mark(d.bake, '산출') + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>' : '') + '</td>'
+      + '<td>' + mark(d.ai, 'AI 판정') + '</td>'
+      + '<td>' + mark(d.index, '색인') + '</td>'
+      + '<td>' + mark(d.alert, '경보') + '</td>'
+      + '<td>' + (d.scum ? '<span class="st-part" title="스컴 보정 적용됨">보정</span>' : mark(false, '스컴 보정')) + '</td>'
+      + '<td class="act">' + (next || '<span class="dim">' + esc(why) + '</span>') + '</td></tr>';
+  });
+  html += '</tbody></table>'
+    + '<p class="tbl-note">· 순서: 원본 → 자세(SfM) → 산출(정사영상·지수) → AI 판정 → 색인·경보<br>'
+    + '· 자세 산출은 명령 전용 (시간이 김 · GPU 필요) · 나머지는 이 표에서 실행 · 한 번에 하나<br>'
+    + '· 스컴 보정: 현장 › 대응 › 스컴 후처리</p>';
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-run]'), function (b) {
+    on(b, 'click', function () {
+      var kind = b.dataset.run, date = b.dataset.date;
+      var name = { build: '산출', infer: 'AI 판정', index: '색인' }[kind];
+      if (!confirm(ymd(date) + ' ' + name + '을(를) 시작합니다. 계속하시겠습니까?')) return;
+      post('api/run', { kind: kind, date: date }).then(function (r) {
+        if (r.error) showToast(r.error, null, true);
+        loadPipeline().then(renderPipelinePage);
+        pollJobs();
+      });
+    });
+  });
+}
+function btnRun(kind, date, label, busy, quiet) {
+  return '<button class="btn btn-sm' + (quiet ? '' : ' btn-go') + '" data-run="' + kind + '" data-date="' + date + '"'
+    + (busy ? ' disabled title="다른 작업 진행 중"' : '') + '>' + esc(label) + '</button>';
+}
+
+/* ── 산출 › 실행 로그 ─────────────────────────────────────────────── */
+function renderJoblog() {
+  var p = S.pipe, job = (p && p.job) || {};
+  var st = $('joblog-state'), log = $('joblog-log');
+  if (!job.state || job.state === 'idle') {
+    st.innerHTML = '실행한 작업 없음 · 산출 › 촬영일 에서 시작';
+    log.hidden = true;
+    return;
+  }
+  var cls = job.state === 'running' ? 'run' : job.state === 'done' ? 'ok' : 'err';
+  st.innerHTML = '<b class="' + cls + '">' + esc(JOB_STATE[job.state] || job.state) + '</b> · '
+    + esc(job.label + ' ' + job.date) + (job.rc != null && job.rc !== 0 ? ' · 종료 코드 ' + job.rc : '');
+  log.hidden = false;
+  var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+  log.textContent = (job.log || []).join('\n') || '(출력 없음)';
+  if (atEnd || job.state === 'running') log.scrollTop = log.scrollHeight;
+}
+
+/* ── 산출 › 판정 방법 ────────────────────────────────────────────── */
+function renderMethods() {
+  var box = $('methods-body');
+  if (!S.cfg) return;
+  var rows = S.cfg.methods.map(function (m) {
+    var sc = m.scale;
+    return '<tr><th scope="row" class="lbl" style="text-align:left">' + esc(m.label)
+      + (m.id === S.cfg.primary ? ' <span class="lv" style="background:var(--sky)">주 판정</span>' : '') + '</th>'
+      + '<td class="path">' + esc(m.file || '') + '</td>'
+      + '<td>' + esc(m.unit || '—') + '</td>'
+      + '<td style="text-align:left;font-family:var(--font);font-size:13.5px;line-height:1.6">' + esc(m.note || '')
+      + (sc ? '<br><span class="dim">눈금 ' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + ' · 기준선 '
+          + sc.ticks.map(function (t) { return t.v; }).join(' / ') + '</span>' : '') + '</td></tr>';
+  }).join('');
+  box.innerHTML = '<table class="tbl left"><thead><tr><th>판정</th><th>산출 파일</th><th>단위</th><th>설명</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody></table>'
+    + '<h3 style="margin:26px 0 8px;font-size:17px;font-weight:800">산출 순서</h3>'
+    + '<div class="callout">'
+    + '① 자세 · <span class="cmd">python v8/pose/sfm.py &lt;날짜&gt;</span> · 6자유도 SfM · 프레임 위치·자세<br>'
+    + '② 산출 · <span class="cmd">python v8/build.py &lt;날짜&gt;</span> · 반사율 → 정사영상 · 물 마스크(NDWI) · 지수(NDCI)<br>'
+    + '③ AI 판정 · <span class="cmd">python v8/detect/infer.py &lt;날짜&gt;</span> · 판정 모델(설정 › 폴더 「판정 모델」)<br>'
+    + '④ 색인·경보 · <span class="cmd">python v8/index.py</span> · 등급 면적 · 핫스팟 · 감시지점 · 경보 규칙<br>'
+    + '· ②③④ 는 산출 › 촬영일 표에서 실행 가능 · 명령과 같은 스크립트를 하위 프로세스로 호출</div>';
+}
+
+/* ── 모델 › 모델 목록 ────────────────────────────────────────────── */
+function renderModels() {
+  var box = $('models-body'), m = S.models;
+  if (!m) return;
+  $('models-sub').textContent = 'runs/<이름>/best.json · 판정 적용은 모델 › 학습 ③';
+  if (!m.models.length) {
+    box.innerHTML = '<div class="empty"><b>학습된 모델 없음</b>' + esc(m.dir) + ' 아래 &lt;이름&gt;/best.pt · 모델 › 학습 에서 생성</div>';
+    return;
+  }
+  var f3 = function (v) { return v == null ? '—' : (+v).toFixed(3); };
+  box.innerHTML = '<table class="tbl"><thead><tr><th>모델</th><th>구조</th><th>epoch</th><th>τ</th><th>IoU</th><th>Dice</th>'
+    + '<th>정밀도</th><th>재현율</th><th>판정 적용</th></tr></thead><tbody>'
+    + m.models.map(function (r) {
+      return '<tr' + (r.active ? ' style="background:var(--sky-dim)"' : '') + '>'
+        + '<th scope="row" class="lbl" style="text-align:left">' + esc(r.name)
+        + (r.exists ? '' : ' <span class="sample">best.pt 없음</span>') + '</th>'
+        + '<td>' + esc(r.arch || '—') + '</td><td>' + (r.epoch == null ? '—' : r.epoch) + '</td>'
+        + '<td>' + (r.tau == null ? '—' : r.tau) + '</td>'
+        + '<td><b>' + f3(r.iou) + '</b></td><td>' + f3(r.dice) + '</td><td>' + f3(r.precision) + '</td><td>' + f3(r.recall) + '</td>'
+        + '<td>' + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>' : '<span class="dim">—</span>') + '</td></tr>';
+    }).join('')
+    + '</tbody></table>'
+    + '<p class="tbl-note">· 적용 중 모델: <span class="cmd">' + esc(m.active) + '</span> (runs/active.txt)<br>'
+    + '· IoU·Dice: 검증 촬영일 기준 · 시험일 성적은 학습 ③ 화면<br>'
+    + '· 적용 변경 후 AI 판정을 다시 산출해야 화면에 반영 (산출 › 촬영일 「AI 판정」)</p>';
+}
+
+/* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */
+function renderRules() {
+  var box = $('rules-body'), s = S.settings;
+  if (!s || !S.cfg) return;
+  var g = s.grade, html = '';
+  html += '<h3>등급 눈금</h3>';
+  S.cfg.methods.forEach(function (m) {
+    var sc = m.scale;
+    if (!sc) return;
+    html += '<p class="tbl-note" style="margin:6px 0 4px"><b>' + esc(m.label) + '</b> · 범위 ' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + '</p>'
+      + '<table class="tbl"><thead><tr><th>등급</th><th>기준선</th><th>대응</th></tr></thead><tbody>'
+      + sc.ticks.map(function (t, i) {
+        var gi = i + 1;
+        return '<tr><th scope="row" class="lbl"><span class="lv" style="background:' + gradeHex(gi, sc, S.cfg.ramp) + '">'
+          + esc(S.cfg.grade_names[gi]) + '</span></th><td>' + esc(t.v) + ' 이상</td>'
+          + '<td>' + (gi >= g.severe ? '심각' : gi >= g.act ? '대응 대상' : '—') + '</td></tr>';
+      }).join('') + '</tbody></table>'
+      + (sc.basis ? '<p class="tbl-note">근거: ' + esc(sc.basis) + '</p>' : '');
+  });
+  html += '<div class="callout">· 대응 대상 등급 ' + g.act + ' (' + esc(g.names[g.act]) + ') 이상 · 심각 등급 ' + g.severe
+    + ' (' + esc(g.names[g.severe]) + ')<br>· 물가 제외 폭 ' + g.shore_m + ' m · 지시 좌표는 물가 제외 판정에서 산출<br>'
+    + '· 수정 위치 <span class="cmd">' + esc(g.where) + '</span> · 수정 후 <span class="cmd">python v8/index.py --all</span></div>';
+
+  html += '<h3>경보 규칙</h3>'
+    + '<p class="tbl-note" style="margin:6px 0 4px">레벨 ' + s.alert.levels.map(function (l) {
+        return '<span class="lv" style="background:var(--lv-' + esc(l) + ')">' + esc(l) + '</span>';
+      }).join(' ') + ' · 주 판정 하나만 판단</p>'
+    + '<table class="tbl left"><thead><tr><th>임계값</th><th>값</th><th>뜻</th></tr></thead><tbody>'
+    + s.alert.thresholds.map(function (t) {
+      return '<tr><td class="path">' + esc(t[0]) + '</td><td class="num"><b>' + esc(t[1]) + '</b> ' + esc(t[2]) + '</td>'
+        + '<td style="font-family:var(--font)">' + esc(t[3]) + '</td></tr>';
+    }).join('') + '</tbody></table>'
+    + '<div class="callout">· 수정 위치 <span class="cmd">' + esc(s.alert.where) + '</span> · 수정 후 <span class="cmd">' + esc(s.alert.rebuild) + '</span> (저장된 사건 재판정)<br>'
+    + '· 법정 조류경보와 무관 · 본 시스템 내부 경보</div>';
+
+  html += '<h3>스컴 후처리</h3>'
+    + '<dl class="kv"><dt>가시광 흰색 임계</dt><dd>' + s.scum.white + ' · 낮출수록 넓게 탐지</dd>'
+    + '<dt>보정 판정값</dt><dd>' + s.scum.value + ' · 심각 등급 이상</dd>'
+    + '<dt>고정마스크 지역</dt><dd>' + esc(s.scum.region) + ' · 도로·호수 마스크 (사람이 그림)</dd>'
+    + '<dt>수정 위치</dt><dd>' + esc(s.scum.where) + '</dd></dl>';
+  box.innerHTML = html;
+}
+
+/* ── 설정 › 폴더·포트 ────────────────────────────────────────────── */
+function renderPaths() {
+  var box = $('paths-body'), s = S.settings;
+  if (!s) return;
+  box.innerHTML = '<dl class="kv"><dt>주 판정</dt><dd>' + esc(s.primary) + ' · 포트 ' + location.port
+    + ' · 바꾸려면 <span class="cmd">녹조누리.bat ai</span> (AI · :8015)</dd>'
+    + '<dt>파이썬</dt><dd>' + esc(s.python) + '</dd>'
+    + '<dt>서버</dt><dd>하나 · 현장·산출·모델·설정 전부 이 주소 · 학습·전처리는 서버 안에서 진행</dd></dl>'
+    + '<table class="tbl left" style="margin-top:18px"><thead><tr><th>용도</th><th>경로</th><th>있음</th><th>바꾸는 법</th></tr></thead><tbody>'
+    + s.paths.map(function (p) {
+      return '<tr><th scope="row" class="lbl">' + esc(p[0]) + '</th><td class="path">' + esc(p[1]) + '</td>'
+        + '<td style="text-align:center">' + mark(p[2], p[0]) + '</td>'
+        + '<td class="dim">' + (p[3] ? (p[3].indexOf('/') >= 0 ? esc(p[3]) : '환경변수 ' + esc(p[3])) : '고정 (v8/paths.py)') + '</td></tr>';
+    }).join('') + '</tbody></table>'
+    + '<p class="tbl-note">· 경로는 저장소 기준 상대경로 · 원본 폴더는 <span class="cmd">python v9/serve.py --raw &lt;경로&gt;</span> 또는 라벨링 화면 「원본 폴더 변경」<br>'
+    + '· 학습셋 폴더 <span class="cmd">--label-root</span> · 판정 모델은 모델 › 학습 ③ 「판정에 적용」</p>';
+}
+
+/* ── 설정 › 감시지점 ─────────────────────────────────────────────── */
+function renderSitesCfg() {
+  var box = $('sites-body'), s = S.settings;
+  if (!s) return;
+  if (!s.sites.length) {
+    box.innerHTML = '<div class="empty"><b>등록된 감시지점 없음</b>v8/data/&lt;판정&gt;/config/sites.json 에 좌표 등록 시 표시</div>';
+    return;
+  }
+  box.innerHTML = '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>종류</th><th>위도</th><th>경도</th><th>반경</th><th>비고</th></tr></thead><tbody>'
+    + s.sites.map(function (x) {
+      return '<tr><td>' + esc(x.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(x.name)
+        + (x.sample ? ' <span class="sample">표본</span>' : '') + '</th><td>' + esc(x.kind || '—') + '</td>'
+        + '<td>' + (x.lat != null ? x.lat.toFixed(6) : '—') + '</td><td>' + (x.lon != null ? x.lon.toFixed(6) : '—') + '</td>'
+        + '<td>' + (x.radius_m ? x.radius_m + ' m' : '—') + '</td>'
+        + '<td class="dim" style="font-family:var(--font)">' + esc(x.note || '') + '</td></tr>';
+    }).join('') + '</tbody></table>'
+    + '<p class="tbl-note">· 파일 <span class="cmd">v8/data/' + esc(s.primary) + '/config/sites.json</span> · 좌표 WGS84<br>'
+    + '· 수정 후 <span class="cmd">python v8/index.py --all</span> → 감시지점 표·경보(위험 규칙) 재계산<br>'
+    + '· 표본 = 지어낸 좌표 · 실제 취수탑·감시점으로 교체 필요</p>';
+}
+
+/* ── 설정 › 담당자·장비 ──────────────────────────────────────────── */
+function renderCrewCfg() {
+  var box = $('crew-body'), o = S.ops || { crew: [], assets: [] };
+  var stc = { 대기: 'var(--lv-주의)', 이동: 'var(--sky)', 작업: 'var(--ok)', 복귀: 'var(--ink-3)' };
+  var crew = (o.crew || []).map(function (c) {
+    return '<tr><td>' + esc(c.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(c.name || '—')
+      + (c.sample ? ' <span class="sample">표본</span>' : '') + '</th>'
+      + '<td>' + esc(c.role || '—') + '</td><td>' + (c.people != null ? c.people + '명' : '—') + '</td>'
+      + '<td>' + esc(c.boat || '—') + '</td><td>' + esc(c.tel || '—') + '</td>'
+      + '<td><span class="lv" style="background:' + (stc[c.status] || 'var(--ink-3)') + '">' + esc(c.status || '—') + '</span>'
+      + (c.reported_at ? '<br><span class="dim">' + esc(String(c.reported_at).slice(5, 16).replace('T', ' ')) + '</span>' : '') + '</td></tr>';
+  }).join('');
+  var assets = (o.assets || []).map(function (a) {
+    return '<tr><td>' + esc(a.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(a.name || '—')
+      + (a.sample ? ' <span class="sample">표본</span>' : '') + '</th>'
+      + '<td>' + esc(a.kind || '—') + '</td><td>' + esc(a.state || a.status || '—') + '</td>'
+      + '<td>' + (a.lat != null ? a.lat.toFixed(4) + ', ' + a.lon.toFixed(4) : '—') + '</td></tr>';
+  }).join('');
+  box.innerHTML = '<h3>인력</h3>'
+    + (crew ? '<table class="tbl"><thead><tr><th>ID</th><th>반</th><th>역할</th><th>인원</th><th>선박</th><th>연락</th><th>상태</th></tr></thead><tbody>' + crew + '</tbody></table>'
+            : '<div class="empty">등록된 인력 없음</div>')
+    + '<h3 style="margin-top:26px">장비</h3>'
+    + (assets ? '<table class="tbl"><thead><tr><th>ID</th><th>장비</th><th>종류</th><th>상태</th><th>위치</th></tr></thead><tbody>' + assets + '</tbody></table>'
+              : '<div class="empty">등록된 장비 없음</div>')
+    + '<p class="tbl-note">· 파일 <span class="cmd">v8/data/&lt;판정&gt;/ops/crew.json · assets.json</span> · 상황실이 직접 편집<br>'
+    + '· 상태 보고(대기·이동·작업·복귀)는 현장 › 대응 › 인력 · 표본은 실자료 등록 시 대체</p>';
+}
+
+/* ── 정보 › 설치·실행 ────────────────────────────────────────────── */
+function renderInstall() {
+  $('install-body').innerHTML =
+    '<h3>설치 (PC 당 한 번)</h3>'
+    + '<ul><li><span class="cmd">설치.bat</span> · 가상환경(.venv) 생성 + 의존성 (torch · rasterio · opencv 등) · 인터넷 필요 · 수 분</li>'
+    + '<li>파이썬 3.10 이상 · "Add python to PATH" 체크</li></ul>'
+    + '<h3>실행</h3>'
+    + '<table class="tbl left"><thead><tr><th>실행기</th><th>화면</th><th>주소</th></tr></thead><tbody>'
+    + '<tr><td class="path">녹조누리.bat</td><td>규칙식 판정 · 현장·산출·모델·설정 전부</td><td class="path">http://127.0.0.1:8014/</td></tr>'
+    + '<tr><td class="path">녹조누리.bat ai</td><td>AI 판정 (경보·지시가 AI 를 따름)</td><td class="path">http://127.0.0.1:8015/</td></tr>'
+    + '<tr><td class="path">녹조누리.bat demo</td><td>표본 재생성 후 실행</td><td class="path">http://127.0.0.1:8014/</td></tr>'
+    + '<tr><td class="path">밴드비교.bat</td><td>두 지점 raw 5밴드 스펙트럼 (별도 도구)</td><td class="path">http://127.0.0.1:8830/</td></tr>'
+    + '</tbody></table>'
+    + '<div class="callout">· 서버 하나 · 라벨링·학습·진단 뷰어 포함 · 검은 창을 닫으면 돌던 학습·산출도 멈춤<br>'
+    + '· 2026-08-26 이전의 라벨링.bat · 학습.bat · 진단뷰어.bat 은 없어짐 (모델 메뉴로 이동)</div>'
+    + '<h3>자료 폴더</h3>'
+    + '<ul><li>원본 <span class="cmd">data/raw_kwater/&lt;지역&gt;/&lt;YYYYMMDD&gt;/{Blue,Green,Red,Rededge,Nir}/*.tif</span></li>'
+    + '<li>학습셋 <span class="cmd">dataset/&lt;YYYYMMDD&gt;/</span> · 라벨링 화면 「전처리」가 생성</li>'
+    + '<li>산출 <span class="cmd">v8/out/&lt;YYYYMMDD&gt;/</span> · 색인 <span class="cmd">v8/data/&lt;판정&gt;/index/</span></li>'
+    + '<li>모델 <span class="cmd">runs/&lt;이름&gt;/best.pt</span> · 적용 중 모델 <span class="cmd">runs/active.txt</span></li></ul>'
+    + '<h3>명령 (화면 없이)</h3>'
+    + '<ul><li><span class="cmd">python v9/serve.py --raw D:/원본 --label-root ./dataset</span> · 폴더 지정 실행</li>'
+    + '<li><span class="cmd">python v8/build.py &lt;날짜&gt;</span> → <span class="cmd">python v8/detect/infer.py &lt;날짜&gt;</span> → <span class="cmd">python v8/index.py</span></li>'
+    + '<li>규칙 수정 후 <span class="cmd">python v8/index.py --all</span> (저장된 경보 재작성)</li></ul>';
+}
+
+/* ── 화면 훅 — 들어올 때 · 나갈 때 ──────────────────────────────── */
+PAGES.now.enter = function () { if (window.map) setTimeout(function () { map.invalidateSize(); }, 30); };
+PAGES.hist.enter = function () { setTimeout(renderTrend, 30); };   /* 숨겨진 채로 잰 폭은 0 이다 */
+PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); };
+PAGES.dates.leave = function () { clearTimeout(_pipeTimer); };
+PAGES.joblog.enter = PAGES.dates.enter;
+PAGES.joblog.leave = PAGES.dates.leave;
+PAGES.methods.enter = renderMethods;
+PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadModels()).then(renderModels); };
+PAGES.rules.enter = function () { loadSettings().then(renderRules); };
+PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
+PAGES.sites.enter = function () { loadSettings().then(renderSitesCfg); };
+PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
+PAGES.install.enter = renderInstall;
+PAGES.label.enter = appEnter('LABEL', 'label');   PAGES.label.leave = appLeave('LABEL');
+PAGES.train.enter = appEnter('TRAIN', 'train');   PAGES.train.leave = appLeave('TRAIN');
+PAGES.viewer.enter = appEnter('VIEWER', 'viewer'); PAGES.viewer.leave = appLeave('VIEWER');

@@ -91,6 +91,14 @@ warn 5 · up 3 · down 2 · brand 3                   ← 의미    13
 `v8/service/alert/rules.py` `grade.py` `methods.py` `v9/api/payload.py`.
 규칙을 고치면 저장된 사건도 다시 써야 한다: `python v8/index.py --all`.
 
+### ①-5 한 페이지에 앱 넷 — 이름을 가둔다 (2026-08-26 추가)
+
+앱 넷이 한 서버·한 DOM 이 됐다. 셸(레일·사이드바·상단 줄)은 `sh-*`, 녹조누리 컴포넌트는
+`.nr` 아래, 도구 판 셋은 `.pg-label` `.pg-train` `.pg-viewer` 아래 (`v9/tools/cssscope.py`).
+가두지 않으면 `.chips` `.topbar` `.rail` 같은 흔한 이름이 서로를 덮는다 — 지도 칩의
+`position:absolute` 가 라벨링 도구막대 위에 얹힌 것을 실측했다. 무드는 그대로다: 셸도
+무채색 지면·선·3px 띠고, 남색 칠은 레일(정체성 자리) 하나뿐이다.
+
 ### ② 선의 굵기가 위계다
 
 ```

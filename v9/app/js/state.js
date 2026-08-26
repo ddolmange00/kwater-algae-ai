@@ -12,7 +12,11 @@ var S = {
   ops: null,          /* /api/ops    — 인력·장비·지시 */
 
   date: null,         /* 지금 보는 촬영일 */
-  tab: 'now',         /* now · alert · ops · info */
+  tab: 'now',         /* 화면 id — nav.js:PAGES */
+  cat: 'field',       /* 갈래 — field · make · model · setup · about */
+  pipe: null,         /* /api/pipeline — 촬영일별 산출 단계 */
+  settings: null,     /* /api/settings — 경로·임계값·감시지점 (읽기) */
+  models: null,       /* /api/models */
   method: null,       /* 지금 보는 판정 (ndci · ai · chla) */
   shore: '0',         /* '0' 그대로 · '10' 물가 10 m 제외 */
   base: 'sat',        /* 배경 — 목록은 mapview.js:BASES (sat·sathy·base·night·esri·none) */

@@ -1,4 +1,4 @@
-/* 부트 · 탭 · 배선.
+/* 부트 · 배선. (길찾기는 nav.js, 새 화면은 pages.js, 작업 표시는 jobsui.js)
  *
  * 그리기 순서는 하나다: 상태를 바꾸고 `render()` 를 부른다. 조각들은 자기가 무엇을
  * 다시 그릴지만 알고 서로를 안 부른다 — 조각끼리 부르기 시작하면 어느 것이 먼저
@@ -19,13 +19,6 @@ var SCOPES = [
     why: '이 촬영일에는 견줄 판정이 하나뿐입니다 (AI 판정은 v8/detect/infer.py 로 굽습니다)' },
 ];
 
-var TABS = [
-  { id: 'now', label: '현황' },
-  { id: 'alert', label: '경보' },
-  { id: 'ops', label: '대응' },
-  { id: 'info', label: '정보' },
-];
-
 function renderScopes() {
   var box = $('scope-tabs');
   if (box.dataset.done) return;
@@ -42,28 +35,6 @@ function renderScopes() {
   });
 }
 
-function renderGnb() {
-  var box = $('gnb');
-  if (!box.dataset.done) {
-    box.dataset.done = '1';
-    TABS.forEach(function (t) {
-      var b = el('button');
-      b.dataset.t = t.id;
-      b.setAttribute('role', 'tab');
-      b.innerHTML = esc(t.label) + '<i class="dot" hidden></i>';
-      on(b, 'click', function () { setTab(t.id); });
-      box.appendChild(b);
-    });
-  }
-  Array.prototype.forEach.call(box.children, function (b) {
-    b.classList.toggle('on', b.dataset.t === S.tab);
-    var dot = b.querySelector('.dot');
-    var n = (S.st && S.st.alerts) ? S.st.alerts.length : 0;
-    if (b.dataset.t === 'alert') { dot.hidden = !n; dot.textContent = n; }
-  });
-  TABS.forEach(function (t) { $('pane-' + t.id).hidden = t.id !== S.tab; });
-}
-
 function renderBadge() {
   var evs = (S.st && S.st.alerts) || [];
   var top = S.st && S.st.alert_top;
@@ -78,7 +49,7 @@ function renderBadge() {
     b.innerHTML = '<i style="background:var(--lv-' + top.level + ')"></i><span>'
       + esc(top.level) + ' ' + evs.length + '건 발효중</span>';
   }
-  b.onclick = function () { setTab('alert'); };
+  b.onclick = function () { setPage('alert'); };
 }
 
 function renderFootSrc() {
@@ -88,22 +59,6 @@ function renderFootSrc() {
       + '(v9/demo/make.py).'
     : '자료: v8/data/' + esc(S.cfg.primary) + '/index · 산출 '
       + esc((S.st && S.st.source) || 'v1') + ' 반사율';
-}
-
-function setTab(t, silent) {
-  S.tab = t;
-  renderGnb();
-  if (t === 'now' && map) setTimeout(function () { map.invalidateSize(); }, 30);
-  /* 주소에 남긴다 — 상황실이 「경보 화면」 링크를 그대로 붙여 보낼 수 있어야 한다 */
-  if (!silent && location.hash.slice(1) !== t) {
-    history.replaceState(null, '', '#' + t);
-  }
-  if (!silent) window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function tabFromHash() {
-  var h = location.hash.slice(1);
-  return TABS.some(function (t) { return t.id === h; }) ? h : null;
 }
 
 function goDate(d) {
@@ -128,7 +83,7 @@ function seg(id, key, after) {
 
 function initUI() {
   renderScopes();
-  renderGnb();
+  renderRail();
 
   on($('d-prev'), 'click', function () {
     var i = S.cfg.dates.indexOf(S.date);
@@ -175,7 +130,8 @@ function initUI() {
   hook(renderOps);
   hook(renderScum);
   hook(renderInfo);
-  hook(renderGnb);
+  hook(renderRail);
+  hook(renderSide);
   hook(renderBadge);
   hook(renderFootSrc);
 }
@@ -204,20 +160,21 @@ function boot() {
       if (!c.dates || !c.dates.length) {
         fail('색인된 촬영일이 없습니다',
           '표본조차 없습니다. python v9/demo/make.py 로 표본을 만들거나, '
-          + 'python v8/build.py <날짜> → python v8/index.py 로 진짜 자료를 구우십시오.');
+          + '산출 › 촬영일 화면(#dates)에서 산출 → 색인 실행');
         throw new Error('no dates');
       }
       return Promise.all([loadSeries(), loadOps(), loadDate(c.dates[0])]);
     })
     .then(function () {
       $('boot').hidden = true;
-      S.tab = tabFromHash() || 'now';
-      TABS.forEach(function (t) { $('pane-' + t.id).hidden = t.id !== S.tab; });
       initUI();
       render();
+      initJobsUI();
+      var r = routeFromHash() || { id: 'now', arg: null };
+      setPage(r.id, r.arg, true);
       window.addEventListener('hashchange', function () {
-        var t = tabFromHash();
-        if (t && t !== S.tab) setTab(t, true);
+        var t = routeFromHash();
+        if (t && (t.id !== S.tab || t.arg)) setPage(t.id, t.arg, true);
       });
     })
     .catch(function (e) {

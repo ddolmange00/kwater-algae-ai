@@ -1,3 +1,6 @@
+/* 녹조누리 한 판 안의 라벨링 — app.js (v8/learn/web/app.js 를 옮긴 것)
+   전역에 남는 것은 window.LABEL { mount, show, hide, open } 뿐이다. */
+(function () {
 /* ══════════════════════════════════════════════════════════════
    녹조 라벨링 — 프론트엔드 (두 화면 · 이진 3-상태)   docs/DESIGN.md §2
 
@@ -13,7 +16,15 @@
    NDCI = (RedEdge−Red)/(RedEdge+Red). 셰이더가 밴드에서 직접 계산한다 (NDWI 안 씀).
    ══════════════════════════════════════════════════════════════ */
 
-const $ = s => document.querySelector(s);
+const L = window.LABEL._;                   /* gl.js · days.js 와 나누는 것 */
+let root = null;                             /* 판 뿌리 (#pane-label) — mount 가 준다 */
+const $ = s => root.querySelector(s);        /* 판 안에서만 찾는다 — 셸의 #map 같은 것을 못 건드린다 */
+const $$ = s => root.querySelectorAll(s);
+/* days.js 가 주는 것 (호출 시점에 찾는다 — 파일 순서가 gl → days → app 이라 이미 있다) */
+const DAYS = L.DAYS;
+const mergeDays = (a, b) => L.mergeDays(a, b), wireDays = () => L.wireDays(),
+      renderDays = () => L.renderDays(), pollDays = () => L.pollDays(),
+      loadAIModels = () => L.loadAIModels(), loadFolders = () => L.loadFolders();
 const ST = { AUTO: 0, NO: 1, YES: 2, IGNORE: 3 };
 
 const BRUSH = {
@@ -54,9 +65,9 @@ const algaeCls = a => a >= 25 ? 'hi' : a >= 8 ? 'mid' : a >= 1 ? 'lo' : 'no';
 
 async function boot() {
   const [dates, raws, sus] = await Promise.all([
-    fetch('/api/dates').then(r => r.json()).catch(() => []),
-    fetch('/api/raw').then(r => r.json()).catch(() => []),
-    fetch('/api/suspects').then(r => r.json()).catch(() => ({ items: [] })),
+    fetch('api/label/dates').then(r => r.json()).catch(() => []),
+    fetch('api/label/raw').then(r => r.json()).catch(() => []),
+    fetch('api/label/suspects').then(r => r.json()).catch(() => ({ items: [] })),
   ]);
   S.susp = sus.items || [];
 
@@ -116,7 +127,7 @@ function fillHero(dates, raws) {
 
   /* ③ 원본 폴더 — 현재 경로 표시 + 상태 안내 */
   let cfg = {};
-  try { cfg = await fetch('/api/config').then(r => r.json()); } catch {}
+  try { cfg = await fetch('api/label/config').then(r => r.json()); } catch {}
   const inp = $('#rawPath'), note = $('#rawPathNote');
   if (cfg.raw && document.activeElement !== inp) inp.value = cfg.raw;
   if (S.stride == null) setStride(cfg.stride || 4);
@@ -154,7 +165,7 @@ async function applyRaw(path) {
   const btn = $('#btnApplyRaw'); btn.disabled = true;
   let j;
   try {
-    j = await fetch('/api/raw', {
+    j = await fetch('api/label/raw', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path }),
     }).then(r => r.json());
@@ -169,7 +180,7 @@ async function browseRaw() {
   const btn = $('#btnBrowse'), old = btn.textContent;
   btn.disabled = true; btn.textContent = '창 여는 중…';
   try {
-    const j = await fetch('/api/browse', { method: 'POST' }).then(r => r.json());
+    const j = await fetch('api/label/browse', { method: 'POST' }).then(r => r.json());
     if (j.error) toast(j.error);
     else if (j.path) { $('#rawPath').value = j.path; await applyRaw(j.path); }
   } catch { toast('폴더 창 열기 실패 · 경로 직접 입력'); }
@@ -184,7 +195,8 @@ const STAGE = { start: '준비 중', index: '캡처 묶는 중', align: '밴드 
 
 async function openDate(date, cid) {
   S.date = date;
-  S.caps = await (await fetch(`/api/captures/${date}`)).json();
+  S.caps = await (await fetch(`api/label/captures/${date}`)).json();
+  if (!S.caps.length) return toast('캡처 없음 · 전처리 후 라벨링');
   $('#picker').classList.add('hidden');
   $('#work').classList.remove('hidden');
   $('#dateName').textContent = date;
@@ -192,7 +204,7 @@ async function openDate(date, cid) {
   $('#segCap').classList.toggle('hidden', !n);
   $('#nSusDate').textContent = n;
   if (!n) setCapFilter('all');
-  fetch(`/api/aijob/${date}`).then(r => r.json())
+  fetch(`api/label/aijob/${date}`).then(r => r.json())
     .then(j => { if (j.state === 'running' && S.date === date) aiPoll(); })
     .catch(() => {});                   // 새로고침해도 돌던 추론을 이어서 보여준다
   if (!RR) initGL();
@@ -214,7 +226,7 @@ function stepCap(dir) {
 
 function setCapFilter(v) {
   S.capFilter = v;
-  document.querySelectorAll('#segCap button')
+  $$('#segCap button')
     .forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('#susNote').classList.toggle('hidden', v !== 'sus');
   if (S.caps.length) buildCapList();
@@ -224,7 +236,7 @@ function setCapFilter(v) {
 async function loadCap(i) {
   if (S.dirty) await save(true);
   S.idx = (i + S.caps.length) % S.caps.length;
-  const cid = S.caps[S.idx].cid, base = `/api/cap/${S.date}/${cid}`;
+  const cid = S.caps[S.idx].cid, base = `api/label/cap/${S.date}/${cid}`;
   const bin = async (u, T) => new T(await (await fetch(u)).arrayBuffer());
   const [info, bands, valid, edit] = await Promise.all([
     (await fetch(base + '/info')).json(),
@@ -260,7 +272,7 @@ async function loadCap(i) {
 function aiShow() {
   if (!S.cap || !S.cap.ai) return;
   $('#aiTitle').textContent = `AI 결과 — ${S.date} · IMG_${S.cap.cid}`;
-  $('#aiImg').src = `/api/aiimg/${S.date}/${S.cap.cid}`;
+  $('#aiImg').src = `api/label/aiimg/${S.date}/${S.cap.cid}`;
   $('#aiImg').classList.remove('zoom');
   $('#aiview').classList.remove('hidden');
 }
@@ -285,7 +297,7 @@ async function aiLoadModels() {
 
   let j = null, err = '';
   try {
-    const r = await fetch('/api/models');
+    const r = await fetch('api/label/models');
     if (r.status === 404)
       err = 'AI 기능 없는 서버 · 서버 재시작 필요';
     else if (!r.ok) err = `모델 목록 수신 실패 (HTTP ${r.status})`;
@@ -391,7 +403,7 @@ async function aiRun(scope) {
   if (scope === 'cap') body.cid = S.cap.cid;
   let j;
   try {
-    j = await fetch(`/api/ai/${S.date}`, {
+    j = await fetch(`api/label/ai/${S.date}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).then(r => r.json());
@@ -414,7 +426,7 @@ async function aiPoll(scope) {
   let ok = true;
   for (;;) {
     let j;
-    try { j = await fetch(`/api/aijob/${date}`).then(r => r.json()); }
+    try { j = await fetch(`api/label/aijob/${date}`).then(r => r.json()); }
     catch { await sleep(900); continue; }
 
     if (j.state === 'error') {
@@ -432,14 +444,14 @@ async function aiPoll(scope) {
     msg$.textContent = p === null ? `${j.msg || '준비 중'}…`
       : `${j.done} / ${j.total}장   ${j.msg || ''}`;
     if (j.state !== 'running') break;
-    await sleep(cap ? 350 : 700);
+    await sleep(!L.active ? 2000 : cap ? 350 : 700);
   }
 
   // 스캔이 깜빡이고 마는 걸 막는다 — 최소 0.8초는 보여 준다
   if (cap) { await sleep(Math.max(0, 800 - (Date.now() - t0))); aiScan(false); }
   aiBusy(false);
   if (!ok || S.date !== date) return;      // 오류이거나 그 사이 날짜를 옮겼으면 그대로
-  S.caps = await (await fetch(`/api/captures/${date}`)).json();
+  S.caps = await (await fetch(`api/label/captures/${date}`)).json();
   await loadCap(S.idx);                    // 서버가 쓴 edit.npy 를 다시 읽어 화면에 반영
   aiFlash();
   toast(cap ? 'AI 사전 라벨 완료 · 육지·테두리 확인'
@@ -448,7 +460,7 @@ async function aiPoll(scope) {
 
 async function aiStop() {
   if (!S.date) return;
-  try { await fetch(`/api/aijob/${S.date}/cancel`, { method: 'POST' }); } catch {}
+  try { await fetch(`api/label/aijob/${S.date}/cancel`, { method: 'POST' }); } catch {}
   $('#aiRunMsg').textContent = '현재 캡처까지 처리 후 중지…';
 }
 
@@ -478,8 +490,8 @@ function buildCapList() {
 
 /* ══════════ 렌더 ══════════ */
 function initGL() {
-  RL = new Renderer($('#cvL'), 0);
-  RR = new Renderer($('#cvR'), 1);
+  RL = new L.Renderer($('#cvL'), 0);
+  RR = new L.Renderer($('#cvR'), 1);
   const sel = $('#bgSel');
   BG.forEach(([n, v]) => sel.add(new Option(n, v)));
   sel.value = 0;                     // 자연색 RGB (왼쪽=RGB, 오른쪽=RGB+라벨). 필요하면 RedEdge/위색으로 바꿔 대비를 본다
@@ -760,6 +772,7 @@ function bindCanvas(wrap, editable) {
 }
 
 window.addEventListener('mouseup', () => {
+  if (!L.active) return;
   if (S.pan) { S.pan = null; return; }
   if (!S.drag) return;
   S.drag = false; S.lastBrush = null;
@@ -841,7 +854,7 @@ function fillPanelHero(y, n, g) {
 async function save(silent) {
   if (!S.cap) return;
   const c = S.cap;
-  const r = await fetch(`/api/cap/${S.date}/${c.cid}/save?thresh=${S.thresh}`,
+  const r = await fetch(`api/label/cap/${S.date}/${c.cid}/save?thresh=${S.thresh}`,
     { method: 'POST', body: new Uint8Array(c.edit) });
   if (!r.ok) return toast('저장 실패');
   const j = await r.json();
@@ -862,7 +875,7 @@ function toast(m) {
 /* ══════════ UI ══════════ */
 function setBrush(k) {
   S.brush = k;
-  document.querySelectorAll('.brush').forEach(b => {
+  $$('.brush').forEach(b => {
     const on = b.dataset.k === k;
     b.classList.toggle('on', on);
     b.style.background = on ? BRUSH[k].col : '';
@@ -872,7 +885,7 @@ function setBrush(k) {
 }
 function setTool(t) {
   S.tool = t; S.poly = null; S.path = null; S.rect0 = null;
-  document.querySelectorAll('.rtool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $$('.rtool[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('#rowShape').style.opacity = (t === 'brush' || t === 'rect') ? 1 : .35;
   $('#wrapR').style.cursor = t === 'hand' ? 'grab' : t === 'fill' ? 'cell' : 'crosshair';
   $('#hint').textContent = HINT[t] || '';
@@ -897,7 +910,7 @@ function buildUI() {
     el.onclick = () => setBrush(k);
     list.appendChild(el);
   }
-  document.querySelectorAll('.rtool[data-t]').forEach(b => b.onclick = () => setTool(b.dataset.t));
+  $$('.rtool[data-t]').forEach(b => b.onclick = () => setTool(b.dataset.t));
   const seg = (id, cb) => $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
     $(id).querySelectorAll('button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); cb(+b.dataset.v);
@@ -922,7 +935,7 @@ function buildUI() {
   $('#btnAIStop').onclick = aiStop;
   $('#btnPrev').onclick = () => stepCap(-1);
   $('#btnNext').onclick = () => stepCap(1);
-  document.querySelectorAll('#segCap button')
+  $$('#segCap button')
     .forEach(b => b.onclick = () => setCapFilter(b.dataset.v));
   $('#btnSave').onclick = () => save();
   $('#btnUndo').onclick = undo;
@@ -960,8 +973,10 @@ function buildUI() {
   $('#aiImg').onclick = () => $('#aiImg').classList.toggle('zoom');
 
   const TOOLKEY = { h: 'hand', b: 'brush', l: 'lasso', p: 'poly', m: 'rect', k: 'fill' };
-  addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  window.addEventListener('keydown', e => {
+    if (!L.active) return;                     /* 다른 화면에서는 단축키가 죽어 있어야 한다 */
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT'
+        || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
     if (e.key === ' ') { S.space = true; e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase();
@@ -986,14 +1001,51 @@ function buildUI() {
     else if (TOOLKEY[k]) setTool(TOOLKEY[k]);
     else for (const [n, b] of Object.entries(BRUSH)) if (b.key === k) setBrush(n);
   });
-  addEventListener('keyup', e => {
+  window.addEventListener('keyup', e => {
+    if (!L.active) return;
     if (e.key === ' ') S.space = false;
     if (e.key === '\\') { S.peek = false; render(); }
   });
-  addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   syncSliders(); aiNote();          // 캡처를 열기 전에도 바의 숫자·안내가 맞게 보이도록
 }
 
-// 모델 목록은 시작하자마자 받아 둔다 — 상단 AI 바에 바로 뜨고, 서버가 torch 를 미리
-// 올려 두므로 첫 추론이 곧장 시작된다. await 안 한다 (몇 초 걸린다).
-buildUI(); setBrush('yes'); setTool('brush'); boot(); aiLoadModels();
+/* ══════════ 셸 접점 — 녹조누리 한 판(#pane-label) 안에서 산다 ══════════
+   mount(root) 한 번 → 페이지를 오갈 때마다 show()/hide() → open(date) 는 깊은 링크.
+   예전에는 파일 맨 아래에서 buildUI()·boot() 를 바로 불렀다 (자기 페이지가 있었으니까). */
+let booted = false;
+const onWork = () => !!root && !$('#work').classList.contains('hidden');
+
+async function mount(el) {
+  root = el; L.root = el; L.active = false;
+  root.innerHTML = await (await fetch('label.html')).text();
+  buildUI(); setBrush('yes'); setTool('brush');
+  await boot(); booted = true;
+  // 모델 목록은 바로 받아 둔다 — 상단 AI 바에 뜨고, 서버가 torch 를 미리 올려
+  // 첫 추론이 곧장 시작된다. await 안 한다 (몇 초 걸린다).
+  aiLoadModels();
+}
+function show() {
+  L.active = true;
+  if (!root || !booted) return;
+  if (onWork()) { if (S.cap) { clampView(); render(); } }   // 판 크기가 바뀌었을 수 있다
+  else boot();                                             // 그 사이 바뀐 진행을 다시 읽고 폴링을 다시 건다
+}
+function hide() {
+  L.active = false;
+  if (L.DAYS) clearTimeout(L.DAYS.timer);                  // 랜딩 폴링만 끊는다 — 칠한 것은 그대로 남는다
+}
+async function open(date) {
+  if (!root) return;
+  if (date) return openDate(date);
+  if (onWork()) {
+    if (S.dirty) await save(true);
+    $('#work').classList.add('hidden'); $('#picker').classList.remove('hidden');
+  }
+  return boot();
+}
+
+/* days.js 가 쓰는 것 · 셸이 쓰는 것 */
+Object.assign(L, { $: $, S: S, STAGE: STAGE, openDate: openDate, boot: boot, algaeCls: algaeCls });
+Object.assign(window.LABEL, { mount: mount, show: show, hide: hide, open: open });
+})();

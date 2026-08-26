@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 r"""학습 웹앱 — 서버 (docs/DESIGN.md §5·§8).
 
-    python v8/learn/trainapp.py                  # 브라우저가 자동으로 열린다
-    python v8/learn/trainapp.py --port 8770
+    녹조누리 서버가 /api/train/<…> 를 이 모듈의 dispatch() 에 넘긴다 (v9/api/server.py).
+    2026-08-26 까지는 독립 서버(:8770 · 학습.bat)였다 — 앱 넷을 한 서버·한 화면으로
+    합치면서 HTTP 껍데기(Handler·main)를 걷고 라우팅 함수만 남겼다.
 
 ## 왜 앱인가 — 학습이 서버에 묶여 있었다
 
@@ -31,15 +32,12 @@ r"""학습 웹앱 — 서버 (docs/DESIGN.md §5·§8).
 옆 화소가 학습과 검증에 같이 들어가면 성능이 부풀기 때문인데, 터미널에서는 인자를 잘못
 주면 그냥 돌아가 버린다. 앱은 겹치면 시작 버튼을 잠근다.
 
-의존성 없음 (stdlib http.server). torch 는 GPU 를 물어볼 때만 지연 임포트한다 —
-라벨링만 하는 PC 에서도 앱은 뜬다.
+torch 는 GPU 를 물어볼 때만 지연 임포트한다 — 라벨링만 하는 PC 에서도 화면은 뜬다.
 """
 from __future__ import annotations
 
-import argparse
 import glob
 import json
-import mimetypes
 import os
 import re
 import shlex
@@ -47,8 +45,6 @@ import subprocess
 import sys
 import threading
 import time
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -60,11 +56,6 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from v8 import webkit   # noqa: E402  — sys.path 를 세운 뒤라야 보인다
-
-WEB = os.path.join(HERE, "web_train")
-# 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md)
-KIT_DIR = webkit.DIR
 TRAIN_PY = os.path.join(HERE, "train.py")
 RUNS = os.path.join(ROOT, "runs")
 ACTIVE = os.path.join(RUNS, "active.txt")     # 판정이 읽는 체크포인트 (v8/paths.py:CKPT)
@@ -344,132 +335,101 @@ def apply_model(name):
     return {"ok": True, "ckpt": os.path.abspath(ck)}
 
 
-# ── HTTP ─────────────────────────────────────────────────────────────
-class H(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+# ── 라우팅 — 녹조누리 서버가 부른다 ──────────────────────────────────
+# `req` 는 v9/api/server.py 의 Handler (req._json(code, obj) 만 쓴다).
+# 경로는 원래 모양(/api/…)으로 들어온다 — 화면 JS 가 'api/train/…' 로 부르면 서버가
+# 'train/' 을 떼고 넘긴다.
 
-    def log_message(self, *a):
-        pass
-
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except Exception:
-            pass
-
-    def _json(self, obj, code=200):
-        self._send(code, json.dumps(obj, ensure_ascii=False, default=float).encode("utf-8"))
-
-    def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
-
-    def do_GET(self):
-        path = self.path.split("?")[0]
-        q = {}
-        if "?" in self.path:
-            from urllib.parse import parse_qs
-            q = parse_qs(self.path.split("?", 1)[1])
-        try:
-            if path == "/":
-                return self._file("index.html")
-            if path == "/api/env":
-                return self._json(env_info())
-            if path == "/api/dates":
-                roots = _roots()
-                return self._json({"roots": roots,
-                                   "dates": {r: dates_in(r) for r in roots}})
-            if path == "/api/runs":
-                return self._json({"runs": runs_list(), "active": active_ckpt()})
-            if path == "/api/presets":
-                return self._json({"presets": PRESETS})
-            if path == "/api/status":
-                st = status()
-                j = JOB["cur"]
-                frm = int((q.get("from") or ["0"])[0])
-                if j is not None:
-                    lines, n = j.tail(frm)
-                    st["log"] = lines
-                    st["log_n"] = n
-                return self._json(st)
-            return self._file(path.lstrip("/"))
-        except Exception as ex:
-            import traceback
-            traceback.print_exc()
-            return self._json({"error": str(ex)}, 500)
-
-    def do_POST(self):
-        path = self.path.split("?")[0]
-        try:
-            if path == "/api/start":
-                return self._json(start(self._body()))
-            if path == "/api/stop":
-                if JOB["cur"] is not None:
-                    JOB["cur"].stop()
-                return self._json({"ok": True})
-            if path == "/api/apply":
-                return self._json(apply_model(self._body().get("name") or ""))
-            return self._json({"error": "unknown"}, 404)
-        except Exception as ex:
-            return self._json({"error": str(ex)}, 400)
-
-    def _file(self, name):
-        # 공용 키트는 v8/webkit 에서 온다 (앱마다 복제하면 갈라진다).
-        # 글꼴(font/*.woff2)도 여기서 나간다 — 사내망이라 CDN 을 못 받는다.
-        if name.startswith("_kit/"):
-            k = os.path.normpath(os.path.join(KIT_DIR, name[5:]))
-            if not k.startswith(os.path.normpath(KIT_DIR) + os.sep) or not os.path.isfile(k):
-                return self._send(404, b"not found", "text/plain")
-            with open(k, "rb") as f:
-                return self._send(200, f.read(), webkit.ctype(k))
-        p = os.path.join(WEB, name)
-        if not os.path.isfile(p):
-            return self._send(404, b"not found", "text/plain")
-        ctype = mimetypes.guess_type(p)[0] or "text/plain"
-        with open(p, "rb") as f:
-            body = f.read()
-        self._send(200, body, ctype + ("; charset=utf-8" if ctype.startswith("text") else ""))
+def _jsonable(obj):
+    return json.loads(json.dumps(obj, ensure_ascii=False, default=float))
 
 
-def main():
-    ap = argparse.ArgumentParser(
-        description="학습 웹앱 — 라벨을 칠했으면 여기서 누른다",
-        epilog="라벨링:  라벨링.bat   ·   판정:  녹조누리.bat")
-    ap.add_argument("--port", type=int, default=8770)
-    ap.add_argument("--root", nargs="+", default=None, help="촬영일을 읽을 폴더들")
-    ap.add_argument("--no-open", action="store_true")
-    a = ap.parse_args()
+def dispatch(req, method, p, query, body=None):
+    """`/api/…` 하나를 처리한다. 처리했으면 True, 모르는 경로면 False."""
+    def J(obj, code=200):
+        req._json(code, _jsonable(obj))
+        return True
+
+    q = query or {}
+    if method == "GET":
+        if p == "/api/env":
+            return J(env_info())
+        if p == "/api/dates":
+            roots = _roots()
+            return J({"roots": roots, "dates": {r: dates_in(r) for r in roots}})
+        if p == "/api/runs":
+            return J({"runs": runs_list(), "active": active_ckpt()})
+        if p == "/api/presets":
+            return J({"presets": PRESETS})
+        if p == "/api/status":
+            st = status()
+            j = JOB["cur"]
+            frm = int((q.get("from") or ["0"])[0])
+            if j is not None:
+                lines, n = j.tail(frm)
+                st["log"] = lines
+                st["log_n"] = n
+            return J(st)
+        return False
+
+    if method != "POST":
+        return False
+    try:
+        b = json.loads(body or b"{}")
+    except Exception:
+        b = {}
+    try:
+        if p == "/api/start":
+            return J(start(b))
+        if p == "/api/stop":
+            if JOB["cur"] is not None:
+                JOB["cur"].stop()
+            return J({"ok": True})
+        if p == "/api/apply":
+            return J(apply_model(b.get("name") or ""))
+    except Exception as ex:
+        return J({"error": str(ex)}, 400)
+    return False
+
+
+# ── 작업 목록 — 녹조누리 「진행 중」 표시가 읽는다 (v9/api/registry.py) ─────
+def jobs_all():
+    j = JOB["cur"]
+    if j is None:
+        return []
+    st = status()
+    best = st.get("best") or {}
+    msg = ("%d/%d epoch" % (st["done"], st["total"])
+           + (" · IoU %.3f" % best["iou"] if best.get("iou") is not None else ""))
+    if st["state"] == "error":
+        msg = "실패 · 종료 코드 %s" % st.get("rc")
+    elif st["state"] == "stopped":
+        msg = "중지됨"
+    return [{"id": "train:" + j.name, "kind": "train", "label": "학습", "target": j.name,
+             "state": st["state"], "done": st["done"], "total": st["total"],
+             "msg": msg, "eta": st.get("eta"), "page": "train",
+             "cancel": bool(st["running"])}]
+
+
+def cancel(job_id):
+    j = JOB["cur"]
+    if j is None or not j.running:
+        return {"error": "돌고 있는 학습 없음"}
+    j.stop()
+    return {"ok": True}
+
+
+# ── 설정 — 녹조누리 serve.py 가 한 번 부른다 ───────────────────────────
+def init(roots=None, log=print):
     global DATA_ROOTS
-    if a.root:
-        DATA_ROOTS = [os.path.normpath(r) for r in a.root]
-
-    print("녹조 학습 웹앱  —  칠한 라벨로 이 PC 에서 학습한다")
-    print("─" * 56)
+    if roots:
+        DATA_ROOTS = [os.path.normpath(r) for r in roots]
     for r in _roots():
         ds = dates_in(r)
         ready = [d for d in ds if d["ready"]]
-        print("  [%s]  촬영일 %d일 · 학습 가능 %d일 · 캡처 %d장"
-              % (r, len(ds), len(ready), sum(d["captures"] for d in ds)))
+        log("  [학습] %s  촬영일 %d일 · 학습 가능 %d일 · 캡처 %d장"
+            % (r, len(ds), len(ready), sum(d["captures"] for d in ds)))
     rs = runs_list()
     if rs:
-        print("  [모델] %d개  (지금 판정이 쓰는 것: %s)"
-              % (len(rs), os.path.relpath(active_ckpt(), ROOT)))
-    url = "http://127.0.0.1:%d/" % a.port
-    print("─" * 56)
-    print("  %s   (Ctrl+C 로 종료)" % url)
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
-    if not a.no_open:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        print("\n종료")
-
-
-if __name__ == "__main__":
-    main()
+        log("  [모델] %d개  (지금 판정이 쓰는 것: %s)"
+            % (len(rs), os.path.relpath(active_ckpt(), ROOT)))

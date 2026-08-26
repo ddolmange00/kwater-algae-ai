@@ -9,7 +9,7 @@
 ```bash
 python v8/verify.py 20230831      # 값이 정말 v1 과 같은지 (먼저 이걸 통과해야 한다)
 python v8/build.py  20230831      # 굽기
-python v8/view.py                 # 지도에 얹어 보기
+python v9/serve.py                # 녹조누리 모델 › 진단 뷰어 에서 지도에 얹어 보기
 ```
 
 ---
@@ -119,7 +119,7 @@ v1 그대로**이므로 −0.03 도 학습모델도 영향받지 않는다.
 reflect/v1.py       ★ v1 방사보정 (식 그대로 흡수) + v1 밴드정합 + 화소별 NaN
 reflect/adapter.py    map-tool Frames 계약 어댑터 · 소스 레지스트리에 "v1" 로 등록
 build.py              굽기 진입점 — compose/ 를 부른다  (--frames v1 | maptool)
-view.py               보기 진입점 — 지도에 얹어 본다
+viewer/server.py      보기 — 녹조누리가 /api/viewer/… 로 넘긴다 (독립 view.py 는 2026-08-26 에 물러남)
 verify.py             값이 v1 과 같은지 증명
 paths.py              경로·좌표계 — 한 곳에서만 정한다
 cache/warp/           밴드정합 워프 (촬영일당 한 번만 푼다)

@@ -53,7 +53,7 @@ if defined MIN (
   "%VPY%" -m pip install numpy
   if errorlevel 1 ( echo [오류] 설치 실패 & pause & exit /b 1 )
   echo.
-  echo   됐습니다 — 라벨링.bat 을 더블클릭하십시오.
+  echo   됐습니다 — 녹조누리.bat 을 더블클릭하고 모델 › 라벨링 으로 가십시오.
   echo   나중에 굽기·판정·서비스까지 쓰려면 설치.bat 을 인자 없이 다시 실행하면 됩니다.
   echo.
   pause & exit /b 0
@@ -67,16 +67,13 @@ echo.
 echo ============================================================
 echo   됐습니다. 이제 아래를 더블클릭해서 쓰면 됩니다.
 echo.
-echo     라벨링.bat      라벨링 웹앱 — 전처리도 여기서 (간격 1~8, 기본 4)
-echo     학습.bat        칠한 라벨로 이 PC 에서 모델을 다시 만든다
-echo.
-echo     녹조누리.bat    상황실 화면  :8014     ^(대응^·경보^·지시^·스컴 후처리^)
+echo     녹조누리.bat    서버 하나 · 화면 하나  :8014
+echo                     현장^(현황^·경보^·대응^·이력^) · 산출 · 모델^(라벨링^·학습^·진단 뷰어^) · 설정
 echo       녹조누리.bat ai      AI 판정      :8015
-echo     진단뷰어.bat    구워 둔 정사영상을 뜯어본다  :8011
-echo     밴드비교.bat    두 지점 raw 5밴드 스펙트럼   :8830
+echo     밴드비교.bat    두 지점 raw 5밴드 스펙트럼   :8830  ^(별도 도구^)
 echo.
-echo   굽기와 AI 판정은 명령으로 돕니다 (GPU·촬영일 인자가 필요합니다):
-echo     python v8\build.py ^<날짜^>  ·  python v8\detect\infer.py ^<날짜^>
+echo   산출·AI 판정·색인은 화면(산출 › 촬영일)에서, 또는 명령으로:
+echo     python v8\build.py ^<날짜^>  ·  python v8\detect\infer.py ^<날짜^>  ·  python v8\index.py
 echo ============================================================
 echo.
 pause

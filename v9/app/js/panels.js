@@ -231,8 +231,9 @@ function renderScum() {
     var job = r.job || {}, running = job.state === 'running';
 
     $('scum-state').textContent = running
-      ? job.date + ' ' + (job.mode === 'restore' ? '되돌리는' : '처리하는') + ' 중…'
+      ? job.date + ' ' + (job.label || '작업') + ' 진행 중…'
       : job.state === 'error' ? '마지막 실행 실패' : '';
+    var scumJob = ['scum', 'restore'].indexOf(job.kind) >= 0;
 
     box.innerHTML = '<div class="cards">' + (r.dates || []).map(function (d) {
       var why = d.why;
@@ -276,7 +277,7 @@ function renderScum() {
     });
 
     var log = $('scum-log');
-    if (job.log && job.log.length) {
+    if (scumJob && job.log && job.log.length) {
       log.hidden = false;
       log.textContent = job.log.join('\n');
       log.scrollTop = log.scrollHeight;
@@ -290,7 +291,7 @@ function renderScum() {
       _scumTimer = setTimeout(renderScum, 1500);
     } else if (box.dataset.was === 'running') {
       box.dataset.was = '';
-      reloadAfterScum();
+      reloadAfterJob();
     }
     box.dataset.was = running ? 'running' : '';
   }).catch(function () {
@@ -303,12 +304,4 @@ function startScum(date, restore) {
     if (r.error) alert(r.error);
     renderScum();
   });
-}
-
-/* 후처리가 끝나면 판정·색인이 바뀌어 있다 — 보고 있던 화면도 새로 읽어야 한다 */
-function reloadAfterScum() {
-  Promise.all([loadConfig(), loadSeries()])
-    .then(function () { return loadDate(S.date); })
-    .then(function () { fitted = false; render(); })
-    .catch(function () { /* 색인이 아직 없으면 그대로 둔다 */ });
 }

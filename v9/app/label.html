@@ -1,38 +1,10 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>녹조 라벨링</title>
-<meta name="theme-color" content="#0b1f65">
-<!-- 공용 키트 — 네 앱이 같은 토큰·컴포넌트를 쓴다 (v8/webkit/README.md) -->
-<link rel="stylesheet" href="/_kit/tokens.css">
-<link rel="stylesheet" href="/_kit/kit.css">
-<link rel="stylesheet" href="/picker.css">
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/tool.css">
-</head>
-<body>
-
+<!-- 라벨링 — 녹조누리 한 판 안의 조각 (v9/app/label.html)
+     v8/learn/web/index.html 의 body 를 옮긴 것. <link>·<script> 없음 — 셸이 css/label.css 와
+     js/label/*.js 를 싣고, LABEL.mount(root) 가 이 파일을 fetch 해 판(#pane-label)에 넣는다.
+     정체성 줄(.pk-top)·작업 화면 마크(.tb-mark)는 뺐다 — 셸의 레일·사이드바가 그 일을 한다. -->
 <!-- ══════════ 촬영일 선택 ══════════ -->
 <div id="picker" class="screen">
 
-  <!-- ══ 얇은 머리 — 목록 화면이다. 상황판 3단을 쓰지 않는다 ══════ -->
-  <header class="pk-top">
-    <span class="pk-mark" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-      </svg>
-    </span>
-    <b>녹조 라벨링</b>
-    <span class="pk-sub">학습용 정답 라벨 작성</span>
-    <span class="pk-grow"></span>
-    <span class="pk-ai" id="aiPill" hidden><i></i><span></span></span>
-    <span class="pk-org">서울시립대학교 · 한국수자원공사</span>
-  </header>
 
   <div class="pk-body">
 
@@ -143,16 +115,7 @@
 <div id="work" class="screen hidden dark">
 
   <header class="topbar">
-    <!-- 정체성은 막대 하나에 얹는다. 캔버스 도구라 가로 막대를 더 두면 그림이 준다 —
-         앞서 별도 줄(.workbar)을 뒀다가 걷어냈다. -->
-    <span class="tb-mark" aria-hidden="true">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-      </svg>
-    </span>
+    <!-- 정체성(마크·제목·기관)은 셸(레일·사이드바)이 보여 준다. 여기는 도구만. -->
     <button class="icon-btn" id="btnBack" title="촬영일 선택">
       <svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
     <div class="title">
@@ -445,9 +408,3 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-
-<script src="/gl.js"></script>
-<script src="/days.js"></script>
-<script src="/app.js"></script>
-</body>
-</html>

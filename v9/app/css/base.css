@@ -1,4 +1,4 @@
-/* 리셋 · 타이포 · 뼈대(머리·GNB·컨테이너·푸터).
+/* 리셋 · 타이포 · 뼈대(컨테이너·섹션·푸터). 레일·사이드바·상단 줄은 shell.css.
  * 날씨누리는 껍데기가 Tailwind, 본문이 2021 레거시 CSS 로 두 세대가 겹쳐 있다.
  * 우리는 한 벌로 쓴다 — 저쪽의 이음매를 따라 할 이유가 없다. */
 
@@ -28,19 +28,13 @@ table { border-collapse: collapse; width: 100%; }
 .container { width: 100%; max-width: var(--w-page); margin: 0 auto; padding: 0 12px; }
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-/* ── 상단 유틸 줄 (A) — 날씨누리 [날씨·전국·폭염·태풍] + [전국특보 발효중] ──── */
-.util {
-  border-bottom: 1px solid var(--grid);
-  background: var(--page);
-}
-.util .container { display: flex; align-items: center; gap: 8px; height: 44px; }
+/* 수역 탭 — 옛 유틸 줄의 [날씨·전국·폭염·태풍] 자리. 지금은 상단 줄(shell.css .topbar) 안 */
 .util-tabs { display: flex; gap: 4px; }
 .util-tabs button {
   height: 30px; padding: 0 16px; border-radius: var(--r-chip);
   background: var(--tab-off); color: var(--ink-2); font-size: 14px; font-weight: 500;
 }
 .util-tabs button.on { background: var(--sky); color: var(--on-accent); font-weight: 700; }
-.util-spacer { flex: 1; }
 
 /* 경보 배지 — 날씨누리 「전국특보 발효중」 (빨간 테두리 알약 + 점멸 점) */
 .alert-badge {
@@ -57,55 +51,15 @@ table { border-collapse: collapse; width: 100%; }
 .alert-badge.quiet i { background: var(--ink-3); animation: none; }
 @keyframes blip { 50% { opacity: .25; } }
 
-/* ── 브랜드 줄 ────────────────────────────────────────────────────── */
-.brand { border-bottom: 1px solid var(--grid); background: var(--page); }
-.brand .container { display: flex; align-items: center; gap: 14px; height: 72px; }
-.brand-mark {
-  width: 42px; height: 42px; border-radius: 8px; flex: none;
-  background: var(--brand);   /* 평면 — 그라데이션은 걷었다 (kit.css .appbar-mark 와 같은 이유) */
-  display: grid; place-items: center; color: #fff;
-}
-.brand-t { font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: var(--brand); }
-.brand-s { font-size: 13px; color: var(--ink-3); margin-top: 1px; }
-.brand-org { margin-left: auto; text-align: right; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
-.brand-org b { display: block; font-size: 14px; color: var(--ink); font-weight: 700; }
-.theme-btn {
-  margin-left: 14px; width: 36px; height: 36px; border-radius: 50%;
-  border: 1px solid var(--grid); display: grid; place-items: center; color: var(--ink-2);
-}
+/* 브랜드 줄·GNB 는 2026-08-26 에 레일·사이드바(shell.css)로 물러났다.
+ * 테마 단추만 남아 레일 아래에 산다. */
+.sh-rail .theme-btn { color: rgba(255, 255, 255, .68); }
+.sh-rail .theme-btn:hover { color: #fff; }
 
-/* ── GNB (B) ──────────────────────────────────────────────────────── */
-.gnb { border-bottom: 2px solid var(--brand); background: var(--page); }
-.gnb .container { display: flex; }
-.gnb button {
-  flex: 1; height: 52px; font-size: 17px; font-weight: 500; color: var(--ink-2);
-  border-bottom: 3px solid transparent; margin-bottom: -2px; position: relative;
-}
-.gnb button.on { color: var(--brand); font-weight: 800; border-bottom-color: var(--sky); }
-.gnb button .dot {
-  position: absolute; top: 12px; right: 18px;
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--danger); color: var(--on-danger); font-size: 11px; font-weight: 700; line-height: 18px;
-}
-
-/* ── 섹션 ─────────────────────────────────────────────────────────── */
+/* 섹션 머리 · 표본 배지 · 로딩 · 빈 상태 · 단추는 components.css 로 옮겼다 (2026-08-26).
+ * 도구 판(라벨링·학습·뷰어)이 같은 이름(.sec .btn .empty)을 쓰므로 녹조누리 것은
+ * .nr 아래로 가둬야 한다 — components.scoped.css 가 그것이다. */
 main { padding-bottom: 40px; }
-.sec { margin-top: 26px; }
-.sec-head {
-  display: flex; align-items: center; gap: 10px;
-  padding-bottom: 10px; border-bottom: 2px solid var(--ink); flex-wrap: wrap;
-}
-.sec-head h2 { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
-.sec-head .sub { font-size: 13px; color: var(--ink-3); }
-.sec-head .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-
-/* 표본 배지 — 지어낸 값이 진짜로 보이지 않게 (v8 ops/seed.py 와 같은 태도) */
-.sample {
-  display: inline-block; padding: 1px 7px; border-radius: 3px;
-  background: rgba(230, 161, 0, .13); border: 1px solid var(--warn); color: #8A6100;
-  font-size: 11px; font-weight: 700; vertical-align: middle;
-}
-@media (prefers-color-scheme: dark) { .sample { color: #F5C451; } }
 
 /* ── 푸터 ─────────────────────────────────────────────────────────── */
 footer { margin-top: 42px; background: var(--page-2); border-top: 1px solid var(--grid); }
@@ -119,27 +73,3 @@ footer .container { padding-top: 22px; padding-bottom: 26px; }
 .foot-info { margin-top: 18px; text-align: center; font-size: 12.5px; color: var(--ink-3); line-height: 1.75; }
 .foot-info b { color: var(--ink-2); }
 
-/* ── 로딩 · 빈 상태 ───────────────────────────────────────────────── */
-.loading { padding: 60px 0; text-align: center; color: var(--ink-3); font-size: 15px; }
-.empty {
-  padding: 34px 20px; text-align: center; color: var(--ink-3); font-size: 14px;
-  border: 1px dashed var(--grid); border-radius: var(--r-box); background: var(--page);
-}
-.empty b { display: block; color: var(--ink-2); font-size: 15px; margin-bottom: 6px; }
-
-/* ── 단추 — 키트(v8/webkit/kit.css .btn)와 같은 값 ───────────────────
- * 녹조누리는 kit.css 를 읽지 않는다(.chip·.sec·.tbl 이 날씨누리 원본 이름과 겹친다).
- * 그래서 대응 탭의 「되찾기 / 되돌리기」가 스타일 없는 <button> 으로 떠 맨글자였다.
- * 값은 키트와 같아야 한다 — 네 앱에서 단추는 같은 단추여야 한다. */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 36px; padding: 0 14px; border-radius: var(--r-chip);
-  border: 1px solid var(--line-2); background: var(--page); color: var(--ink);
-  font-size: 14px; font-weight: 600; white-space: nowrap;
-}
-.btn:hover:not(:disabled) { border-color: var(--sky); color: var(--sky); }
-.btn:disabled { opacity: .45; cursor: not-allowed; }
-.btn-go { background: var(--sky); border-color: var(--sky); color: var(--on-accent); }
-.btn-danger { border-color: var(--danger); color: var(--danger); }
-.btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
-.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }

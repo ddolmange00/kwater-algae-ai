@@ -37,7 +37,7 @@ function cell(cls, html) {
 }
 
 function renderHistory() {
-  var box = clear($('hist'));
+  var box = clear($('hist-grid'));
   var rows = (S.series && S.series.series) || [];
   var tpl = histTemplate();
 

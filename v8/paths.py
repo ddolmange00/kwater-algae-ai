@@ -141,8 +141,8 @@ CONFIG_DIR = os.path.join(DATA, "config")     # 감시지점 등 현장 자료
 # 화면 폴더·포트는 **v9 가 자기 것을 갖는다** (v9/paths.py:APP_DIR · PORT).
 # 여기 있던 APP_DIR·PORT 는 옛 화면 것이라 같이 물러났다.
 
-WEB_DIR = os.path.join(HERE, "viewer", "web")          # 진단 뷰어
-VIEW_PORT = int(os.environ.get("ALGAE_VIEW_PORT", "8011"))
+# 진단 뷰어의 화면 폴더(viewer/web)·포트(:8011)는 2026-08-26 에 녹조누리로 합쳐졌다 —
+# 화면은 v9/app, 라우팅은 viewer/server.py:dispatch 가 /api/viewer/… 로 받는다.
 
 
 # ── 좌표계 ──────────────────────────────────────────────────────────

@@ -1,32 +1,9 @@
-<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1f65">
-<title>진단 뷰어</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<!-- 무드는 키트에서, 모양은 이 앱이 정한다 (v8/webkit/MOOD.md) -->
-<link rel="stylesheet" href="_kit/tokens.css">
-<link rel="stylesheet" href="_kit/kit.css">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
+<!-- 진단 뷰어 — 녹조누리 판(#pane-viewer) 안에 들어가는 조각.
+     원본 v8/viewer/web/index.html 의 body. 머리의 정체성(마크·제목·기관)은 셸의 레일이
+     보여 주므로 뺐고, 조작(촬영일·표시 방식)만 얇은 줄로 남겼다.
+     그림자 컨트롤(#base · #dates)도 뺐다 — js/viewer/app.js 가 드롭다운·칩을 직접 채운다. -->
 
-<!-- ══ 얇은 머리 — 검사대다. 상황판 3단을 쓰지 않는다 ══════════════ -->
 <header class="ins-top">
-  <span class="ins-mark" aria-hidden="true">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-      <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-      <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-    </svg>
-  </span>
-  <b>진단 뷰어</b>
-  <span class="ins-sub">산출 정사영상 검토</span>
-
-  <span class="ins-sep"></span>
   <span class="ins-field">
     <label for="dSel">촬영일</label>
     <button id="dPrev" class="ins-step" title="이전 촬영일">◀</button>
@@ -50,7 +27,7 @@
 
   <!-- ── 지도 — 주인공. 남는 높이를 전부 쓴다 ──────────────────── -->
   <div class="ins-stage">
-    <div id="map"><div id="swipe" hidden><i></i></div></div>
+    <div id="vw-map"><div id="swipe" hidden><i></i></div></div>
     <div class="mapchips" id="baseChips"></div>
 
     <!-- 판독 스트립 — 조작하면서 보는 자리. 대시보드 히어로가 아니다. -->
@@ -103,19 +80,5 @@
       <button id="fit" class="btn btn-block">범위 맞추기</button>
       <p class="note" id="status">불러오는 중…</p>
     </div>
-
-    <!-- app.js 가 찾아 쓰는 그림자 컨트롤 — 머리·칩으로 옮겨 갔다 -->
-    <div id="base" class="seg" hidden>
-      <button data-b="sat" class="on">위성</button>
-      <button data-b="plain">일반</button>
-      <button data-b="none">없음</button>
-    </div>
-    <div id="dates" class="list" hidden></div>
   </aside>
 </div>
-
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js"></script>
-<script src="nuri.js"></script>
-</body>
-</html>

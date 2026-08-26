@@ -2,7 +2,9 @@
 tokens.css   색 · 서체 · 치수        ← 여기서만 정한다
 kit.css      리셋 · 표 · 버튼 · 칩 · 배지 · 입력 · 안내
 font/        Pretendard Variable (woff2) + OFL.txt
-__init__.py  앱 서버 넷이 /_kit/ 로 이 폴더를 내려줄 때 쓰는 DIR · ctype
+__init__.py  녹조누리 서버가 /_kit/ 로 이 폴더를 내려줄 때 쓰는 DIR · ctype
+             (2026-08-26 부터 서버는 하나다. kit.css 는 도구 판 안에서만 쓰이므로
+              v9/tools/cssscope.py --build 가 .pg-tool 아래로 가둔 사본을 만든다)
 ```
 
 ## 색 — 서울시립대학교 전용색

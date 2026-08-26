@@ -1,34 +1,8 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1f65">
-<title>녹조 학습</title>
-<!-- 무드는 키트에서, 모양은 이 앱이 정한다 (v8/webkit/MOOD.md) -->
-<link rel="stylesheet" href="_kit/tokens.css">
-<link rel="stylesheet" href="_kit/kit.css">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-
-<!-- ══ 얇은 머리 — 상황판이 아니라 도구다. 3단 껍데기를 쓰지 않는다 ══ -->
-<header class="wz-top">
-  <span class="wz-mark" aria-hidden="true">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-      <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-      <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-    </svg>
-  </span>
-  <b>녹조 학습</b>
-  <span class="wz-sub">라벨 자료로 판정 모델 학습 (로컬 PC)</span>
-  <span class="wz-grow"></span>
-  <span class="wz-model" id="activeModel" title="현재 판정에 적용된 모델">
-    <i></i><span id="activeName">모델 확인 중…</span>
-  </span>
-</header>
+<!-- 학습 마법사 — 녹조누리 「모델 › 학습」 판에 들어가는 조각.
+     v8/learn/web_train/index.html 의 body 를 옮긴 것. 브랜드 머리(.wz-top)는 뺐다 —
+     정체성은 셸의 레일이 보이고, 「지금 판정이 쓰는 모델」 표시만 단계 레일로 옮겼다.
+     스크립트·스타일 링크 없음 (js/train/app.js · css/train.css 는 셸이 싣는다). -->
+<div class="wz-app">
 
 <!-- ══ 단계 — 탭이 아니다. 되돌아갈 수 없으므로 누를 수 없다 ══════ -->
 <nav class="wz-rail" aria-label="진행 단계">
@@ -37,6 +11,9 @@
     <li data-step="run"><i>2</i><span class="wz-steptxt"><b>학습</b><em>로컬 실행</em></span><span class="wz-line"></span></li>
     <li data-step="done"><i>3</i><span class="wz-steptxt"><b>적용</b><em>비교 · 교체</em></span><span class="wz-line"></span></li>
   </ol>
+  <span class="wz-model" id="activeModel" title="현재 판정에 적용된 모델">
+    <i></i><span id="activeName">모델 확인 중…</span>
+  </span>
 </nav>
 
 <main class="wz-main">
@@ -164,7 +141,7 @@
     </section>
 
     <div class="callout warn">
-      창을 닫아도 <b>학습은 계속됨</b> · 재접속 시 이 화면으로 복귀 · 완전 중지는 [중지] 버튼
+      다른 화면으로 옮겨도 <b>학습은 계속됨</b> · 진행은 레일 아래 작업 표시에 · 완전 중지는 [중지] 버튼
     </div>
   </div>
 
@@ -191,7 +168,7 @@
   <div class="wz-page">
 
     <div class="wz-head">
-      <h1 id="doneTitle">학습이 끝났습니다</h1>
+      <h1 id="doneTitle">학습 완료</h1>
       <p id="doneSub">—</p>
     </div>
 
@@ -216,7 +193,7 @@
     </div>
 
     <div class="callout">
-      적용 = <b>runs\active.txt</b> 갱신 · 다음 판정부터 반영 · 이전 모델 재선택으로 복귀 가능
+      적용 = <b>runs\active.txt</b> 갱신 · 다음 AI 판정부터 반영 · 이전 모델 재선택으로 복귀 가능
     </div>
     <div class="callout warn">
       확률 캐시는 <b>모델 폴더명 기준</b> · 같은 이름에 다른 가중치를 넣으면 이전 캐시 재사용 · 새 이름 사용
@@ -238,7 +215,4 @@
 </div>
 
 </main>
-
-<script src="app.js"></script>
-</body>
-</html>
+</div>
