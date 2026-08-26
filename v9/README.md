@@ -24,7 +24,6 @@ v8/data/<판정>/         색인 · 경보 · 현장자료 ← 같은 폴더를 
 
 v9/api/                 색인 → 화면 페이로드 (읽기)
 v9/app/                 화면
-v9/demo/                굽기가 없을 때 쓸 표본
 ```
 
 `v9/` 를 통째로 지워도 v8 은 그대로 돕니다. 반대로 v8 의 눈금을 고치면 v9 화면도 같이
@@ -110,8 +109,7 @@ pip 가 없는 .venv 면 ensurepip 로 먼저 넣는다 (실측). 덜 깔린 것
 ## 자료원 — 진짜가 있으면 진짜
 
 ```
-v8/data/<판정>/index/*.json   진짜 색인 — 하나라도 있으면 **언제나 이쪽**
-v9/demo/data/*.json            표본     — 진짜가 하나도 없을 때만
+v8/data/<판정>/index/*.json   색인 — 없으면 화면은 빈 상태로 뜬다 (표본은 두지 않는다)
 ```
 
 섞지 않습니다. 진짜 촬영일 옆에 지어낸 촬영일이 서면 어느 쪽이 실제인지 화면에서 못 가립니다.
@@ -121,8 +119,7 @@ v9/demo/data/*.json            표본     — 진짜가 하나도 없을 때만
 없는 그림을 지어내면 "여기는 녹조가 없다" 로 읽히기 때문입니다.
 
 ```bash
-python v9/demo/make.py         # 표본 다시 만들기
-python v9/serve.py --demo      # 표본을 만든 뒤 띄우기
+python v9/serve.py             # 색인이 없으면 빈 상태 — 산출 › 촬영일에서 구우면 채워진다
 ```
 
 ---
@@ -159,9 +156,8 @@ v9/
   serve.py            진입점
   paths.py            v8 경로를 그대로 쓰고 APP_DIR·PORT 만 새로 정한다
   api/
-    payload.py        색인 → 화면 페이로드 (+ 표본 폴백)
+    payload.py        색인 → 화면 페이로드
     server.py         HTTP 라우팅
-  demo/make.py        표본 색인 생성
   app/
     index.html
     css/  tokens.css     ★ 실측 토큰 (근거는 docs/UI.md)

@@ -31,13 +31,6 @@ APP_DIR = os.path.join(HERE, "app")
 """녹조누리 화면. 이 프로젝트의 **유일한 대응 화면**이다
 (옛 `v8/service/app` 은 archive/v8-service-screen/ 으로 물러났다)."""
 
-DEMO_DIR = os.path.join(HERE, "demo", "data")
-"""색인이 하나도 없을 때 보여 줄 자료. 화면이 비어 있으면 만든 사람도 못 고친다.
-
-전부 `"demo": true` 가 박혀 있고 화면에 **표본** 배지로 그려진다 — 지어낸 값이
-진짜처럼 보이지 않게 하기 위해서다(`v8/service/ops/seed.py` 와 같은 태도).
-"""
-
 _DEFAULT_PORT = {"ai": "8014", "ndci": "8015"}   # 2026-08-26 AI 가 기본 · 규칙식은 legacy
 PORT = int(os.environ.get("ALGAE_NURI_PORT", _DEFAULT_PORT.get(PRIMARY, "8014")))
 """옛 화면이 8012·8013 을 쓰던 자리를 피해 잡았다. 그 화면은 2026-08-25 에
@@ -46,14 +39,3 @@ archive/v8-service-screen/ 으로 물러났고, 포트는 그대로 둔다 — �
 TITLE = "녹조누리"                       # 지역 이름은 붙이지 않는다 — 지역은 프로필이 정한다
 SUBTITLE = "드론 다중분광 녹조 대응 시스템"
 REGION_LABEL = REGION_NAME                 # 활성 지역 (config/regions.json)
-
-
-def demo_index_json(date):
-    return os.path.join(DEMO_DIR, date + ".json")
-
-
-def demo_dates():
-    if not os.path.isdir(DEMO_DIR):
-        return []
-    return sorted((f[:-5] for f in os.listdir(DEMO_DIR)
-                   if f.endswith(".json") and is_date(f[:-5])), reverse=True)

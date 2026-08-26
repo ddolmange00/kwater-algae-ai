@@ -263,16 +263,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": str(e)})
 
     def _overlay(self, date, q):
-        """구워 둔 PNG 를 그대로 낸다. **여기서 만들지 않는다.**
-
-        표본 색인에는 래스터가 없다 — 없는 그림을 지어내면 "여기는 녹조가 없다" 로
-        읽히므로 404 를 내고 화면이 그 사유를 띄운다(`mapview.js:renderMapNote`).
+        """구워 둔 PNG 를 그대로 낸다. **여기서 만들지 않는다.** 없으면 404 — 없는 그림을
+        지어내면 "여기는 녹조가 없다" 로 읽힌다 (`mapview.js:renderMapNote` 가 사유를 띄운다).
         """
         idx = payload.index_of(date)
         if not idx:
             return self._json(404, {"error": "no such date"})
-        if idx.get("demo"):
-            return self._json(404, {"error": "표본 · 판정 래스터 없음"})
 
         hdr = {"X-Bounds": json.dumps(idx["bounds"])}
         if q.get("kind", ["grade"])[0] == "rgb":
@@ -454,7 +450,6 @@ class Handler(BaseHTTPRequestHandler):
             "work": b.get("work") or WORKS[0],
             "assignee": b.get("assignee"), "due": b.get("due"),
             "memo": b.get("memo", ""), "status": "대기",
-            "demo": bool(idx.get("demo")),
         }
         return store.put("tickets", row)
 
@@ -474,11 +469,9 @@ def restart_later(delay=0.7):
 def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
     src, dates = payload.source_of()
     if src == "none":
-        log("  ⚠ 색인 없음 — python v9/demo/make.py 로 표본 생성, 또는")
-        log("    산출 › 촬영일 화면에서 산출 → 색인 실행")
+        log("  색인 없음 — 빈 상태로 뜹니다. 산출 › 촬영일 화면에서 산출 → 색인을 실행하십시오.")
     else:
-        log("  자료원 — %s · 촬영일 %d일 (%s)"
-            % ("표본" if src == "demo" else "색인", len(dates), ", ".join(dates[:5])))
+        log("  자료원 — 색인 · 촬영일 %d일 (%s)" % (len(dates), ", ".join(dates[:5])))
 
     url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
     srv = None

@@ -126,11 +126,8 @@ def scummable(dates, index_of):
         done = os.path.exists(os.path.join(OUT_DIR, d, "ai_orig.tif"))
         out.append({
             "date": d,
-            "demo": bool(idx.get("demo")),
-            "can": has_ai and not idx.get("demo"),
+            "can": has_ai,
             "done": done,
-            "why": ("표본 · 산출물 없음" if idx.get("demo")
-                    else None if has_ai
-                    else "AI 판정 미산출 (산출 › 촬영일 에서 실행)"),
+            "why": None if has_ai else "AI 판정 미산출 (산출 › 촬영일 에서 실행)",
         })
     return out

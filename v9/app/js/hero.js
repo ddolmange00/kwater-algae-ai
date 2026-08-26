@@ -15,10 +15,6 @@
 function renderPlace() {
   var st = S.st;
   $('place-name').textContent = (st && st.region) || (S.cfg && S.cfg.region) || '—';
-  var kind = $('place-kind');
-  kind.hidden = !isDemo();
-  if (isDemo()) { kind.textContent = '표본'; kind.className = 'sample'; }
-
   var sel = $('d-sel');
   if (sel.dataset.n !== String((S.cfg.dates || []).length)) {
     clear(sel);
@@ -70,7 +66,7 @@ function renderHero() {
   b.grade_ha.forEach(function (v, i) { if (v >= 0.005) gmax = i; });
   var pill = $('hero-grade');
   pill.hidden = false;
-  pill.textContent = '최고 ' + S.cfg.grade_names[gmax];
+  pill.innerHTML = '<small>최고 등급</small>' + esc(S.cfg.grade_names[gmax]);   /* 등급 이름 그대로 — 「최고 심각」은 없는 단계로 읽힌다 */
   pill.style.background = gradeHex(gmax, sc, S.cfg.ramp);
 
   renderTrio();

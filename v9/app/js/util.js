@@ -38,6 +38,21 @@ function post(u, body) {
     body: JSON.stringify(body || {}),
   }).then(function (r) { return r.json(); });
 }
+/* 곁 화면(라벨링·학습·뷰어)은 fetch 를 직접 부른다 — 같은 서버로 가는 모든 쓰기 요청에
+   이름을 싣는다. 아니면 작업 기록에 「(이름 없음)」 으로 남는다 (v9/api/audit.py). */
+(function () {
+  var raw = window.fetch;
+  window.fetch = function (u, o) {
+    o = o || {};
+    var m = String(o.method || 'GET').toUpperCase();
+    if (m !== 'GET' && m !== 'HEAD' && typeof u === 'string' && !/^https?:/i.test(u)) {
+      var h = new Headers(o.headers || {});
+      if (!h.has('X-Nuri-User')) h.set('X-Nuri-User', encodeURIComponent(currentUser()));
+      o = Object.assign({}, o, { headers: h });
+    }
+    return raw.call(window, u, o);
+  };
+})();
 
 /* ── 숫자 ────────────────────────────────────────────────────────── */
 function ha(v) {

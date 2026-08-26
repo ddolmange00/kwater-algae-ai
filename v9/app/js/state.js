@@ -62,7 +62,6 @@ function usableMethods() {
 function skipReason(mid) {
   return (S.st && S.st.skipped && S.st.skipped[mid]) || null;
 }
-function isDemo() { return !!(S.st && S.st.demo); }
 
 /** 그리기 훅 등록 — 각 조각이 자기를 어떻게 다시 그리는지만 안다. */
 function hook(fn) { S._hooks.push(fn); }

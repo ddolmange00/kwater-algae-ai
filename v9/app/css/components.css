@@ -58,6 +58,7 @@
   display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 20px;
   font-size: 16px; font-weight: 700; color: #fff;
 }
+.hero-grade small { font-size: 13px; font-weight: 600; opacity: .85; margin-right: 6px; }
 
 /* 3분할 보조지표 — 원본 .wrap-2 li { width:calc(99.9%/3) } + 1px×44px 세로선 */
 .trio { display: flex; margin-top: 12px; }

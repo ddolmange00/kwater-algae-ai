@@ -281,9 +281,7 @@ function renderMapNote() {
   var msgs = [];
   if (S.noneOn) msgs.push('판정 레이어 숨김');
   else if (b && !((b.png || {})[S.shore])) {
-    msgs.push(isDemo()
-      ? '표본 자료: 판정 래스터 없음 · 핫스팟·감시지점만 표시'
-      : '해당 촬영일·설정의 판정 영상 없음');
+    msgs.push('해당 촬영일·설정의 판정 영상 없음');
   }
   n.innerHTML = msgs.join(' ');
   n.hidden = !msgs.length;

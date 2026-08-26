@@ -112,9 +112,7 @@ function renderOps() {
       + '<span class="rank" style="background:'
       + (isTicket ? (STCOL[r.status] || 'var(--ink-3)') : 'var(--sky)') + '">'
       + esc((r.id || '?').replace(/[^0-9]/g, '').slice(-2) || '·') + '</span>'
-      + '<span class="body"><span class="t">' + esc(t)
-      + (r.sample ? ' <span class="sample">표본</span>' : '')
-      + (r.demo ? ' <span class="sample">표본 판정</span>' : '') + '</span>'
+      + '<span class="body"><span class="t">' + esc(t) + '</span>'
       + '<span class="d">' + d + '</span></span>'
       + (isTicket ? '<span class="n" style="font-size:13px;color:'
           + (STCOL[r.status] || 'var(--ink-3)') + '">' + esc(r.status || '')
@@ -166,8 +164,7 @@ function renderInfo() {
 
     + '<h3>자료 출처</h3>'
     + '<dl class="kv">'
-    + row('촬영일', ymd(st.date) + '(' + weekday(st.date) + ')'
-        + (isDemo() ? ' (표본)' : ''))
+    + row('촬영일', ymd(st.date) + '(' + weekday(st.date) + ')')
     + row('산출', (st.source || 'v1') + ' 반사율')
     + row('해상도', (st.res_m != null ? st.res_m.toFixed(3) : '—') + ' m/화소')
     + row('물 면적', ha(st.water_ha) + ' ha')
@@ -176,9 +173,7 @@ function renderInfo() {
     + row('물가 편중 배수', (st.quality.shore_ratio != null ? st.quality.shore_ratio + '배' : '—'))
     + row('촬영 커버리지', pct(st.quality.cov_frac))
     + row('쓴 프레임', (st.quality.frames_used != null ? st.quality.frames_used + ' 장' : '—'))
-    + row('자료원', S.cfg.source === 'demo'
-        ? '표본 (v9/demo/data) · 실제 산출물 등록 시 자동 대체'
-        : 'v8/data/' + S.cfg.primary + '/index')
+    + row('자료원', 'v8/data/' + S.cfg.primary + '/index')
     + '</dl>';
 
   function row(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }

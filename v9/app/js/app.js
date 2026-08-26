@@ -24,11 +24,10 @@ function renderBadge() {
 
 function renderFootSrc() {
   if (!S.cfg) return;
-  $('foot-src').innerHTML = S.cfg.source === 'demo'
-    ? '표시 값은 <b>표본</b> · 실제 산출물 등록 시 자동 대체 '
-      + '(v9/demo/make.py).'
-    : '자료: v8/data/' + esc(S.cfg.primary) + '/index · 산출 '
-      + esc((S.st && S.st.source) || 'v1') + ' 반사율';
+  $('foot-src').innerHTML = S.cfg.dates && S.cfg.dates.length
+    ? '자료: v8/data/' + esc(S.cfg.primary) + '/index · 산출 '
+      + esc((S.st && S.st.source) || 'v1') + ' 반사율'
+    : '색인된 촬영일 없음 · 산출 › 촬영일에서 구우면 채워집니다';
 }
 
 function goDate(d) {
@@ -128,7 +127,7 @@ function boot() {
   initSplash();
   loadConfig()
     .then(function (c) {
-      /* 빈 상태 — 표본을 만들지 않으면(--no-demo) 색인이 하나도 없을 수 있다. 예전에는
+      /* 빈 상태 — 표본은 없다. 색인이 하나도 없으면 비어 있다고 보인다. 예전에는
        * 여기서 막다른 안내만 띄웠는데, 그러면 nav 가 안 떠 산출 탭에도 못 가 원본을
        * 구울 수 없었다. 이제는 셸을 띄우고 산출 › 촬영일로 착지시킨다 — 거기서 구우면
        * 색인이 생기고, 새로고침하면 현황이 채워진다. render() 는 훅마다 try/catch 라

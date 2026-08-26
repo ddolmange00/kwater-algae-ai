@@ -29,7 +29,7 @@ function renderHistory() {
   var rows = (S.series && S.series.series) || [];
 
   $('hist-count').textContent = rows.length
-    ? '촬영일 ' + rows.length + '일' + (S.series.source === 'demo' ? ' · 표본' : '')
+    ? '촬영일 ' + rows.length + '일'
     : '';
 
   if (!rows.length) {
