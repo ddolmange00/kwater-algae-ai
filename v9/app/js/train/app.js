@@ -29,7 +29,7 @@
   const S = {
     screen: 'setup', root: null, dates: {}, roles: {}, preset: 'normal',
     presets: {}, logN: 0, timer: null, envTimer: null, envDone: false,
-    lastName: null, activeIou: null,
+    lastName: null, activeIou: null, env: null, split: null,
   };
 
   /* ══════════ 화면 전환 ══════════ */
@@ -65,18 +65,13 @@
       return;
     }
     S.envDone = true;
-    $('#gpuName').textContent = e.name || 'CPU';
-    $('#gpuSub').textContent = e.cuda
-      ? 'GPU 학습 (로컬)'
-      : (e.note || 'GPU 없음');
+    S.env = e;
     const f = [];
-    if (e.vram_gb) f.push(['GPU 메모리', e.vram_gb + ' GB']);
-    f.push(['연산', e.cuda ? (e.bf16 ? 'CUDA · bf16' : 'CUDA · fp16') : 'CPU']);
-    if (e.torch) f.push(['torch', e.torch]);
-    f.push(['자료 전송', '없음 (로컬 처리)']);
-    $('#envFacts').innerHTML = f.map(([k, v]) =>
-      `<span class="g">${k} <b>${v}</b></span>`).join('');
-    if (!e.cuda) $('#gpu').style.opacity = .7;
+    f.push(e.cuda ? '<b>' + esc2(e.name) + '</b>' + (e.vram_gb ? ' · ' + e.vram_gb + ' GB' : '') : '<b>CPU</b>');
+    if (e.torch) f.push('torch ' + esc2(e.torch)); else f.push('torch 없음');
+    if (!e.cuda) f.push(e.torch ? 'GPU 없음' : '정보 › 설치 마법사');
+    $('#envLine').innerHTML = f.join(' · ');
+    renderCard();
   }
 
   async function loadPresets() {
@@ -84,13 +79,14 @@
     S.presets = presets;
     $('#presets').innerHTML = Object.entries(presets).map(([k, p]) => `
       <div class="pre${k === S.preset ? ' on' : ''}" data-k="${k}">
-        <div class="t"><b>${p.label}</b><span>최대 ${p.epochs} 에폭</span></div>
-        <div class="n">${p.note}</div>
+        <b>${p.label}</b><span>최대 ${p.epochs} epoch</span>
       </div>`).join('');
     $$('.pre').forEach(el => el.onclick = () => {
       S.preset = el.dataset.k;
       $$('.pre').forEach(x => x.classList.toggle('on', x === el));
+      renderCard();
     });
+    renderCard();
   }
 
   async function loadDates() {
@@ -98,7 +94,7 @@
     S.dates = r.dates;
     if (!S.root || !r.roots.includes(S.root)) S.root = r.roots[0];
     $('#rootPick').innerHTML = r.roots.map(x =>
-      `<button data-r="${x}" class="${x === S.root ? 'on' : ''}">${x}</button>`).join('');
+      `<button data-r="${esc2(x)}" title="${esc2(x)}" class="${x === S.root ? 'on' : ''}">${esc2(x.split(/[\/]/).filter(Boolean).pop() || x)}</button>`).join('');
     $$('#rootPick button').forEach(b => b.onclick = () => { S.root = b.dataset.r; S.roles = {}; loadDates(); });
     renderDates();
   }
@@ -113,9 +109,12 @@
     let used = 0;
     ds.forEach(d => { if (want[d.date]) { roles[d.date] = want[d.date]; used++; } });
     if (used < 2) {
+      /* 녹조 비율을 모르면 라벨이 가장 많이 찍힌 두 날 — 라벨이 덜 된 날을 검증으로 두면 성적이 뜻을 잃는다 */
       const withAlgae = ds.filter(d => (d.algae ?? 0) > 3).slice(0, 2);
-      if (withAlgae[0]) roles[withAlgae[0].date] = 'val';
-      if (withAlgae[1]) roles[withAlgae[1].date] = 'test';
+      const pick = withAlgae.length >= 2 ? withAlgae
+        : ds.filter(d => (d.labeled || 0) > 0).slice().sort((a, b) => (b.labeled || 0) - (a.labeled || 0)).slice(0, 2);
+      if (pick[0]) roles[pick[0].date] = 'val';
+      if (pick[1]) roles[pick[1].date] = 'test';
     }
     return roles;
   }
@@ -124,57 +123,70 @@
     const ds = (S.dates[S.root] || []).filter(d => d.ready);
     const un = (S.dates[S.root] || []).filter(d => !d.ready);
     if (!Object.keys(S.roles).length) S.roles = defaultRoles(ds);
-    const label = { train: '학습', val: '검증', test: '시험' };
+    const ROLES = [['train', '학습', 'tr'], ['val', '검증', 'va'], ['test', '시험', 'te']];
+    const ymd = d => d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6);
     $('#dateList').innerHTML = ds.map(d => {
       const r = S.roles[d.date] || 'train';
-      return `<div class="dcard ${r === 'val' ? 'va' : r === 'test' ? 'te' : ''}" data-d="${d.date}" data-role="${r}">
-        <span class="role">${label[r]}</span>
-        <div class="d">${d.date.slice(0, 4)}.${d.date.slice(4, 6)}.${d.date.slice(6)}</div>
-        <div class="m">${d.captures} 캡처
-          ${d.algae !== null ? `<span class="algae">녹조 ${d.algae}% ${d.algae_tag}</span>` : ''}</div>
-      </div>`;
-    }).join('') + un.map(d => `<div class="dcard off">
-        <div class="d">${d.date}</div><div class="m">라벨 없음</div></div>`).join('');
-    $$('#dateList .dcard[data-d]').forEach(el => el.onclick = () => {
-      const nxt = { train: 'val', val: 'test', test: 'train' };
-      S.roles[el.dataset.d] = nxt[S.roles[el.dataset.d] || 'train'];
+      return `<tr data-d="${d.date}">
+        <td class="d">${ymd(d.date)}</td><td class="n">${d.captures}</td>
+        <td class="m"><b>${d.labeled || 0}</b> / ${d.captures}${d.algae !== null ? ' · 녹조 ' + d.algae + '%' : ''}</td>
+        <td><span class="seg">${ROLES.map(([k, lab, c]) =>
+          `<button data-r="${k}" class="${c}${r === k ? ' on' : ''}">${lab}</button>`).join('')}</span></td>
+      </tr>`;
+    }).join('') + un.map(d => `<tr class="off">
+        <td class="d">${ymd(d.date)}</td><td class="n">${d.captures ?? '—'}</td><td class="m">라벨 없음</td><td class="m">제외</td></tr>`).join('');
+    $$('#dateList tr[data-d] .seg button').forEach(b => b.onclick = () => {
+      S.roles[b.closest('tr').dataset.d] = b.dataset.r;
       renderDates();
     });
     summarize(ds);
   }
 
+  /* 분할 요약 — 표 밑 한 줄 + 오른쪽 요약 판 */
   function summarize(ds) {
     const by = k => ds.filter(d => (S.roles[d.date] || 'train') === k);
     const [tr, va, te] = ['train', 'val', 'test'].map(by);
     const cap = a => a.reduce((s, d) => s + d.captures, 0);
-    $('#splitSummary').innerHTML =
-      `학습 <b>${tr.length}일 · ${cap(tr)}캡처</b>　검증 <b>${va.length}일 · ${cap(va)}캡처</b>` +
-      `　시험 <b>${te.length}일 · ${cap(te)}캡처</b>`;
+    S.split = {
+      tr, va, te, nTr: cap(tr), nVa: cap(va), nTe: cap(te), days: ds.length,
+      labelled: ds.reduce((s, d) => s + (d.labeled || 0), 0),
+      total: ds.reduce((s, d) => s + d.captures, 0),
+    };
+    $('#splitSummary').innerHTML = [['tr', '학습', tr], ['va', '검증', va], ['te', '시험', te]].map(([c, k, a]) =>
+      `<span><i class="sw ${c}"></i>${k} <b>${a.length}일 · ${cap(a)}장</b></span>`).join('');
+    renderCard();
+  }
 
-    /* ── 히어로 — 학습에서 사람이 먼저 알아야 할 하나는 **모델이 볼 캡처가 몇 장인가** 다.
-       라벨을 더 칠할지 말지가 여기서 갈린다. */
-    const nTr = cap(tr), nVa = cap(va), nTe = cap(te);
-    $('#heroBig').innerHTML = `${nTr}<small>캡처</small>`;
-    $('#heroSide').innerHTML = nVa ? `검증(<b>${nVa}</b>)` : '';
+  /* 오른쪽 요약 판 — 고른 것 전부가 한 판에. 「학습 시작」을 누르기 전에 무엇을 고른 건지 여기서 읽는다. */
+  function renderCard() {
+    const sp = S.split;
+    if (!sp || !mounted) return;
+    const { tr, va, te, nTr, nVa, nTe } = sp;
+    $('#heroBig').innerHTML = `${nTr}<small>장</small>`;
+    $('#heroStack').innerHTML = [['tr', nTr], ['va', nVa], ['te', nTe]].map(([c, n]) =>
+      `<i class="${c}" style="flex:${n}"></i>`).join('');
+    $('#heroTrio').innerHTML = [['tr', '학습', tr], ['va', '검증', va], ['te', '시험', te]].map(([c, k, a]) =>
+      `<span><i class="sw ${c}"></i>${k} <b>${a.length}일</b></span>`).join('');
 
-    const labelled = ds.reduce((s, d) => s + (d.labeled || 0), 0);
-    const total = ds.reduce((s, d) => s + d.captures, 0);
-    const cmp = $('#heroCmp');
-    if (!total) cmp.innerHTML = '<span class="dim">촬영일 없음</span>';
-    else if (labelled < total * 0.3)
-      cmp.innerHTML = `라벨 <b class="down">${labelled}장</b> · 라벨링 추가 필요`;
-    else cmp.innerHTML = `${ds.length}일 중 <b>${tr.length + va.length + te.length}일</b> 사용`;
+    const pre = (S.presets && S.presets[S.preset]) || {};
+    const archSel = $('#arch');
+    const arch = archSel.options[archSel.selectedIndex] ? archSel.options[archSel.selectedIndex].text : archSel.value;
+    const e = S.env || {};
+    const rows = [
+      ['검증 캡처', String(nVa)], ['시험 캡처', String(nTe)],
+      ['라벨', sp.total ? (sp.labelled < sp.total * 0.3
+        ? `<span class="down">${sp.labelled} / ${sp.total}장</span>` : `${sp.labelled} / ${sp.total}장`) : '—'],
+      ['학습량', pre.label ? `${esc2(pre.label)} · ${pre.epochs} epoch` : '—'],
+      ['구조', esc2(arch)],
+      ['실행', S.envDone ? (e.cuda ? 'GPU' : 'CPU') : '확인 중'],
+    ];
+    $('#heroRows').innerHTML = rows.map(([k, v]) => `<div class="r"><span>${k}</span><b>${v}</b></div>`).join('');
 
     const tag = $('#heroTag');
     tag.hidden = false;
-    tag.textContent = nTr >= 400 ? '자료 넉넉' : nTr >= 150 ? '자료 보통' : '자료 부족';
-    tag.style.background = nTr >= 400 ? 'var(--ok)' : nTr >= 150 ? 'var(--warn)' : 'var(--danger)';
-
-    $('#heroTrio').innerHTML = [
-      ['학습', tr.length, 'tr'], ['검증', va.length, 'va'], ['시험', te.length, 'te'],
-    ].map(([k, n, c]) =>
-      `<li><span class="k"><i class="sw ${c}"></i>${k}</span>` +
-      `<span class="v num">${n}<small>일</small></span></li>`).join('');
+    tag.textContent = (nTr >= 400 ? '✓ 자료 넉넉' : nTr >= 150 ? '자료 보통' : '자료 부족')
+      + (va.length && te.length ? ' · 검증 · 시험 있음' : '');
+    tag.style.color = nTr >= 400 ? 'var(--ok)' : nTr >= 150 ? 'var(--warn)' : 'var(--danger)';
     const bad = !tr.length ? '학습 촬영일 없음'
       : !va.length ? '검증 촬영일 1일 이상 필요'
         : !te.length ? '시험 촬영일 1일 이상 필요' : '';
@@ -441,6 +453,11 @@
   /* ══════════ 배선 ══════════ */
   function wire() {
     $('#startBtn').onclick = startRun;
+    $('#autoSplit').onclick = () => {
+      S.roles = defaultRoles((S.dates[S.root] || []).filter(d => d.ready));
+      renderDates();
+    };
+    $('#arch').onchange = renderCard;
     $('#stopBtn').onclick = async () => {
       const yes = await NURI.ask({ title: '학습 중지',
         lines: ['저장된 epoch 유지 · 재개 불가'],

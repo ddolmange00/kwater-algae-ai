@@ -7,10 +7,11 @@
 <!-- ══ 단계 — 탭이 아니다. 되돌아갈 수 없으므로 누를 수 없다 ══════ -->
 <nav class="wz-rail" aria-label="진행 단계">
   <ol class="steps">
-    <li data-step="setup" class="on"><i>1</i><span class="wz-steptxt"><b>준비</b><em>자료 분할</em></span><span class="wz-line"></span></li>
-    <li data-step="run"><i>2</i><span class="wz-steptxt"><b>학습</b><em>로컬 실행</em></span><span class="wz-line"></span></li>
-    <li data-step="done"><i>3</i><span class="wz-steptxt"><b>적용</b><em>비교 · 교체</em></span><span class="wz-line"></span></li>
+    <li data-step="setup" class="on"><i>1</i><b>준비</b></li>
+    <li data-step="run"><i>2</i><b>학습</b></li>
+    <li data-step="done"><i>3</i><b>적용</b></li>
   </ol>
+  <span class="wz-env" id="envLine">환경 확인 중…</span>
   <span class="wz-model" id="activeModel" title="현재 판정에 적용된 모델">
     <i></i><span id="activeName">모델 확인 중…</span>
   </span>
@@ -19,78 +20,54 @@
 <main class="wz-main">
 
 <!-- ══════════ ① 준비 ══════════ -->
+<!-- 좌 설정 / 우 요약 판 (시안 B). 고르는 것은 왼쪽, 고른 결과와 「학습 시작」은 오른쪽 한 판.
+     행마다 학습|검증|시험 세 칸 — 클릭 순환을 외울 필요가 없다. -->
 <div id="setup" class="screen">
   <div class="wz-page">
+    <div class="wz-two">
 
-    <div class="wz-head">
-      <h1>촬영일 분할</h1>
-    </div>
-
-    <section class="wz-sec">
-      <div class="wz-sech">
-        <h2>촬영일</h2>
-        <div class="splitkey">
-          <span><i class="sw tr"></i>학습</span>
-          <span><i class="sw va"></i>검증 (매 에폭 채점)</span>
-          <span><i class="sw te"></i>시험 (학습 중 미사용)</span>
-        </div>
-        <div class="wz-sech-end" id="rootPick"></div>
-      </div>
-      <p class="wz-hint">행 클릭 시 학습 → 검증 → 시험 순으로 변경</p>
-      <div class="datelist" id="dateList"></div>
-      <div class="splitsum" id="splitSummary"></div>
-    </section>
-
-    <!-- 세 칸 나란히 — 둘로 두면 왼쪽 칸이 길어져 모델·이름이 768px 화면에서 접힌다.
-         한 화면에 다 보여야 「학습 시작」을 누르기 전에 무엇을 고른 건지 안다. -->
-    <div class="wz-cols wz-cols3">
-      <section class="wz-sec">
-        <div class="wz-sech"><h2>학습량</h2></div>
-        <div class="presets" id="presets"></div>
-      </section>
-
-      <section class="wz-sec">
-        <div class="wz-sech"><h2>모델</h2></div>
-        <div class="two">
-          <label class="field"><span>구조</span>
-            <select id="arch">
-              <option value="unet" selected>U-Net (기본)</option>
-              <option value="unet_se">U-Net + SE</option>
-              <option value="attunet">Attention U-Net</option>
-            </select>
-          </label>
-          <label class="field"><span>이름</span>
-            <input id="runName" type="text" placeholder="자동">
-          </label>
-        </div>
-      </section>
-
-      <section class="wz-sec">
-        <div class="wz-sech"><h2>실행 환경</h2></div>
-        <div class="gpucard" id="gpu">
-          <div class="gpu-icon"></div>
-          <div>
-            <div class="gpu-name" id="gpuName">확인 중…</div>
-            <div class="gpu-sub" id="gpuSub">torch 확인 중</div>
+      <div class="wz-left">
+        <section class="wz-sec">
+          <div class="wz-sech">
+            <h2>촬영일 분할</h2>
+            <span class="wz-sech-end"><span id="rootPick"></span><button class="btn btn-sm" id="autoSplit">자동 배분</button></span>
           </div>
-        </div>
-        <div class="factline" id="envFacts"></div>
-      </section>
-    </div>
-  </div>
+          <table class="dtbl">
+            <thead><tr><th>촬영일</th><th class="num">캡처</th><th>라벨</th><th class="u">용도</th></tr></thead>
+            <tbody id="dateList"></tbody>
+          </table>
+          <div class="splitsum" id="splitSummary"></div>
+        </section>
 
-  <!-- 아래 고정 바 — 마법사는 「다음」이 하나다 -->
-  <div class="wz-bar">
-    <div class="wz-bar-l">
-      <span class="wz-big num" id="heroBig">—<small>캡처</small></span>
-      <span class="wz-side" id="heroSide"></span>
-      <span class="wz-cmp" id="heroCmp"></span>
-    </div>
-    <ul class="wz-trio" id="heroTrio"></ul>
-    <div class="wz-bar-r">
-      <span class="wz-tag" id="heroTag" hidden></span>
-      <p class="errline" id="startErr"></p>
-      <button id="startBtn" class="btn btn-go btn-lg" disabled>학습 시작 →</button>
+        <section class="wz-sec">
+          <div class="wz-sech"><h2>학습량 · 모델</h2></div>
+          <div class="presets" id="presets"></div>
+          <div class="two">
+            <label class="field"><span>구조</span>
+              <select id="arch">
+                <option value="unet" selected>U-Net (기본)</option>
+                <option value="unet_se">U-Net + SE</option>
+                <option value="attunet">Attention U-Net</option>
+              </select>
+            </label>
+            <label class="field"><span>이름</span>
+              <input id="runName" type="text" placeholder="자동">
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <aside class="wz-card">
+        <span class="k">학습 캡처</span>
+        <div class="wz-big num" id="heroBig">—</div>
+        <div class="stack" id="heroStack"></div>
+        <div class="legend" id="heroTrio"></div>
+        <div class="rows" id="heroRows"></div>
+        <button id="startBtn" class="btn btn-go btn-lg" disabled>학습 시작 →</button>
+        <p class="tagline" id="heroTag" hidden></p>
+        <p class="errline" id="startErr"></p>
+      </aside>
+
     </div>
   </div>
 </div>
