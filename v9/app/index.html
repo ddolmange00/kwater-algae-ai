@@ -104,7 +104,7 @@
           <section class="sec" style="margin-top:20px">
             <div class="sec-head">
               <h2>대응 대상</h2>
-              <span class="sub">면적 순 · 클릭 시 출동 지시 작성</span>
+              <span class="sub">면적 순</span>
               <div class="right"><span class="sub" id="hot-count"></span></div>
             </div>
             <div id="hot-list"></div>
@@ -187,13 +187,7 @@
       <section class="sec">
         <div class="sec-head">
           <h2>스컴 후처리</h2>
-          <span class="sub">판정에서 누락된 흰 스컴 구역 보정</span>
           <div class="right"><span class="sub" id="scum-state"></span></div>
-        </div>
-        <div class="callout">
-          · 두꺼운 흰 스컴은 NIR 상승으로 물 마스크에서 <b>육지로 분류</b> → 판정 대상에서 누락<br>
-          · 지수·AI 공통 누락 구역<br>
-          · <b>가시광 흰색 + 위치</b>(호수 내 · 도로 제외) 기준으로 탐지·보정
         </div>
         <div id="scum-list"></div>
         <pre id="scum-log" hidden></pre>
@@ -205,11 +199,9 @@
       <section class="sec" style="margin-top:18px">
         <div class="sec-head">
           <h2>비행 이력</h2>
-          <span class="sub">왼쪽이 과거 · 오른쪽 끝이 최신</span>
           <div class="right"><span class="sub" id="hist-count"></span></div>
         </div>
         <div class="gridwrap"><div class="fgrid" id="hist-grid"></div></div>
-        <p class="tbl-note">비행 기록 (예보 아님) · 촬영일 기준</p>
       </section>
 
       <section class="sec">
@@ -251,7 +243,7 @@
     <!-- ══ 산출 › 실행 로그 ══════════════════════════════════════════ -->
     <div class="tabpane nr" id="pane-joblog" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>실행 로그</h2><span class="sub">산출 · AI 판정 · 색인 · 스컴 후처리 (한 번에 하나)</span></div>
+        <div class="sec-head"><h2>실행 로그</h2></div>
         <p class="jobstate" id="joblog-state" style="margin-top:12px"></p>
         <pre class="joblog" id="joblog-log" hidden></pre>
       </section>
@@ -260,7 +252,7 @@
     <!-- ══ 산출 › 판정 방법 ══════════════════════════════════════════ -->
     <div class="tabpane nr" id="pane-methods" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>판정 방법</h2><span class="sub">v8/service/methods.py · 물 화소 안에서만 판정</span></div>
+        <div class="sec-head"><h2>판정 방법</h2></div>
         <div class="tblwrap prose" id="methods-body" style="max-width:none"></div>
       </section>
     </div>
@@ -281,32 +273,32 @@
     <!-- ══ 설정 ══════════════════════════════════════════════════════ -->
     <div class="tabpane nr" id="pane-rules" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>판정·경보 기준</h2><span class="sub">읽기 전용 · 값은 서버 코드가 진실</span></div>
+        <div class="sec-head"><h2>판정·경보 기준</h2><span class="sub">읽기 전용</span></div>
         <div class="prose" id="rules-body" style="max-width:none"></div>
       </section>
     </div>
     <div class="tabpane nr" id="pane-regions" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>지역</h2><span class="sub">수역마다 원본 · 자세 · 산출 · 색인 · 학습셋 폴더 · config/regions.json</span>
+        <div class="sec-head"><h2>지역</h2>
           <div class="right"><button class="btn btn-go btn-sm" id="region-add">지역 추가</button></div></div>
         <div id="regions-body"></div>
       </section>
     </div>
     <div class="tabpane nr" id="pane-paths" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>폴더 · 포트</h2><span class="sub">이 서버가 읽고 쓰는 곳</span></div>
+        <div class="sec-head"><h2>폴더 · 포트</h2></div>
         <div class="prose" id="paths-body" style="max-width:none"></div>
       </section>
     </div>
     <div class="tabpane nr" id="pane-sites" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>감시지점</h2><span class="sub">취수탑 · 감시점 좌표 · 경보 「위험」 규칙의 기준</span></div>
+        <div class="sec-head"><h2>감시지점</h2></div>
         <div class="tblwrap" id="sites-body"></div>
       </section>
     </div>
     <div class="tabpane nr" id="pane-crew" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>담당자 · 장비</h2><span class="sub">출동 지시의 배정 대상</span></div>
+        <div class="sec-head"><h2>담당자 · 장비</h2></div>
         <div class="tblwrap prose" id="crew-body" style="max-width:none"></div>
       </section>
     </div>
@@ -315,12 +307,9 @@
     <div class="tabpane nr" id="pane-info" hidden>
       <div class="prose" id="info-body"></div>
     </div>
-    <div class="tabpane nr" id="pane-install" hidden>
-      <div class="prose" id="install-body"></div>
-    </div>
     <div class="tabpane nr" id="pane-wizard" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>설치 마법사</h2><span class="sub">파이썬 꾸러미 · GPU 에 맞는 torch 판 · 검증</span>
+        <div class="sec-head"><h2>설치 마법사</h2>
           <div class="right"><span class="jobstate" id="setup-state"></span></div></div>
         <div id="setup-body"></div>
       </section>
@@ -340,8 +329,7 @@
     </div>
     <p class="foot-info">
       <b>녹조누리</b> · 드론 5밴드 다중분광 영상 기반 녹조 분포도<br>
-      <b>법정 조류경보와 무관</b> · 조류경보(관심·경계·조류대발생)는 채수 지점 남조류 세포수 2회 연속 기준 ·
-      본 시스템은 면적·분포 정보 제공<br>
+      <b>법정 조류경보와 무관</b> · 면적 · 분포 정보<br>
       <span id="foot-src"></span>
     </p>
   </div>

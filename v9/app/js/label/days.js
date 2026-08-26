@@ -384,8 +384,7 @@ function wireDays() {
       });
       if (!ds.length) { NURI.notify('선택한 촬영일에 원본 없음', { err: true }); return; }
       NURI.ask({ title: '전처리 · ' + ds.length + '일',
-                 lines: [ds.join(' · '), '간격 ' + L.S.stride + '장당 1장 · 순서대로 하나씩 (촬영일당 수 분)',
-                         '이미 전처리된 날은 다시 만듦 · 라벨은 유지', '진행은 카드와 레일 「진행」에 표시'],
+                 lines: [ds.join(' · '), '간격 ' + L.S.stride + ' · 촬영일당 수 분'],
                  ok: '전처리 시작' }).then(function (yes) {
         if (!yes) return;
         /* 서버가 한 번에 하나만 돌린다 — 순서대로 넣고 진행을 지켜본다 */
@@ -403,8 +402,7 @@ function wireDays() {
       });
       if (!ds.length) { NURI.notify('선택한 촬영일에 전처리 캡처 없음', { err: true }); return; }
       NURI.ask({ title: 'AI 사전 라벨 · ' + ds.length + '일',
-                 lines: [ds.join(' · '), '모델 ' + (L.S.aiModel || '기본') + ' · 육지(없음)·테두리(제외)만 사전 라벨',
-                         '라벨 완료 캡처는 건너뜀 · 수동 라벨 유지', 'GPU 권장 · 촬영일당 수 분'],
+                 lines: [ds.join(' · '), '모델 ' + (L.S.aiModel || '기본') + ' · 촬영일당 수 분'],
                  ok: 'AI 사전 라벨 시작' }).then(function (yes) {
         if (!yes) return;
         markPending(ds, true);

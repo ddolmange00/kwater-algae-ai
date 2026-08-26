@@ -69,8 +69,7 @@ function renderJobsPop() {
     + (JOBS.running ? '진행 ' + JOBS.running : '진행 중 없음') + '</span>'
     + '<button class="x" id="jobs-x" aria-label="닫기">×</button></h4>';
   if (!vis.length) {
-    html += '<div class="jobs-none">돌고 있는 작업 없음<br>'
-      + '<span style="font-size:12px">전처리 · AI 사전 라벨 · 학습 · 산출이 여기에 표시</span></div>';
+    html += '<div class="jobs-none">작업 없음</div>';
   }
   vis.forEach(function (j) {
     var st = j.state === 'running' ? 'run' : j.state === 'error' ? 'err' : 'ok';
@@ -105,8 +104,7 @@ function renderJobsPop() {
       NURI.ask({
         title: '작업 중단',
         lines: [(j.label || '작업') + ' ' + (j.target || ''),
-                j.kind === 'train' ? '지금까지 저장된 epoch 는 남음 · 이어서 재개 불가'
-                                   : '진행 중인 단계에서 멈춤 · 다시 시작 가능'],
+                j.kind === 'train' ? '저장된 epoch 유지 · 재개 불가' : '다시 시작 가능'],
         ok: '중단', danger: true,
       }).then(function (yes) {
         if (!yes) return;

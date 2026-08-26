@@ -189,10 +189,9 @@
     const pre = (S.presets && S.presets[S.preset]) || {};
     const yes = await NURI.ask({
       title: '학습 시작',
-      lines: ['학습 ' + tr.length + '일 · 검증 ' + va.length + '일 · 시험 ' + te.length + '일 (촬영일 단위 분할)',
-              '구성 ' + (pre.label || S.preset) + ' · 최대 ' + (pre.epochs || '?') + ' epoch · ' + ($('#arch').value || 'unet'),
-              '결과 runs/' + ($('#runName').value.trim() || '(자동 이름)') + ' · 몇 시간 · 중지 가능 · 재개 불가',
-              '다른 화면으로 옮겨도 계속 진행 · 레일 「진행」에 표시'],
+      lines: ['학습 ' + tr.length + '일 · 검증 ' + va.length + '일 · 시험 ' + te.length + '일',
+              (pre.label || S.preset) + ' · 최대 ' + (pre.epochs || '?') + ' epoch · ' + ($('#arch').value || 'unet'),
+              'runs/' + ($('#runName').value.trim() || '(자동)') + ' · 몇 시간'],
       ok: '학습 시작',
     });
     if (!yes) return;
@@ -434,9 +433,7 @@
   function askApply(name) {
     return NURI.ask({
       title: '판정에 적용 · ' + name,
-      lines: ['runs/active.txt 한 줄 변경 · 다음 AI 판정부터 이 모델 사용',
-              '이미 산출된 판정은 그대로 · 산출 › 촬영일 「AI 판정」 재실행 시 반영',
-              '다른 모델로 언제든 되돌리기 가능'],
+      lines: ['다음 AI 판정부터 이 모델 사용', '되돌리기 가능'],
       ok: '적용',
     });
   }
@@ -446,7 +443,7 @@
     $('#startBtn').onclick = startRun;
     $('#stopBtn').onclick = async () => {
       const yes = await NURI.ask({ title: '학습 중지',
-        lines: ['지금까지 저장된 epoch(best.pt)는 남음', '이어서 재개 불가 · 처음부터 다시 시작'],
+        lines: ['저장된 epoch 유지 · 재개 불가'],
         ok: '중지', danger: true });
       if (yes) api('api/train/stop', { method: 'POST' });
     };

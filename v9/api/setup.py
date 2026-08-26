@@ -40,17 +40,17 @@ PYPROJECT = os.path.join(ROOT, "pyproject.toml")
 
 # 묶음 — 뜻 · 순서 · 어느 extra 인가. 목록 자체는 pyproject 에서 읽는다.
 GROUPS = (
-    {"id": "server", "label": "서버 (기본)", "why": "녹조누리가 뜨는 최소 · 라벨링 화면",
+    {"id": "server", "label": "서버 (기본)", "why": "서버 · 라벨링",
      "extra": None, "packages": ["numpy"], "required": True},
-    {"id": "map", "label": "판정 · 산출", "why": "정사영상 · 지수 · 색인 · 스컴 후처리 · 진단 뷰어",
+    {"id": "map", "label": "판정 · 산출", "why": "정사영상 · 지수 · 색인 · 뷰어",
      "extra": "map", "required": False},
-    {"id": "torch", "label": "학습 · AI 판정", "why": "모델 학습 · AI 판정 · AI 사전 라벨 (GPU 권장)",
+    {"id": "torch", "label": "학습 · AI 판정", "why": "학습 · AI 판정 · AI 사전 라벨",
      "extra": None, "packages": ["torch"], "required": False, "variant": True},
-    {"id": "viz", "label": "그림", "why": "PNG 그림 · 스컴 편집기",
+    {"id": "viz", "label": "시각화", "why": "PNG · 스컴 편집기",
      "extra": "viz", "required": False},
-    {"id": "tools", "label": "자료 처리", "why": "raw TIFF · LZW GeoTIFF (전처리)",
+    {"id": "tools", "label": "데이터 처리", "why": "TIFF 전처리",
      "extra": "tools", "required": False},
-    {"id": "hub", "label": "허브 (선택)", "why": "Hugging Face 에서 자료·체크포인트 받기",
+    {"id": "hub", "label": "Hub (선택)", "why": "Hugging Face",
      "extra": "hub", "required": False},
 )
 
@@ -65,11 +65,11 @@ TORCH_INDEX = {"cu124": "https://download.pytorch.org/whl/cu124",
 # 구성 — 화면의 「전부 · 라벨링만 · 판정·산출만」
 PROFILES = (
     {"id": "all", "label": "전부", "groups": ["server", "map", "torch", "viz", "tools"],
-     "why": "산출 · 판정 · 학습 · 라벨링 전부 (권장 · 5~15분)"},
+     "why": "권장 · 5~15분"},
     {"id": "label", "label": "라벨링만", "groups": ["server", "tools"],
-     "why": "라벨만 칠하는 PC · 1~2분"},
+     "why": "1~2분"},
     {"id": "ops", "label": "판정 · 산출만", "groups": ["server", "map", "torch"],
-     "why": "산출 · AI 판정 · 현장 화면 (학습 제외 아님 — torch 포함)"},
+     "why": "torch 포함"},
 )
 
 
@@ -139,7 +139,7 @@ def gpu():
     rc, out = _run(["nvidia-smi", "--query-gpu=name,driver_version,memory.total", "--format=csv,noheader"])
     if rc != 0 or not out.strip():
         return {"present": False, "name": None, "driver": None, "vram_gb": None, "cuda": None, "variant": "cpu",
-                "note": "NVIDIA GPU 없음 또는 드라이버 없음 · CPU 판 (학습 느림 · AI 판정 가능)"}
+                "note": "NVIDIA GPU 없음 · CPU 빌드"}
     parts = [p.strip() for p in out.strip().splitlines()[0].split(",")]
     name, driver = parts[0], parts[1] if len(parts) > 1 else None
     vram = None
@@ -157,7 +157,7 @@ def gpu():
         pass
     return {"present": True, "name": name, "driver": driver, "vram_gb": vram, "cuda": cuda, "variant": variant,
             "note": ("CUDA %s → torch %s" % (cuda, variant)) if variant != "cpu"
-                    else "드라이버의 CUDA 가 12.1 미만 · 드라이버 갱신 권장 · 지금은 CPU 판"}
+                    else "CUDA %s · 드라이버 갱신 권장 · CPU 빌드" % cuda}
 
 
 def internet():
@@ -181,11 +181,11 @@ def env(force=False):
     e = {
         "python": {"exe": py, "version": "%d.%d.%d" % sys.version_info[:3], "venv": os.path.exists(venv),
                    "ok": sys.version_info >= (3, 10),
-                   "note": "3.10 이상 필요" if sys.version_info < (3, 10) else ("가상환경 .venv" if os.path.exists(venv) else "시스템 파이썬 · 설치.bat 이 .venv 를 만듦")},
+                   "note": "3.10 이상 필요" if sys.version_info < (3, 10) else (".venv" if os.path.exists(venv) else "시스템 Python")},
         "pip": {"version": m.group(1) if m else None, "ok": bool(m)},
         "gpu": gpu(),
         "disk": {"free_gb": round(du.free / (1 << 30), 1), "ok": du.free > 8 * (1 << 30),
-                 "note": "torch(CUDA) 약 3 GB · 전부 약 6 GB"},
+                 "note": "약 6 GB 필요"},
         "internet": internet(),
         "root": ROOT,
     }
@@ -286,15 +286,15 @@ def hint(log_tail):
     """pip 로그 끝부분에서 사유를 짚는다 — 사람이 다음에 무엇을 할지 알아야 한다."""
     t = "\n".join(log_tail or [])
     if re.search(r"No module named pip", t, re.I):
-        return "이 파이썬에 pip 없음 · ensurepip 자동 시도 · 안 되면 python -m ensurepip --upgrade"
+        return "pip 없음 · ensurepip 자동 시도"
     if re.search(r"No matching distribution|Could not find a version", t, re.I):
-        return "이 파이썬 판에 맞는 휠 없음 · 파이썬 3.10~3.12 권장 · torch 는 판(cu/cpu) 확인"
+        return "이 Python 버전용 wheel 없음 · Python 3.10~3.12 권장 · torch 빌드(cu/cpu) 확인"
     if re.search(r"Could not fetch URL|Connection|timed out|Temporary failure|SSL|proxy", t, re.I):
-        return "인터넷 연결 안 됨 또는 사내망 프록시 · 프록시 설정 후 다시, 또는 휠 파일을 받아 pip install <파일>"
+        return "인터넷 연결 안 됨 또는 프록시 · 프록시 설정 후 다시 (오프라인: pip install <wheel 파일>)"
     if re.search(r"WinError 5|Permission denied|Access is denied", t, re.I):
-        return "파일 잠김 · 녹조누리 외 파이썬 프로그램을 닫고 다시 (관리자 권한 불필요)"
+        return "파일 잠김 · 다른 Python 프로그램을 닫고 다시"
     if re.search(r"No space left|disk", t, re.I):
         return "디스크 부족 · 6 GB 이상 필요"
     if re.search(r"error: Microsoft Visual C\+\+", t, re.I):
-        return "C++ 빌드 도구 필요한 소스 설치로 빠짐 · 미리 만든 휠이 있는 판으로"
+        return "C++ 빌드 도구 필요 · wheel 이 있는 버전으로"
     return None

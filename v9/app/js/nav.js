@@ -95,7 +95,6 @@ var NAV = [
     { title: '정보', items: [
       { id: 'info',    label: '눈금·출처', icon: 'info' },
       { id: 'wizard',  label: '설치 마법사', icon: 'download', job: 'pip' },
-      { id: 'install', label: '설치·실행 안내', icon: 'book' },
     ] },
   ] },
 ];

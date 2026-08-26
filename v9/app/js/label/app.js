@@ -139,7 +139,7 @@ function fillHero(dates, raws) {
     note.classList.add('warn');
     note.textContent = '날짜 폴더(20220812 …) 없음 · 상위/하위 폴더 확인';
   } else {
-    note.textContent = '[폴더 찾기] 또는 경로 입력 후 [적용]';
+    note.textContent = '';
   }
 
   fillHero(dates, raws);
@@ -388,8 +388,7 @@ async function aiRun(scope) {
     const yes = await NURI.ask({
       title: 'AI 결과로 덮어쓰기',
       lines: [`${S.date} · ${scope === 'cap' ? `IMG_${S.cap.cid} 1장` : `캡처 ${S.caps.length}장`}`,
-              '기존 라벨(녹조 있음 · 없음 · 학습 제외) 삭제 · label.npy 재생성',
-              '원본은 _edit.orig.npy / _label.orig.npy 로 1회 백업 (복구 가능)'],
+              '기존 라벨 삭제 · 1회 백업 (복구 가능)'],
       ok: '덮어쓰기', danger: true,
     });
     if (!yes) return;

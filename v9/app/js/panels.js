@@ -168,24 +168,10 @@ function renderInfo() {
 
   $('info-body').innerHTML =
     '<h3>등급 눈금 (고정)</h3>'
-    + '<ul><li>진단 뷰어: 당일 물 화소 2~98% 분위수로 색범위 결정 (단일 영상 판독용)</li>'
-    + '<li>녹조누리: <b>고정 눈금</b> · 비행 간 증감 비교가 목적이므로 날짜별 재정규화 없음</li></ul>'
     + '<table class="tbl"><thead><tr><th>등급</th><th>기준선</th><th>이 날 면적</th><th>대응</th></tr></thead>'
     + '<tbody>' + scaleRows + '</tbody></table>'
     + '<p class="tbl-note">근거: ' + esc(sc.basis) + '</p>'
 
-    + '<div class="callout">· 지도 표시: 고정 구간 <b>연속 램프</b>(파랑→빨강)<br>'
-    + '· 대응 판단: <b>기준선 2개</b>(대응 대상 · 심각)<br>'
-    + '· 등급별 단색 표시는 경계 부근 분포를 계단형으로 왜곡하므로 미사용</div>'
-
-    + '<h3>등급의 한계</h3>'
-    + '<ul>'
-    + '<li><b>농도 아님</b> · v1 반사율은 상대값 · 실측 채수값 회귀 보정 전까지 순서 비교만 가능 · '
-    + 'mg/m³ · cells/mL 환산 불가</li>'
-    + '<li><b>법정 조류경보 단계 아님</b> · 조류경보(관심·경계·조류대발생)는 채수 지점 남조류 세포수 '
-    + '2회 연속 기준 · 본 시스템은 면적·분포 정보</li>'
-    + '<li><b>판정 수정 불가</b> · 쓰기 가능 영역은 대응(ops) 뿐</li>'
-    + '</ul>'
 
     + '<h3>판정 방법</h3>'
     + '<p>' + esc(methodSpec().note || '') + '</p>'
@@ -205,13 +191,7 @@ function renderInfo() {
     + row('자료원', S.cfg.source === 'demo'
         ? '표본 (v9/demo/data) · 실제 산출물 등록 시 자동 대체'
         : 'v8/data/' + S.cfg.primary + '/index')
-    + '</dl>'
-
-    + '<h3>화면 설계 근거</h3>'
-    + '<ul><li>기상청 날씨누리(weather.go.kr)의 정보 위계·컴포넌트 구성 참고 · '
-    + '큰 숫자 → 보조지표 → 지도 → 이력 → 품질 → 출처 순</li>'
-    + '<li>색상: 서울시립대학교 전용색 (<code>v8/webkit/tokens.css</code>) · 근거 <code>v9/docs/UI.md</code></li>'
-    + '<li>정부상징·기상청 로고·날씨 아이콘 미사용 · 「예보」「특보」 등 기상 용어 미사용</li></ul>';
+    + '</dl>';
 
   function row(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }
 }
@@ -273,10 +253,10 @@ function renderScum() {
         var date = undo ? b.dataset.undo : b.dataset.scum;
         var go = undo
           ? NURI.ask({ title: ymd(date) + ' 스컴 보정 되돌리기',
-                       lines: ['보정 이전 판정(ai_orig.tif)으로 복귀', '색인 · 경보 재계산', '「재실행」으로 다시 보정 가능'],
+                       lines: ['보정 이전으로 복귀 · 색인 재계산'],
                        ok: '되돌리기', danger: true })
           : NURI.ask({ title: ymd(date) + ' 스컴 보정',
-                       lines: ['가시광 흰색 ∩ 호수 − 도로 구역을 판정에 심음', '몇 번을 돌려도 결과 동일 · 되돌리기 가능', '수 초 ~ 1분'],
+                       lines: ['흰 스컴 구역 보정 · 되돌리기 가능', '수 초 ~ 1분'],
                        ok: '보정 실행' });
         go.then(function (yes) { if (yes) startScum(date, undo); });
       });

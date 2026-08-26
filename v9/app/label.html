@@ -30,7 +30,6 @@
       <div class="pk-sech">
         <h2>촬영일</h2>
         <span class="pk-n" id="nDays"></span>
-        <span class="pk-note">진행 순서: 원본 → 전처리 → AI 사전 라벨 → 라벨링</span>
         <span class="pk-grow"></span>
         <label class="chk pk-all"><input type="checkbox" id="bulkAll"><span>전체 선택</span></label>
       </div>
@@ -38,7 +37,6 @@
       <!-- 일괄 작업 — 여러 날을 한꺼번에 -->
       <div class="pk-bulk" id="bulkBar" hidden>
         <b id="bulkN">0개 선택</b>
-        <span class="pk-note">선택한 촬영일 일괄 처리 (순차 실행)</span>
         <span class="pk-grow"></span>
         <button class="btn btn-sm" id="bulkPre">전처리</button>
         <button class="btn btn-sm" id="bulkAI">AI 사전 라벨</button>
@@ -60,12 +58,11 @@
       <section class="pk-sec">
         <div class="pk-sech">
           <h2>파일</h2>
-          <span class="pk-note">저장 위치 · 탐색기로 열기</span>
         </div>
         <div class="fol-list" id="folderList"></div>
 
         <div class="fol-edit">
-          <div class="fol-edit-h"><b>원본 폴더 변경</b><span>날짜 폴더(20220812 …)의 상위 폴더</span></div>
+          <div class="fol-edit-h"><b>원본 폴더 변경</b></div>
           <div class="fol-edit-row">
             <input type="text" id="rawPath" class="path-input" spellcheck="false" autocomplete="off"
                    placeholder="예:  D:\드론\(대청회남) 2022년 다중분광영상">
@@ -88,7 +85,6 @@
                   <b class="pk-n num" id="strideV">4</b>
                 </div>
                 <p class="mini" id="strideNote"></p>
-                <p class="mini">중첩률 70~80% · 간격 1은 유사 프레임 중복 · <b>권장 3~4</b></p>
               </div>
             </div>
             <div class="set-row">
@@ -96,14 +92,13 @@
               <div class="set-v">
                 <select id="aiModelPick" class="inp"></select>
                 <p class="mini" id="aiModelNote"></p>
-                <p class="mini"><b>육지(없음)</b>·<b>테두리(제외)</b>만 사전 라벨 · 녹조 유무는 NDCI 임계값 · 수동 라벨 유지</p>
               </div>
             </div>
           </div>
         </section>
 
         <section class="pk-sec">
-          <div class="pk-sech"><h2>라벨 규칙</h2><span class="pk-note">녹조 유무는 NDCI 임계값이 자동 판정</span></div>
+          <div class="pk-sech"><h2>라벨 규칙</h2></div>
           <ul class="pk-rule">
             <li><i class="sw yes"></i><b>녹조 있음</b><span>자동 판정이 놓친 녹조 · 스컴</span></li>
             <li><i class="sw no"></i><b>녹조 없음</b><span>육지 · 정반사 · 오탐</span></li>
@@ -295,7 +290,6 @@
         <div class="slider big"><label>임계값 <b id="vThresh">+0.100</b>
           <span class="hint-inline">촬영일별 설정</span></label>
           <input type="range" id="sThresh" min="-0.1" max="0.4" step="0.005" value="0.1"></div>
-        <p class="mini">미작업 수면: 임계값 이상 녹조 · 미만 없음<br><b>초록이 실제 녹조 범위와 일치</b>하도록 조정</p>
       </section>
 
       <!-- 자주 안 보는 것은 접어 둔다 — 화면이 768px 이면 패널이 한 화면에 들어야 한다 -->
@@ -316,7 +310,6 @@
 
       <details class="sec">
         <summary><h3>화면</h3></summary>
-        <p class="mini" style="margin-top:0">배경 선택: 왼쪽 상단 (양쪽 화면 동시 적용)</p>
         <div class="slider"><label>라벨 진하기 <b id="vAlpha">65</b>%
             <span class="hint-inline">오버레이 투명도</span></label>
           <input type="range" id="sAlpha" min="0" max="100" value="65"></div>
@@ -340,7 +333,6 @@
 <div id="help" class="modal hidden">
   <div class="modal-box">
     <h2>라벨링 안내</h2>
-    <p class="mini" style="margin:0 0 14px">모델 입력: 5밴드 · 출력: 녹조 유무(0/1) · NDCI 는 라벨 생성에만 사용</p>
     <div class="two">
       <div class="card">
         <b>왼쪽 · 참조</b>
