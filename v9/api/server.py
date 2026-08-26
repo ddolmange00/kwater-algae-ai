@@ -77,7 +77,7 @@ from v8.service.ops import store
 from v8.viewer import server as viewer
 from urllib.parse import unquote
 
-from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, setup, preview
+from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, setup, preview, trend
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -213,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
                                             now=now()))
             if u.path == "/api/series":
                 return self._json(200, payload.series())
+            if u.path == "/api/trend":
+                return self._json(200, trend.compute())
 
             if u.path == "/api/status":
                 src, dates = payload.source_of()

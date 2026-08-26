@@ -1,0 +1,173 @@
+# -*- coding: utf-8 -*-
+"""통계·예측 — 비행 이력에서 추세를 뽑는다.
+
+날씨·수온·유입량이 없으므로 **추세 연장**까지만 한다. 그래서 이름도 「예측」이 아니라
+「예상」이고, 값은 범위로 낸다. 비행이 30일(rules.PREV_MAX_DAYS) 안에 3회 미만이면
+예상을 내지 않는다 — 1년 전 비행과 이은 직선은 뜻이 없다.
+
+    변화율   직전 비행 대비 하루당 증감 (ha/일)
+    예상     최근 3회 최소제곱 직선 · 마지막 2회 기울기 → 둘 사이를 범위로
+    도달     심각 SEVERE_HA · 감시지점 SITE_NEAR_M 까지 며칠
+    지속     같은 자리 덩어리가 몇 비행 연속인지 (좌표가 반경 안에 겹치면 같은 덩어리)
+    작년     전년 같은 시기(±20일) 비행과 견줌
+"""
+from __future__ import annotations
+
+import datetime
+import math
+
+from v8.service.alert import rules
+from v9.api import payload
+
+
+def _d(s):
+    return datetime.date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+
+
+def _days(a, b):
+    return (_d(b) - _d(a)).days
+
+
+def _rows():
+    rows = []
+    for d in sorted(payload.source_of()[1]):
+        idx = payload.index_of(d)
+        if not idx:
+            continue
+        p = idx["methods"][idx["primary"]]
+        rows.append({"date": d,
+                     "act": float(p.get("act_ha") or 0), "severe": float(p.get("severe_ha") or 0),
+                     "judged": float(p.get("judged_ha") or idx.get("water_ha") or 0),
+                     "hotspots": p.get("hotspots") or [], "sites": p.get("sites") or []})
+    return rows
+
+
+def _fit(ts, ys):
+    """최소제곱 직선 → (하루당 기울기, 절편)."""
+    n = len(ts)
+    mt, my = sum(ts) / n, sum(ys) / n
+    sxx = sum((t - mt) ** 2 for t in ts)
+    if sxx == 0:
+        return 0.0, my
+    b = sum((t - mt) * (y - my) for t, y in zip(ts, ys)) / sxx
+    return b, my - b * mt
+
+
+def _near(h, g):
+    dy = (h["lat"] - g["lat"]) * 111000.0
+    dx = (h["lon"] - g["lon"]) * 111000.0 * math.cos(math.radians(h["lat"]))
+    return math.hypot(dx, dy) <= max(300.0, float(h.get("radius_m") or 0) + float(g.get("radius_m") or 0))
+
+
+def compute():
+    rows = _rows()
+    out = {"n": len(rows), "latest": rows[-1]["date"] if rows else None, "max_days": rules.PREV_MAX_DAYS,
+           "rate": None, "forecast": None, "reach": None, "persist": [], "yoy": None}
+    if not rows:
+        return out
+    cur = rows[-1]
+    out["cur"] = {"date": cur["date"], "act": cur["act"], "severe": cur["severe"]}
+    out["series"] = [{"date": r["date"], "act": r["act"], "severe": r["severe"]} for r in rows[-8:]]
+
+    # 최근 연속 비행 — 뒤에서부터 간격이 max_days 이하인 것만
+    chain = [cur]
+    for r in reversed(rows[:-1]):
+        if _days(r["date"], chain[0]["date"]) <= rules.PREV_MAX_DAYS:
+            chain.insert(0, r)
+        else:
+            break
+
+    # ── 변화율 ──────────────────────────────────────────────────
+    if len(chain) >= 2:
+        prev = chain[-2]
+        dd = _days(prev["date"], cur["date"]) or 1
+        out["rate"] = {"days": dd, "from": prev["date"],
+                       "act": round((cur["act"] - prev["act"]) / dd, 2),
+                       "severe": round((cur["severe"] - prev["severe"]) / dd, 2)}
+    else:
+        out["rate_why"] = "%d일 안 직전 비행 없음" % rules.PREV_MAX_DAYS if len(rows) >= 2 else "비행 1회"
+
+    # ── 예상 — 30일 안 3회부터 ─────────────────────────────────
+    if len(chain) >= 3:
+        pts = chain[-3:]
+        ts = [_days(pts[0]["date"], r["date"]) for r in pts]
+        gaps = [ts[i + 1] - ts[i] for i in range(len(ts) - 1)]
+        horizon = max(3, min(14, int(round(sorted(gaps)[len(gaps) // 2]))))
+        fc = {"days": horizon, "basis": [r["date"] for r in pts]}
+        for k in ("act", "severe"):
+            ys = [r[k] for r in pts]
+            b, a = _fit(ts, ys)
+            lin = a + b * (ts[-1] + horizon)
+            last = ys[-1] + (ys[-1] - ys[-2]) / max(gaps[-1], 1) * horizon
+            lo, hi = sorted([max(0.0, lin), max(0.0, last)])
+            fc[k] = {"lo": round(lo, 1), "hi": round(hi, 1), "slope": round(b, 2)}
+        out["forecast"] = fc
+    else:
+        out["forecast_why"] = "%d일 안 비행 %d회 · 3회부터" % (rules.PREV_MAX_DAYS, len(chain))
+
+    # ── 도달 ────────────────────────────────────────────────────
+    slope = (out["forecast"]["severe"]["slope"] if out["forecast"]
+             else out["rate"]["severe"] if out["rate"] else None)
+    reach = {"severe": None, "sites": []}
+    thr = rules.SEVERE_HA
+    if cur["severe"] >= thr:
+        reach["severe"] = {"state": "already", "thr": thr}
+    elif slope is not None and slope > 0:
+        reach["severe"] = {"state": "days", "days": int(math.ceil((thr - cur["severe"]) / slope)), "thr": thr}
+    elif slope is not None:
+        reach["severe"] = {"state": "none", "thr": thr}
+    if len(chain) >= 2:
+        prev = chain[-2]
+        dd = _days(prev["date"], cur["date"]) or 1
+        pm = {s["id"]: s for s in prev["sites"]}
+        for s in cur["sites"]:
+            m, q = s.get("severe_m"), pm.get(s["id"])
+            if m is None:
+                continue
+            row = {"id": s["id"], "name": s.get("name"), "m": m, "thr": rules.SITE_NEAR_M}
+            if m <= rules.SITE_NEAR_M:
+                row["state"] = "already"
+            elif q and q.get("severe_m") is not None and (q["severe_m"] - m) > 0:
+                rate = (q["severe_m"] - m) / dd
+                row["rate"] = round(rate, 1)
+                row["state"] = "days"
+                row["days"] = int(math.ceil((m - rules.SITE_NEAR_M) / rate))
+            else:
+                row["state"] = "none"
+            reach["sites"].append(row)
+    out["reach"] = reach
+
+    # ── 덩어리 지속 — 최신 비행의 덩어리를 뒤로 따라간다 ────────────
+    for h in sorted(cur["hotspots"], key=lambda x: -(x.get("score") or x.get("ha") or 0))[:5]:
+        runs, prev_ha, hh = 1, None, h
+        for r in reversed(chain[:-1]):
+            g = next((g for g in r["hotspots"] if _near(hh, g)), None)
+            if not g:
+                break
+            runs += 1
+            if prev_ha is None:
+                prev_ha = float(g["ha"])
+            hh = g
+        out["persist"].append({"id": h["id"], "ha": h["ha"], "grade": h.get("grade"), "runs": runs,
+                               "delta": None if prev_ha is None else round(float(h["ha"]) - prev_ha, 2),
+                               "lat": h["lat"], "lon": h["lon"]})
+
+    # ── 작년 이맘때 — 전년 이전 비행 중 같은 시기(±20일)에서 가장 가까운 것 ──
+    cd = _d(cur["date"])
+    best = None
+    for r in rows[:-1]:
+        rd = _d(r["date"])
+        if rd.year >= cd.year:
+            continue
+        try:
+            same = rd.replace(year=cd.year)
+        except ValueError:
+            continue
+        off = abs((same - cd).days)
+        if off <= 20 and (best is None or off < best[0]):
+            best = (off, r)
+    if best:
+        r = best[1]
+        out["yoy"] = {"date": r["date"], "act": r["act"], "severe": r["severe"],
+                      "d_act": round(cur["act"] - r["act"], 1), "d_severe": round(cur["severe"] - r["severe"], 1)}
+    return out

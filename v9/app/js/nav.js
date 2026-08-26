@@ -57,6 +57,7 @@ var NAV = [
         } },
       { id: 'hist',  label: '이력', icon: 'calendar',
         count: function () { return S.cfg ? (S.cfg.dates || []).length : 0; } },
+      { id: 'stats', label: '통계·예측', icon: 'bars' },
     ] },
   ] },
   { id: 'make', label: '산출', icon: 'layers', groups: [
