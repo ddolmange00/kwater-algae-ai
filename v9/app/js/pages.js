@@ -1497,7 +1497,10 @@ PAGES.methods.enter = function () {
 PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadModels()).then(renderModels); };
 /* 2차 수정은 새 창이다 — 거기서 저장하고 돌아오면(창 포커스) 이 화면을 새로 읽는다 */
 function _mkFocus() { if (S.tab === 'mask') loadMask().then(renderMask); }
-PAGES.mask.enter = function () { loadMask().then(renderMask); window.addEventListener('focus', _mkFocus); };
+PAGES.mask.enter = function (arg) {
+  loadMask().then(function (mm) { renderMask(); if (arg === 'extent') openExtentMap(mm); });   /* #mask/extent → 범위 지도 바로 */
+  window.addEventListener('focus', _mkFocus);
+};
 PAGES.mask.leave = function () { clearTimeout(_mkTimer); window.removeEventListener('focus', _mkFocus); };
 PAGES.rules.enter = function () { loadSettings().then(renderRules); };
 PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
