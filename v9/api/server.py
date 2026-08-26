@@ -12,11 +12,16 @@
     GET  /api/settings          경로 · 임계값 · 감시지점 (읽기)
     GET  /api/models            runs/<이름>/best.json
     GET  /api/jobs              돌고 있는 작업 전부 (전처리 · AI 사전 라벨 · 학습 · 산출)
+    GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
     POST /api/run               산출 작업 시작 {kind: build|infer|index, date}
     POST /api/jobs/cancel       작업 중단 {id}
+    POST /api/regions           지역 목록 저장 {regions_root, active, regions[]}
+    POST /api/region/switch     활성 지역 바꾸고 서버 재시작 {id}  (진행 중 작업 있으면 거절)
+    POST /api/restart           서버 재시작 (경로를 고친 뒤)
+    POST /api/browse            OS 폴더 선택 창 → {path}
 
     /api/label/…    → v8/learn/webapp.dispatch     라벨링 (전처리 · 캡처 · 라벨 저장 · AI 사전 라벨)
     /api/train/…    → v8/learn/trainapp.dispatch   학습 (GPU · 분할 · 시작 · 중지 · 적용)
@@ -50,12 +55,14 @@ import os
 import posixpath
 import re
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from v8 import webkit
+from v8 import regions, webkit
 from v8.learn import trainapp, webapp
+from v8.service import methods
 from v8.service.ops import store
 from v8.viewer import server as viewer
 from v9.api import jobs, payload, pipeline, registry
@@ -220,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, pipeline.models())
             if u.path == "/api/jobs":
                 return self._json(200, registry.all_jobs())
+            if u.path == "/api/regions":
+                return self._json(200, regions.listing(methods.PRIMARY))
             return self._json(404, {"error": "not found"})
         except Exception as e:                       # 화면이 통째로 죽지 않게
             import traceback
@@ -277,6 +286,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, jobs.start(kind, d))
             if u.path == "/api/jobs/cancel":
                 return self._json(200, registry.cancel(str(b.get("id") or "")))
+            if u.path == "/api/regions":
+                return self._json(200, self._save_regions(b))
+            if u.path == "/api/region/switch":
+                return self._json(200, self._switch_region(str(b.get("id") or "")))
+            if u.path == "/api/restart":
+                if registry.all_jobs()["running"]:
+                    return self._json(409, {"error": "진행 중 작업 있음 · 끝난 뒤 재시작"})
+                restart_later()
+                return self._json(200, {"ok": True, "restart": True})
+            if u.path == "/api/browse":
+                return self._json(200, webapp.browse_folder())
             if u.path == "/api/crew":
                 if not b.get("id"):
                     return self._json(400, {"error": "id 필요"})
@@ -290,6 +310,37 @@ class Handler(BaseHTTPRequestHandler):
             import traceback
             traceback.print_exc()
             return self._json(500, {"error": str(e)})
+
+    # ── 지역 ────────────────────────────────────────────────────
+    def _save_regions(self, b):
+        if not b:
+            return {"error": "본문 없음 · JSON(UTF-8) 필요"}
+        cfg = regions.load()
+        new = {"regions_root": str(b.get("regions_root") or cfg.get("regions_root") or "regions"),
+               "active": str(b.get("active") or cfg["active"]),
+               "regions": b.get("regions") if isinstance(b.get("regions"), list) else cfg["regions"]}
+        err = regions.validate(new)
+        if err:
+            return {"error": err}
+        before = regions.active(cfg)
+        regions.save(new)
+        after = regions.active(new)
+        for r in new["regions"]:
+            if r.get("mode", "auto") == "auto":
+                regions.scaffold(r, new)          # 자동 배치 지역은 폴더를 만들어 둔다
+        changed = any(before.get(k) != after.get(k) for k in ("id", "raw", "sfm", "out", "data", "dataset", "fixed"))
+        return {"ok": True, "restart_needed": changed,
+                "why": "활성 지역의 경로가 바뀜 · 재시작해야 반영" if changed else None}
+
+    def _switch_region(self, rid):
+        if registry.all_jobs()["running"]:
+            return {"error": "진행 중 작업 있음 (전처리·학습·산출) · 끝난 뒤 전환"}
+        try:
+            regions.set_active(rid)
+        except ValueError as e:
+            return {"error": str(e)}
+        restart_later()
+        return {"ok": True, "restart": True, "id": rid}
 
     def _ticket(self, b):
         """지시 생성·변경. 대상 좌표는 **핫스팟에서 그대로 가져온다** —
@@ -331,6 +382,18 @@ class Handler(BaseHTTPRequestHandler):
         return store.put("tickets", row)
 
 
+RESTART_CODE = 3
+
+
+def restart_later(delay=0.7):
+    """응답을 보낸 뒤 종료 코드 3 으로 나간다 — v9/serve.py 의 감독 루프가 다시 띄운다.
+    경로가 import 시점 상수라 프로세스를 새로 여는 것이 유일하게 깨끗한 길이다."""
+    def go():
+        time.sleep(delay)
+        os._exit(RESTART_CODE)
+    threading.Thread(target=go, daemon=True).start()
+
+
 def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
     src, dates = payload.source_of()
     if src == "none":
@@ -341,9 +404,18 @@ def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
             % ("표본" if src == "demo" else "색인", len(dates), ", ".join(dates[:5])))
 
     url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
-    srv = ThreadingHTTPServer((host, port), Handler)
+    srv = None
+    for i in range(12):                      # 재시작 직후엔 앞 프로세스의 포트가 아직 안 풀렸을 수 있다
+        try:
+            srv = ThreadingHTTPServer((host, port), Handler)
+            break
+        except OSError as e:
+            if i == 11:
+                raise
+            log("  포트 %d 대기 중… (%s)" % (port, e))
+            time.sleep(0.5)
     srv.daemon_threads = True
-    log("  녹조누리 — %s" % url)
+    log("  녹조누리 — %s  · 지역 %s" % (url, regions.active()["name"]))
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:

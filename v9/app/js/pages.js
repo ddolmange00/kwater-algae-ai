@@ -252,7 +252,9 @@ function renderRules() {
 function renderPaths() {
   var box = $('paths-body'), s = S.settings;
   if (!s) return;
-  box.innerHTML = '<dl class="kv"><dt>주 판정</dt><dd>' + esc(s.primary) + ' · 포트 ' + location.port
+  box.innerHTML = '<dl class="kv"><dt>지역</dt><dd>' + esc(s.region ? s.region.name + ' (' + s.region.id + ')' : '—')
+    + ' · 바꾸려면 상단 지역 칩 또는 설정 › 지역</dd>'
+    + '<dt>주 판정</dt><dd>' + esc(s.primary) + ' · 포트 ' + location.port
     + ' · 바꾸려면 <span class="cmd">녹조누리.bat ai</span> (AI · :8015)</dd>'
     + '<dt>파이썬</dt><dd>' + esc(s.python) + '</dd>'
     + '<dt>서버</dt><dd>하나 · 현장·산출·모델·설정 전부 이 주소 · 학습·전처리는 서버 안에서 진행</dd></dl>'
@@ -341,6 +343,229 @@ function renderInstall() {
     + '<li>규칙 수정 후 <span class="cmd">python v8/index.py --all</span> (저장된 경보 재작성)</li></ul>';
 }
 
+/* ── 지역 — 칩 · 피커 · 전환 · 설정 표 ─────────────────────────────
+ * 지역(수역)은 서버의 config/regions.json 이 정한다. 바꾸면 서버가 종료 코드 3 으로
+ * 나가고 감독 루프가 다시 띄운다 — 화면은 덮개를 띄우고 /api/config 의 started 가
+ * 바뀔 때까지 기다렸다가 새로고침한다. */
+function loadRegions() { return get('api/regions').then(function (r) { S.regions = r; return r; }); }
+
+function renderRegion() {
+  var r = S.cfg && S.cfg.region;
+  var chip = $('region-chip');
+  if (chip) chip.innerHTML = ico('pin') + '<span>' + esc(r ? r.name : '지역 —') + '</span>' + ico('chev');
+  var sr = $('side-region');
+  if (sr) sr.textContent = r ? r.name + ' · 드론 다중분광' : '드론 다중분광 녹조 대응';
+}
+function wireRegionChip() {
+  on($('region-chip'), 'click', openRegionPicker);
+  on($('region-add'), 'click', function () { editRegion(null); });
+}
+function regionSub(x) {
+  var st = x.stats || {};
+  return '원본 ' + st.raw + '일 · 산출 ' + st.out + '일 · 색인 ' + st.index + '일 · 학습셋 ' + st.dataset + '일'
+    + (x.mode === 'auto' ? ' · 자동 배치' : '');
+}
+function openRegionPicker() {
+  loadRegions().then(function (r) {
+    return NURI.pick({
+      title: '지역',
+      text: '고르면 서버가 다시 뜸 (3~5초) · 진행 중 작업이 있으면 전환 불가',
+      items: r.regions.map(function (x) {
+        return { id: x.id, label: x.name, sub: regionSub(x), on: x.active };
+      }),
+      onLabel: '현재', extra: { id: '__cfg', label: '지역 설정' },
+    });
+  }).then(function (id) {
+    if (!id) return;
+    if (id === '__cfg') return setPage('regions');
+    if (S.regions && id === S.regions.active) return;
+    switchRegion(id);
+  });
+}
+function switchRegion(id) {
+  var r = (S.regions.regions || []).filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  NURI.ask({
+    title: '지역 전환 · ' + r.name,
+    lines: ['서버 다시 시작 · 3~5초 · 화면 자동 새로고침',
+            '진행 중 작업(전처리 · AI 사전 라벨 · 학습 · 산출)이 있으면 전환 불가',
+            '원본 · 산출 · 색인 · 학습셋이 ' + (r.base || r.data) + ' 기준으로 바뀜'],
+    ok: '전환',
+  }).then(function (yes) {
+    if (!yes) return;
+    post('api/region/switch', { id: id }).then(function (res) {
+      if (res.error) return NURI.notify(res.error, { err: true });
+      waitRestart('지역 전환 중…', (S.cfg.region || {}).name + ' → ' + r.name);
+    });
+  });
+}
+/* 서버가 다시 뜰 때까지 — /api/config 의 started 가 바뀌면 새로 뜬 것 */
+function waitRestart(title, msg) {
+  var was = S.cfg && S.cfg.started;
+  $('switching-t').textContent = title;
+  $('switching-m').textContent = msg || '';
+  $('switching').hidden = false;
+  var t0 = Date.now();
+  (function tick() {
+    if (Date.now() - t0 > 60000) {
+      $('switching-t').textContent = '서버가 다시 뜨지 않음';
+      $('switching-m').textContent = '검은 창(녹조누리.bat)을 확인 · 직접 새로고침';
+      return;
+    }
+    fetch('api/config', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (c) {
+        if (c && c.started && c.started !== was) { location.reload(); return; }
+        setTimeout(tick, 700);
+      }).catch(function () { setTimeout(tick, 700); });
+  })();
+}
+
+/* ── 설정 › 지역 ─────────────────────────────────────────────────── */
+function renderRegions() {
+  var box = $('regions-body'), R = S.regions;
+  if (!R) return;
+  var html = '<div class="rg-root"><b>자동 배치 뿌리</b>'
+    + '<input id="rg-root" value="' + esc(R.regions_root) + '" spellcheck="false">'
+    + '<button class="btn btn-sm" id="rg-root-browse">찾기…</button>'
+    + '<button class="btn btn-sm btn-go" id="rg-root-save">저장</button></div>'
+    + '<p class="rg-note">· 자동 배치 지역은 <span class="cmd">' + esc(R.regions_root) + '/&lt;id&gt;/{raw · sfm · out · data · dataset}</span> — 폴더에 원본을 넣으면 산출 › 촬영일에 뜸<br>'
+    + '· 직접 지정 지역은 경로를 하나씩 적음 (대청호는 예전 폴더 그대로)'
+    + (R.env_override ? '<br>· <b>환경변수 ALGAE_REGION=' + esc(R.env_override) + '</b> 이 활성 지역을 덮어쓰는 중' : '') + '</p>'
+    + '<table class="tbl left"><thead><tr><th>지역</th><th>방식</th><th>원본</th><th>자세</th><th>산출</th><th>색인</th><th>학습셋</th><th>위치</th><th></th></tr></thead><tbody>';
+  R.regions.forEach(function (x) {
+    var st = x.stats || {}, ex = st.exists || {};
+    var cell = function (k, n) { return '<td style="text-align:center">' + (ex[k] ? '<b class="num">' + n + '</b>' : '<span class="st-no" title="폴더 없음">–</span>') + '</td>'; };
+    html += '<tr' + (x.active ? ' style="background:var(--sky-dim)"' : '') + '>'
+      + '<th scope="row" class="lbl"><b>' + esc(x.name) + '</b>' + (x.active ? ' <span class="lv" style="background:var(--ok)">활성</span>' : '')
+      + '<br><span class="dim" style="font-family:var(--font-mono)">' + esc(x.id) + '</span></th>'
+      + '<td>' + (x.mode === 'auto' ? '자동' : '직접') + '</td>'
+      + cell('raw', st.raw + '일') + cell('sfm', st.sfm + '일') + cell('out', st.out + '일') + cell('data', st.index + '일') + cell('dataset', st.dataset + '일')
+      + '<td class="path" title="' + esc(x.base || x.raw) + '">' + esc(shortPathN(x.base || x.raw, 46)) + '</td>'
+      + '<td class="act"><button class="btn btn-sm" data-edit="' + esc(x.id) + '">편집</button> '
+      + (x.active ? '' : '<button class="btn btn-sm btn-go" data-switch="' + esc(x.id) + '">전환</button> '
+                        + '<button class="btn btn-sm btn-danger" data-del="' + esc(x.id) + '">삭제</button>')
+      + '</td></tr>';
+  });
+  html += '</tbody></table><p class="tbl-note">· 파일 <span class="cmd">' + esc(R.file) + '</span> · 본보기 config/regions.example.json<br>'
+    + '· 전환·경로 수정은 서버 재시작(3~5초) · 진행 중 작업이 있으면 불가 · 모델(runs/)은 지역 공통</p>';
+  box.innerHTML = html;
+  on($('rg-root-browse'), 'click', function () { browseFolder().then(function (p) { if (p) $('rg-root').value = p; }); });
+  on($('rg-root-save'), 'click', function () { saveRegions({ regions_root: $('rg-root').value.trim() }); });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
+    on(b, 'click', function () { editRegion(R.regions.filter(function (x) { return x.id === b.dataset.edit; })[0]); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-switch]'), function (b) {
+    on(b, 'click', function () { switchRegion(b.dataset.switch); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function (b) {
+    on(b, 'click', function () {
+      var x = R.regions.filter(function (y) { return y.id === b.dataset.del; })[0];
+      NURI.ask({ title: '지역 삭제 · ' + x.name, lines: ['목록에서만 지움 · 폴더와 파일은 그대로', '다시 추가하면 같은 폴더를 다시 읽음'], ok: '삭제', danger: true })
+        .then(function (yes) {
+          if (!yes) return;
+          saveRegions({ regions: R.regions.filter(function (y) { return y.id !== x.id; }).map(stripRegion) });
+        });
+    });
+  });
+}
+function shortPathN(p, n) {
+  p = String(p || '');
+  if (p.length <= n) return p;
+  var i = p.length - n, j = p.slice(i).search(/[\\/]/);
+  return '… ' + p.slice(j >= 0 ? i + j : i);
+}
+/* 서버가 저장할 모양만 — 통계·절대경로 같은 계산값은 뺀다 */
+function stripRegion(x) {
+  var o = { id: x.id, name: x.name, mode: x.mode || 'auto', center: x.center, zoom: x.zoom, algae: x.algae || {} };
+  if (o.mode === 'custom') { ['raw', 'sfm', 'out', 'data', 'dataset', 'fixed'].forEach(function (k) { o[k] = x[k]; }); }
+  else if (x.fixed) o.fixed = x.fixed;
+  return o;
+}
+function browseFolder() { return post('api/browse').then(function (r) { return (r && r.path) || null; }); }
+
+function editRegion(x) {
+  var isNew = !x;
+  var cur = x || { mode: 'auto', center: [36.5, 127.5], zoom: 13 };
+  NURI.form({
+    title: isNew ? '지역 추가' : '지역 편집 · ' + cur.name,
+    lines: isNew ? ['id 는 폴더 이름이 됨 · 영문 소문자 · 숫자 · _', '자동 배치: ' + (S.regions ? S.regions.regions_root : 'regions') + '/<id>/ 아래 폴더를 만들어 둠'] : null,
+    fields: [
+      { key: 'id', label: 'id', type: 'text', value: cur.id || '', placeholder: 'nakdong_gangjeong', req: true,
+        hint: isNew ? '' : '바꾸면 다른 지역으로 취급 (폴더는 안 옮김)' },
+      { key: 'name', label: '이름', type: 'text', value: cur.name || '', placeholder: '낙동강 강정고령보', req: true },
+      { key: 'mode', label: '폴더 배치', type: 'radio', value: cur.mode || 'auto',
+        options: [{ v: 'auto', label: '자동 (regions/<id>/…)' }, { v: 'custom', label: '직접 지정' }] },
+      { key: 'lat', label: '지도 중심 위도', type: 'number', step: '0.0001', value: (cur.center || [])[0], inline: true },
+      { key: 'lon', label: '경도', type: 'number', step: '0.0001', value: (cur.center || [])[1], inline: true },
+      { key: 'zoom', label: '기본 줌', type: 'number', step: '1', value: cur.zoom || 13, inline: true, hint: '13~15 · 촬영 구역이 호수 어디인지 보이는 정도' },
+    ],
+    validate: function (v) {
+      if (!/^[a-z][a-z0-9_]{1,31}$/.test(v.id)) return 'id: 영문 소문자로 시작 · 소문자·숫자·_ · 2~32자';
+      if (!v.name) return '이름 필요';
+      if (v.lat == null || v.lon == null) return '지도 중심 위도·경도 필요';
+      return null;
+    },
+    ok: cur.mode === 'custom' || true ? '다음' : '저장',
+  }).then(function (v) {
+    if (!v) return;
+    var out = { id: v.id, name: v.name, mode: v.mode, center: [v.lat, v.lon], zoom: v.zoom || 13, algae: cur.algae || {} };
+    if (v.mode !== 'custom') return commitRegion(out, isNew ? null : cur.id);
+    return NURI.form({
+      title: '경로 · ' + v.name,
+      lines: ['저장소 기준 상대경로 또는 절대경로 · 폴더는 미리 있어야 함(원본) · 산출 폴더는 자동 생성'],
+      fields: [
+        { key: 'raw', label: '원본 (날짜 폴더의 상위)', type: 'path', value: cur.raw || '', browse: browseFolder, req: true },
+        { key: 'sfm', label: '자세 (sfm/<날짜>/poses.npz)', type: 'path', value: cur.sfm || '', browse: browseFolder, req: true },
+        { key: 'out', label: '산출 (out/<날짜>/…)', type: 'path', value: cur.out || '', browse: browseFolder, req: true },
+        { key: 'data', label: '색인·경보·현장 (data/<판정>/…)', type: 'path', value: cur.data || '', browse: browseFolder, req: true },
+        { key: 'dataset', label: '학습셋 폴더들 (쉼표로 여럿)', type: 'text', value: (cur.dataset || []).join(', '), placeholder: 'dataset, dataset_pending' },
+        { key: 'fixed', label: '스컴 고정마스크 (비우면 v8/scum/fixed/<id>)', type: 'path', value: cur.fixed || '', browse: browseFolder },
+      ],
+      validate: function (p) {
+        for (var k of ['raw', 'sfm', 'out', 'data']) if (!p[k]) return k + ' 경로 필요';
+        return null;
+      },
+      ok: '저장',
+    }).then(function (p) {
+      if (!p) return;
+      out.raw = p.raw; out.sfm = p.sfm; out.out = p.out; out.data = p.data;
+      out.dataset = p.dataset ? p.dataset.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : ['dataset'];
+      if (p.fixed) out.fixed = p.fixed;
+      return commitRegion(out, isNew ? null : cur.id);
+    });
+  });
+}
+function commitRegion(out, replaceId) {
+  var list = (S.regions.regions || []).map(stripRegion);
+  if (replaceId) list = list.map(function (y) { return y.id === replaceId ? out : y; });
+  else {
+    if (list.some(function (y) { return y.id === out.id; })) return NURI.notify('같은 id 의 지역이 있음 · ' + out.id, { err: true });
+    list.push(out);
+  }
+  var active = S.regions.active === replaceId ? out.id : S.regions.active;
+  return saveRegions({ regions: list, active: active });
+}
+function saveRegions(patch) {
+  var body = { regions_root: S.regions.regions_root, active: S.regions.active,
+               regions: (S.regions.regions || []).map(stripRegion) };
+  Object.keys(patch).forEach(function (k) { body[k] = patch[k]; });
+  return post('api/regions', body).then(function (r) {
+    if (r.error) return NURI.notify(r.error, { err: true });
+    NURI.notify('지역 설정 저장됨');
+    return loadRegions().then(renderRegions).then(function () {
+      if (!r.restart_needed) return;
+      return NURI.ask({ title: '서버 재시작', lines: [r.why, '3~5초 · 화면 자동 새로고침', '진행 중 작업이 있으면 나중에'], ok: '지금 재시작' })
+        .then(function (yes) {
+          if (!yes) return;
+          post('api/restart', {}).then(function (rr) {
+            if (rr.error) return NURI.notify(rr.error, { err: true });
+            waitRestart('다시 뜨는 중…', '경로 반영');
+          });
+        });
+    });
+  });
+}
+
 /* ── 화면 훅 — 들어올 때 · 나갈 때 ──────────────────────────────── */
 PAGES.now.enter = function () {
   if (!window.map) return;
@@ -358,6 +583,7 @@ PAGES.methods.enter = renderMethods;
 PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadModels()).then(renderModels); };
 PAGES.rules.enter = function () { loadSettings().then(renderRules); };
 PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
+PAGES.regions.enter = function () { loadRegions().then(renderRegions); };
 PAGES.sites.enter = function () { loadSettings().then(renderSitesCfg); };
 PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
 PAGES.install.enter = renderInstall;

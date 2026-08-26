@@ -377,7 +377,7 @@
 .dl-item .t { display: block; font-size: 14.5px; font-weight: 700; }
 .dl-item .s { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
 .dl-form .mo-field.inline { display: flex; align-items: center; gap: 10px; }
-.dl-form .mo-field.inline label { margin: 0; }
+.dl-form .mo-field.inline label { margin: 0; white-space: nowrap; min-width: 96px; }
 .dl-form .req { color: var(--danger); font-style: normal; }
 .dl-path { display: flex; gap: 6px; }
 .dl-path input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 13px; }

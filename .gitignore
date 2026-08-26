@@ -5,6 +5,9 @@
 # 추적할 항목만 예외 허용
 !/.gitignore
 !/.gitattributes
+# 지역 프로필 — 본보기만 추적한다. regions.json 은 PC 마다 경로가 달라 각자 것이다.
+!/config/
+/config/regions.json
 !/README.md
 !/*.bat
 !/DATA.md

@@ -58,7 +58,9 @@
 
   /* ── 시작 ─────────────────────────────────────────────────── */
   function init() {
-    map = L.map($('vw-map'), { zoomControl: true }).setView([36.436, 127.579], 13);
+    map = L.map($('vw-map'), { zoomControl: true }).setView(
+      (window.NURI && NURI.region && NURI.region.center) || [36.436, 127.579],
+      (window.NURI && NURI.region && NURI.region.zoom) ? Math.max(NURI.region.zoom - 1, 10) : 13);
     base.sat = tiles('sat');
     base.plain = tiles('plain');
     base.sat.addTo(map);

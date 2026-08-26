@@ -34,6 +34,7 @@ var ICON = {
   download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/>',
   chev: '<path d="M6 9l6 6 6-6"/>',
   sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
   mark: '<path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/><path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/><path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>',
 };
 function ico(n) {
@@ -82,6 +83,8 @@ var NAV = [
       { id: 'rules', label: '판정·경보 기준', icon: 'sliders' },
     ] },
     { title: '환경', items: [
+      { id: 'regions', label: '지역', icon: 'globe',
+        count: function () { return S.regions ? S.regions.regions.length : 0; } },
       { id: 'paths', label: '폴더·포트', icon: 'folder' },
       { id: 'sites', label: '감시지점', icon: 'pin',
         count: function () { return S.settings ? S.settings.sites.length : 0; } },
@@ -198,7 +201,7 @@ function jobFor(kind) {
 function renderCrumb() {
   var pg = PAGES[S.tab], c = CATS[S.cat];
   $('crumb').innerHTML = '<span>' + esc(c.label) + '</span><i>›</i>' + esc(pg.label);
-  document.title = pg.label + ' · 대청호 녹조누리';
+  document.title = pg.label + ' · 녹조누리';
 }
 
 /* ── 화면 바꾸기 ─────────────────────────────────────────────────── */

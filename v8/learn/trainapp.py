@@ -60,14 +60,9 @@ TRAIN_PY = os.path.join(HERE, "train.py")
 RUNS = os.path.join(ROOT, "runs")
 ACTIVE = os.path.join(RUNS, "active.txt")     # 판정이 읽는 체크포인트 (v8/paths.py:CKPT)
 
-# 촬영일별 녹조 강도 — webapp.py 와 같은 표(K-water greenalgae.tif 로 잰 값).
-# 검증 날짜를 고를 때 "녹조가 아예 없는 날만 검증셋"이 되는 사고를 막으려고 같이 보여준다.
-ALGAE = {
-    "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
-    "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
-    "20221019": (8.9, "약함"), "20221005": (5.7, "약함"), "20220819": (2.0, "약함"),
-    "20221021": (0.7, "없음"), "20220812": (0.3, "없음"), "20221017": (0.1, "없음"),
-}
+# 촬영일별 녹조 강도 — 지역 프로필에서 (webapp.py 와 같은 표)
+from v8 import regions as _regions   # noqa: E402
+ALGAE = _regions.algae()
 
 # 프리셋 — 인자 열두 개를 셋으로 줄인다. 값은 runs/unet2 (지금 쓰는 모델) 설정 기준이다.
 PRESETS = {
@@ -79,7 +74,7 @@ PRESETS = {
              "note": "라벨 기준 변경 시 · 처음부터 재학습"},
 }
 
-DATA_ROOTS = ["./data/dataset_v3", "./dataset", "./dataset_pending", "./dataset_archive"]
+DATA_ROOTS = _regions.active()["dataset"] + [os.path.join(ROOT, "data", "dataset_v3")]
 
 
 # ── 데이터셋 훑기 ────────────────────────────────────────────────────

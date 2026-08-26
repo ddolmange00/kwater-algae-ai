@@ -129,6 +129,7 @@ def settings():
     ]
     return {
         "primary": paths.PRIMARY,
+        "region": {"id": paths.REGION, "name": paths.REGION_NAME},
         "paths": [
             ("원본", rel(paths.RAW_ROOT), os.path.isdir(paths.RAW_ROOT), "ALGAE_RAW"),
             ("자세 (SfM)", rel(paths.SFM_DIR), os.path.isdir(paths.SFM_DIR), ""),

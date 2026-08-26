@@ -6,8 +6,13 @@
     python v9/serve.py --port 9000 --no-open
     python v9/serve.py --host 0.0.0.0     →  ⚠ 인증이 아직 없습니다
 
-    python v9/serve.py --label-root ./dataset ./dataset_pending   라벨링이 읽을 폴더
-    python v9/serve.py --raw D:/원본/daecheong_2023               원본 촬영일 폴더
+    python v9/serve.py --label-root ./dataset ./dataset_pending   라벨링이 읽을 폴더 (기본: 지역 프로필)
+    python v9/serve.py --raw D:/원본/daecheong_2023               원본 촬영일 폴더 (기본: 지역 프로필)
+    ALGAE_REGION=nakdong python v9/serve.py                      지역 프로필 무시하고 그 지역으로
+
+지역(수역)은 config/regions.json 이 정한다 (v8/regions.py). 화면 상단의 지역 칩이나 설정 › 지역에서
+바꾸면 서버가 종료 코드 3 으로 나가고, 이 파일의 감독 루프가 같은 창에서 다시 띄운다 —
+경로가 import 시점 상수라서 그것이 유일하게 깨끗한 길이다.
 
 한 서버에 화면 넷이 다 있다 — 현장(현황·경보·대응·이력) · 산출 · 모델(라벨링·학습·
 진단 뷰어) · 설정. 2026-08-26 이전에는 라벨링.bat(:8765) · 학습.bat(:8770) ·
@@ -30,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -39,7 +45,32 @@ from v8.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼�
 use_stdout_utf8()
 
 
+RESTART_CODE = 3
+
+
+def supervise():
+    """감독 루프 — 실제 서버는 자식 프로세스다. 자식이 종료 코드 3 으로 나오면(지역 전환·경로
+    수정) 같은 인자로 다시 띄운다. 같은 콘솔·같은 .bat 창 안에서 돈다."""
+    env = dict(os.environ, ALGAE_SUPERVISED="1")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    first = True
+    while True:
+        if not first:
+            env["ALGAE_NO_OPEN"] = "1"          # 다시 뜰 때 브라우저 탭을 또 열지 않는다
+        try:
+            rc = subprocess.call([sys.executable] + sys.argv, env=env, cwd=root)
+        except KeyboardInterrupt:
+            return 0
+        if rc != RESTART_CODE:
+            return rc
+        print("\n  지역 전환 — 다시 띄웁니다.\n")
+        first = False
+
+
 def main():
+    if os.environ.get("ALGAE_SUPERVISED") != "1":
+        sys.exit(supervise())
+
     ap = argparse.ArgumentParser(description="녹조누리 — 드론 다중분광 녹조 대응 화면 (서버 하나)")
     ap.add_argument("--primary", default=None, choices=("ndci", "ai"),
                     help="경보·지시가 따르는 판정 (기본 ndci · 포트와 자료 폴더가 갈린다)")
@@ -67,21 +98,24 @@ def main():
             print("  색인도 표본도 없습니다 — 표본을 먼저 만듭니다.")
         make.main()
 
+    from v8 import paths as v8paths
     from v8.learn import trainapp, webapp
     from v8.service import methods
     from v8.viewer import server as viewer
     from v9.api.server import serve
     from v9.paths import DATA, PORT
 
+    print("  지역     — %s (%s)" % (v8paths.REGION_NAME, v8paths.REGION))
     print("  주 판정 — %s" % methods.get(methods.PRIMARY)["label"])
     print("  자료     — %s" % DATA)
-    # 곁 화면 셋의 폴더 설정 — 예전 .bat 인자가 하던 일
-    webapp.init(roots=a.label_root, raw=a.raw)
+    # 곁 화면 셋의 폴더 — 지역 프로필이 기본, 인자가 있으면 그것
+    webapp.init(roots=a.label_root or v8paths.REGION_DATASET, raw=a.raw or v8paths.RAW_ROOT)
     trainapp.init(roots=a.label_root)
     viewer.init()
     if a.host != "127.0.0.1":
         print("  ⚠ 인증이 없습니다 — 사내망 안에서만 여십시오.")
-    serve(port=a.port or PORT, host=a.host, open_browser=not a.no_open)
+    serve(port=a.port or PORT, host=a.host,
+          open_browser=not a.no_open and not os.environ.get("ALGAE_NO_OPEN"))
 
 
 if __name__ == "__main__":

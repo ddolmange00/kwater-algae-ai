@@ -51,6 +51,9 @@ function tiles(spec) {
   return L.tileLayer(spec.url, { maxZoom: 21, maxNativeZoom: spec.maxNative || 19 });
 }
 
+function rgCenter() { var r = S.cfg && S.cfg.region; return (r && r.center) || [36.436, 127.579]; }
+function rgZoom(d) { var r = S.cfg && S.cfg.region; return (r && r.zoom) || d; }
+
 function initMap() {
   /* zoomSnap 0.25 — 촬영 구역은 좁고 길어서 정수 줌으로 맞추면 한 단계를 통째로
    * 손해 본다(20220812 는 14.87 이 맞는데 14 로 내려가 화면의 1/3 만 쓴다).
@@ -58,7 +61,7 @@ function initMap() {
   map = L.map('map', {
     zoomControl: false, attributionControl: false,
     zoomSnap: 0.25, zoomDelta: 0.5,
-  }).setView([36.436, 127.579], 14);
+  }).setView(rgCenter(), rgZoom(14));
   /* 겹치는 순서를 못 박는다 — 바탕 < 드론 RGB < 지명 < 판정 < 말풍선.
    * 지명을 판정 **아래**에 두는 것은 의도다. 위에 두면 글자가 녹조 덩어리를
    * 가리는데, 판정은 반투명이라 아래에 둬도 지명이 비쳐 읽힌다. */

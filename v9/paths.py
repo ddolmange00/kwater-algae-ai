@@ -19,6 +19,7 @@ if ROOT not in sys.path:                      # `python v9/serve.py` 로 직접 
 # v8 의 경로·손잡이를 통째로 가져온다 (재수출 — 부르는 쪽이 v8 을 몰라도 되게)
 from v8.paths import (                        # noqa: E402,F401
     ALERT_DIR, CONFIG_DIR, DATA, INDEX_DIR, KST, OPS_DIR, OUT_DIR, PRIMARY,
+    REGION, REGION_CENTER, REGION_NAME, REGION_ZOOM,
     ROOT as V8_ROOT, SRC, UTM, WGS84,
     alert_json, ensure, index_json, index_png, indexed_dates, is_date,
 )
@@ -42,9 +43,9 @@ PORT = int(os.environ.get("ALGAE_NURI_PORT", _DEFAULT_PORT.get(PRIMARY, "8014"))
 """옛 화면이 8012·8013 을 쓰던 자리를 피해 잡았다. 그 화면은 2026-08-25 에
 archive/v8-service-screen/ 으로 물러났고, 포트는 그대로 둔다 — 되살렸을 때 안 부딪힌다."""
 
-TITLE = "대청호 녹조누리"
+TITLE = "녹조누리"                       # 지역 이름은 붙이지 않는다 — 지역은 프로필이 정한다
 SUBTITLE = "드론 다중분광 녹조 대응 시스템"
-REGION_LABEL = "대청호 회남수역"
+REGION_LABEL = REGION_NAME                 # 활성 지역 (config/regions.json)
 
 
 def demo_index_json(date):

@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import json
 import os
+import time
+
+STARTED = time.time()      # 서버가 언제 떴나 — 화면이 「다시 떴다」를 알아채는 데 쓴다 (지역 전환)
 
 from v8.service import grade, methods
 from v8.service.alert import rules
 from v9.paths import (alert_json, demo_dates, demo_index_json, index_json,
-                      indexed_dates, REGION_LABEL)
+                      indexed_dates, REGION, REGION_CENTER, REGION_LABEL, REGION_ZOOM)
 
 
 # ── 자료원 고르기 ────────────────────────────────────────────────────
@@ -157,5 +160,6 @@ def config():
         "levels": list(rules.LEVELS),
         "source": src,
         "dates": dates,
-        "region": REGION_LABEL,
+        "region": {"id": REGION, "name": REGION_LABEL, "center": REGION_CENTER, "zoom": REGION_ZOOM},
+        "started": STARTED,
     }

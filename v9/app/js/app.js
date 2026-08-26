@@ -5,36 +5,6 @@
  * 도는지에 결과가 달라진다. */
 'use strict';
 
-/* 상단 유틸 탭 — 원본 [날씨·전국·폭염·태풍].
- * 지금 자료가 있는 것은 회남수역 하나뿐이라 나머지는 **왜 못 쓰는지**를 달고 잠근다.
- * 잠긴 탭을 아예 지우지 않는 이유는, 무엇이 들어오면 켜지는지가 화면에 남아야
- * 자료를 받아 올 사람이 무엇을 달라고 할지 알기 때문이다. */
-var SCOPES = [
-  { id: 'hoenam', label: '회남수역', why: null },
-  { id: 'all', label: '대청호 전역',
-    why: '회남수역 밖은 아직 촬영하지 않았습니다' },
-  { id: 'scum', label: '스컴',
-    why: '스컴 후처리(v8/scum)를 돌린 촬영일이 아직 색인에 없습니다' },
-  { id: 'compare', label: '판정 비교',
-    why: '이 촬영일에는 견줄 판정이 하나뿐입니다 (AI 판정은 v8/detect/infer.py 로 굽습니다)' },
-];
-
-function renderScopes() {
-  var box = $('scope-tabs');
-  if (box.dataset.done) return;
-  box.dataset.done = '1';
-  SCOPES.forEach(function (s, i) {
-    var b = el('button', i === 0 ? 'on' : '');
-    b.textContent = s.label;
-    b.setAttribute('role', 'tab');
-    if (s.why) {
-      b.disabled = true; b.style.opacity = '.45'; b.style.cursor = 'not-allowed';
-      b.title = s.why;
-    }
-    box.appendChild(b);
-  });
-}
-
 function renderBadge() {
   var evs = (S.st && S.st.alerts) || [];
   var top = S.st && S.st.alert_top;
@@ -82,8 +52,8 @@ function seg(id, key, after) {
 }
 
 function initUI() {
-  renderScopes();
   renderRail();
+  wireRegionChip();
 
   on($('d-prev'), 'click', function () {
     var i = S.cfg.dates.indexOf(S.date);
@@ -132,6 +102,7 @@ function initUI() {
   hook(renderInfo);
   hook(renderRail);
   hook(renderSide);
+  hook(renderRegion);
   hook(renderBadge);
   hook(renderFootSrc);
 }

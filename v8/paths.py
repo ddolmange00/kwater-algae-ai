@@ -29,10 +29,23 @@ if ROOT not in sys.path:                      # `python v8/build.py` 처럼 직�
     sys.path.insert(0, ROOT)
 
 
+# ── 지역 — 어느 수역의 폴더인가 (config/regions.json · v8/regions.py) ──────
+# 2026-08-26. 대청호 하나뿐일 때는 아래 경로가 여기 박혀 있었다. 이제 활성 지역 프로필이
+# 원본·자세·산출·색인·학습셋·스컴 마스크 폴더를 정하고, 여기는 그 값을 상수로 굳힌다.
+# 상수라서 지역을 바꾸면 서버를 다시 띄운다 (v9/serve.py 감독 루프 · 종료 코드 3).
+from v8 import regions as _regions            # noqa: E402  — paths 를 import 하지 않는 모듈
+
+_R = _regions.active()
+REGION = _R["id"]                             # 예: daecheong_hoenam
+REGION_NAME = _R["name"]                      # 예: 대청호 회남수역
+REGION_CENTER = list(_R.get("center") or [36.436, 127.579])
+REGION_ZOOM = int(_R.get("zoom") or 14)
+REGION_DATASET = list(_R["dataset"])          # 라벨링·학습이 읽을 학습셋 폴더들
+REGION_FIXED = _R["fixed"]                    # 스컴 고정마스크 폴더
+
 # ── 입력 ────────────────────────────────────────────────────────────
-RAW_ROOT = os.environ.get(
-    "ALGAE_RAW", os.path.join(ROOT, "data", "raw_kwater", "daecheong_hoenam_2022"))
-SFM_DIR = os.path.join(ROOT, "sfm")           # pose/sfm.py 산출 (자세)
+RAW_ROOT = os.environ.get("ALGAE_RAW", _R["raw"])
+SFM_DIR = _R["sfm"]                           # pose/sfm.py 산출 (자세)
 LABEL_DIR = os.path.join(ROOT, "data", "labels_reviewed")   # 사람 판단 (edit·valid·label)
 
 
@@ -43,7 +56,7 @@ LABEL_DIR = os.path.join(ROOT, "data", "labels_reviewed")   # 사람 판단 (edi
 # 임계값 −0.03 과 1차 학습모델이 그대로 통하는 쪽도 v1 반사율이다. 근거는 docs/REFLECT.md.
 #
 # 다른 반사율로 구워 보려면 굽기 폴더를 따로 준다:  build.py <날짜> --frames maptool --out v8/out_mt
-OUT_DIR = os.environ.get("ALGAE_OUT", os.path.join(HERE, "out"))
+OUT_DIR = os.environ.get("ALGAE_OUT", _R["out"])
 SRC_OUT = OUT_DIR                             # 서비스가 읽는 굽기 (예전 v4 의 SRC_OUT)
 SRC = "v1"                                    # 색인에 남기는 굽기 이름 (정보 탭 「굽기」 줄)
 
@@ -57,13 +70,13 @@ PROB_CACHE = os.path.join(HERE, "cache", "prob")  # 프레임별 모델 확률 (
 # 위치(호수·도로 고정마스크)로 찾아 판정에 채운다. 근거는 docs/SCUM.md.
 FIXED_DIR = os.path.join(HERE, "scum", "fixed")   # 지역 고정물 마스크 (사람이 그린다)
 
-REGION = os.environ.get("ALGAE_REGION", "daecheong_hoenam")
-"""고정마스크가 어느 지역 것인가. 다른 수역으로 가면 여기가 갈린다 (마스크는 그 지역 것이다)."""
+# 고정마스크는 그 지역 것이다 — 활성 지역 프로필의 fixed (기본 fixed/<지역 id>/)
 
 
 def mask_tif(kind, region=None):
-    """`fixed/<지역>/<kind>_mask.tif` — kind 는 road · lake."""
-    return os.path.join(FIXED_DIR, region or REGION, kind + "_mask.tif")
+    """`<fixed>/<kind>_mask.tif` — kind 는 road · lake. region 을 주면 fixed/<region>/ 을 본다."""
+    base = REGION_FIXED if region is None else os.path.join(FIXED_DIR, region)
+    return os.path.join(base, kind + "_mask.tif")
 
 SCUM_WHITE = 0.60   # 가시광 흰색 임계 — 낮출수록 넓게 잡는다
 SCUM_VALUE = 0.40   # 스컴에 넣는 판정값. 눈금(grade.SCALES["ai"]) 최상단 0.20 을 넘는 심각
@@ -132,7 +145,7 @@ CKPT = _active_ckpt()
 #   (v8/serve.py · service/app · service/api)은 archive/v8-service-screen/ 으로 물러났다.
 PRIMARY = os.environ.get("ALGAE_PRIMARY", "ndci")
 
-DATA = os.environ.get("ALGAE_OPS_DATA", os.path.join(HERE, "data", PRIMARY))
+DATA = os.environ.get("ALGAE_OPS_DATA", os.path.join(_R["data"], PRIMARY))
 INDEX_DIR = os.path.join(DATA, "index")       # service/index/build.py 산출
 ALERT_DIR = os.path.join(DATA, "alerts")      # service/alert/rules.py 산출
 OPS_DIR = os.path.join(DATA, "ops")           # 인력·장비·티켓 (사람이 바꾼다)

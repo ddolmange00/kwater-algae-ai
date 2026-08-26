@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#004094">
-<title>대청호 녹조누리</title>
+<title>녹조누리</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <!-- 색·글꼴은 한 벌이다 (v8/webkit) — 여기가 먼저다 -->
 <link rel="stylesheet" href="/_kit/tokens.css">
@@ -53,7 +53,7 @@
 
 <!-- ══ 사이드바 — 그 갈래의 화면들 ═══════════════════════════════════ -->
 <aside class="side" aria-label="화면">
-  <div class="side-h"><b>대청호 녹조누리</b><span>회남수역 · 드론 다중분광</span></div>
+  <div class="side-h"><b>녹조누리</b><span id="side-region">드론 다중분광 녹조 대응</span></div>
   <div class="side-b" id="side"></div>
   <div class="side-f"><b>서울시립대학교 · 한국수자원공사</b>드론 다중분광 녹조 대응 시스템</div>
 </aside>
@@ -63,7 +63,8 @@
 <!-- ══ 상단 줄 — 어디인가 · 수역 · 경보 ══════════════════════════════ -->
 <div class="sh-top">
   <div class="crumb" id="crumb"></div>
-  <div class="util-tabs" id="scope-tabs" role="tablist"></div>
+  <span class="sh-sp"></span>
+  <button class="region-chip" id="region-chip" title="지역 바꾸기"></button>
   <button class="alert-badge quiet" id="alert-badge"><i></i><span>경보 없음</span></button>
 </div>
 
@@ -282,6 +283,13 @@
         <div class="prose" id="rules-body" style="max-width:none"></div>
       </section>
     </div>
+    <div class="tabpane nr" id="pane-regions" hidden>
+      <section class="sec" style="margin-top:18px">
+        <div class="sec-head"><h2>지역</h2><span class="sub">수역마다 원본 · 자세 · 산출 · 색인 · 학습셋 폴더 · config/regions.json</span>
+          <div class="right"><button class="btn btn-go btn-sm" id="region-add">지역 추가</button></div></div>
+        <div id="regions-body"></div>
+      </section>
+    </div>
     <div class="tabpane nr" id="pane-paths" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>폴더 · 포트</h2><span class="sub">이 서버가 읽고 쓰는 곳</span></div>
@@ -322,7 +330,7 @@
       <a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>
     </div>
     <p class="foot-info">
-      <b>대청호 녹조누리</b> · 드론 5밴드 다중분광 영상 기반 녹조 분포도<br>
+      <b>녹조누리</b> · 드론 5밴드 다중분광 영상 기반 녹조 분포도<br>
       <b>법정 조류경보와 무관</b> · 조류경보(관심·경계·조류대발생)는 채수 지점 남조류 세포수 2회 연속 기준 ·
       본 시스템은 면적·분포 정보 제공<br>
       <span id="foot-src"></span>
@@ -334,6 +342,7 @@
 </div><!-- .shell -->
 
 <div class="jobs-pop nr" id="jobs-pop" hidden></div>
+<div class="switching" id="switching" hidden><div><b id="switching-t">지역 전환 중…</b><span id="switching-m"></span></div></div>
 <div class="toast-j" id="toast-j" hidden></div>
 
 <div class="nr"><div id="dlg" hidden>

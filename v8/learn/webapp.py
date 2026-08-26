@@ -51,13 +51,9 @@ IGNORE = 255
 # v8/learn/preprocess.py 의 NDCI_THRESH 와 반드시 같아야 한다.
 NDCI_THRESH = -0.03
 
-# K-water greenalgae.tif 로 잰 촬영일별 녹조 강도 (참고용).
-ALGAE = {
-    "20220920": (37.8, "심함"), "20220916": (36.3, "심함"), "20220831": (26.3, "보통"),
-    "20221013": (12.0, "보통"), "20221011": (11.3, "보통"), "20221015": (10.1, "보통"),
-    "20221019": (8.9, "약함"), "20221005": (5.7, "약함"), "20220819": (2.0, "약함"),
-    "20221021": (0.7, "없음"), "20220812": (0.3, "없음"), "20221017": (0.1, "없음"),
-}
+# 촬영일별 녹조 강도 (참고용) — 지역 프로필에서 (config/regions.json · algae)
+from v8 import regions as _regions   # noqa: E402
+ALGAE = _regions.algae()
 
 ROOT = "./dataset"
 # 데이터가 여러 폴더로 갈려 있다 — 학습셋(dataset/) · 재검수 전(dataset_archive/) ·
@@ -74,7 +70,7 @@ SUSPECTS = os.path.join(PROJECT, "report", "label_suspects.csv")
 # 전수 평가 리포트 (v8/learn/eval_all.py 산출). full/ 의 6패널 이미지를 앱에서 열어 본다.
 REPORT = os.path.join(PROJECT, "report")
 # 원본 촬영일 폴더들이 있는 곳 (--raw 로 바꿀 수 있다). 앱에서 전처리를 돌릴 때 쓴다.
-RAW = os.path.join(PROJECT, "data", "raw_kwater", "daecheong_hoenam_2022")
+RAW = _regions.active()["raw"]                 # 활성 지역의 원본 폴더
 BAND_DIRS = ("Blue", "Green", "Red", "Rededge", "Nir")
 # 학습된 체크포인트가 있는 곳 (--models). 앱의 'AI 사전 라벨'에서 모델을 고른다.
 MODELS = os.path.join(PROJECT, "runs")
@@ -171,6 +167,7 @@ def set_raw(path):
         return {"ok": False, "error": f"폴더를 찾을 수 없다: {p}"}
     RAW = p
     _save_config(raw=p)
+    _regions.set_path(_regions.active_id(), "raw", p)   # 지역 프로필에도 (다음 실행의 진실)
     dates = raw_dates()
     return {"ok": True, "raw": p, "dates": dates, "warn": (
         None if dates else
