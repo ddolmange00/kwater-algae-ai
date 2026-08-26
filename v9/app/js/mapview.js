@@ -11,7 +11,7 @@
 
 var map = null, ovLayer = null, rgbLayer = null;
 var gHot = null, gSite = null;
-var gFoot = null, gFrameHi = null;           /* 드론 원본 사진 — 발자국 · 보고 있는 한 장 강조 */
+var gFrameHi = null;                         /* 드론 원본 사진 — 보고 있는 한 장의 발자국 강조 */
 var frameList = { date: null, data: null };  /* /api/frames 목록 (촬영일마다 한 번) */
 var baseLayers = {}, labelLayer = null, fitted = false;
 
@@ -60,16 +60,13 @@ function initMap() {
    * 지명을 판정 **아래**에 두는 것은 의도다. 위에 두면 글자가 녹조 덩어리를
    * 가리는데, 판정은 반투명이라 아래에 둬도 지명이 비쳐 읽힌다. */
   map.createPane('rgbPane').style.zIndex = 350;
-  map.createPane('footPane').style.zIndex = 360;      /* 사진 발자국 — 원본 위 · 판정 아래 */
   map.createPane('labelPane').style.zIndex = 400;
   map.createPane('gradePane').style.zIndex = 450;
   map.createPane('framePane').style.zIndex = 460;     /* 보고 있는 사진의 발자국 — 판정 위 */
   map.getPane('labelPane').style.pointerEvents = 'none';
-  map.getPane('footPane').style.pointerEvents = 'none';
   map.getPane('framePane').style.pointerEvents = 'none';
   gHot = L.layerGroup().addTo(map);
   gSite = L.layerGroup().addTo(map);
-  gFoot = L.layerGroup().addTo(map);
   gFrameHi = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
 
@@ -229,8 +226,9 @@ function frameHint(text) {
   if (text) row.appendChild(el('span', 'chip sm note', esc(text)));
 }
 
+/* 발자국 250개를 전부 그렸더니 흰 격자가 지도를 덮었다 (사용자 요청으로 뺌 · 2026-08-27).
+ * 클릭하면 어느 사진이든 나오므로 미리 보여 줄 필요가 없다 — 보고 있는 한 장만 노란 테두리로. */
 function drawFrames() {
-  gFoot.clearLayers();
   var box = map.getContainer().parentNode;
   if (!S.rgb) {
     gFrameHi.clearLayers();
@@ -246,11 +244,6 @@ function drawFrames() {
       box.classList.remove('framepick');
       return;
     }
-    j.frames.forEach(function (f) {
-      L.polygon(f.quad.map(function (p) { return [p[1], p[0]]; }), {
-        pane: 'footPane', interactive: false, color: '#fff', weight: 0.8, opacity: 0.16, fill: false,
-      }).addTo(gFoot);
-    });
     frameHint('지도를 클릭 → 그 자리를 찍은 원본 사진 한 장 (' + j.n + '장 · 합성 없음)');
     box.classList.add('framepick');
   });
@@ -262,7 +255,7 @@ function onMapClick(e) {
   get('api/frames/at?date=' + S.date + '&lat=' + ll.lat.toFixed(7) + '&lon=' + ll.lng.toFixed(7))
     .then(function (r) {
       if (!r || !r.n) {
-        frameHint('이 자리를 찍은 사진이 없습니다 — 흰 사각형(사진 발자국) 안을 클릭');
+        frameHint('이 자리를 찍은 사진이 없습니다 — 드론이 지나간 범위 안을 클릭');
         return;
       }
       openFrame(r, 0);
