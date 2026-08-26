@@ -127,14 +127,16 @@
     const ymd = d => d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6);
     $('#dateList').innerHTML = ds.map(d => {
       const r = S.roles[d.date] || 'train';
-      return `<tr data-d="${d.date}">
+      const pct = d.captures ? Math.round(100 * (d.labeled || 0) / d.captures) : 0;
+      return `<tr data-d="${d.date}" class="${r === 'val' ? 'va' : r === 'test' ? 'te' : 'tr'}">
         <td class="d">${ymd(d.date)}</td><td class="n">${d.captures}</td>
-        <td class="m"><b>${d.labeled || 0}</b> / ${d.captures}${d.algae !== null ? ' · 녹조 ' + d.algae + '%' : ''}</td>
-        <td><span class="seg">${ROLES.map(([k, lab, c]) =>
+        <td class="m"><b>${d.labeled || 0}</b> / ${d.captures}<span class="pb"><i style="width:${pct}%"></i></span>${d.algae !== null ? ' · 녹조 ' + d.algae + '%' : ''}</td>
+        <td class="u"><span class="seg">${ROLES.map(([k, lab, c]) =>
           `<button data-r="${k}" class="${c}${r === k ? ' on' : ''}">${lab}</button>`).join('')}</span></td>
       </tr>`;
     }).join('') + un.map(d => `<tr class="off">
-        <td class="d">${ymd(d.date)}</td><td class="n">${d.captures ?? '—'}</td><td class="m">라벨 없음</td><td class="m">제외</td></tr>`).join('');
+        <td class="d">${ymd(d.date)}</td><td class="n">${d.captures ?? '—'}</td><td class="m">라벨 없음</td><td class="m u">제외</td></tr>`).join('');
+    $('#dateN').textContent = ds.length + '일';
     $$('#dateList tr[data-d] .seg button').forEach(b => b.onclick = () => {
       S.roles[b.closest('tr').dataset.d] = b.dataset.r;
       renderDates();
@@ -163,6 +165,8 @@
     if (!sp || !mounted) return;
     const { tr, va, te, nTr, nVa, nTe } = sp;
     $('#heroBig').innerHTML = `${nTr}<small>장</small>`;
+    const preLabel = (S.presets && S.presets[S.preset]) || {};
+    $('#heroPreset').textContent = preLabel.label ? preLabel.label + ' · ' + preLabel.epochs + ' epoch' : '';
     $('#heroStack').innerHTML = [['tr', nTr], ['va', nVa], ['te', nTe]].map(([c, n]) =>
       `<i class="${c}" style="flex:${n}"></i>`).join('');
     $('#heroTrio').innerHTML = [['tr', '학습', tr], ['va', '검증', va], ['te', '시험', te]].map(([c, k, a]) =>

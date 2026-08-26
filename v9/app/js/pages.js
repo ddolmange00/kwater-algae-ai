@@ -252,6 +252,11 @@ function renderModels() {
   var box = $('models-body'), m = S.models;
   if (!m) return;
   $('models-sub').textContent = '';
+  if (m.error || !m.models) {
+    S.models = null;                                   /* 오류는 캐시하지 않는다 — 다음 진입 때 다시 묻는다 */
+    box.innerHTML = '<div class="roster-empty">' + esc(m.error || '모델 목록 읽기 실패 · 서버 재시작') + '</div>';
+    return;
+  }
   var f3 = function (v) { return v == null ? '—' : (+v).toFixed(3); };
   var act = m.models.filter(function (r) { return r.active; })[0];
   if (!m.models.length) {
@@ -261,8 +266,8 @@ function renderModels() {
   var html = '';
   if (act) {
     html += '<div class="md-hero"><div class="md-id"><span class="lv" style="background:var(--ok)">적용 중</span>'
-      + '<b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version) + '</span>'
-      + '<span class="s">' + esc(act.trained) + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span></div>'
+      + '<b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version || 'v?') + '</span>'
+      + '<span class="s">' + esc(act.trained || '—') + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span></div>'
       + '<div class="md-big"><span class="k">IoU</span><b class="num">' + f3(act.iou) + '</b></div>'
       + stTiles([
           { k: 'Dice', v: f3(act.dice) }, { k: '정밀도', v: f3(act.precision) }, { k: '재현율', v: f3(act.recall) },
@@ -270,8 +275,8 @@ function renderModels() {
           { k: 'epoch', v: (act.epoch != null ? act.epoch : '—') + (act.epochs ? ' / ' + act.epochs : '') },
           { k: '학습셋', v: act.data_dates ? act.data_dates + '일' : '—', s: act.data_captures ? act.data_captures.toLocaleString() + '장' : '' },
         ])
-      + '<div class="md-split"><span><i>검증</i>' + (act.val_dates.length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
-      + '<span><i>시험</i>' + (act.test_dates.length ? act.test_dates.map(ymd).join(' · ') : '—') + '</span>'
+      + '<div class="md-split"><span><i>검증</i>' + ((act.val_dates || []).length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
+      + '<span><i>시험</i>' + ((act.test_dates || []).length ? act.test_dates.map(ymd).join(' · ') : '—') + '</span>'
       + '<span><i>파일</i><code>' + esc(act.ckpt) + '</code></span></div></div>';
   } else {
     html += '<div class="roster-empty">적용 중인 모델 없음 · 아래 표에서 「적용」</div>';
@@ -281,9 +286,9 @@ function renderModels() {
     + m.models.map(function (r) {
       var d = act && r.iou != null && act.iou != null ? r.iou - act.iou : null;
       return '<tr' + (r.active ? ' class="cur"' : '') + '>'
-        + '<td class="num"><b>' + esc(r.version) + '</b></td>'
+        + '<td class="num"><b>' + esc(r.version || '—') + '</b></td>'
         + '<th scope="row" class="lbl" style="text-align:left">' + esc(r.name) + (r.exists ? '' : ' <span class="sample">best.pt 없음</span>') + '</th>'
-        + '<td class="num">' + esc(r.trained) + '</td><td>' + esc(r.arch || '—') + '</td>'
+        + '<td class="num">' + esc(r.trained || '—') + '</td><td>' + esc(r.arch || '—') + '</td>'
         + '<td class="num">' + (r.epoch != null ? r.epoch : '—') + (r.epochs ? '<span class="dim"> / ' + r.epochs + '</span>' : '') + '</td>'
         + '<td class="num"><b>' + f3(r.iou) + '</b></td>'
         + '<td class="num ' + (d == null || Math.abs(d) < 5e-4 ? '' : d > 0 ? 'up' : 'down') + '">' + (d == null ? '—' : r.active ? '기준' : (d >= 0 ? '+' : '') + d.toFixed(3)) + '</td>'

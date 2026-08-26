@@ -240,7 +240,7 @@ function drawMarkers() {
     /* 목록은 설정(sites.json) 이 진실, 반경 안 등급은 색인 블록에서 (같은 id) */
     var stat = {};
     (b.sites || []).forEach(function (x) { stat[x.id] = x; });
-    var list = S.sitesCfg && S.sitesCfg.length ? S.sitesCfg : (b.sites || []);
+    var list = S.sitesCfg || [];                 /* 설정에 없으면 안 그린다 — 색인 속 옛 표본은 무시 */
     list.forEach(function (s) {
       if (s.lat == null || s.lon == null) return;
       var G = SITE_GROUPS[s.group] || SITE_GROUPS[2], st = stat[s.id] || {};
@@ -328,7 +328,7 @@ function doSearch() {
   if (!q) return;
   var b = blk(); if (!b) return;
   var all = (b.hotspots || []).map(function (h) { return { n: h.id, lat: h.lat, lon: h.lon }; })
-    .concat((b.sites || []).map(function (s) { return { n: s.name, lat: s.lat, lon: s.lon }; }));
+    .concat((S.sitesCfg || []).map(function (s) { return { n: s.name, lat: s.lat, lon: s.lon }; }));
   var hit = all.filter(function (x) { return x.n.indexOf(q) >= 0; })[0];
   if (hit) map.setView([hit.lat, hit.lon], 16);
   else $('q').setAttribute('placeholder', '「' + q + '」 검색 결과 없음');

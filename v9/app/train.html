@@ -29,7 +29,7 @@
       <div class="wz-left">
         <section class="wz-sec">
           <div class="wz-sech">
-            <h2>촬영일 분할</h2>
+            <h2>촬영일 분할</h2><span class="n" id="dateN"></span>
             <span class="wz-sech-end"><span id="rootPick"></span><button class="btn btn-sm" id="autoSplit">자동 배분</button></span>
           </div>
           <table class="dtbl">
@@ -58,6 +58,8 @@
       </div>
 
       <aside class="wz-card">
+        <div class="hd"><span>이번 학습</span><span id="heroPreset"></span></div>
+        <div class="bd">
         <span class="k">학습 캡처</span>
         <div class="wz-big num" id="heroBig">—</div>
         <div class="stack" id="heroStack"></div>
@@ -66,6 +68,7 @@
         <button id="startBtn" class="btn btn-go btn-lg" disabled>학습 시작 →</button>
         <p class="tagline" id="heroTag" hidden></p>
         <p class="errline" id="startErr"></p>
+        </div>
       </aside>
 
     </div>

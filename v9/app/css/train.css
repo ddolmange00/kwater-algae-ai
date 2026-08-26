@@ -120,41 +120,64 @@
 
 
 /* 좌 설정 / 우 요약 판 */
-.pg-train .wz-two { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 26px; align-items: start; }
+.pg-train .wz-page { padding: 18px 22px 28px; }
+.pg-train .wz-page > * { max-width: 1180px; }
+.pg-train .wz-two { display: grid; grid-template-columns: minmax(0, 1fr) 318px; gap: 30px; align-items: start; }
 .pg-train .wz-left { min-width: 0; }
-.pg-train .wz-sec + .wz-sec { margin-top: 20px; }
+.pg-train .wz-sec + .wz-sec { margin-top: 26px; }
+.pg-train .wz-sech { padding-bottom: 9px; margin-bottom: 0; }
+.pg-train .wz-sech h2 { font-size: 17px; }
+.pg-train .wz-sech .n {
+  padding: 1px 9px; border-radius: 20px; background: var(--tab-off);
+  font: 700 12px/1.6 var(--font-num); color: var(--ink-2);
+}
+.pg-train .wz-sech-end { align-items: center; gap: 8px; }
 
-.pg-train .dtbl { width: 100%; border-collapse: collapse; border-top: 2px solid var(--ink); }
+/* 촬영일 표 — 왼쪽 색 띠가 곧 용도. 라벨 칸엔 작은 진행 막대 */
+.pg-train .dtbl { width: 100%; border-collapse: separate; border-spacing: 0; }
 .pg-train .dtbl th {
-  text-align: left; padding: 8px 8px; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
-  border-bottom: 1px solid var(--ink); background: var(--soft);
+  text-align: left; padding: 9px 10px; font-size: 12.5px; font-weight: 700; color: var(--ink-3);
+  border-bottom: 1px solid var(--line-2); background: var(--page);
 }
 .pg-train .dtbl th.num { text-align: right; }
-.pg-train .dtbl th.u { width: 190px; }
-.pg-train .dtbl td { padding: 9px 8px; border-bottom: 1px solid var(--grid); font-size: 14px; vertical-align: middle; }
+.pg-train .dtbl th.u { width: 210px; text-align: right; }
+.pg-train .dtbl td { padding: 10px 10px; border-bottom: 1px solid var(--grid); font-size: 14px; vertical-align: middle; }
+.pg-train .dtbl tr:hover td { background: var(--soft); }
+.pg-train .dtbl tr td:first-child { box-shadow: inset 3px 0 0 var(--rc, var(--tab-off)); padding-left: 14px; }
+.pg-train .dtbl tr.tr { --rc: var(--sp-train); }
+.pg-train .dtbl tr.va { --rc: var(--sp-val); }
+.pg-train .dtbl tr.te { --rc: var(--sp-test); }
 .pg-train .dtbl td.d { font: 800 15px/1.2 var(--font-num); letter-spacing: -.02em; }
-.pg-train .dtbl td.n { text-align: right; font-family: var(--font-num); }
-.pg-train .dtbl td.m { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; font-family: var(--font-num); }
-.pg-train .dtbl td.m b { color: var(--ink); }
-.pg-train .dtbl tr.off td { color: var(--ink-3); }
-.pg-train .dtbl tr.off td.d { font-weight: 600; }
-
-.pg-train .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 5px; overflow: hidden; }
-.pg-train .seg button {
-  height: 28px; padding: 0 11px; border: 0; border-left: 1px solid var(--line-2); background: var(--page);
-  font: 600 12.5px var(--font); color: var(--ink-3); cursor: pointer;
+.pg-train .dtbl td.n { text-align: right; font: 500 14px var(--font-num); }
+.pg-train .dtbl td.m { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; font-family: var(--font-num); }
+.pg-train .dtbl td.m b { color: var(--ink); font-weight: 700; }
+.pg-train .dtbl td.m .pb {
+  display: inline-block; width: 56px; height: 4px; margin-left: 8px; vertical-align: 2px;
+  border-radius: 2px; background: var(--tab-off); overflow: hidden;
 }
-.pg-train .seg button:first-child { border-left: 0; }
-.pg-train .seg button:hover { background: var(--soft); }
+.pg-train .dtbl td.m .pb i { display: block; height: 100%; background: var(--ok); }
+.pg-train .dtbl td.u { text-align: right; }
+.pg-train .dtbl tr.off td { color: var(--ink-3); background: var(--soft); }
+.pg-train .dtbl tr.off td.d { font-weight: 600; }
+.pg-train .dtbl tr.off td.m b { color: var(--ink-3); }
+
+.pg-train .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 8px; background: var(--tab-off); }
+.pg-train .seg button {
+  height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent;
+  font: 600 12.5px var(--font); color: var(--ink-3); cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.pg-train .seg button:hover { color: var(--ink); }
+.pg-train .seg button.on { box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 700; }
 .pg-train .seg button.on.tr { background: var(--sp-train); color: #fff; }
-.pg-train .seg button.on.va { background: var(--sp-val); color: #111; }
+.pg-train .seg button.on.va { background: var(--sp-val); color: #1a1300; }
 .pg-train .seg button.on.te { background: var(--sp-test); color: #fff; }
 
 .pg-train .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .pg-train .sw.tr { background: var(--sp-train); }
 .pg-train .sw.va { background: var(--sp-val); }
 .pg-train .sw.te { background: var(--sp-test); }
-.pg-train .splitsum { display: flex; gap: 18px; margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+.pg-train .splitsum { display: flex; gap: 18px; margin-top: 10px; padding-left: 4px; font-size: 12.5px; color: var(--ink-2); }
 .pg-train .splitsum b { font-family: var(--font-num); color: var(--ink); }
 
 .pg-train #rootPick { display: inline-flex; gap: 4px; }
@@ -168,37 +191,50 @@
 
 /* 요약 판 — 화면에 붙어 있고 「학습 시작」이 여기 있다 */
 .pg-train .wz-card {
-  position: sticky; top: 0; padding: 16px 18px 14px;
-  background: var(--soft); border-top: 3px solid var(--brand);
+  position: sticky; top: 0; overflow: hidden;
+  background: var(--page); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 10px 28px -14px rgba(15,23,42,.22);
 }
+.pg-train .wz-card .hd {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 11px 18px; background: var(--brand); color: #fff; font-size: 13px; font-weight: 700;
+}
+.pg-train .wz-card .hd span + span { font: 500 12px var(--font-num); opacity: .85; }
+.pg-train .wz-card .bd { padding: 16px 18px 18px; }
 .pg-train .wz-card .k { font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
-.pg-train .wz-card .wz-big { font: 500 40px/1 var(--font-num); letter-spacing: -.03em; margin-top: 4px; color: var(--ink); }
-.pg-train .wz-card .wz-big small { font-size: 14px; font-weight: 600; margin-left: 4px; vertical-align: baseline; }
-.pg-train .wz-card .stack { display: flex; height: 12px; border-radius: 4px; overflow: hidden; margin: 12px 0 6px; background: var(--tab-off); }
+.pg-train .wz-card .wz-big { font: 500 44px/1 var(--font-num); letter-spacing: -.03em; margin-top: 4px; color: var(--ink); }
+.pg-train .wz-card .wz-big small { font-size: 14px; font-weight: 600; margin-left: 4px; vertical-align: baseline; color: var(--ink-2); }
+.pg-train .wz-card .stack { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin: 14px 0 8px; background: var(--tab-off); }
 .pg-train .wz-card .stack i { display: block; }
 .pg-train .wz-card .stack i.tr { background: var(--sp-train); }
 .pg-train .wz-card .stack i.va { background: var(--sp-val); }
 .pg-train .wz-card .stack i.te { background: var(--sp-test); }
-.pg-train .wz-card .legend { display: flex; gap: 11px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+.pg-train .wz-card .legend { display: flex; gap: 12px; font-size: 12px; color: var(--ink-2); margin-bottom: 10px; }
 .pg-train .wz-card .legend b { font-family: var(--font-num); color: var(--ink); }
-.pg-train .wz-card .rows .r { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
-.pg-train .wz-card .rows .r span { color: var(--ink-2); }
-.pg-train .wz-card .rows .r b { font-family: var(--font-num); font-weight: 700; text-align: right; }
+.pg-train .wz-card .rows { border-top: 1px solid var(--line); }
+.pg-train .wz-card .rows .r { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.pg-train .wz-card .rows .r span { color: var(--ink-3); }
+.pg-train .wz-card .rows .r b { font-family: var(--font-num); font-weight: 700; text-align: right; color: var(--ink); }
 .pg-train .wz-card .rows .r b.down { color: var(--danger); }
-.pg-train .wz-card .btn-lg { width: 100%; margin-top: 14px; height: 46px; font-size: 16px; font-weight: 800; }
-.pg-train .wz-card .tagline { margin-top: 9px; font-size: 12.5px; font-weight: 700; }
+.pg-train .wz-card .btn-lg { width: 100%; margin-top: 16px; height: 48px; border-radius: 8px; font-size: 16px; font-weight: 800; }
+.pg-train .wz-card .tagline { margin-top: 10px; font-size: 12.5px; font-weight: 700; }
 .pg-train .wz-card .errline { margin-top: 6px; max-width: none; }
 
-
-.pg-train .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+/* 학습량 — 카드 셋, 고른 것엔 ✓ */
+.pg-train .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 14px; }
 .pg-train .pre {
-  padding: 11px 13px; cursor: pointer; text-align: left;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--page);
+  position: relative; padding: 13px 14px; cursor: pointer; text-align: left;
+  border: 1.5px solid var(--line); border-radius: 10px; background: var(--page);
+  transition: border-color .12s, background .12s;
 }
-.pg-train .pre:hover { background: var(--soft); }
-.pg-train .pre.on { border-color: var(--sky); box-shadow: inset 0 3px 0 var(--sky); background: var(--sky-dim); }
-.pg-train .pre b { display: block; font-size: 14.5px; font-weight: 700; }
-.pg-train .pre span { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); font-family: var(--font-num); }
+.pg-train .pre:hover { border-color: var(--line-2); background: var(--soft); }
+.pg-train .pre.on { border-color: var(--sky); background: var(--sky-dim); }
+.pg-train .pre.on::after {
+  content: '✓'; position: absolute; top: 11px; right: 12px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--sky); color: #fff; font: 700 12px/20px var(--font); text-align: center;
+}
+.pg-train .pre b { display: block; font-size: 15px; font-weight: 800; }
+.pg-train .pre span { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink-3); font-family: var(--font-num); }
 
 .pg-train .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
 .pg-train .two .field > span {

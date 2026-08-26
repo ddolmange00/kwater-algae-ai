@@ -8,7 +8,10 @@
 /* ── 가까운 감시지점 (원본 「가까운 관측지점 [실황][극값]」) ─────────── */
 function renderSites() {
   var b = blk(), sc = scaleOf(), box = $('site-tbl');
-  var rows = (b && b.sites) || [];
+  /* 목록은 설정이 진실, 지수·등급은 색인 블록에서 (같은 id). 색인 뒤에 추가한 지점은 값이 「—」 */
+  var stat = {};
+  ((b && b.sites) || []).forEach(function (x) { stat[x.id] = x; });
+  var rows = (S.sitesCfg || []).map(function (s) { return Object.assign({}, stat[s.id] || {}, s); });
   if (!rows.length) {
     box.innerHTML = '<div class="empty"><b>감시지점 없음</b>설정 › 감시지점 · 지도 「+ 지점」</div>';
     return;

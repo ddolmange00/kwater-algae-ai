@@ -91,7 +91,6 @@ function initUI() {
 
   hook(renderPlace);
   hook(renderHero);
-  hook(renderQuality);
   hook(renderMap);
   hook(renderHotList);
   hook(renderSites);
