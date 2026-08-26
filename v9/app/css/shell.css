@@ -290,6 +290,53 @@
 .th-scale { display: flex; align-items: center; gap: 0; margin-top: 10px; height: 34px; border-radius: 4px; overflow: hidden; }
 .th-scale span { flex: 1; display: grid; place-items: center; font: 700 12.5px var(--font); color: #fff; }
 
+/* 설정 화면 — 요약 타일 + 큰 표. 값이 먼저 읽히게 */
+.st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 14px 0 20px; }
+.st-tile { padding: 12px 14px 10px; background: var(--soft); border-left: 4px solid var(--c, var(--sky)); min-width: 0; }
+.st-tile .k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+.st-tile b { display: block; margin-top: 3px; font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.st-tile b.sm { font-size: 14px; font-family: var(--font-mono); font-weight: 500; }
+.st-tile .s { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+.st-page .tbl th { font-size: 14px; }
+.st-page .tbl td { font-size: 14.5px; padding: 12px 8px; }
+.st-page .tbl tbody tr:hover { background: var(--soft); }
+.st-page .tbl td.path { font-size: 13px; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 20px; font-size: 12.5px; font-weight: 700; background: var(--soft); color: var(--ink-2); }
+.pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--uos-gray-light); }
+.pill.ok { color: var(--ok); } .pill.ok::before { background: var(--ok); }
+.pill.no { color: var(--warn-deep); } .pill.no::before { background: var(--warn-deep); }
+.st-scales { border-top: 2px solid var(--ink); }
+.st-scale { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--grid); }
+.st-scale .m { font-size: 14.5px; font-weight: 700; }
+.st-scale .m small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
+.st-scale .bar { display: flex; height: 34px; border-radius: 4px; overflow: hidden; }
+.st-scale .bar span { flex: 1; display: grid; place-items: center; font: 700 12.5px var(--font); color: #fff; }
+.st-thr th, .st-thr td { text-align: left; }
+.st-thr td.v { font: 700 16px var(--font-num); white-space: nowrap; }
+.st-thr td.code { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+
+/* 도움말 */
+.gd { max-width: 980px; padding-top: 6px; }
+.gd-navbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+.gd-nav { padding: 6px 13px; border-radius: var(--r-pill); background: var(--soft); font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.gd-nav.on { background: var(--brand); color: #fff; }
+.gd h1 { margin: 16px 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.gd h2 { margin: 28px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); font-size: 18px; font-weight: 800; }
+.gd-steps, .gd-list { margin: 0; padding: 0; list-style: none; counter-reset: gd; }
+.gd-steps li, .gd-list li { position: relative; padding: 9px 4px 9px 34px; border-bottom: 1px solid var(--grid); font-size: 15px; line-height: 1.65; color: var(--ink-2); }
+.gd-steps li b, .gd-list li b { color: var(--ink); }
+.gd-steps li::before { counter-increment: gd; content: counter(gd); position: absolute; left: 4px; top: 11px; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font: 700 12px/22px var(--font-num); text-align: center; }
+.gd-list li { padding-left: 20px; }
+.gd-list li::before { content: '·'; position: absolute; left: 6px; top: 8px; font-weight: 800; color: var(--ink-3); }
+.gd-tip { margin: 12px 0 4px; padding: 10px 14px; border-left: 4px solid var(--sky); background: var(--soft); font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.gd-tip.warn { border-left-color: var(--warn-deep); }
+.gd-tbl td { text-align: left; font-family: var(--font); font-size: 14px; line-height: 1.6; }
+.gd-tbl th { text-align: left; }
+.gd kbd { display: inline-block; min-width: 22px; padding: 1px 7px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; background: var(--page); font: 600 12.5px var(--font-mono); text-align: center; }
+.gd code { padding: 1px 5px; border-radius: 3px; background: var(--soft); font: 400 13px var(--font-mono); }
+.gd-go { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; margin: 14px 6px 0 0; border: 1px solid var(--line-2); border-radius: var(--r-chip); font-size: 13.5px; font-weight: 600; color: var(--sky); }
+.gd-go:hover { border-color: var(--sky); }
+
 main { flex: 1; padding-bottom: 40px; }
 main > .container { max-width: 1320px; padding: 0 20px; }
 

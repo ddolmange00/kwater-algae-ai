@@ -132,8 +132,8 @@ def settings():
         "region": {"id": paths.REGION, "name": paths.REGION_NAME},
         "paths": [
             ("원본", rel(paths.RAW_ROOT), os.path.isdir(paths.RAW_ROOT), "ALGAE_RAW"),
-            ("자세 (SfM)", rel(paths.SFM_DIR), os.path.isdir(paths.SFM_DIR), ""),
-            ("산출", rel(paths.OUT_DIR), os.path.isdir(paths.OUT_DIR), "ALGAE_OUT"),
+            ("SfM", rel(paths.SFM_DIR), os.path.isdir(paths.SFM_DIR), ""),
+            ("합성", rel(paths.OUT_DIR), os.path.isdir(paths.OUT_DIR), "ALGAE_OUT"),
             ("색인", rel(paths.INDEX_DIR), os.path.isdir(paths.INDEX_DIR), "ALGAE_OPS_DATA"),
             ("경보", rel(paths.ALERT_DIR), os.path.isdir(paths.ALERT_DIR), ""),
             ("현장 (인력·장비·지시)", rel(paths.OPS_DIR), os.path.isdir(paths.OPS_DIR), ""),

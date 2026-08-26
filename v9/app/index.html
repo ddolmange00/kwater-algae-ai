@@ -263,45 +263,53 @@
     </div>
 
     <!-- ══ 설정 ══════════════════════════════════════════════════════ -->
-    <div class="tabpane nr" id="pane-rules" hidden>
+    <div class="tabpane nr st-page" id="pane-rules" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>판정·경보 기준</h2><span class="sub">읽기 전용</span></div>
         <div class="prose" id="rules-body" style="max-width:none"></div>
       </section>
     </div>
-    <div class="tabpane nr" id="pane-regions" hidden>
+    <div class="tabpane nr st-page" id="pane-regions" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>지역</h2>
           <div class="right"><button class="btn btn-go btn-sm" id="region-add">지역 추가</button></div></div>
         <div id="regions-body"></div>
       </section>
     </div>
-    <div class="tabpane nr" id="pane-paths" hidden>
+    <div class="tabpane nr st-page" id="pane-paths" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>폴더 · 포트</h2></div>
         <div class="prose" id="paths-body" style="max-width:none"></div>
       </section>
     </div>
-    <div class="tabpane nr" id="pane-sites" hidden>
+    <div class="tabpane nr st-page" id="pane-sites" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>감시지점</h2>
           <div class="right"><button class="btn btn-go btn-sm" id="site-add">지도에서 추가</button></div></div>
         <div class="tblwrap" id="sites-body"></div>
       </section>
     </div>
-    <div class="tabpane nr" id="pane-audit" hidden>
+    <div class="tabpane nr st-page" id="pane-audit" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>작업 기록</h2>
           <div class="right"><button class="btn btn-sm" id="audit-refresh">새로고침</button></div></div>
         <div class="tblwrap" id="audit-body"></div>
       </section>
     </div>
-    <div class="tabpane nr" id="pane-crew" hidden>
+    <div class="tabpane nr st-page" id="pane-crew" hidden>
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>담당자 · 장비</h2></div>
         <div class="tblwrap prose" id="crew-body" style="max-width:none"></div>
       </section>
     </div>
+
+    <!-- ══ 도움말 — 가이드북 (js/guide.js) ═══════════════════════════ -->
+    <div class="tabpane nr" id="pane-g-start" hidden></div>
+    <div class="tabpane nr" id="pane-g-field" hidden></div>
+    <div class="tabpane nr" id="pane-g-make" hidden></div>
+    <div class="tabpane nr" id="pane-g-model" hidden></div>
+    <div class="tabpane nr" id="pane-g-setup" hidden></div>
+    <div class="tabpane nr" id="pane-g-trouble" hidden></div>
 
     <!-- ══ 정보 ══════════════════════════════════════════════════════ -->
     <div class="tabpane nr" id="pane-info" hidden>
@@ -383,6 +391,7 @@
 <script src="js/panels.js"></script>
 <script src="js/detail.js"></script>
 <script src="js/jobsui.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/pages.js"></script>
 <!-- 도구 판 셋 — 각자 IIFE, 전역은 LABEL · TRAIN · VIEWER 뿐 -->
 <script src="js/label/gl.js"></script>

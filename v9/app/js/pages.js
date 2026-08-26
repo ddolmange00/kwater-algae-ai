@@ -5,6 +5,14 @@
  * 하면 명령으로 돌린 색인과 화면이 다른 자를 쓰게 된다. 대신 어느 파일인지를 적는다. */
 'use strict';
 
+/* ── 설정 화면 공용 — 요약 타일 ──────────────────────────────────── */
+function stTiles(items) {
+  return '<div class="st-tiles">' + items.map(function (t) {
+    return '<div class="st-tile"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="k">' + esc(t.k) + '</span>'
+      + '<b class="' + (t.sm ? 'sm' : 'num') + '">' + (t.html ? t.v : esc(t.v)) + '</b>' + (t.s ? '<span class="s">' + esc(t.s) + '</span>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
 /* ── 불러오기 ────────────────────────────────────────────────────── */
 function loadPipeline() { return get('api/pipeline').then(function (p) { S.pipe = p; return p; }); }
 function loadSettings() {
@@ -265,40 +273,43 @@ function renderModels() {
 
 /* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */
 function renderRules() {
-  var box = $('rules-body'), s = S.settings;
-  if (!s || !S.cfg) return;
-  var g = s.grade, html = '';
-  html += '<h3>등급 눈금</h3>';
+  var box = $('rules-body'), st = S.settings;
+  if (!st || !S.cfg) return;
+  var g = st.grade, names = g.names || [];
+  var html = stTiles([
+    { k: '대응 대상', v: names[g.act] + ' 이상', s: '등급 ' + g.act, c: 'var(--warn-deep)' },
+    { k: '심각', v: names[g.severe], s: '등급 ' + g.severe, c: 'var(--danger)' },
+    { k: '물가 제외', v: g.shore_m + ' m', s: '출동 좌표' },
+    { k: '경보 레벨', v: st.alert.levels.length, s: st.alert.levels.join(' · ') },
+    { k: '주 판정', v: S.cfg.primary === 'ai' ? 'AI' : S.cfg.primary },
+  ]);
+
+  html += '<h3 style="margin:8px 0 8px;font-size:16px;font-weight:800">등급 눈금</h3><div class="st-scales">';
   S.cfg.methods.forEach(function (m) {
     var sc = m.scale;
     if (!sc || m.id === 'ai_raw') return;
-    html += '<p class="tbl-note" style="margin:6px 0 4px"><b>' + esc(m.label) + '</b> · 범위 ' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + '</p>'
-      + '<table class="tbl"><thead><tr><th>등급</th><th>기준선</th><th>대응</th></tr></thead><tbody>'
-      + sc.ticks.map(function (t, i) {
+    html += '<div class="st-scale"><div class="m">' + esc(m.label) + '<small>' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + (m.unit ? ' ' + esc(m.unit) : '') + '</small></div>'
+      + '<div class="bar">' + sc.ticks.map(function (t, i) {
         var gi = i + 1;
-        return '<tr><th scope="row" class="lbl"><span class="lv" style="background:' + gradeHex(gi, sc, S.cfg.ramp) + '">'
-          + esc(S.cfg.grade_names[gi]) + '</span></th><td>' + esc(t.v) + ' 이상</td>'
-          + '<td>' + (gi >= g.severe ? '심각' : gi >= g.act ? '대응 대상' : '—') + '</td></tr>';
-      }).join('') + '</tbody></table>'
-      + (sc.basis ? '<p class="tbl-note">근거: ' + esc(sc.basis) + '</p>' : '');
+        return '<span style="background:' + gradeHex(gi, sc, S.cfg.ramp) + '">' + esc(names[gi]) + ' ≥ ' + esc(t.v) + '</span>';
+      }).join('') + '</div></div>';
   });
-  html += '<dl class="kv" style="margin-top:12px"><dt>대응 대상</dt><dd>' + esc(g.names[g.act]) + ' 이상</dd>'
-    + '<dt>심각</dt><dd>' + esc(g.names[g.severe]) + '</dd><dt>물가 제외</dt><dd>' + g.shore_m + ' m</dd></dl>';
+  html += '</div>';
 
-  html += '<h3>경보 규칙</h3>'
-    + '<p class="tbl-note" style="margin:6px 0 4px">' + s.alert.levels.map(function (l) {
-        return '<span class="lv" style="background:var(--lv-' + esc(l) + ')">' + esc(l) + '</span>';
-      }).join(' ') + '</p>'
-    + '<table class="tbl left"><thead><tr><th>임계값</th><th>값</th><th>뜻</th></tr></thead><tbody>'
-    + s.alert.thresholds.map(function (t) {
-      return '<tr><td class="path">' + esc(t[0]) + '</td><td class="num"><b>' + esc(t[1]) + '</b> ' + esc(t[2]) + '</td>'
-        + '<td style="font-family:var(--font)">' + esc(t[3]) + '</td></tr>';
+  html += '<h3 style="margin:26px 0 8px;font-size:16px;font-weight:800">경보 임계값</h3>'
+    + '<table class="tbl st-thr"><thead><tr><th>기준</th><th>값</th><th>레벨</th><th>이름</th></tr></thead><tbody>'
+    + st.alert.thresholds.map(function (t) {
+      var m = /→\s*(\S+)$/.exec(t[3] || ''), lv = m ? m[1] : '';
+      var label = (t[3] || '').replace(/\s*→\s*\S+$/, '');
+      return '<tr><td>' + esc(label) + '</td><td class="v">' + esc(t[1]) + ' <small style="font-weight:500;color:var(--ink-3)">' + esc(t[2]) + '</small></td>'
+        + '<td>' + (lv ? '<span class="lv" style="background:var(--lv-' + esc(lv) + ')">' + esc(lv) + '</span>' : '—') + '</td>'
+        + '<td class="code">' + esc(t[0]) + '</td></tr>';
     }).join('') + '</tbody></table>';
 
-  html += '<h3>스컴 후처리</h3>'
-    + '<dl class="kv"><dt>흰색 임계값</dt><dd>' + s.scum.white + '</dd>'
-    + '<dt>보정 판정값</dt><dd>' + s.scum.value + '</dd>'
-    + '<dt>마스크</dt><dd>' + esc(s.scum.region) + '</dd></dl>';
+  html += '<h3 style="margin:26px 0 8px;font-size:16px;font-weight:800">스컴 후처리</h3>'
+    + '<dl class="kv"><dt>흰색 임계값</dt><dd>' + st.scum.white + '</dd>'
+    + '<dt>보정 판정값</dt><dd>' + st.scum.value + ' (' + esc(names[g.severe]) + ')</dd>'
+    + '<dt>마스크</dt><dd>' + esc(st.scum.region) + '</dd></dl>';
   box.innerHTML = html;
 }
 
@@ -306,14 +317,18 @@ function renderRules() {
 function renderPaths() {
   var box = $('paths-body'), s = S.settings;
   if (!s) return;
-  box.innerHTML = '<dl class="kv"><dt>지역</dt><dd>' + esc(s.region ? s.region.name + ' (' + s.region.id + ')' : '—') + '</dd>'
-    + '<dt>주 판정</dt><dd>' + esc(s.primary) + '</dd>'
-    + '<dt>포트</dt><dd>' + esc(location.port || '80') + '</dd>'
-    + '<dt>Python</dt><dd>' + esc(s.python) + '</dd></dl>'
-    + '<table class="tbl left" style="margin-top:18px"><thead><tr><th>용도</th><th>경로</th><th>있음</th><th>환경변수</th></tr></thead><tbody>'
+  var miss = s.paths.filter(function (p) { return !p[2]; }).length;
+  box.innerHTML = stTiles([
+    { k: '지역', v: s.region ? s.region.name : '—', s: s.region ? s.region.id : '' },
+    { k: '주 판정', v: s.primary === 'ai' ? 'AI' : s.primary, s: s.primary },
+    { k: '포트', v: location.port || '80' },
+    { k: '폴더', v: (s.paths.length - miss) + ' / ' + s.paths.length, s: miss ? '없음 ' + miss : '전부 있음', c: miss ? 'var(--warn-deep)' : 'var(--ok)' },
+    { k: 'Python', v: s.python, sm: true },
+  ])
+    + '<table class="tbl left"><thead><tr><th>용도</th><th>경로</th><th>상태</th><th>환경변수</th></tr></thead><tbody>'
     + s.paths.map(function (p) {
       return '<tr><th scope="row" class="lbl">' + esc(p[0]) + '</th><td class="path">' + esc(p[1]) + '</td>'
-        + '<td style="text-align:center">' + mark(p[2], p[0]) + '</td>'
+        + '<td><span class="pill ' + (p[2] ? 'ok' : 'no') + '">' + (p[2] ? '있음' : '없음') + '</span></td>'
         + '<td class="dim">' + (p[3] ? esc(p[3]) : '—') + '</td></tr>';
     }).join('') + '</tbody></table>';
 }
@@ -327,10 +342,16 @@ var SITE_GROUPS = {
 
 function renderSitesCfg() {
   var box = $('sites-body'), list = S.sitesCfg || [];
+  var cnt = function (g) { return list.filter(function (x) { return (x.group || 2) === g; }).length; };
+  var tiles = stTiles([
+    { k: '1 · 핵심 시설', v: cnt(1), s: '취수탑 · 취수구', c: SITE_GROUPS[1].hex },
+    { k: '2 · 상시 감시', v: cnt(2), s: '녹조 빈발', c: SITE_GROUPS[2].hex },
+    { k: '3 · 관찰', v: cnt(3), s: '참고', c: SITE_GROUPS[3].hex },
+  ]);
   if (!list.length) {
-    box.innerHTML = '<div class="roster-empty">등록된 감시지점 없음</div>';
+    box.innerHTML = tiles + '<div class="roster-empty">등록된 감시지점 없음</div>';
   } else {
-    var html = '';
+    var html = tiles;
     [1, 2, 3].forEach(function (g) {
       var rows = list.filter(function (x) { return (x.group || 2) === g; });
       if (!rows.length) return;
@@ -426,7 +447,11 @@ function renderCrewCfg() {
   var crew = (o.crew || []).filter(function (c) { return !c.sample; });
   var assets = (o.assets || []).filter(function (a) { return !a.sample; });
   var stc = { 대기: 'var(--lv-주의)', 이동: 'var(--sky)', 작업: 'var(--ok)', 복귀: 'var(--ink-3)' };
-  var html = '<div class="roster-h"><h3>인력</h3><span class="n">' + crew.length + '</span><button class="btn btn-go btn-sm" id="crew-add">추가</button></div>';
+  var html = stTiles([
+    { k: '인력', v: crew.length, s: crew.reduce(function (n, c) { return n + (+c.people || 0); }, 0) + '명' },
+    { k: '작업 중', v: crew.filter(function (c) { return c.status === '작업' || c.status === '이동'; }).length, s: '이동 · 작업', c: 'var(--ok)' },
+    { k: '장비', v: assets.length, s: '가동 ' + assets.filter(function (a) { return a.state === '가동'; }).length },
+  ]) + '<div class="roster-h"><h3>인력</h3><span class="n">' + crew.length + '</span><button class="btn btn-go btn-sm" id="crew-add">추가</button></div>';
   html += crew.length
     ? '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>역할</th><th>인원</th><th>선박</th><th>연락처</th><th>상태</th><th></th></tr></thead><tbody>'
       + crew.map(function (c) {
@@ -527,8 +552,15 @@ function renderAudit() {
   box.innerHTML = '<p class="tbl-note">불러오는 중…</p>';
   get('api/audit?n=300').then(function (r) {
     var rows = r.rows || [];
-    if (!rows.length) { box.innerHTML = '<div class="roster-empty">기록 없음</div>'; return; }
-    box.innerHTML = '<table class="tbl audit-t"><thead><tr><th>시각</th><th>이름</th><th>작업</th><th>내용</th></tr></thead><tbody>'
+    var today = new Date().toISOString().slice(0, 10);
+    var users = {}; rows.forEach(function (x) { users[x.user] = 1; });
+    var tiles = stTiles([
+      { k: '오늘', v: rows.filter(function (x) { return String(x.ts).slice(0, 10) === today; }).length, s: '건' },
+      { k: '최근 300건 사용자', v: Object.keys(users).length, s: '명' },
+      { k: '마지막', v: rows[0] ? String(rows[0].ts).replace('T', ' ').slice(5, 16) : '—', s: rows[0] ? rows[0].user + ' · ' + rows[0].action : '' },
+    ]);
+    if (!rows.length) { box.innerHTML = tiles + '<div class="roster-empty">기록 없음</div>'; return; }
+    box.innerHTML = tiles + '<table class="tbl audit-t"><thead><tr><th>시각</th><th>이름</th><th>작업</th><th>내용</th></tr></thead><tbody>'
       + rows.map(function (x) {
         var t = String(x.ts || '').replace('T', ' ').slice(0, 16);
         return '<tr><td class="when">' + esc(t) + '</td><td>' + esc(x.user) + '</td><td><b>' + esc(x.action) + '</b></td><td class="det">' + esc(x.detail || '') + '</td></tr>';
@@ -651,7 +683,12 @@ function waitRestart(title, msg) {
 function renderRegions() {
   var box = $('regions-body'), R = S.regions;
   if (!R) return;
-  var html = '<div class="rg-root"><b>Root path</b>'
+  var act = R.regions.filter(function (x) { return x.active; })[0] || {};
+  var html = stTiles([
+    { k: '활성 지역', v: act.name || '—', s: act.id || '' },
+    { k: '지역', v: R.regions.length, s: '개' },
+    { k: 'Root path', v: R.regions_root_abs || R.regions_root, sm: true },
+  ]) + '<div class="rg-root"><b>Root path</b>'
     + '<input id="rg-root" value="' + esc(R.regions_root) + '" spellcheck="false">'
     + '<button class="btn btn-sm" id="rg-root-browse">찾기…</button>'
     + '<button class="btn btn-sm btn-go" id="rg-root-save">저장</button></div>'
@@ -995,6 +1032,9 @@ PAGES.regions.enter = function () { loadRegions().then(renderRegions); };
 PAGES.sites.enter = function () { loadSites().then(renderSitesCfg); };
 PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
 PAGES.audit.enter = function () { renderAudit(); on($('audit-refresh'), 'click', renderAudit); };
+['g-start', 'g-field', 'g-make', 'g-model', 'g-setup', 'g-trouble'].forEach(function (id) {
+  PAGES[id].enter = function () { renderGuide(id); };
+});
 PAGES.wizard.enter = function () { $('setup-banner').hidden = true; loadSetup().then(renderSetup); };
 PAGES.wizard.leave = function () { clearTimeout(_setupTimer); };
 PAGES.label.enter = appEnter('LABEL', 'label');   PAGES.label.leave = appLeave('LABEL');

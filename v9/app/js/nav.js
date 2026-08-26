@@ -92,6 +92,16 @@ var NAV = [
       { id: 'audit', label: '작업 기록', icon: 'terminal' },
     ] },
   ] },
+  { id: 'help', label: '도움말', icon: 'book', bottom: true, groups: [
+    { title: '도움말', items: [
+      { id: 'g-start',   label: '시작하기', icon: 'play' },
+      { id: 'g-field',   label: '현장', icon: 'waves' },
+      { id: 'g-make',    label: '산출', icon: 'layers' },
+      { id: 'g-model',   label: '모델', icon: 'nodes' },
+      { id: 'g-setup',   label: '설정', icon: 'gear' },
+      { id: 'g-trouble', label: '문제 해결', icon: 'info' },
+    ] },
+  ] },
   { id: 'about', label: '정보', icon: 'info', bottom: true, groups: [
     { title: '정보', items: [
       { id: 'info',    label: '눈금·출처', icon: 'info' },
@@ -108,7 +118,7 @@ NAV.forEach(function (c) {
   });
 });
 /* 옛 주소 — GNB 시절 탭 이름은 그대로 살린다 */
-var ALIAS = { field: 'now', make: 'dates', model: 'label', setup: 'rules', about: 'info' };
+var ALIAS = { field: 'now', make: 'dates', model: 'label', setup: 'rules', about: 'info', help: 'g-start' };
 
 function catFirst(cid) { return CATS[cid].groups[0].items[0].id; }
 
