@@ -64,6 +64,7 @@ function initMap() {
   gHot = L.layerGroup().addTo(map);
   gSite = L.layerGroup().addTo(map);
 
+  on($('site-add-cancel'), 'click', stopSiteAdd);
   on($('zin'), 'click', function () { map.zoomIn(); });
   on($('zout'), 'click', function () { map.zoomOut(); });
   on($('fit-btn'), 'click', fitBounds);
@@ -114,6 +115,7 @@ function renderChips() {
     S.rgb = !S.rgb; render();
   }, S.st.rgb_png ? null : '원본 RGB 없음', true));
   row2.appendChild(chip('핫스팟', S.spots, function () { S.spots = !S.spots; render(); }, null, true));
+  row2.appendChild(chip('+ 지점', false, function () { startSiteAdd(); }, null, true));
 }
 
 /* 배경 고르기 — 다섯을 칩으로 늘어놓으면 지도를 가린다. 칩 하나에 목록을 단다.
@@ -235,15 +237,43 @@ function drawMarkers() {
     });
   }
   if (S.sites) {
-    (b.sites || []).forEach(function (s) {
+    /* 목록은 설정(sites.json) 이 진실, 반경 안 등급은 색인 블록에서 (같은 id) */
+    var stat = {};
+    (b.sites || []).forEach(function (x) { stat[x.id] = x; });
+    var list = S.sitesCfg && S.sitesCfg.length ? S.sitesCfg : (b.sites || []);
+    list.forEach(function (s) {
+      if (s.lat == null || s.lon == null) return;
+      var G = SITE_GROUPS[s.group] || SITE_GROUPS[2], st = stat[s.id] || {};
+      L.circle([s.lat, s.lon], {
+        radius: s.radius_m || G.radius, color: G.hex, weight: 1.5, dashArray: '4 4',
+        fillColor: G.hex, fillOpacity: 0.06,
+      }).addTo(gSite);
       L.circleMarker([s.lat, s.lon], {
-        radius: 5, color: '#1e6fd9', weight: 2, fillColor: '#fff', fillOpacity: 1,
+        radius: 6, color: G.hex, weight: 2.5, fillColor: '#fff', fillOpacity: 1,
       }).addTo(gSite);
       L.marker([s.lat, s.lon], {
-        icon: bubble('site', s.name, S.cfg.grade_names[s.grade || 0]),
+        icon: bubble('site', s.name, st.grade != null ? S.cfg.grade_names[st.grade] : G.label),
       }).addTo(gSite);
     });
   }
+}
+
+/* ── 감시지점 추가 — 지도를 한 번 클릭하면 폼이 뜬다 ─────────────────── */
+function startSiteAdd() {
+  if (!map) return;
+  S.siteAdd = true;
+  $('site-add-bar').hidden = false;
+  map.getContainer().parentNode.classList.add('adding');
+  map.once('click', onSiteAddClick);
+}
+function stopSiteAdd() {
+  S.siteAdd = false;
+  $('site-add-bar').hidden = true;
+  if (map) { map.off('click', onSiteAddClick); map.getContainer().parentNode.classList.remove('adding'); }
+}
+function onSiteAddClick(e) {
+  stopSiteAdd();
+  siteForm(null, e.latlng);
 }
 
 function renderMapNote() {

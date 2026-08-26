@@ -135,7 +135,7 @@ function boot() {
           + '산출 › 촬영일 화면(#dates)에서 산출 → 색인 실행');
         throw new Error('no dates');
       }
-      return Promise.all([loadSeries(), loadOps(), loadDate(c.dates[0])]);
+      return Promise.all([loadSeries(), loadOps(), loadSites(), loadDate(c.dates[0])]);
     })
     .then(function () {
       $('boot').hidden = true;

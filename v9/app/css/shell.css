@@ -102,7 +102,6 @@
 .roster-h .btn { margin-left: auto; }
 .roster-empty { padding: 22px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--grid); font-size: 14px; color: var(--ink-3); text-align: center; }
 
-main { flex: 1; padding-bottom: 40px; }
 
 /* 작업 표시 — 레일 맨 아래. 돌고 있는 것이 없으면 안 보인다 */
 .sh-rail-jobs { width: 54px; height: 54px; }
@@ -259,6 +258,37 @@ main { flex: 1; padding-bottom: 40px; }
 .pk-list li .btn { margin-left: auto; height: 24px; font-size: 12px; padding: 0 8px; }
 .pk-list code { font-family: var(--font-mono); font-size: 12px; }
 .st-run { color: var(--sky); font-weight: 700; }
+
+/* 감시지점 그룹 — 1 핵심 시설 · 2 상시 감시 · 3 관찰 */
+.sg { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: 700; color: #fff; }
+.sg-1 { background: var(--danger); } .sg-2 { background: var(--warn-deep); } .sg-3 { background: var(--sky); }
+.map-add {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 600;
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 14px; border-radius: var(--r-chip);
+  background: var(--ink); color: var(--page); font-size: 13.5px; font-weight: 700; box-shadow: var(--shadow);
+}
+.map-add .btn { height: 26px; font-size: 12px; background: transparent; border-color: rgba(255,255,255,.4); color: #fff; }
+.mapbox.adding #map { cursor: crosshair; }
+.site-group-h { margin: 22px 0 8px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }
+.site-group-h .n { font: 600 12.5px var(--font-num); color: var(--ink-3); }
+
+/* 판정 방법 — 이론 핵심. 단계 띠 + 절마다 2px 머리선 · 요점 줄 · 수식 한 줄 */
+.th-flow { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; flex-wrap: wrap; }
+.th-flow b { padding: 8px 14px; border-radius: var(--r-chip); background: var(--soft); font-size: 14px; font-weight: 700; }
+.th-flow b.on { background: var(--brand); color: #fff; }
+.th-flow i { color: var(--ink-3); font-style: normal; }
+.th-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.th { margin-top: 26px; min-width: 0; }
+.th.wide { grid-column: 1 / -1; }
+.th h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 17px; font-weight: 800; }
+.th h3 small { font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+.th ul { margin: 0; padding: 0; list-style: none; }
+.th li { padding: 8px 2px; border-bottom: 1px solid var(--grid); font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.th li b { color: var(--ink); }
+.th .f { display: block; margin: 8px 0 2px; padding: 8px 12px; background: var(--soft); border-left: 3px solid var(--sky); font: 500 13.5px/1.6 var(--font-mono); color: var(--ink); }
+.th .kv { margin-top: 8px; }
+.th-scale { display: flex; align-items: center; gap: 0; margin-top: 10px; height: 34px; border-radius: 4px; overflow: hidden; }
+.th-scale span { flex: 1; display: grid; place-items: center; font: 700 12.5px var(--font); color: #fff; }
 
 main { flex: 1; padding-bottom: 40px; }
 main > .container { max-width: 1320px; padding: 0 20px; }

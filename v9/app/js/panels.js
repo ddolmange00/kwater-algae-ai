@@ -10,8 +10,7 @@ function renderSites() {
   var b = blk(), sc = scaleOf(), box = $('site-tbl');
   var rows = (b && b.sites) || [];
   if (!rows.length) {
-    box.innerHTML = '<div class="empty"><b>등록된 감시지점이 없습니다</b>'
-      + 'v8/data/&lt;판정&gt;/config/sites.json 에 좌표 등록 시 표시</div>';
+    box.innerHTML = '<div class="empty"><b>감시지점 없음</b>설정 › 감시지점 · 지도 「+ 지점」</div>';
     return;
   }
   var isNow = S.siteView === 'now';
@@ -26,9 +25,9 @@ function renderSites() {
   rows.forEach(function (s) {
     var g = s.grade || 0;
     var c = gradeHex(g, sc, S.cfg.ramp);
-    var name = esc(s.name) + (s.sample ? ' <span class="sample">표본</span>' : '');
-    html += '<tr><th scope="row" class="lbl" style="text-align:left">' + name
-      + '<br><small style="color:var(--ink-3);font-weight:400">' + esc(s.kind || '') + '</small></th>';
+    var G = SITE_GROUPS[s.group] || SITE_GROUPS[2];
+    html += '<tr><th scope="row" class="lbl" style="text-align:left">' + esc(s.name)
+      + '<br><span class="sg sg-' + (s.group || 2) + '">' + esc(G.label) + '</span></th>';
     if (isNow) {
       html += '<td>' + fixVal(s.value && s.value.p50, sc) + '</td>'
         + '<td><span class="lv" style="background:' + c + '">'

@@ -93,6 +93,7 @@
               <div class="chiprow" id="chips-layer"></div>
             </div>
             <div class="map-note" id="map-note" hidden></div>
+            <div class="map-add" id="site-add-bar" hidden><span>지도를 클릭 · 감시지점 위치</span><button class="btn btn-sm" id="site-add-cancel">취소</button></div>
             <div class="map-stamp" id="map-stamp">—</div>
             <div class="map-tools">
               <button id="zin"  title="확대" aria-label="확대">＋</button>
@@ -283,7 +284,8 @@
     </div>
     <div class="tabpane nr" id="pane-sites" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>감시지점</h2></div>
+        <div class="sec-head"><h2>감시지점</h2>
+          <div class="right"><button class="btn btn-go btn-sm" id="site-add">지도에서 추가</button></div></div>
         <div class="tblwrap" id="sites-body"></div>
       </section>
     </div>

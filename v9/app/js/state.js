@@ -19,6 +19,8 @@ var S = {
   models: null,       /* /api/models */
   regions: null,      /* /api/regions — 지역 목록 · 통계 */
   setup: null,        /* /api/setup — 설치 상태 */
+  sitesCfg: null,     /* /api/sites — 감시지점 목록 (경보 통계는 색인 블록 sites) */
+  siteAdd: false,     /* 지도 클릭으로 지점 추가 중 */
   setupPick: { profile: 'all', variant: null, open: {} },
   method: null,       /* 지금 보는 판정 — 화면 칩은 ai(후처리 후) · ai_raw(후처리 전) 둘 */
   noneOn: false,      /* 「원본」 — 판정 레이어 숨김 */
@@ -81,6 +83,10 @@ function loadConfig() {
 }
 function loadSeries() {
   return get('api/series').then(function (s) { S.series = s; return s; });
+}
+function loadSites() {
+  return get('api/sites').then(function (r) { S.sitesCfg = r.sites || []; return S.sitesCfg; })
+    .catch(function () { S.sitesCfg = S.sitesCfg || []; return S.sitesCfg; });
 }
 function loadOps() {
   return get('api/ops').then(function (o) { S.ops = o; return o; }).catch(function () {

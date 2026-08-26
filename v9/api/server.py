@@ -16,6 +16,8 @@
     GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
     GET  /api/audit?n=          작업 기록 (누가 언제 무엇을) — 모든 POST 가 X-Nuri-User 와 함께 남는다
     POST /api/asset             장비 추가 · 변경 · 삭제 {id?, delete?}
+    GET  /api/sites             감시지점 (config/sites.json · 그룹 1~3)
+    POST /api/sites             감시지점 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
@@ -238,6 +240,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, regions.listing(methods.PRIMARY))
             if u.path == "/api/setup":
                 return self._json(200, setup.status(force=bool(q.get("force")), quick=bool(q.get("quick"))))
+            if u.path == "/api/sites":
+                return self._json(200, {"sites": store.load("sites")})
             if u.path == "/api/audit":
                 return self._json(200, {"rows": audit.tail(int((q.get("n") or ["300"])[0]))})
             return self._json(404, {"error": "not found"})
@@ -326,6 +330,20 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/asset":
                 return self._json(200, self._roster("assets", "A", b,
                                                     ("name", "kind", "state", "memo", "lat", "lon")))
+            if u.path == "/api/sites":
+                if not b.get("delete"):
+                    try:
+                        b["lat"], b["lon"] = float(b.get("lat")), float(b.get("lon"))
+                        b["radius_m"] = int(float(b.get("radius_m") or 300))
+                        b["group"] = int(b.get("group") or 2)
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "위도 · 경도 · 반경 숫자 필요"})
+                    if b["group"] not in (1, 2, 3):
+                        return self._json(400, {"error": "그룹은 1 · 2 · 3"})
+                r = self._roster("sites", "S", b, ("name", "group", "lat", "lon", "radius_m", "memo"))
+                if isinstance(r, dict) and not r.get("error"):
+                    r["reindex"] = True             # 경보·반경 통계는 다음 색인부터
+                return self._json(200, r)
             return self._json(404, {"error": "not found"})
         except Exception as e:
             import traceback

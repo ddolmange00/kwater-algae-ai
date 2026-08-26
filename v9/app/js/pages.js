@@ -172,18 +172,71 @@ function renderJoblog() {
 function renderMethods() {
   var box = $('methods-body');
   if (!S.cfg) return;
-  var rows = S.cfg.methods.map(function (m) {
-    var sc = m.scale;
-    return '<tr><th scope="row" class="lbl" style="text-align:left">' + esc(m.label)
-      + (m.id === S.cfg.primary ? ' <span class="lv" style="background:var(--sky)">주 판정</span>' : '') + '</th>'
-      + '<td class="path">' + esc(m.file || '') + '</td>'
-      + '<td>' + esc(m.unit || '—') + '</td>'
-      + '<td style="text-align:left;font-family:var(--font);font-size:13.5px;line-height:1.6">' + esc(m.note || '')
-      + (sc ? '<br><span class="dim">눈금 ' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + ' · 기준선 '
-          + sc.ticks.map(function (t) { return t.v; }).join(' / ') + '</span>' : '') + '</td></tr>';
-  }).join('');
-  box.innerHTML = '<table class="tbl left"><thead><tr><th>판정</th><th>산출 파일</th><th>단위</th><th>설명</th></tr></thead>'
-    + '<tbody>' + rows + '</tbody></table>';
+  var ai = (S.cfg.methods.filter(function (m) { return m.id === 'ai'; })[0] || {}).scale || {};
+  var ticks = (ai.ticks || []).map(function (t) { return t.v; });
+  var names = S.cfg.grade_names || [];
+  var ramp = S.cfg.ramp || [];
+  var th = (S.settings && S.settings.alert && S.settings.alert.thresholds) || [];
+  var T = {}; th.forEach(function (t) { T[t[0]] = t[1]; });
+  var models = (S.models && S.models.models) || [];
+  var act = models.filter(function (m) { return m.active; })[0];
+
+  var flow = ['원본 5밴드', 'SfM', '합성', 'AI 판정', '스컴 후처리', '색인 · 경보'];
+  var html = '<div class="th-flow">' + flow.map(function (f, i) {
+    return (i ? '<i>→</i>' : '') + '<b' + (i === 3 ? ' class="on"' : '') + '>' + esc(f) + '</b>';
+  }).join('') + '</div><div class="th-grid">';
+
+  html += '<section class="th"><h3>드론 5밴드 <small>Blue · Green · Red · RedEdge · NIR</small></h3><ul>'
+    + '<li>촬영일당 프레임 수백 장 · 밴드마다 TIFF 1장 · 1 m/화소</li>'
+    + '<li><b>반사율 v1</b> 보정 · 밴드 정합 — 같은 자리 5밴드가 한 화소로</li>'
+    + '<li>녹조는 <b>RedEdge 상승 · Red 하락</b>으로 드러남 · 물은 NIR 이 낮음</li></ul></section>';
+
+  html += '<section class="th"><h3>SfM <small>Structure from Motion</small></h3><ul>'
+    + '<li>프레임 사이 <b>공통 특징점</b>으로 카메라 위치 · 자세(6자유도) 복원</li>'
+    + '<li>GPS 만으로는 불가 — 짐벌 없는 기체의 자세각 오차가 지상에서 수십 m</li>'
+    + '<li>결과 <span class="cmd">sfm/&lt;날짜&gt;/poses.npz</span> · 위치 정확도 약 4.5 m</li></ul></section>';
+
+  html += '<section class="th"><h3>합성 <small>정사영상 · 지수</small></h3><ul>'
+    + '<li>SfM 자세로 프레임을 지도 격자(UTM 52N · 1 m)에 투영</li>'
+    + '<li>물: 겹친 프레임 <b>가중 평균</b> (태양반사 · 물결 완화) · 육지: 최선 뷰 1장</li>'
+    + '<li>산출: <span class="cmd">map_rgb.tif</span> · <span class="cmd">score.tif</span>(NDCI) · 물 마스크</li></ul></section>';
+
+  html += '<section class="th"><h3>지수 <small>NDWI · NDCI</small></h3>'
+    + '<span class="f">NDWI = (Green − NIR) / (Green + NIR) &gt; 0 → 물</span>'
+    + '<span class="f">NDCI = (RedEdge − Red) / (RedEdge + Red) → 녹조 지수</span><ul>'
+    + '<li>밴드 <b>비율</b>이라 반사율 절대값 오차에 강함</li>'
+    + '<li>취약: 물가 혼합 화소(육지 식생의 RedEdge) → 물가 ' + (S.cfg.shore_m || 10) + ' m 편중 표시 · 출동 좌표는 물가 제외</li></ul></section>';
+
+  html += '<section class="th wide"><h3>AI 판정 <small>U-Net · 5밴드 → 녹조 유 / 무</small></h3><div class="th-grid"><ul>'
+    + '<li>입력 5밴드 캡처 · 출력 화소별 녹조 <b>유/무</b> (게이트) · 값은 NDCI 유지 → 규칙식과 <b>같은 눈금</b></li>'
+    + '<li>학습 자료: 사람이 라벨링한 캡처 (녹조 있음 · 없음 · 학습 제외) · 촬영일 단위 분할(학습 · 검증 · 시험)</li>'
+    + '<li>적용 중 모델 ' + (act ? '<b>' + esc(act.name) + '</b> · IoU ' + (+act.iou).toFixed(3) + ' · τ ' + act.tau : '—') + '</li></ul><ul>'
+    + '<li>라벨링 → 학습 → 「판정에 적용」 → 다음 AI 판정부터 새 모델</li>'
+    + '<li>τ(임계 확률) 는 검증셋에서 정해져 체크포인트에 저장</li>'
+    + '<li>규칙식 대비: 새 녹조 구역을 <b>더 찾지 않고</b> 물가 오탐을 <b>걷어냄</b> (실측)</li></ul></div></section>';
+
+  html += '<section class="th"><h3>스컴 후처리 <small>흰 스컴 되찾기</small></h3><ul>'
+    + '<li>짙은 스컴: NIR 급등 → NDWI 가 <b>육지</b>로 분류 · 순백 → NDCI ≈ 0 · 지수 · AI 모두 놓침</li>'
+    + '<li>가시광 <b>흰색 ∩ 호수 마스크 − 도로 마스크</b> → 판정에 심각(' + ((S.settings && S.settings.scum && S.settings.scum.value) || 0.4) + ')으로 채움</li>'
+    + '<li>원판은 <span class="cmd">ai_orig.tif</span> 로 보관 → 「AI」 vs 「AI + 스컴 후처리」 · 되돌리기 가능</li></ul></section>';
+
+  html += '<section class="th"><h3>등급 <small>고정 눈금 ' + esc(ai.range ? ai.range[0] + ' ~ ' + ai.range[1] : '') + '</small></h3>'
+    + '<div class="th-scale">' + ticks.map(function (v, i) {
+      var g = i + 1, c = gradeHex(g, ai, ramp);
+      return '<span style="background:' + c + '">' + esc(names[g]) + ' ≥ ' + esc(v) + '</span>';
+    }).join('') + '</div><ul>'
+    + '<li>날짜가 달라도 같은 값 = 같은 색 (비행 간 증감 비교)</li>'
+    + '<li><b>대응 대상</b> = 짙음 이상 · <b>심각</b> = 최상위 · 핫스팟은 대응 대상의 연속 구역</li>'
+    + '<li>NDCI 는 상대값 · 농도(mg/m³ · cells/mL) 아님 · 법정 조류경보와 무관</li></ul></section>';
+
+  html += '<section class="th"><h3>경보 <small>4단계</small></h3><ul>'
+    + '<li><span class="lv" style="background:var(--lv-위험)">위험</span> 감시지점 반경 안 심각 ≥ ' + (T.SITE_SEVERE_HA != null ? T.SITE_SEVERE_HA : 0.1) + ' ha</li>'
+    + '<li><span class="lv" style="background:var(--lv-경보)">경보</span> 심각 ≥ ' + (T.SEVERE_HA != null ? T.SEVERE_HA : 3) + ' ha · 대응 대상 ≥ ' + (T.ACT_HA != null ? T.ACT_HA : 20) + ' ha · 직전 대비 +' + (T.SURGE_PCT != null ? T.SURGE_PCT : 50) + '% · 지점 접근 ' + (T.SITE_NEAR_M != null ? T.SITE_NEAR_M : 500) + ' m</li>'
+    + '<li><span class="lv" style="background:var(--lv-주의)">주의</span> 넓게 퍼졌지만 옅음 · 지점 반경 안 짙음</li>'
+    + '<li><span class="lv" style="background:var(--lv-확인)">확인</span> 물가 편중 · 겹침 부족 · 커버리지 · 판정 간 불일치 — 판정을 믿기 전에 볼 것</li></ul></section>';
+
+  html += '</div>';
+  box.innerHTML = html;
 }
 
 /* ── 모델 › 모델 목록 ────────────────────────────────────────────── */
@@ -265,22 +318,101 @@ function renderPaths() {
     }).join('') + '</tbody></table>';
 }
 
-/* ── 설정 › 감시지점 ─────────────────────────────────────────────── */
+/* ── 감시지점 — 그룹 셋(임시) · 지도에서 클릭해 추가 ───────────────── */
+var SITE_GROUPS = {
+  1: { label: '핵심 시설', hex: '#E52B27', radius: 300 },   /* 취수탑 · 취수구 — 경보 「위험」 대상 */
+  2: { label: '상시 감시', hex: '#B37700', radius: 300 },   /* 녹조 빈발 구역 */
+  3: { label: '관찰',      hex: '#005EB8', radius: 200 },   /* 참고 지점 */
+};
+
 function renderSitesCfg() {
-  var box = $('sites-body'), s = S.settings;
-  if (!s) return;
-  if (!s.sites.length) {
-    box.innerHTML = '<div class="empty"><b>등록된 감시지점 없음</b></div>';
-    return;
+  var box = $('sites-body'), list = S.sitesCfg || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="roster-empty">등록된 감시지점 없음</div>';
+  } else {
+    var html = '';
+    [1, 2, 3].forEach(function (g) {
+      var rows = list.filter(function (x) { return (x.group || 2) === g; });
+      if (!rows.length) return;
+      html += '<div class="site-group-h"><span class="sg sg-' + g + '">' + g + '</span>' + esc(SITE_GROUPS[g].label)
+        + '<span class="n">' + rows.length + '</span></div>'
+        + '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>위도</th><th>경도</th><th>반경</th><th>메모</th><th></th></tr></thead><tbody>'
+        + rows.map(function (x) {
+          return '<tr><td class="num">' + esc(x.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(x.name) + '</th>'
+            + '<td>' + (+x.lat).toFixed(5) + '</td><td>' + (+x.lon).toFixed(5) + '</td><td>' + (x.radius_m || 300) + ' m</td>'
+            + '<td class="dim" style="font-family:var(--font)">' + esc(x.memo || '') + '</td>'
+            + '<td class="act"><button class="btn btn-sm" data-map="' + esc(x.id) + '">지도</button> '
+            + '<button class="btn btn-sm" data-sed="' + esc(x.id) + '">편집</button> '
+            + '<button class="btn btn-sm btn-danger" data-sdel="' + esc(x.id) + '">삭제</button></td></tr>';
+        }).join('') + '</tbody></table>';
+    });
+    box.innerHTML = html;
   }
-  box.innerHTML = '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>종류</th><th>위도</th><th>경도</th><th>반경</th><th>비고</th></tr></thead><tbody>'
-    + s.sites.map(function (x) {
-      return '<tr><td>' + esc(x.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(x.name)
-        + (x.sample ? ' <span class="sample">표본</span>' : '') + '</th><td>' + esc(x.kind || '—') + '</td>'
-        + '<td>' + (x.lat != null ? x.lat.toFixed(6) : '—') + '</td><td>' + (x.lon != null ? x.lon.toFixed(6) : '—') + '</td>'
-        + '<td>' + (x.radius_m ? x.radius_m + ' m' : '—') + '</td>'
-        + '<td class="dim" style="font-family:var(--font)">' + esc(x.note || '') + '</td></tr>';
-    }).join('') + '</tbody></table>';
+  on($('site-add'), 'click', function () {
+    setPage('now');
+    setTimeout(startSiteAdd, 200);
+  });
+  var byId = function (id) { return list.filter(function (x) { return x.id === id; })[0]; };
+  Array.prototype.forEach.call(box.querySelectorAll('[data-map]'), function (b) {
+    on(b, 'click', function () {
+      var x = byId(b.dataset.map);
+      setPage('now');
+      setTimeout(function () { if (window.map && x) map.setView([x.lat, x.lon], 16); }, 150);
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-sed]'), function (b) {
+    on(b, 'click', function () { siteForm(byId(b.dataset.sed), null); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-sdel]'), function (b) {
+    on(b, 'click', function () {
+      var x = byId(b.dataset.sdel);
+      NURI.ask({ title: '감시지점 삭제 · ' + x.name, lines: ['경보에는 다음 색인부터 반영'], ok: '삭제', danger: true })
+        .then(function (yes) {
+          if (!yes) return;
+          post('api/sites', { id: x.id, delete: true }).then(function (r) {
+            if (r.error) return NURI.notify(r.error, { err: true });
+            afterSiteChange('삭제 · ' + x.name);
+          });
+        });
+    });
+  });
+}
+/* 새 지점(latlng 있음) 또는 편집(site 있음) */
+function siteForm(site, latlng) {
+  var isNew = !site, x = site || {};
+  var lat = isNew ? latlng.lat : x.lat, lon = isNew ? latlng.lng : x.lon;
+  NURI.form({
+    title: isNew ? '감시지점 추가' : '감시지점 편집 · ' + x.name,
+    lines: [lat.toFixed(5) + ', ' + lon.toFixed(5)],
+    fields: [
+      { key: 'name', label: '이름', type: 'text', value: x.name || '', placeholder: '회남 취수탑', req: true },
+      { key: 'group', label: '그룹', type: 'radio', value: String(x.group || 2),
+        options: [{ v: '1', label: '1 · 핵심 시설' }, { v: '2', label: '2 · 상시 감시' }, { v: '3', label: '3 · 관찰' }] },
+      { key: 'radius_m', label: '반경 (m)', type: 'number', step: '50', value: x.radius_m || 300, inline: true },
+      { key: 'memo', label: '메모', type: 'textarea', value: x.memo || '' },
+    ],
+    validate: function (v) { return v.name ? null : '이름 필요'; },
+    ok: isNew ? '추가' : '저장',
+  }).then(function (v) {
+    if (!v) return;
+    var body = { name: v.name, group: +v.group, radius_m: v.radius_m || SITE_GROUPS[+v.group].radius, memo: v.memo, lat: lat, lon: lon };
+    if (!isNew) body.id = x.id;
+    post('api/sites', body).then(function (r) {
+      if (r.error) return NURI.notify(r.error, { err: true });
+      afterSiteChange((isNew ? '추가 · ' : '저장 · ') + v.name);
+    });
+  });
+}
+function afterSiteChange(what) {
+  loadSites().then(function () {
+    if (S.tab === 'sites') renderSitesCfg();
+    if (window.map && S.st) drawMarkers();
+    NURI.notify('감시지점 ' + what, { action: { label: '색인 재실행', fn: function () {
+      post('api/run', { kind: 'index', date: S.date }).then(function (r) {
+        if (r.error) NURI.notify(r.error, { err: true }); else pollJobs();
+      });
+    } } });
+  });
 }
 
 /* ── 설정 › 담당자·장비 — 표본 없이 비워 두고 담당자가 넣는다 ──────── */
@@ -853,12 +985,14 @@ PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); };
 PAGES.dates.leave = function () { clearTimeout(_pipeTimer); };
 PAGES.joblog.enter = PAGES.dates.enter;
 PAGES.joblog.leave = PAGES.dates.leave;
-PAGES.methods.enter = renderMethods;
+PAGES.methods.enter = function () {
+  Promise.all([loadSettings(), S.models ? Promise.resolve() : loadModels().catch(function () {})]).then(renderMethods);
+};
 PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadModels()).then(renderModels); };
 PAGES.rules.enter = function () { loadSettings().then(renderRules); };
 PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
 PAGES.regions.enter = function () { loadRegions().then(renderRegions); };
-PAGES.sites.enter = function () { loadSettings().then(renderSitesCfg); };
+PAGES.sites.enter = function () { loadSites().then(renderSitesCfg); };
 PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
 PAGES.audit.enter = function () { renderAudit(); on($('audit-refresh'), 'click', renderAudit); };
 PAGES.wizard.enter = function () { $('setup-banner').hidden = true; loadSetup().then(renderSetup); };
