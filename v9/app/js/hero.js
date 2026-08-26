@@ -66,7 +66,7 @@ function renderHero() {
   b.grade_ha.forEach(function (v, i) { if (v >= 0.005) gmax = i; });
   var pill = $('hero-grade');
   pill.hidden = false;
-  pill.innerHTML = '<small>최고 등급</small>' + esc(S.cfg.grade_names[gmax]);   /* 등급 이름 그대로 — 「최고 심각」은 없는 단계로 읽힌다 */
+  pill.textContent = S.cfg.grade_names[gmax];   /* 등급 이름 그대로 — 「최고」「가장」 같은 말을 붙이면 없는 단계처럼 읽힌다 */
   pill.style.background = gradeHex(gmax, sc, S.cfg.ramp);
 
   renderTrio();
