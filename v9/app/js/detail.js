@@ -27,7 +27,7 @@ function renderHotList() {
   box.innerHTML = '<div class="cards">' + rows.map(function (h, i) {
     var c = gradeHex(h.grade, sc, S.cfg.ramp);
     return '<button class="card" data-h="' + esc(h.id) + '">'
-      + '<span class="rank" style="background:' + c + '">' + esc(h.id) + '</span>'
+      + '<span class="rank" style="background:' + c + '">' + esc(hotNo(h.id)) + '</span>'
       + '<span class="body"><span class="t">' + esc(S.cfg.grade_names[h.grade])
       + ' · ' + ha(h.ha) + ' ha</span>'
       + '<span class="d">반경 약 ' + (h.radius_m || '—') + ' m · 지수 중앙 '
@@ -59,7 +59,7 @@ function openHotspot(h) {
   openModal(
     '<div class="mo-head"><span class="lv" style="background:' + c + '">'
     + esc(S.cfg.grade_names[h.grade]) + '</span>'
-    + '<h3>' + esc(h.id) + ' · ' + ha(h.ha) + ' ha</h3>'
+    + '<h3>' + esc(hotNo(h.id)) + '번 · ' + ha(h.ha) + ' ha</h3>'
     + '<button class="x" aria-label="닫기">✕</button></div>'
     + '<div class="mo-body"><dl class="kv">'
     + kv('좌표', h.lat.toFixed(6) + ', ' + h.lon.toFixed(6))
@@ -92,7 +92,7 @@ function openTicketForm(h) {
     }).join('');
 
   openModal(
-    '<div class="mo-head"><h3>출동 지시 — ' + esc(h.id) + '</h3>'
+    '<div class="mo-head"><h3>출동 지시 — ' + esc(hotNo(h.id)) + '번 · ' + ha(h.ha) + ' ha</h3>'
     + '<button class="x" aria-label="닫기">✕</button></div>'
     + '<div class="mo-body">'
     + '<div class="callout">대상 ' + ha(h.ha) + ' ha · '

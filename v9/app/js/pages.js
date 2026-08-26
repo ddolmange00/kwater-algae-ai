@@ -233,7 +233,7 @@ function renderMethods() {
 
   html += '<section class="th"><h3>스컴 후처리 <small>흰 스컴 되찾기</small></h3><ul>'
     + '<li>짙은 스컴: NIR 급등 → NDWI 가 <b>육지</b>로 분류 · 순백 → NDCI ≈ 0 · 지수 · AI 모두 놓침</li>'
-    + '<li>가시광 <b>흰색 ∩ 호수 마스크 − 도로 마스크</b> → 판정에 심각(' + ((S.settings && S.settings.scum && S.settings.scum.value) || 0.4) + ')으로 채움</li>'
+    + '<li>가시광 <b>흰색 ∩ 호수 마스크</b> (+ 진한 초록 매트) → 판정에 심각(' + ((S.settings && S.settings.scum && S.settings.scum.value) || 0.4) + ')으로 채움</li>'
     + '<li>원판은 <span class="cmd">ai_orig.tif</span> 로 보관 → 「AI」 vs 「AI + 스컴 후처리」 · 되돌리기 가능</li></ul></section>';
 
   html += '<section class="th"><h3>등급 <small>고정 눈금 ' + esc(ai.range ? ai.range[0] + ' ~ ' + ai.range[1] : '') + '</small></h3>'
@@ -245,10 +245,10 @@ function renderMethods() {
     + '<li><b>대응 대상</b> = 짙음 이상 · <b>심각</b> = 최상위 · 핫스팟은 대응 대상의 연속 구역</li>'
     + '<li>NDCI 는 상대값 · 농도(mg/m³ · cells/mL) 아님 · 법정 조류경보와 무관</li></ul></section>';
 
-  html += '<section class="th"><h3>경보 <small>4단계</small></h3><ul>'
-    + '<li><span class="lv" style="background:var(--lv-위험)">위험</span> 감시지점 반경 안 심각 ≥ ' + (T.SITE_SEVERE_HA != null ? T.SITE_SEVERE_HA : 0.1) + ' ha</li>'
-    + '<li><span class="lv" style="background:var(--lv-경보)">경보</span> 심각 ≥ ' + (T.SEVERE_HA != null ? T.SEVERE_HA : 3) + ' ha · 대응 대상 ≥ ' + (T.ACT_HA != null ? T.ACT_HA : 20) + ' ha · 직전 대비 +' + (T.SURGE_PCT != null ? T.SURGE_PCT : 50) + '% · 지점 접근 ' + (T.SITE_NEAR_M != null ? T.SITE_NEAR_M : 500) + ' m</li>'
-    + '<li><span class="lv" style="background:var(--lv-주의)">주의</span> 넓게 퍼졌지만 옅음 · 지점 반경 안 짙음</li>'
+  html += '<section class="th"><h3>경보 <small>단계 넷</small></h3><ul>'
+    + '<li><span class="lv" style="background:var(--lv-3단계)">3단계</span> 감시지점 반경 안 심각 ≥ ' + (T.SITE_SEVERE_HA != null ? T.SITE_SEVERE_HA : 0.1) + ' ha — 지금 출동</li>'
+    + '<li><span class="lv" style="background:var(--lv-2단계)">2단계</span> 심각 ≥ ' + (T.SEVERE_HA != null ? T.SEVERE_HA : 3) + ' ha · 직전 대비 +' + (T.SURGE_PCT != null ? T.SURGE_PCT : 50) + '% · 지점 접근 ' + (T.SITE_NEAR_M != null ? T.SITE_NEAR_M : 500) + ' m — 오늘 안에 계획</li>'
+    + '<li><span class="lv" style="background:var(--lv-1단계)">1단계</span> 대응 대상 ≥ ' + (T.ACT_HA != null ? T.ACT_HA : 20) + ' ha · 지점 반경 안 짙음 — 지켜봄</li>'
     + '<li><span class="lv" style="background:var(--lv-확인)">확인</span> 물가 편중 · 겹침 부족 · 커버리지 · 판정 간 불일치 — 판정을 믿기 전에 볼 것</li></ul></section>';
 
   html += '</div>';
@@ -426,7 +426,7 @@ function renderRules() {
     var m = /→\s*(\S+)$/.exec(t[3] || '');
     return { code: t[0], v: t[1], u: t[2], label: (t[3] || '').replace(/\s*→\s*\S+$/, ''), lv: m ? m[1] : '' };
   });
-  html += '<section class="rl-sec"><h3>' + ico('bell') + '경보 레벨<small>기준값 · 위가 위험</small></h3><div class="rl-levels">' + lv.map(function (l) {
+  html += '<section class="rl-sec"><h3>' + ico('bell') + '경보 단계<small>기준값 · 위가 급함</small></h3><div class="rl-levels">' + lv.map(function (l) {
     var rows = thr.filter(function (t) { return t.lv === l; });
     return '<div class="rl-lv" style="--c:var(--lv-' + esc(l) + ')"><div class="h"><i></i><b>' + esc(l) + '</b><span class="n">' + rows.length + '</span></div>'
       + (rows.length ? rows.map(function (t) {
@@ -490,7 +490,7 @@ function renderPaths() {
 
 /* ── 감시지점 — 그룹 셋(임시) · 지도에서 클릭해 추가 ───────────────── */
 var SITE_GROUPS = {
-  1: { label: '핵심 시설', hex: '#E52B27', radius: 300 },   /* 취수탑 · 취수구 — 경보 「위험」 대상 */
+  1: { label: '핵심 시설', hex: '#E52B27', radius: 300 },   /* 취수탑 · 취수구 — 3단계 대상 */
   2: { label: '상시 감시', hex: '#B37700', radius: 300 },   /* 녹조 빈발 구역 */
   3: { label: '관찰',      hex: '#005EB8', radius: 200 },   /* 참고 지점 */
 };
@@ -614,7 +614,7 @@ function renderCrewCfg() {
   var box = $('crew-body'), o = S.ops || { crew: [], assets: [] };
   var crew = (o.crew || []).filter(function (c) { return !c.sample; });
   var assets = (o.assets || []).filter(function (a) { return !a.sample; });
-  var stc = { 대기: 'var(--lv-주의)', 이동: 'var(--sky)', 작업: 'var(--ok)', 복귀: 'var(--ink-3)' };
+  var stc = { 대기: 'var(--lv-1단계)', 이동: 'var(--sky)', 작업: 'var(--ok)', 복귀: 'var(--ink-3)' };
   var col = function (title, n, sub, addId, inner) {
     return '<div class="cr-col"><div class="hd"><h3>' + title + '</h3><span class="n num">' + n + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '<button class="btn btn-go btn-sm" id="' + addId + '">추가</button></div>' + inner + '</div>';
   };

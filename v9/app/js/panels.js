@@ -54,8 +54,8 @@ function renderAlerts() {
   $('alert-when').textContent = st ? ymd(st.date) + ' 기준 · ' + evs.length + '건' : '';
 
   /* 레벨 보드 — 레벨이 열이다. 빈 레벨도 자리를 지켜 「없음」이 읽힌다 (시안 A) */
-  var LV = (S.cfg.levels || []).slice().reverse();          /* 위험 → 확인 */
-  var CAP = { 위험: '지금 출동', 경보: '오늘 안에 계획', 주의: '지켜봄', 확인: '판정을 믿기 전에' };
+  var LV = (S.cfg.levels || []).slice().reverse();          /* 3단계 → 확인 */
+  var CAP = { '3단계': '지금 출동', '2단계': '오늘 안에 계획', '1단계': '지켜봄', '확인': '판정을 믿기 전에' };
   var all = [];
   var html = '<div class="al-board">' + LV.map(function (l) {
     var rows = evs.filter(function (e) { return e.level === l; });
@@ -68,8 +68,7 @@ function renderAlerts() {
           + '<div class="pic"><img alt="" loading="lazy" src="' + pv + '" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></div>'
           + '<div class="tx"><b>' + esc(e.title) + '</b>'
           + (e.detail ? '<p>' + esc(e.detail) + '</p>' : '')
-          + ((t.name || t.lat != null) ? '<div class="foot">' + (t.name ? '<span class="site">' + esc(t.name) + '</span>' : '')
-              + (t.lat != null ? '<button class="btn btn-sm" data-al="' + i + '">지도</button>' : '') + '</div>' : '')
+          + (t.lat != null ? '<div class="foot"><button class="btn btn-sm" data-al="' + i + '">지도</button></div>' : '')
           + '</div></div>';
       }).join('') : '<div class="al-none">없음</div>') + '</div></div>';
   }).join('') + '</div>';
@@ -95,7 +94,7 @@ function renderOps() {
       + (v === 'ticket' ? '현황 › 대응 대상에서 작성' : '설정 › 담당자·장비에서 추가') + '</div>';
     return;
   }
-  var STCOL = { 대기: 'var(--lv-주의)', 진행: 'var(--sky)', 완료: 'var(--q2)' };
+  var STCOL = { 대기: 'var(--lv-1단계)', 진행: 'var(--sky)', 완료: 'var(--q2)' };
   box.innerHTML = '<div class="cards">' + rows.map(function (r) {
     var isTicket = v === 'ticket';
     var t = isTicket ? (r.work || '작업 미정') : (r.name || r.id || '—');

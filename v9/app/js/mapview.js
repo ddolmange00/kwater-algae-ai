@@ -231,7 +231,7 @@ function drawMarkers() {
       }).addTo(gHot);
       L.marker([h.lat, h.lon], {
         icon: bubble(h.grade >= S.cfg.severe ? 'severe' : '',
-                     h.id + ' ' + ha(h.ha) + 'ha',
+                     hotNo(h.id) + ' · ' + ha(h.ha) + 'ha',
                      fixVal(h.value && h.value.p50, sc)),
       }).addTo(gHot).on('click', function () { openHotspot(h); });
     });
@@ -325,7 +325,7 @@ function doSearch() {
   var q = ($('q').value || '').trim();
   if (!q) return;
   var b = blk(); if (!b) return;
-  var all = (b.hotspots || []).map(function (h) { return { n: h.id, lat: h.lat, lon: h.lon }; })
+  var all = (b.hotspots || []).map(function (h) { return { n: hotNo(h.id), lat: h.lat, lon: h.lon }; })
     .concat((S.sitesCfg || []).map(function (s) { return { n: s.name, lat: s.lat, lon: s.lon }; }));
   var hit = all.filter(function (x) { return x.n.indexOf(q) >= 0; })[0];
   if (hit) map.setView([hit.lat, hit.lon], 16);

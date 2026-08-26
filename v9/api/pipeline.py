@@ -132,11 +132,11 @@ def models():
 def settings():
     rel = lambda p: os.path.relpath(p, ROOT) if os.path.abspath(p).startswith(os.path.abspath(ROOT)) else p   # noqa: E731
     thresholds = [
-        ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시지점 반경 안 심각 면적 → 위험"),
-        ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시지점에 접근 → 위험"),
-        ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 경보"),
-        ("ACT_HA", rules.ACT_HA, "ha", "전체 짙음+심각 면적 → 경보"),
-        ("SURGE_PCT", rules.SURGE_PCT, "%", "직전 비행 대비 증가율 → 경보"),
+        ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시지점 반경 안 심각 면적 → 3단계"),
+        ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시지점에 접근 → 2단계"),
+        ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 2단계"),
+        ("ACT_HA", rules.ACT_HA, "ha", "전체 짙음+심각 면적 → 1단계"),
+        ("SURGE_PCT", rules.SURGE_PCT, "%", "직전 비행 대비 증가율 → 2단계"),
         ("SURGE_HA", rules.SURGE_HA, "ha", "증가 절대량 하한 (작은 값의 큰 비율 방지)"),
         ("SHORE_RATIO", rules.SHORE_RATIO, "배", "상위 10% 판정의 물가 편중 → 확인"),
         ("COUNT_MIN", rules.COUNT_MIN, "장", "화소당 겹친 프레임 중앙값 하한 → 확인"),

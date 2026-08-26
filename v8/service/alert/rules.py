@@ -4,12 +4,16 @@
 규칙은 전부 이 파일에 있다. 임계값을 바꾸려면 여기만 고치고 다시 굽는다
 (`python v8/index.py --all`). 화면은 규칙을 모르고 결과만 그린다.
 
-## 등급을 넷으로 나눈 이유
+## 단계를 넷으로 나눈 이유
 
-    위험  지금 사람이 움직여야 한다        취수탑 반경 안 심각
-    경보  오늘 안에 대응 계획이 필요하다   면적·증가율
-    주의  지켜본다                         넓게 퍼졌지만 옅다
-    확인  판정을 믿기 전에 볼 것이 있다    물가 편중·겹침 부족·이전 비행 없음
+    3단계  지금 사람이 움직여야 한다        감시지점 반경 안 심각
+    2단계  오늘 안에 대응 계획이 필요하다   면적·증가율·지점 접근
+    1단계  지켜본다                         넓게 퍼졌지만 옅다
+    확인   판정을 믿기 전에 볼 것이 있다    물가 편중·겹침 부족·이전 비행 없음
+
+이름은 숫자다 (2026-08-27) — 「경보」 화면 안에 「경보」 단계가 또 있으면 겹치고, 「위험」은
+등급 「심각」과 나란히 서면 관계를 매번 생각하게 한다. 숫자는 클수록 급하다(재난 대응단계와 같은 방향).
+제목에 지점 *이름*은 쓰지 않는다 — 어디인지는 지도·좌표가 말하고, 제목은 **얼마나**만 말한다.
 
 **넷째가 중요하다.** 드론 판정에는 구조적으로 못 믿는 구간이 있다(docs/MAPPING.md 한계).
 그것을 경보와 같은 화면에 같은 무게로 띄우지 않으면, 상황실이 오탐 한 번에 전체를
@@ -28,7 +32,7 @@ import os
 
 from v8.paths import ALERT_DIR, ensure, index_json
 
-LEVELS = ("확인", "주의", "경보", "위험")
+LEVELS = ("확인", "1단계", "2단계", "3단계")
 
 # ── 임계값 — 현직자 검토가 필요한 숫자들 ────────────────────────────
 SITE_SEVERE_HA = 0.10      # 감시지점 반경 안 심각 면적
@@ -64,36 +68,33 @@ def evaluate(idx):
     # ── 감시지점 ────────────────────────────────────────────────
     for s in p.get("sites") or []:
         at = {"lat": s["lat"], "lon": s["lon"], "id": s["id"], "name": s["name"]}
+        r_m = s.get("radius_m", 300)
         if (s.get("severe_ha") or 0) >= SITE_SEVERE_HA:
-            out.append(_ev("위험", "site_severe", "%s 반경 안 심각구역" % s["name"],
-                           "반경 %dm 내 심각 %.2f ha · 짙음 이상 %.2f ha"
-                           % (s.get("radius_m", 300), s["severe_ha"], s.get("act_ha") or 0),
+            out.append(_ev("3단계", "site_severe", "심각 %.2f ha · 감시지점 %d m 안" % (s["severe_ha"], r_m),
+                           "짙음이상 %.2f ha · 기준 %.2f ha" % (s.get("act_ha") or 0, SITE_SEVERE_HA),
                            at, site=s["id"]))
         elif s.get("severe_m") is not None and s["severe_m"] <= SITE_NEAR_M:
-            out.append(_ev("경보", "site_near", "%s 앞 %dm 까지 접근" % (s["name"], s["severe_m"]),
-                           "심각 구역이 감시지점 %dm 이내 접근" % s["severe_m"],
-                           at, site=s["id"]))
+            out.append(_ev("2단계", "site_near", "심각 구역 · 감시지점까지 %d m" % s["severe_m"],
+                           "기준 %d m" % SITE_NEAR_M, at, site=s["id"]))
         elif (s.get("act_ha") or 0) > 0:
-            out.append(_ev("주의", "site_act", "%s 반경 안 짙음" % s["name"],
-                           "반경 %dm 내 짙음 이상 %.2f ha (심각 없음)"
-                           % (s.get("radius_m", 300), s["act_ha"]), at, site=s["id"]))
+            out.append(_ev("1단계", "site_act", "짙음이상 %.2f ha · 감시지점 %d m 안" % (s["act_ha"], r_m),
+                           "심각 없음", at, site=s["id"]))
 
     # ── 면적 ────────────────────────────────────────────────────
     if p.get("severe_ha", 0) >= SEVERE_HA:
-        out.append(_ev("경보", "severe_area", "심각 %.1f ha" % p["severe_ha"],
-                       "수면 %.1f ha 중 심각 %.1f ha (%.1f%%)"
-                       % (idx["water_ha"], p["severe_ha"],
-                          p["severe_ha"] / max(idx["water_ha"], 1e-6) * 100)))
+        out.append(_ev("2단계", "severe_area", "심각 %.1f ha" % p["severe_ha"],
+                       "수면의 %.1f %% · 기준 %.0f ha"
+                       % (p["severe_ha"] / max(idx["water_ha"], 1e-6) * 100, SEVERE_HA)))
     if p.get("act_ha", 0) >= ACT_HA:
-        out.append(_ev("주의", "act_area", "짙음이상 %.1f ha" % p["act_ha"],
-                       "대응 대상 면적 %.1f ha (기준 %.0f ha)" % (p["act_ha"], ACT_HA)))
+        out.append(_ev("1단계", "act_area", "짙음이상 %.1f ha" % p["act_ha"],
+                       "기준 %.0f ha" % ACT_HA))
 
     # ── 증감 ────────────────────────────────────────────────────
     dl = idx.get("delta")
     if dl and dl.get("act_pct") is not None and dl["act_pct"] >= SURGE_PCT \
             and dl["act_ha"] >= SURGE_HA:
-        out.append(_ev("경보", "surge", "%d일 만에 %+.0f%% 증가" % (dl["days"], dl["act_pct"]),
-                       "짙음이상 면적 %+.2f ha (직전 비행 %s 대비)" % (dl["act_ha"], idx["prev"])))
+        out.append(_ev("2단계", "surge", "%d일 만에 %+.0f %%" % (dl["days"], dl["act_pct"]),
+                       "짙음이상 %+.1f ha · 직전 비행 %s" % (dl["act_ha"], idx["prev"])))
     elif not idx.get("prev"):
         out.append(_ev("확인", "no_prev", "이전 비행 없음",
                        "비교할 직전 비행 없음 · 추세 판단은 다음 비행부터"))

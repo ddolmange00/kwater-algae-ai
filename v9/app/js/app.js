@@ -11,13 +11,13 @@ function renderBadge() {
   var b = $('alert-badge');
   if (!evs.length) {
     b.className = 'alert-badge quiet';
-    b.innerHTML = '<i></i><span>발효 중인 경보 없음</span>';
+    b.innerHTML = '<i></i><span>경보 없음</span>';
   } else {
     b.className = 'alert-badge';
     b.style.borderColor = 'var(--lv-' + top.level + ')';
     b.style.color = 'var(--lv-' + top.level + ')';
     b.innerHTML = '<i style="background:var(--lv-' + top.level + ')"></i><span>'
-      + esc(top.level) + ' ' + evs.length + '건 발효중</span>';
+      + esc(top.level) + ' · ' + evs.length + '건</span>';
   }
   b.onclick = function () { setPage('alert'); };
 }

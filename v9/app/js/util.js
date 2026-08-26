@@ -54,6 +54,9 @@ function post(u, body) {
   };
 })();
 
+/** 핫스팟 id 「H3」 → 화면 글 「3」. id 는 지시서·API 가 쓰므로 그대로 두고 보이는 것만 번호다. */
+function hotNo(id) { return String(id || '').replace(/^H/, ''); }
+
 /* ── 숫자 ────────────────────────────────────────────────────────── */
 function ha(v) {
   if (v == null) return '—';
