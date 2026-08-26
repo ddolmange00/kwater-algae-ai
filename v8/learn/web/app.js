@@ -91,24 +91,23 @@ function fillHero(dates, raws) {
   const left = cap - done;
   const frac = cap ? done / cap : 0;
 
-  big.innerHTML = cap ? `${done.toLocaleString()}<small>장</small>` : '—';
-  $('#heroOf').innerHTML = cap ? `전체(<b>${cap.toLocaleString()}</b>)` : '';
-  $('#heroTrio').innerHTML = [
-    ['완료율', cap ? (100 * frac).toFixed(0) : '—', '%'],
-    ['AI 사전', ai || '—', ai ? '장' : ''],
-    ['촬영일', dates.length, '일'],
-  ].map(t => `<li><span class="k">${t[0]}</span><span class="v num">${t[1]}` +
-             (t[2] ? `<small>${t[2]}</small>` : '') + '</span></li>').join('');
+  big.textContent = cap ? done.toLocaleString() : '—';
+  $('#heroOf').textContent = cap ? `/ ${cap.toLocaleString()}장` : '전처리된 촬영일 없음';
+  $('#heroBar').style.width = (100 * frac).toFixed(1) + '%';
+  $('#heroPct').textContent = cap ? (100 * frac).toFixed(0) + '%' : '—';
 
   const tag = $('#heroTag');
   tag.hidden = !cap;
   if (cap) {
-    const k = frac >= .95 ? 'st-done' : frac >= .4 ? 'st-hand' : 'st-pre';
-    tag.className = 'stb ' + k;
+    tag.className = 'stb ' + (frac >= .95 ? 'st-done' : frac >= .4 ? 'st-hand' : 'st-pre');
     tag.textContent = frac >= .95 ? '학습 가능' : frac >= .4 ? '진행 중' : '라벨 부족';
   }
-  $('#heroCmp').innerHTML = !cap ? '<span class="dim">전처리된 촬영일 없음</span>'
-    : left === 0 ? '<b>라벨링 완료</b> · 학습 가능' : `잔여 <b>${left.toLocaleString()}장</b>`;
+  $('#heroTrio').innerHTML = [
+    ['잔여', cap ? left.toLocaleString() : '—', cap ? '장' : ''],
+    ['AI 사전', ai || '—', ai ? '장' : ''],
+    ['촬영일', dates.length, '일'],
+  ].map(t => `<li><span class="k">${t[0]}</span><span class="v num">${t[1]}` +
+             (t[2] ? `<small>${t[2]}</small>` : '') + '</span></li>').join('');
 }
 
 /* 촬영일 목록은 days.js 가 그린다 — 두 응답(/api/dates · /api/raw)을 날짜로

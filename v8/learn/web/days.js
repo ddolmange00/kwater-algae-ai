@@ -90,21 +90,6 @@ function mergeDays(dates, raws) {
   return rows;
 }
 
-/* ── 그리기 ──────────────────────────────────────────────────────── */
-function pipeHTML(r) {
-  var st = dayStage(r);
-  var reached = { raw: 1, pre: 2, ai: 2, hand: 3, done: 4 }[st] || 1;
-  if (r.ai > 0 && reached < 3) reached = 3;
-  return '<span class="pipe">' + STAGES.map(function (s, i) {
-    var on = i < reached;
-    return '<i class="' + (on ? 'on' : '') + '">' + s.n + '</i>';
-  }).join('') + '</span>';
-}
-
-/* 색은 app.js 의 `algaeCls` 를 쓴다 — 등급 낱말(약함·보통·심함)을 정하는 눈금과
-   같은 눈금이어야 한다. 예전에 여기서 10/5 로 따로 잘랐다가 「보통」이 빨강으로
-   나왔다 — 색과 낱말이 다른 것을 말하면 둘 다 못 믿는다. */
-
 /* ── 칸반 — 열이 곧 단계다 ──────────────────────────────────────
  *
  *     원본 · 대기        전처리 전 (captures 없음)
@@ -115,39 +100,39 @@ function pipeHTML(r) {
 var STAGE_NAME = { raw: '원본 · 대기', pre: '전처리됨', hand: '진행 중', done: '완료' };
 var COL_OF = { raw: 'raw', pre: 'run', hand: 'run', done: 'done' };
 
+/* 카드 — 세 줄. 날짜와 단추 / 라벨 몇 / 몇 · 녹조 / 막대.
+   앞서 캡처·라벨·원본·AI·생애주기 낱말·배지·%·녹조 등급까지 다 실었더니 카드가
+   글자 더미였다. 열이 이미 단계를 말하니 배지·낱말은 빼고, 원본 장수·AI 장수는
+   「⋯」 뒤로 보낸다. 남는 것은 지금 결정에 필요한 셋 — 얼마나 했나, 녹조가 있나,
+   무엇을 누르나. */
 function cardHTML(r) {
   var st = dayStage(r), act = nextAction(r);
   var pct = r.captures ? Math.round(100 * r.done / r.captures) : 0;
   var busy = act.busy;
   var job = r.preJob === 'running' ? r.preMsg : r.aiJob === 'running' ? r.aiMsg : '';
 
-  var bits = [];
-  if (r.captures) bits.push('<b>' + r.captures + '</b>캡처');
-  if (r.captures) bits.push('라벨 <b>' + r.done + '</b>');
-  if (r.raw_captures) bits.push('원본 ' + r.raw_captures + '장');
-  if (r.ai) bits.push('AI ' + r.ai);
-  if (r.susLeft) bits.push('<em class="sus">의심 ' + r.susLeft + '</em>');
+  var meta = r.captures
+    ? '<span>라벨 <b>' + r.done + '</b> / ' + r.captures + '</span>'
+    : '<span>원본 <b>' + (r.raw_captures || 0) + '</b>장 · 전처리 전</span>';
+  if (r.susLeft) meta += '<em class="sus">의심 ' + r.susLeft + '</em>';
 
   return '<div class="kc st-' + st + (busy ? ' busy' : '') + '" data-d="' + esc(r.date) + '">'
     + '<div class="kc-h">'
     + '<input type="checkbox" data-sel="' + esc(r.date) + '"' + (DAYS.sel[r.date] ? ' checked' : '') + '>'
     + '<span class="date">' + esc(r.date) + '</span>'
-    + '<span class="stb st-' + st + '">' + STAGE_NAME[st] + '</span>'
-    + '</div>'
-    + '<div class="kc-m">' + (bits.join(' · ') || '<span class="dim">전처리 전</span>') + '</div>'
-    + pipeHTML(r)
-    + (r.captures ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '<div class="bar none"></div>')
-    + (job ? '<div class="job">' + esc(job) + '</div>' : '')
-    + '<div class="kc-f">'
-    + (r.captures ? '<span class="pct">' + pct + '%</span>' : '')
-    + '<span class="algae ' + algaeCls(r.algae) + '" title="촬영일의 녹조 면적 비율"><i></i>'
-    + '<b>' + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b>' + esc(r.algae_tag) + '</span>'
     + '<span class="grow"></span>'
     + '<button class="btn btn-sm' + (act.go ? ' btn-go' : '') + '"'
     + (busy ? ' disabled' : ' data-act="' + act.act + '" data-d="' + esc(r.date) + '"')
     + '>' + esc(act.label) + '</button>'
     + '<button class="day-more" data-more="' + esc(r.date) + '" title="다른 작업">⋯</button>'
     + '</div>'
+    + '<div class="kc-m">' + meta
+    + '<span class="algae ' + algaeCls(r.algae) + '" title="녹조 면적 비율 · ' + esc(r.algae_tag) + '"><i></i>녹조 <b>'
+    + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b></span>'
+    + (r.captures ? '<span class="pct">' + pct + '%</span>' : '')
+    + '</div>'
+    + (r.captures ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '')
+    + (job ? '<div class="job">' + esc(job) + '</div>' : '')
     + '</div>';
 }
 
@@ -214,14 +199,19 @@ function moreMenu(anchor, date) {
   var r = DAYS.rows.filter(function (x) { return x.date === date; })[0];
   if (!r) return;
   var m = el('div', 'day-menu');
+  var facts = [];
+  if (r.raw_captures) facts.push('원본 ' + r.raw_captures + '장');
+  if (r.captures) facts.push('캡처 ' + r.captures + '장');
+  if (r.ai) facts.push('AI 사전 ' + r.ai + '장');
   var items = [];
   if (r.raw_captures) items.push(['다시 전처리', function () { startPreDay(date); }]);
   if (r.captures) items.push(['AI 사전 라벨', function () { startAIDay(date); }]);
   if (r.captures) items.push(['라벨링 열기', function () { openDate(date); }]);
-  m.innerHTML = items.map(function (it, i) {
-    return '<button data-i="' + i + '">' + esc(it[0]) + '</button>';
-  }).join('');
-  Array.prototype.forEach.call(m.children, function (b) {
+  m.innerHTML = (facts.length ? '<div class="day-menu-f">' + esc(facts.join(' · ')) + '</div>' : '')
+    + items.map(function (it, i) {
+      return '<button data-i="' + i + '">' + esc(it[0]) + '</button>';
+    }).join('');
+  Array.prototype.forEach.call(m.querySelectorAll('button'), function (b) {
     on(b, 'click', function (e) { e.stopPropagation(); m.remove(); items[+b.dataset.i][1](); });
   });
   anchor.parentNode.appendChild(m);

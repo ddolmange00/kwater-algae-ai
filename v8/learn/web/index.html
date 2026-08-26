@@ -36,16 +36,20 @@
 
   <div class="pk-body">
 
-    <!-- ── 진척 한 줄 — 큰 숫자 하나 + 곁수치. 아래 칸반의 머리다 ────────── -->
+    <!-- ── 진척 머리 — 큰 숫자 하나 + 막대 + 곁수치 셋 ─────────────────
+         한 줄에 여섯 가지를 늘어놓았더니 무엇이 큰 수인지 안 보였다. 왼쪽은
+         「라벨 완료 396 / 947」과 막대 하나, 오른쪽은 잔여·AI 사전·촬영일 셋뿐. -->
     <div class="pk-sum">
-      <span class="pk-k">라벨 완료</span>
-      <span class="pk-big num" id="heroBig">—</span>
-      <span class="pk-side" id="heroOf"></span>
-      <span class="pk-sep"></span>
+      <div class="pk-sum-l">
+        <span class="pk-k">라벨 완료</span>
+        <div class="pk-main">
+          <span class="pk-big num" id="heroBig">—</span>
+          <span class="pk-of" id="heroOf"></span>
+          <span class="stb" id="heroTag" hidden></span>
+        </div>
+        <div class="pk-bar"><div class="bar"><i id="heroBar" style="width:0"></i></div><span class="pk-pct num" id="heroPct">—</span></div>
+      </div>
       <ul class="pk-trio" id="heroTrio"></ul>
-      <span class="pk-grow"></span>
-      <span class="stb" id="heroTag" hidden></span>
-      <span class="pk-cmp" id="heroCmp"></span>
     </div>
 
     <!-- ── 칸반 — 상태별 세 열. 열 위치가 곧 단계라 필터가 필요 없다 ────────
