@@ -271,25 +271,58 @@ function renderModels() {
     box.innerHTML = '<div class="roster-empty">학습된 모델 없음 · 모델 › 학습</div>';
     return;
   }
-  var html = '';
+  var best = m.models.slice().sort(function (a, b) { return (b.iou || 0) - (a.iou || 0); })[0];
+  var latest = m.models.slice().sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); })[0];
+  var kpi = function (ic, k, v, sub) {
+    return '<div class="kc"><span class="ic">' + ico(ic) + '</span><div class="tx"><span class="k">' + esc(k) + '</span><b>' + v + '</b>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') + '</div></div>';
+  };
+  var delta = function (r) {
+    var d = act && r.iou != null && act.iou != null ? r.iou - act.iou : null;
+    if (d == null) return '';
+    if (r.active) return '<span class="dl base">기준</span>';
+    return '<span class="dl ' + (Math.abs(d) < 5e-4 ? '' : d > 0 ? 'up' : 'down') + '">' + (d >= 0 ? '+' : '') + d.toFixed(3) + '</span>';
+  };
+
+  var html = '<div class="md-top">';
   if (act) {
-    html += '<div class="md-hero"><div class="md-id"><span class="lv" style="background:var(--ok)">적용 중</span>'
-      + '<b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version || 'v?') + '</span>'
+    html += '<div class="md-hero">'
+      + '<div class="hd"><span class="lv" style="background:var(--ok)">적용 중</span><b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version || 'v?') + '</span>'
       + '<span class="s">' + esc(act.trained || '—') + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span></div>'
-      + '<div class="md-big"><span class="k">IoU</span><b class="num">' + f3(act.iou) + '</b></div>'
+      + '<div class="bd"><div class="big"><span class="k">IoU</span><b class="num">' + f3(act.iou) + '</b></div>'
       + '<div class="md-stats">' + [
           ['Dice', f3(act.dice)], ['정밀도', f3(act.precision)], ['재현율', f3(act.recall)],
           ['τ', act.tau != null ? act.tau : '—'],
           ['epoch', (act.epoch != null ? act.epoch : '—') + (act.epochs ? '<small> / ' + act.epochs + '</small>' : '')],
           ['학습셋', (act.data_dates ? act.data_dates + '일' : '—') + (act.data_captures ? '<small> · ' + act.data_captures.toLocaleString() + '장</small>' : '')],
-        ].map(function (p) { return '<div><span class="k">' + esc(p[0]) + '</span><b class="num">' + p[1] + '</b></div>'; }).join('') + '</div>'
-      + '<div class="md-split"><span><i>검증</i>' + ((act.val_dates || []).length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
+        ].map(function (p) { return '<div><span class="k">' + esc(p[0]) + '</span><b class="num">' + p[1] + '</b></div>'; }).join('') + '</div></div>'
+      + '<div class="ft"><span><i>검증</i>' + ((act.val_dates || []).length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
       + '<span><i>시험</i>' + ((act.test_dates || []).length ? act.test_dates.map(ymd).join(' · ') : '—') + '</span>'
-      + '<span><i>파일</i><code>' + esc(act.ckpt) + '</code></span></div></div>';
+      + '<span class="file"><i>파일</i><code title="' + esc(act.ckpt) + '">' + esc(shortPathN(act.ckpt, 48)) + '</code></span></div>'
+      + '</div>';
   } else {
-    html += '<div class="roster-empty">적용 중인 모델 없음 · 아래 표에서 「적용」</div>';
+    html += '<div class="md-hero"><div class="roster-empty">적용 중인 모델 없음 · 아래 카드에서 「적용」</div></div>';
   }
-  html += '<h3 class="md-h">전체 모델 <span class="n">' + m.models.length + '</span></h3>'
+  html += '<div class="md-kpi">'
+    + kpi('cube', '모델', m.models.length + '<small>개</small>', 'runs/')
+    + kpi('bars', '최고 IoU', best ? f3(best.iou) : '—', best ? best.name + (act && best.name === act.name ? ' · 적용 중' : '') : '')
+    + kpi('calendar', '최근 학습', latest ? esc(latest.trained || '—') : '—', latest ? latest.name : '')
+    + '</div></div>';
+
+  html += '<div class="md-h"><h3>전체 모델</h3><span class="n">' + m.models.length + '</span>'
+    + '<div class="tbl-seg md-view"><button data-v="cards"' + (S.modelView !== 'table' ? ' class="on"' : '') + '>카드</button><button data-v="table"' + (S.modelView === 'table' ? ' class="on"' : '') + '>표</button></div></div>';
+
+  html += '<div class="md-cards"' + (S.modelView === 'table' ? ' hidden' : '') + '>' + m.models.map(function (r) {
+    return '<div class="md-card' + (r.active ? ' cur' : '') + '">'
+      + '<div class="hd"><span class="ver">' + esc(r.version || '—') + '</span><b>' + esc(r.name) + '</b>'
+      + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>'
+          : r.exists ? '<button class="btn btn-sm" data-apply="' + esc(r.name) + '">적용</button>' : '<span class="dim">best.pt 없음</span>') + '</div>'
+      + '<div class="iou"><b class="num">' + f3(r.iou) + '</b><span class="k">IoU</span>' + delta(r) + '</div>'
+      + '<div class="mx"><span><i>Dice</i>' + f3(r.dice) + '</span><span><i>정밀도</i>' + f3(r.precision) + '</span><span><i>재현율</i>' + f3(r.recall) + '</span><span><i>τ</i>' + (r.tau != null ? r.tau : '—') + '</span></div>'
+      + '<div class="ft">' + esc(r.trained || '—') + ' · ' + esc(r.arch || '—') + ' · epoch ' + (r.epoch != null ? r.epoch : '—') + (r.epochs ? ' / ' + r.epochs : '') + '</div>'
+      + '</div>';
+  }).join('') + '</div>';
+
+  html += '<div class="md-tablewrap"' + (S.modelView === 'table' ? '' : ' hidden') + '>'
     + '<table class="tbl md-t"><thead><tr><th>버전</th><th>모델</th><th>학습일</th><th>구조</th><th>epoch</th><th>IoU</th><th>Δ IoU</th><th>Dice</th><th>정밀도</th><th>재현율</th><th>τ</th><th>상태</th></tr></thead><tbody>'
     + m.models.map(function (r) {
       var d = act && r.iou != null && act.iou != null ? r.iou - act.iou : null;
@@ -304,8 +337,12 @@ function renderModels() {
         + '<td class="num">' + (r.tau != null ? r.tau : '—') + '</td>'
         + '<td>' + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>'
                     : r.exists ? '<button class="btn btn-sm" data-apply="' + esc(r.name) + '">적용</button>' : '<span class="dim">—</span>') + '</td></tr>';
-    }).join('') + '</tbody></table>';
+    }).join('') + '</tbody></table></div>';
   box.innerHTML = html;
+
+  Array.prototype.forEach.call(box.querySelectorAll('.md-view button'), function (b) {
+    on(b, 'click', function () { S.modelView = b.dataset.v; renderModels(); });
+  });
   Array.prototype.forEach.call(box.querySelectorAll('[data-apply]'), function (b) {
     on(b, 'click', function () {
       var name = b.dataset.apply;
@@ -325,41 +362,48 @@ function renderModels() {
 function renderRules() {
   var box = $('rules-body'), st = S.settings;
   if (!st || !S.cfg) return;
-  var g = st.grade, names = g.names || [];
-  var html = stTiles([
-    { k: '대응 대상', v: names[g.act] + ' 이상', s: '등급 ' + g.act, c: 'var(--warn-deep)' },
-    { k: '심각', v: names[g.severe], s: '등급 ' + g.severe, c: 'var(--danger)' },
-    { k: '물가 제외', v: g.shore_m + ' m', s: '출동 좌표' },
-    { k: '경보 레벨', v: st.alert.levels.length, s: st.alert.levels.join(' · ') },
-    { k: '주 판정', v: S.cfg.primary === 'ai' ? 'AI' : S.cfg.primary },
-  ]);
+  var g = st.grade, names = g.names || [], sc0 = scaleOf();
+  var html = '<div class="rl-wrap">';
 
-  html += '<h3 style="margin:8px 0 8px;font-size:16px;font-weight:800">등급 눈금</h3><div class="st-scales">';
+  /* 등급 사다리 — 위가 심각. 대응 대상·심각이 어느 칸부터인지 태그로 */
+  html += '<div class="rl-col"><h3>등급 <small>' + names.length + '단계</small></h3><div class="rl-ladder">';
+  for (var i = names.length - 1; i >= 1; i--) {
+    html += '<div class="rl-step" style="--c:' + gradeHex(i, sc0, S.cfg.ramp) + '"><span class="g">' + i + '</span><b>' + esc(names[i]) + '</b>'
+      + (i === g.severe ? '<span class="tag danger">심각</span>' : '')
+      + (i === g.act ? '<span class="tag">대응 대상 ≥</span>' : '') + '</div>';
+  }
+  html += '<div class="rl-step none"><span class="g">0</span><b>' + esc(names[0]) + '</b></div></div>'
+    + '<div class="rl-kv"><div><span>물가 제외</span><b>' + g.shore_m + ' m</b></div><div><span>주 판정</span><b>' + (S.cfg.primary === 'ai' ? 'AI' : esc(S.cfg.primary)) + '</b></div></div></div>';
+
+  /* 눈금 — 방법별 경계값 띠 */
+  html += '<div class="rl-col wide"><h3>눈금 <small>방법별 경계값</small></h3><div class="rl-scales">';
   S.cfg.methods.forEach(function (m) {
     var sc = m.scale;
     if (!sc || m.id === 'ai_raw') return;
-    html += '<div class="st-scale"><div class="m">' + esc(m.label) + '<small>' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + (m.unit ? ' ' + esc(m.unit) : '') + '</small></div>'
-      + '<div class="bar">' + sc.ticks.map(function (t, i) {
-        var gi = i + 1;
-        return '<span style="background:' + gradeHex(gi, sc, S.cfg.ramp) + '">' + esc(names[gi]) + ' ≥ ' + esc(t.v) + '</span>';
+    html += '<div class="rl-scale"><div class="m">' + esc(m.label) + '<small>' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + (m.unit ? ' ' + esc(m.unit) : '') + '</small></div>'
+      + '<div class="bar">' + sc.ticks.map(function (t, k) {
+        var gi = k + 1;
+        return '<span style="background:' + gradeHex(gi, sc, S.cfg.ramp) + '"><b>' + esc(names[gi]) + '</b><small>≥ ' + esc(t.v) + '</small></span>';
       }).join('') + '</div></div>';
   });
+  html += '</div><div class="rl-scum"><b>스컴 후처리</b><span>흰색 임계값 <b>' + esc(st.scum.white) + '</b></span>'
+    + '<span>보정 판정값 <b>' + esc(st.scum.value) + '</b> (' + esc(names[g.severe]) + ')</span><span>마스크 <code>' + esc(st.scum.region) + '</code></span></div></div>';
+
+  /* 경보 레벨 — 위가 위험. 기준값은 제 레벨 아래 */
+  var lv = (st.alert.levels || []).slice().reverse();
+  var thr = st.alert.thresholds.map(function (t) {
+    var m = /→\s*(\S+)$/.exec(t[3] || '');
+    return { code: t[0], v: t[1], u: t[2], label: (t[3] || '').replace(/\s*→\s*\S+$/, ''), lv: m ? m[1] : '' };
+  });
+  html += '<div class="rl-col"><h3>경보 레벨 <small>기준값</small></h3><div class="rl-levels">' + lv.map(function (l) {
+    var rows = thr.filter(function (t) { return t.lv === l; });
+    return '<div class="rl-lv" style="--c:var(--lv-' + esc(l) + ')"><div class="h"><b>' + esc(l) + '</b><span class="n">' + rows.length + '</span></div>'
+      + (rows.length ? rows.map(function (t) {
+        return '<div class="th" title="' + esc(t.code) + '"><span>' + esc(t.label) + '</span><b>' + esc(t.v) + ' <small>' + esc(t.u) + '</small></b></div>';
+      }).join('') : '<div class="th dim"><span>수치 기준 없음 · 규칙 판단</span></div>') + '</div>';
+  }).join('') + '</div></div>';
+
   html += '</div>';
-
-  html += '<h3 style="margin:26px 0 8px;font-size:16px;font-weight:800">경보 임계값</h3>'
-    + '<table class="tbl st-thr"><thead><tr><th>기준</th><th>값</th><th>레벨</th><th>이름</th></tr></thead><tbody>'
-    + st.alert.thresholds.map(function (t) {
-      var m = /→\s*(\S+)$/.exec(t[3] || ''), lv = m ? m[1] : '';
-      var label = (t[3] || '').replace(/\s*→\s*\S+$/, '');
-      return '<tr><td>' + esc(label) + '</td><td class="v">' + esc(t[1]) + ' <small style="font-weight:500;color:var(--ink-3)">' + esc(t[2]) + '</small></td>'
-        + '<td>' + (lv ? '<span class="lv" style="background:var(--lv-' + esc(lv) + ')">' + esc(lv) + '</span>' : '—') + '</td>'
-        + '<td class="code">' + esc(t[0]) + '</td></tr>';
-    }).join('') + '</tbody></table>';
-
-  html += '<h3 style="margin:26px 0 8px;font-size:16px;font-weight:800">스컴 후처리</h3>'
-    + '<dl class="kv"><dt>흰색 임계값</dt><dd>' + st.scum.white + '</dd>'
-    + '<dt>보정 판정값</dt><dd>' + st.scum.value + ' (' + esc(names[g.severe]) + ')</dd>'
-    + '<dt>마스크</dt><dd>' + esc(st.scum.region) + '</dd></dl>';
   box.innerHTML = html;
 }
 
@@ -368,19 +412,35 @@ function renderPaths() {
   var box = $('paths-body'), s = S.settings;
   if (!s) return;
   var miss = s.paths.filter(function (p) { return !p[2]; }).length;
-  box.innerHTML = stTiles([
-    { k: '지역', v: s.region ? s.region.name : '—', s: s.region ? s.region.id : '' },
-    { k: '주 판정', v: s.primary === 'ai' ? 'AI' : s.primary, s: s.primary },
-    { k: '포트', v: location.port || '80' },
-    { k: '폴더', v: (s.paths.length - miss) + ' / ' + s.paths.length, s: miss ? '없음 ' + miss : '전부 있음', c: miss ? 'var(--warn-deep)' : 'var(--ok)' },
-    { k: 'Python', v: s.python, sm: true },
-  ])
-    + '<table class="tbl left"><thead><tr><th>용도</th><th>경로</th><th>상태</th><th>환경변수</th></tr></thead><tbody>'
-    + s.paths.map(function (p) {
-      return '<tr><th scope="row" class="lbl">' + esc(p[0]) + '</th><td class="path">' + esc(p[1]) + '</td>'
-        + '<td><span class="pill ' + (p[2] ? 'ok' : 'no') + '">' + (p[2] ? '있음' : '없음') + '</span></td>'
-        + '<td class="dim">' + (p[3] ? esc(p[3]) : '—') + '</td></tr>';
-    }).join('') + '</tbody></table>';
+  var GROUPS = [
+    ['자료', ['원본', 'SfM', '합성', '색인', '경보', '현장 (인력·장비·지시)', '감시지점']],
+    ['모델', ['모델', '판정 모델']],
+    ['스컴', ['스컴 고정마스크']],
+  ];
+  var used = {};
+  var html = '<div class="pt-strip">'
+    + '<span>' + ico('nodes') + '포트 <b>' + esc(location.port || '80') + '</b></span>'
+    + '<span>' + ico('globe') + '지역 <b>' + esc(s.region ? s.region.name : '—') + '</b></span>'
+    + '<span>' + ico('sliders') + '주 판정 <b>' + (s.primary === 'ai' ? 'AI' : esc(s.primary)) + '</b></span>'
+    + '<span class="' + (miss ? 'no' : 'ok') + '">' + ico('folder') + '폴더 <b>' + (s.paths.length - miss) + ' / ' + s.paths.length + '</b></span>'
+    + '<span class="py">' + ico('terminal') + 'Python <code title="' + esc(s.python) + '">' + esc(shortPathN(s.python, 44)) + '</code></span>'
+    + '</div>';
+  var row = function (p) {
+    var isFile = /\.(json|pt|txt)$/i.test(p[1]);
+    return '<div class="pt-row ' + (p[2] ? 'ok' : 'no') + '"><span class="ic">' + ico(isFile ? 'cube' : 'folder') + '</span>'
+      + '<div class="tx"><b>' + esc(p[0]) + '</b><code>' + esc(p[1]) + '</code></div>'
+      + (p[3] ? '<span class="env" title="환경변수">' + esc(p[3]) + '</span>' : '')
+      + '<span class="pill ' + (p[2] ? 'ok' : 'no') + '">' + (p[2] ? '있음' : '없음') + '</span></div>';
+  };
+  GROUPS.forEach(function (gr) {
+    var rows = s.paths.filter(function (p) { return gr[1].indexOf(p[0]) >= 0; });
+    rows.forEach(function (p) { used[p[0]] = 1; });
+    if (!rows.length) return;
+    html += '<div class="pt-group"><h3>' + esc(gr[0]) + '<span class="n">' + rows.length + '</span></h3>' + rows.map(row).join('') + '</div>';
+  });
+  var rest = s.paths.filter(function (p) { return !used[p[0]]; });
+  if (rest.length) html += '<div class="pt-group"><h3>기타<span class="n">' + rest.length + '</span></h3>' + rest.map(row).join('') + '</div>';
+  box.innerHTML = html;
 }
 
 /* ── 감시지점 — 그룹 셋(임시) · 지도에서 클릭해 추가 ───────────────── */
@@ -390,45 +450,58 @@ var SITE_GROUPS = {
   3: { label: '관찰',      hex: '#005EB8', radius: 200 },   /* 참고 지점 */
 };
 
+var siteMap = null;
 function renderSitesCfg() {
   var box = $('sites-body'), list = S.sitesCfg || [];
   var cnt = function (g) { return list.filter(function (x) { return (x.group || 2) === g; }).length; };
-  var tiles = stTiles([
-    { k: '1 · 핵심 시설', v: cnt(1), s: '취수탑 · 취수구', c: SITE_GROUPS[1].hex },
-    { k: '2 · 상시 감시', v: cnt(2), s: '녹조 빈발', c: SITE_GROUPS[2].hex },
-    { k: '3 · 관찰', v: cnt(3), s: '참고', c: SITE_GROUPS[3].hex },
-  ]);
-  if (!list.length) {
-    box.innerHTML = tiles + '<div class="roster-empty">등록된 감시지점 없음</div>';
+  var html = '<div class="sm-wrap"><div class="sm-map" id="site-map"></div><div class="sm-side">'
+    + '<div class="sm-legend">' + [1, 2, 3].map(function (g) {
+      return '<div class="sm-lg"><i style="background:' + SITE_GROUPS[g].hex + '"></i><b>' + g + ' · ' + esc(SITE_GROUPS[g].label) + '</b><span class="n num">' + cnt(g) + '</span></div>';
+    }).join('') + '</div>';
+  if (list.length) {
+    html += '<div class="sm-list">' + list.map(function (x) {
+      var G = SITE_GROUPS[x.group] || SITE_GROUPS[2];
+      return '<div class="sm-row" data-id="' + esc(x.id) + '"><i class="dot" style="background:' + G.hex + '"></i>'
+        + '<div class="tx"><b>' + esc(x.name) + '</b><small>' + esc(G.label) + ' · 반경 ' + (x.radius_m || G.radius) + ' m' + (x.memo ? ' · ' + esc(x.memo) : '') + '</small></div>'
+        + '<span class="act"><button class="btn btn-sm" data-sed="' + esc(x.id) + '">편집</button><button class="btn btn-sm btn-danger" data-sdel="' + esc(x.id) + '">삭제</button></span></div>';
+    }).join('') + '</div>';
   } else {
-    var html = tiles;
-    [1, 2, 3].forEach(function (g) {
-      var rows = list.filter(function (x) { return (x.group || 2) === g; });
-      if (!rows.length) return;
-      html += '<div class="site-group-h"><span class="sg sg-' + g + '">' + g + '</span>' + esc(SITE_GROUPS[g].label)
-        + '<span class="n">' + rows.length + '</span></div>'
-        + '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>위도</th><th>경도</th><th>반경</th><th>메모</th><th></th></tr></thead><tbody>'
-        + rows.map(function (x) {
-          return '<tr><td class="num">' + esc(x.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(x.name) + '</th>'
-            + '<td>' + (+x.lat).toFixed(5) + '</td><td>' + (+x.lon).toFixed(5) + '</td><td>' + (x.radius_m || 300) + ' m</td>'
-            + '<td class="dim" style="font-family:var(--font)">' + esc(x.memo || '') + '</td>'
-            + '<td class="act"><button class="btn btn-sm" data-map="' + esc(x.id) + '">지도</button> '
-            + '<button class="btn btn-sm" data-sed="' + esc(x.id) + '">편집</button> '
-            + '<button class="btn btn-sm btn-danger" data-sdel="' + esc(x.id) + '">삭제</button></td></tr>';
-        }).join('') + '</tbody></table>';
-    });
-    box.innerHTML = html;
+    html += '<div class="sm-empty"><b>등록된 감시지점 없음</b><button class="btn btn-go btn-sm" id="site-add2">지도에서 추가</button></div>';
   }
-  on($('site-add'), 'click', function () {
-    setPage('now');
-    setTimeout(startSiteAdd, 200);
-  });
+  html += '</div></div>';
+  box.innerHTML = html;
+
+  /* 작은 지도 — 판이 다시 그려질 때마다 새로 만든다 (컨테이너가 바뀐다) */
+  if (siteMap) { try { siteMap.remove(); } catch (e) { /* 이미 없음 */ } siteMap = null; }
+  if (window.L) {
+    siteMap = L.map('site-map', { zoomControl: true, attributionControl: false, zoomSnap: 0.25 }).setView(rgCenter(), rgZoom(13));
+    L.tileLayer(ESRI, { maxNativeZoom: 18, maxZoom: 19 }).addTo(siteMap);
+    var pts = [];
+    list.forEach(function (x) {
+      if (x.lat == null || x.lon == null) return;
+      var G = SITE_GROUPS[x.group] || SITE_GROUPS[2];
+      L.circle([x.lat, x.lon], { radius: x.radius_m || G.radius, color: G.hex, weight: 1.5, dashArray: '4 4', fillColor: G.hex, fillOpacity: 0.08 }).addTo(siteMap);
+      L.circleMarker([x.lat, x.lon], { radius: 6, color: G.hex, weight: 2.5, fillColor: '#fff', fillOpacity: 1 }).addTo(siteMap)
+        .bindTooltip(x.name, { permanent: true, direction: 'top', offset: [0, -8], className: 'sm-tip' });
+      pts.push([x.lat, x.lon]);
+    });
+    setTimeout(function () {
+      if (!siteMap) return;
+      siteMap.invalidateSize();
+      if (pts.length) siteMap.fitBounds(pts, { padding: [40, 40], maxZoom: 15.5 });
+    }, 60);
+  }
+
+  var add = function () { setPage('now'); setTimeout(startSiteAdd, 200); };
+  on($('site-add'), 'click', add);
+  if ($('site-add2')) on($('site-add2'), 'click', add);
   var byId = function (id) { return list.filter(function (x) { return x.id === id; })[0]; };
-  Array.prototype.forEach.call(box.querySelectorAll('[data-map]'), function (b) {
-    on(b, 'click', function () {
-      var x = byId(b.dataset.map);
-      setPage('now');
-      setTimeout(function () { if (window.map && x) map.setView([x.lat, x.lon], 16); }, 150);
+  Array.prototype.forEach.call(box.querySelectorAll('.sm-row'), function (row) {
+    on(row, 'click', function (ev) {
+      if (ev.target.closest('button')) return;
+      var x = byId(row.dataset.id);
+      if (siteMap && x) siteMap.setView([x.lat, x.lon], 16);
+      Array.prototype.forEach.call(box.querySelectorAll('.sm-row'), function (r) { r.classList.toggle('on', r === row); });
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-sed]'), function (b) {
@@ -497,31 +570,27 @@ function renderCrewCfg() {
   var crew = (o.crew || []).filter(function (c) { return !c.sample; });
   var assets = (o.assets || []).filter(function (a) { return !a.sample; });
   var stc = { 대기: 'var(--lv-주의)', 이동: 'var(--sky)', 작업: 'var(--ok)', 복귀: 'var(--ink-3)' };
-  var html = stTiles([
-    { k: '인력', v: crew.length, s: crew.reduce(function (n, c) { return n + (+c.people || 0); }, 0) + '명' },
-    { k: '작업 중', v: crew.filter(function (c) { return c.status === '작업' || c.status === '이동'; }).length, s: '이동 · 작업', c: 'var(--ok)' },
-    { k: '장비', v: assets.length, s: '가동 ' + assets.filter(function (a) { return a.state === '가동'; }).length },
-  ]) + '<div class="roster-h"><h3>인력</h3><span class="n">' + crew.length + '</span><button class="btn btn-go btn-sm" id="crew-add">추가</button></div>';
-  html += crew.length
-    ? '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>역할</th><th>인원</th><th>선박</th><th>연락처</th><th>상태</th><th></th></tr></thead><tbody>'
-      + crew.map(function (c) {
-        return '<tr><td class="num">' + esc(c.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(c.name || '—') + '</th>'
-          + '<td>' + esc(c.role || '—') + '</td><td>' + (c.people != null && c.people !== '' ? c.people + '명' : '—') + '</td>'
-          + '<td>' + esc(c.boat || '—') + '</td><td>' + esc(c.tel || '—') + '</td>'
-          + '<td><span class="lv" style="background:' + (stc[c.status] || 'var(--ink-3)') + '">' + esc(c.status || '대기') + '</span></td>'
-          + '<td class="act"><button class="btn btn-sm" data-ed="' + esc(c.id) + '">편집</button> <button class="btn btn-sm btn-danger" data-del="' + esc(c.id) + '">삭제</button></td></tr>';
-      }).join('') + '</tbody></table>'
-    : '<div class="roster-empty">등록된 인력 없음</div>';
-  html += '<div class="roster-h"><h3>장비</h3><span class="n">' + assets.length + '</span><button class="btn btn-go btn-sm" id="asset-add">추가</button></div>';
-  html += assets.length
-    ? '<table class="tbl"><thead><tr><th>ID</th><th>장비</th><th>종류</th><th>상태</th><th>메모</th><th></th></tr></thead><tbody>'
-      + assets.map(function (a) {
-        return '<tr><td class="num">' + esc(a.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(a.name || '—') + '</th>'
-          + '<td>' + esc(a.kind || '—') + '</td><td>' + esc(a.state || '—') + '</td><td class="dim">' + esc(a.memo || '') + '</td>'
-          + '<td class="act"><button class="btn btn-sm" data-aed="' + esc(a.id) + '">편집</button> <button class="btn btn-sm btn-danger" data-adel="' + esc(a.id) + '">삭제</button></td></tr>';
-      }).join('') + '</tbody></table>'
-    : '<div class="roster-empty">등록된 장비 없음</div>';
-  box.innerHTML = html;
+  var col = function (title, n, sub, addId, inner) {
+    return '<div class="cr-col"><div class="hd"><h3>' + title + '</h3><span class="n num">' + n + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '<button class="btn btn-go btn-sm" id="' + addId + '">추가</button></div>' + inner + '</div>';
+  };
+  var people = crew.reduce(function (n, c) { return n + (+c.people || 0); }, 0);
+  var crewHtml = crew.length ? crew.map(function (c) {
+    var meta = [c.role, c.people != null && c.people !== '' ? c.people + '명' : '', c.boat, c.tel].filter(Boolean).map(esc).join(' · ');
+    return '<div class="cr-card"><span class="av">' + esc(String(c.name || '?').slice(0, 1)) + '</span>'
+      + '<div class="tx"><div class="nm"><b>' + esc(c.name || '—') + '</b><span class="lv" style="background:' + (stc[c.status] || 'var(--ink-3)') + '">' + esc(c.status || '대기') + '</span></div>'
+      + '<div class="meta">' + (meta || '—') + '</div></div>'
+      + '<span class="act"><button class="btn btn-sm" data-ed="' + esc(c.id) + '">편집</button><button class="btn btn-sm btn-danger" data-del="' + esc(c.id) + '">삭제</button></span></div>';
+  }).join('') : '<div class="cr-empty">등록된 인력 없음</div>';
+  var assetHtml = assets.length ? assets.map(function (a) {
+    return '<div class="cr-card"><span class="av ic">' + ico('cube') + '</span>'
+      + '<div class="tx"><div class="nm"><b>' + esc(a.name || '—') + '</b><span class="pill ' + (a.state === '가동' ? 'ok' : a.state === '점검' ? 'no' : '') + '">' + esc(a.state || '—') + '</span></div>'
+      + '<div class="meta">' + esc(a.kind || '—') + (a.memo ? ' · ' + esc(a.memo) : '') + '</div></div>'
+      + '<span class="act"><button class="btn btn-sm" data-aed="' + esc(a.id) + '">편집</button><button class="btn btn-sm btn-danger" data-adel="' + esc(a.id) + '">삭제</button></span></div>';
+  }).join('') : '<div class="cr-empty">등록된 장비 없음</div>';
+  box.innerHTML = '<div class="cr-board">'
+    + col('인력', crew.length, people ? people + '명' : '', 'crew-add', crewHtml)
+    + col('장비', assets.length, assets.length ? '가동 ' + assets.filter(function (a) { return a.state === '가동'; }).length : '', 'asset-add', assetHtml)
+    + '</div>';
 
   on($('crew-add'), 'click', function () { crewForm(null); });
   on($('asset-add'), 'click', function () { assetForm(null); });
@@ -597,24 +666,42 @@ function rosterDelete(kind, id, what) {
 }
 
 /* ── 설정 › 작업 기록 ─────────────────────────────────────────────── */
+var AUDIT_ROWS = null;
 function renderAudit() {
   var box = $('audit-body');
   box.innerHTML = '<p class="tbl-note">불러오는 중…</p>';
-  get('api/audit?n=300').then(function (r) {
-    var rows = r.rows || [];
-    var today = new Date().toISOString().slice(0, 10);
-    var users = {}; rows.forEach(function (x) { users[x.user] = 1; });
-    var tiles = stTiles([
-      { k: '오늘', v: rows.filter(function (x) { return String(x.ts).slice(0, 10) === today; }).length, s: '건' },
-      { k: '최근 300건 사용자', v: Object.keys(users).length, s: '명' },
-      { k: '마지막', v: rows[0] ? String(rows[0].ts).replace('T', ' ').slice(5, 16) : '—', s: rows[0] ? rows[0].user + ' · ' + rows[0].action : '' },
-    ]);
-    if (!rows.length) { box.innerHTML = tiles + '<div class="roster-empty">기록 없음</div>'; return; }
-    box.innerHTML = tiles + '<table class="tbl audit-t"><thead><tr><th>시각</th><th>이름</th><th>작업</th><th>내용</th></tr></thead><tbody>'
-      + rows.map(function (x) {
-        var t = String(x.ts || '').replace('T', ' ').slice(0, 16);
-        return '<tr><td class="when">' + esc(t) + '</td><td>' + esc(x.user) + '</td><td><b>' + esc(x.action) + '</b></td><td class="det">' + esc(x.detail || '') + '</td></tr>';
-      }).join('') + '</tbody></table>';
+  get('api/audit?n=300').then(function (r) { AUDIT_ROWS = r.rows || []; paintAudit(); });
+}
+function paintAudit() {
+  var box = $('audit-body'), rows = AUDIT_ROWS || [];
+  var today = new Date().toISOString().slice(0, 10);
+  var users = [];
+  rows.forEach(function (x) { if (users.indexOf(x.user) < 0) users.push(x.user); });
+  var sel = S.auditUser && users.indexOf(S.auditUser) >= 0 ? S.auditUser : '';
+  var shown = sel ? rows.filter(function (x) { return x.user === sel; }) : rows;
+  var hue = function (u) { var h = 0; String(u).split('').forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) % 360; }); return 'hsl(' + h + ' 55% 42%)'; };
+  var html = '<div class="au-bar"><div class="au-filter"><button data-u=""' + (sel ? '' : ' class="on"') + '>전체</button>'
+    + users.map(function (u) { return '<button data-u="' + esc(u) + '"' + (u === sel ? ' class="on"' : '') + '><i style="background:' + hue(u) + '"></i>' + esc(u) + '</button>'; }).join('')
+    + '</div><span class="au-sum">최근 <b>' + rows.length + '</b>건 · 오늘 <b>' + rows.filter(function (x) { return String(x.ts).slice(0, 10) === today; }).length + '</b>건</span></div>';
+  if (!shown.length) { box.innerHTML = html + '<div class="roster-empty">기록 없음</div>'; return; }
+  var days = [], byDay = {};
+  shown.forEach(function (x) {
+    var d = String(x.ts || '').slice(0, 10);
+    if (!byDay[d]) { byDay[d] = []; days.push(d); }
+    byDay[d].push(x);
+  });
+  html += days.map(function (d) {
+    var list = byDay[d];
+    return '<div class="au-day"><div class="au-dh"><b>' + esc(d.replace(/-/g, '.')) + '</b>' + (d === today ? '<span class="today">오늘</span>' : '') + '<span class="n">' + list.length + '건</span></div>'
+      + list.map(function (x) {
+        return '<div class="au-row"><span class="t">' + esc(String(x.ts || '').slice(11, 16)) + '</span>'
+          + '<span class="av" style="background:' + hue(x.user) + '">' + esc(String(x.user || '?').slice(0, 1)) + '</span><span class="u">' + esc(x.user) + '</span>'
+          + '<b class="a">' + esc(x.action) + '</b><span class="d">' + esc(x.detail || '') + '</span></div>';
+      }).join('') + '</div>';
+  }).join('');
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('.au-filter button'), function (b) {
+    on(b, 'click', function () { S.auditUser = b.dataset.u; paintAudit(); });
   });
 }
 
@@ -733,35 +820,32 @@ function waitRestart(title, msg) {
 function renderRegions() {
   var box = $('regions-body'), R = S.regions;
   if (!R) return;
-  var act = R.regions.filter(function (x) { return x.active; })[0] || {};
-  var html = stTiles([
-    { k: '활성 지역', v: act.name || '—', s: act.id || '' },
-    { k: '지역', v: R.regions.length, s: '개' },
-    { k: 'Root path', v: R.regions_root_abs || R.regions_root, sm: true },
-  ]) + '<div class="rg-root"><b>Root path</b>'
+  var html = '<div class="rg-root"><b>Root path</b>'
     + '<input id="rg-root" value="' + esc(R.regions_root) + '" spellcheck="false">'
     + '<button class="btn btn-sm" id="rg-root-browse">찾기…</button>'
-    + '<button class="btn btn-sm btn-go" id="rg-root-save">저장</button></div>'
-    + (R.env_override ? '<p class="rg-note">환경변수 ALGAE_REGION=' + esc(R.env_override) + ' 적용 중</p>' : '<div style="height:10px"></div>')
-    + '<table class="tbl left"><thead><tr><th>지역</th><th>경로</th><th>원본</th><th>자세</th><th>산출</th><th>색인</th><th>학습셋</th><th>위치</th><th></th></tr></thead><tbody>';
+    + '<button class="btn btn-sm btn-go" id="rg-root-save">저장</button>'
+    + '<code class="abs" title="' + esc(R.regions_root_abs || '') + '">' + esc(shortPathN(R.regions_root_abs || '', 40)) + '</code></div>'
+    + (R.env_override ? '<p class="rg-note">환경변수 ALGAE_REGION=' + esc(R.env_override) + ' 적용 중</p>' : '')
+    + '<div class="rg-cards">';
   R.regions.forEach(function (x) {
     var st = x.stats || {}, ex = st.exists || {};
-    var cell = function (k, n) { return '<td style="text-align:center">' + (ex[k] ? '<b class="num">' + n + '</b>' : '<span class="st-no" title="폴더 없음">–</span>') + '</td>'; };
-    html += '<tr' + (x.active ? ' style="background:var(--sky-dim)"' : '') + '>'
-      + '<th scope="row" class="lbl"><b>' + esc(x.name) + '</b>' + (x.active ? ' <span class="lv" style="background:var(--ok)">활성</span>' : '')
-      + '<br><span class="dim" style="font-family:var(--font-mono)">' + esc(x.id) + '</span></th>'
-      + '<td>' + (x.mode === 'auto' ? '자동' : '직접') + '</td>'
-      + cell('raw', st.raw + '일') + cell('sfm', st.sfm + '일') + cell('out', st.out + '일') + cell('data', st.index + '일') + cell('dataset', st.dataset + '일')
-      + '<td class="path" title="' + esc(x.base || x.raw) + '">' + esc(shortPathN(x.base || x.raw, 46)) + '</td>'
-      + '<td class="act"><button class="btn btn-sm" data-edit="' + esc(x.id) + '">편집</button> '
-      + (x.active ? '' : '<button class="btn btn-sm btn-go" data-switch="' + esc(x.id) + '">전환</button> '
-                        + '<button class="btn btn-sm btn-danger" data-del="' + esc(x.id) + '">삭제</button>')
-      + '</td></tr>';
+    var chips = [['raw', '원본', st.raw], ['sfm', 'SfM', st.sfm], ['out', '합성', st.out], ['data', '색인', st.index], ['dataset', '학습셋', st.dataset]];
+    html += '<div class="rg-card' + (x.active ? ' cur' : '') + '">'
+      + '<div class="hd">' + ico('globe') + '<b>' + esc(x.name) + '</b>' + (x.active ? '<span class="lv" style="background:var(--ok)">활성</span>' : '') + '</div>'
+      + '<code class="id">' + esc(x.id) + '</code>'
+      + '<div class="rgcs">' + chips.map(function (c) {
+        return '<span class="rgc' + (ex[c[0]] ? '' : ' no') + '">' + c[1] + ' <b>' + (ex[c[0]] ? c[2] + '일' : '없음') + '</b></span>';
+      }).join('') + '</div>'
+      + '<div class="path"><span class="mode">' + (x.mode === 'auto' ? '자동 배치' : '직접 경로') + '</span><code title="' + esc(x.base || x.raw) + '">' + esc(shortPathN(x.base || x.raw, 52)) + '</code></div>'
+      + '<div class="act"><button class="btn btn-sm" data-edit="' + esc(x.id) + '">편집</button>'
+      + (x.active ? '' : '<button class="btn btn-sm btn-go" data-switch="' + esc(x.id) + '">전환</button><button class="btn btn-sm btn-danger" data-del="' + esc(x.id) + '">삭제</button>')
+      + '</div></div>';
   });
-  html += '</tbody></table>';
+  html += '<button class="rg-card add" id="region-add2">' + ico('globe') + '<b>지역 추가</b><span>새 수역 · 폴더 배치</span></button></div>';
   box.innerHTML = html;
   on($('rg-root-browse'), 'click', function () { browseFolder().then(function (p) { if (p) $('rg-root').value = p; }); });
   on($('rg-root-save'), 'click', function () { saveRegions({ regions_root: $('rg-root').value.trim() }); });
+  on($('region-add2'), 'click', function () { $('region-add').click(); });
   Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
     on(b, 'click', function () { editRegion(R.regions.filter(function (x) { return x.id === b.dataset.edit; })[0]); });
   });

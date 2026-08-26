@@ -38,29 +38,31 @@ function renderHistory() {
   }
 
   var sc = scaleOf(S.st ? S.st.primary : null) || scaleOf();
-  var html = '';
+  var maxAct = Math.max.apply(null, rows.map(function (r) { return r.act_ha || 0; })) || 1;
+  var html = '<div class="hl-head"><span></span><span>촬영일</span><span>등급</span><span>대응 <small>ha</small></span>'
+    + '<span>심각 <small>ha</small></span><span>직전 대비</span><span>경보</span><span></span></div>';
+  var year = null;
   for (var i = rows.length - 1; i >= 0; i--) {
     var r = rows[i], prev = rows[i - 1];
+    var yr = r.date.slice(0, 4);
+    if (yr !== year) { html += '<div class="hl-year">' + yr + '년</div>'; year = yr; }
     var c = gradeHex(r.grade_max, sc, S.cfg.ramp);
     var d = prev ? r.act_ha - prev.act_ha : null;
     var dl = d == null ? '<span class="dim">첫 비행</span>'
-      : Math.abs(d) < 0.005 ? '<span class="dim">직전과 같음</span>'
-        : '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + ' ' + ha(Math.abs(d)) + ' ha</span>';
-    html += '<div class="hs-card' + (r.date === S.date ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 보기">'
-      + '<div class="pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=440&h=250" onerror="this.parentNode.classList.add(\'none\')">'
-      + '<span class="ph">미리보기 없음</span>'
-      + (r.alert ? '<span class="lv" style="background:var(--lv-' + esc(r.alert) + ')">' + esc(r.alert) + (r.alert_n ? ' ' + r.alert_n : '') + '</span>' : '')
-      + '</div>'
-      + '<div class="bd">'
-      + '<div class="hd"><b>' + ymd(r.date) + '</b><small>' + weekday(r.date) + '</small>'
-      + '<span class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[r.grade_max]) + '</span></div>'
-      + '<div class="nums"><span><i>대응</i><b class="num">' + ha(r.act_ha) + '</b>ha</span>'
-      + '<span><i>심각</i><b class="num">' + ha(r.severe_ha) + '</b>ha</span>'
-      + '<span><i>직전 대비</i>' + dl + '</span></div>'
-      + '</div></div>';
+      : Math.abs(d) < 0.005 ? '<span class="dim">같음</span>'
+        : '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + ' ' + ha(Math.abs(d)) + '</span>';
+    html += '<div class="hl-row' + (r.date === S.date ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황">'
+      + '<div class="pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=240&h=136" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></div>'
+      + '<div class="d"><b>' + ymd(r.date) + '</b><small>' + weekday(r.date) + '</small></div>'
+      + '<div class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[r.grade_max]) + '</div>'
+      + '<div class="n"><b class="num">' + ha(r.act_ha) + '</b><span class="bar"><i style="width:' + Math.round(100 * (r.act_ha || 0) / maxAct) + '%;background:var(--warn-deep)"></i></span></div>'
+      + '<div class="n"><b class="num">' + ha(r.severe_ha) + '</b><span class="bar"><i style="width:' + Math.round(100 * (r.severe_ha || 0) / maxAct) + '%;background:var(--danger)"></i></span></div>'
+      + '<div class="dl">' + dl + '</div>'
+      + '<div class="al">' + (r.alert ? '<span class="lv" style="background:var(--lv-' + esc(r.alert) + ')">' + esc(r.alert) + (r.alert_n ? ' ' + r.alert_n : '') + '</span>' : '<span class="dim">—</span>') + '</div>'
+      + '<div class="go">' + ico('chev') + '</div></div>';
   }
   box.innerHTML = html;
-  Array.prototype.forEach.call(box.querySelectorAll('.hs-card'), function (card) {
-    on(card, 'click', function () { goDate(card.dataset.d); });
+  Array.prototype.forEach.call(box.querySelectorAll('.hl-row'), function (row) {
+    on(row, 'click', function () { goDate(row.dataset.d); });
   });
 }

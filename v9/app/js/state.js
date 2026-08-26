@@ -32,7 +32,7 @@ var S = {
   opacity: 0.85,
 
   trendKind: 'act',   /* act · severe · both */
-  trendView: 'both',  /* both · chart · table */
+  trendView: 'chart', /* both · chart · table — 표는 비행 이력 목록이 대신한다 */
   siteView: 'now',    /* now · max */
   opsView: 'ticket',
 
