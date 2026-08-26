@@ -283,44 +283,61 @@ function renderModels() {
     return '<span class="dl ' + (Math.abs(d) < 5e-4 ? '' : d > 0 ? 'up' : 'down') + '">' + (d >= 0 ? '+' : '') + d.toFixed(3) + '</span>';
   };
 
-  var html = '<div class="md-top">';
+  var mli = function (k, v) { return '<li><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span></li>'; };
+  var html = '';
+  // 적용 중 배너 — 파랑 강조, 큰 IoU 하나, 인라인 지표
   if (act) {
-    html += '<div class="md-hero">'
-      + '<div class="hd"><span class="lv" style="background:var(--ok)">적용 중</span><b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version || 'v?') + '</span>'
-      + '<span class="s">' + esc(act.trained || '—') + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span></div>'
-      + '<div class="bd"><div class="big"><span class="k">IoU</span><b class="num">' + f3(act.iou) + '</b></div>'
-      + '<div class="md-stats">' + [
-          ['Dice', f3(act.dice)], ['정밀도', f3(act.precision)], ['재현율', f3(act.recall)],
-          ['τ', act.tau != null ? act.tau : '—'],
-          ['epoch', (act.epoch != null ? act.epoch : '—') + (act.epochs ? '<small> / ' + act.epochs + '</small>' : '')],
-          ['학습셋', (act.data_dates ? act.data_dates + '일' : '—') + (act.data_captures ? '<small> · ' + act.data_captures.toLocaleString() + '장</small>' : '')],
-        ].map(function (p) { return '<div><span class="k">' + esc(p[0]) + '</span><b class="num">' + p[1] + '</b></div>'; }).join('') + '</div></div>'
-      + '<div class="ft"><span><i>검증</i>' + ((act.val_dates || []).length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
+    html += '<div class="md-active">'
+      + '<div class="md-active-h">'
+        + '<span class="md-badge">' + ico('check') + '적용 중</span>'
+        + '<b class="md-name">' + esc(act.name) + '</b>'
+        + '<span class="md-ver">' + esc(act.version || 'v?') + '</span>'
+        + '<span class="md-meta">' + esc(act.trained || '—') + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span>'
+      + '</div>'
+      + '<div class="md-active-b">'
+        + '<div class="md-iou"><b class="num">' + f3(act.iou) + '</b><span>IoU</span></div>'
+        + '<ul class="md-metrics">'
+          + mli('Dice', f3(act.dice)) + mli('정밀도', f3(act.precision)) + mli('재현율', f3(act.recall))
+          + mli('τ', act.tau != null ? act.tau : '—')
+          + mli('epoch', (act.epoch != null ? act.epoch : '—') + (act.epochs ? '<small> / ' + act.epochs + '</small>' : ''))
+          + mli('학습셋', (act.data_dates ? act.data_dates + '일' : '—') + (act.data_captures ? '<small> · ' + act.data_captures.toLocaleString() + '장</small>' : ''))
+        + '</ul>'
+      + '</div>'
+      + '<div class="md-active-f"><span><i>검증</i>' + ((act.val_dates || []).length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
       + '<span><i>시험</i>' + ((act.test_dates || []).length ? act.test_dates.map(ymd).join(' · ') : '—') + '</span>'
       + '<span class="file"><i>파일</i><code title="' + esc(act.ckpt) + '">' + esc(shortPathN(act.ckpt, 48)) + '</code></span></div>'
       + '</div>';
   } else {
-    html += '<div class="md-hero"><div class="roster-empty">적용 중인 모델 없음 · 아래 카드에서 「적용」</div></div>';
+    html += '<div class="md-active"><div class="roster-empty" style="margin:0">적용 중인 모델 없음 · 아래 목록에서 「적용」</div></div>';
   }
-  html += '<div class="md-kpi">'
-    + kpi('cube', '모델', m.models.length + '<small>개</small>', 'runs/')
-    + kpi('bars', '최고 IoU', best ? f3(best.iou) : '—', best ? best.name + (act && best.name === act.name ? ' · 적용 중' : '') : '')
-    + kpi('calendar', '최근 학습', latest ? esc(latest.trained || '—') : '—', latest ? latest.name : '')
-    + '</div></div>';
 
-  html += '<div class="md-h"><h3>전체 모델</h3><span class="n">' + m.models.length + '</span>'
-    + '<div class="tbl-seg md-view"><button data-v="cards"' + (S.modelView !== 'table' ? ' class="on"' : '') + '>카드</button><button data-v="table"' + (S.modelView === 'table' ? ' class="on"' : '') + '>표</button></div></div>';
+  // KPI 스트립
+  var kpi2 = function (ic, k, v, sub) {
+    return '<div class="md-kpi2"><span class="ic">' + ico(ic) + '</span><div><span class="k">' + esc(k) + '</span>'
+      + '<span class="v">' + v + (sub ? ' <small>' + esc(sub) + '</small>' : '') + '</span></div></div>';
+  };
+  html += '<div class="md-kpis">'
+    + kpi2('cube', '모델', m.models.length + '<small>개</small>')
+    + kpi2('bars', '최고 IoU', best ? f3(best.iou) : '—', best ? best.name : '')
+    + kpi2('calendar', '최근 학습', latest ? (latest.trained || '—') : '—', latest ? latest.name : '')
+    + '</div>';
 
-  html += '<div class="md-cards"' + (S.modelView === 'table' ? ' hidden' : '') + '>' + m.models.map(function (r) {
-    return '<div class="md-card' + (r.active ? ' cur' : '') + '">'
-      + '<div class="hd"><span class="ver">' + esc(r.version || '—') + '</span><b>' + esc(r.name) + '</b>'
-      + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>'
-          : r.exists ? '<button class="btn btn-sm" data-apply="' + esc(r.name) + '">적용</button>' : '<span class="dim">best.pt 없음</span>') + '</div>'
-      + '<div class="iou"><b class="num">' + f3(r.iou) + '</b><span class="k">IoU</span>' + delta(r) + '</div>'
-      + '<div class="mx"><span><i>Dice</i>' + f3(r.dice) + '</span><span><i>정밀도</i>' + f3(r.precision) + '</span><span><i>재현율</i>' + f3(r.recall) + '</span><span><i>τ</i>' + (r.tau != null ? r.tau : '—') + '</span></div>'
-      + '<div class="ft">' + esc(r.trained || '—') + ' · ' + esc(r.arch || '—') + ' · epoch ' + (r.epoch != null ? r.epoch : '—') + (r.epochs ? ' / ' + r.epochs : '') + '</div>'
-      + '</div>';
-  }).join('') + '</div>';
+  html += '<div class="md-h">' + ico('cube') + '<h3>전체 모델</h3><span class="n">' + m.models.length + '</span>'
+    + '<div class="tbl-seg md-view"><button data-v="list"' + (S.modelView !== 'table' ? ' class="on"' : '') + '>목록</button><button data-v="table"' + (S.modelView === 'table' ? ' class="on"' : '') + '>표</button></div></div>';
+
+  // 목록(줄) — 활성 행은 파랑 띠
+  html += '<ul class="md-list"' + (S.modelView === 'table' ? ' hidden' : '') + '>' + m.models.map(function (r) {
+    return '<li class="md-row' + (r.active ? ' cur' : '') + '">'
+      + '<span class="md-rv">' + esc(r.version || '—') + '</span>'
+      + '<div class="md-rmain"><div class="md-rt"><b>' + esc(r.name) + '</b>'
+        + (r.active ? '<span class="apby">' + ico('check') + '적용 중</span>' : r.exists ? '' : '<span class="no">best.pt 없음</span>') + '</div>'
+        + '<div class="md-rmetrics"><span>Dice <b>' + f3(r.dice) + '</b></span><span>정밀도 <b>' + f3(r.precision) + '</b></span><span>재현율 <b>' + f3(r.recall) + '</b></span><span>τ <b>' + (r.tau != null ? r.tau : '—') + '</b></span><span>' + esc(r.arch || '—') + ' · epoch ' + (r.epoch != null ? r.epoch : '—') + (r.epochs ? '/' + r.epochs : '') + '</span></div>'
+      + '</div>'
+      + '<div class="md-riou"><b class="num">' + f3(r.iou) + '</b><span class="k">IoU</span></div>'
+      + delta(r)
+      + '<span class="md-rbtn">' + (r.active || !r.exists ? '' : '<button class="btn btn-sm" data-apply="' + esc(r.name) + '">적용</button>') + '</span>'
+    + '</li>';
+  }).join('') + '</ul>';
 
   html += '<div class="md-tablewrap"' + (S.modelView === 'table' ? '' : ' hidden') + '>'
     + '<table class="tbl md-t"><thead><tr><th>버전</th><th>모델</th><th>학습일</th><th>구조</th><th>epoch</th><th>IoU</th><th>Δ IoU</th><th>Dice</th><th>정밀도</th><th>재현율</th><th>τ</th><th>상태</th></tr></thead><tbody>'
@@ -335,7 +352,7 @@ function renderModels() {
         + '<td class="num ' + (d == null || Math.abs(d) < 5e-4 ? '' : d > 0 ? 'up' : 'down') + '">' + (d == null ? '—' : r.active ? '기준' : (d >= 0 ? '+' : '') + d.toFixed(3)) + '</td>'
         + '<td class="num">' + f3(r.dice) + '</td><td class="num">' + f3(r.precision) + '</td><td class="num">' + f3(r.recall) + '</td>'
         + '<td class="num">' + (r.tau != null ? r.tau : '—') + '</td>'
-        + '<td>' + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>'
+        + '<td>' + (r.active ? '<span class="lv" style="background:var(--sky)">적용 중</span>'
                     : r.exists ? '<button class="btn btn-sm" data-apply="' + esc(r.name) + '">적용</button>' : '<span class="dim">—</span>') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   box.innerHTML = html;
