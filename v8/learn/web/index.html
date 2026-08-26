@@ -36,37 +36,30 @@
 
   <div class="pk-body">
 
-    <!-- 진척 한 줄 — 목록 위에 앉는다. 큰 숫자 하나 + 곁수치. -->
-    <div class="pk-sum">
-      <span class="pk-k">라벨 완료</span>
-      <span class="pk-big num" id="heroBig">—<small>장</small></span>
-      <span class="pk-side" id="heroSide"></span>
-      <span class="pk-sep"></span>
-      <ul class="pk-trio" id="heroTrio"></ul>
-      <span class="pk-grow"></span>
-      <span class="pk-tag" id="heroTag" hidden></span>
-      <span class="pk-cmp" id="heroCmp"></span>
+    <!-- ── 상태 타일 — 첫 시선에 「어느 단계에 몇 일」. 타일이 곧 필터다 ─────
+         모두 글자였을 때는 라벨 완료와 진행 중이 구분되지 않았다. 색면 다섯이
+         상태 분포를 말하고, 누르면 아래 표가 그 상태만 남는다. -->
+    <div class="tiles" id="tiles">
+      <button class="tile main on" data-f="all" title="전체 보기">
+        <span class="k">라벨 완료</span>
+        <span class="v num"><b id="tileBig">—</b><small id="tileOf"></small></span>
+        <span class="s" id="tileSub">전처리된 촬영일 없음</span>
+        <span class="mini-bar"><i id="tileBar" style="width:0"></i></span>
+      </button>
+      <button class="tile raw"  data-f="raw"><span class="k"><i></i>원본 · 대기</span><span class="v num"><b>0</b><small>일</small></span><span class="s"></span></button>
+      <button class="tile pre"  data-f="pre"><span class="k"><i></i>전처리됨</span><span class="v num"><b>0</b><small>일</small></span><span class="s"></span></button>
+      <button class="tile hand" data-f="hand"><span class="k"><i></i>진행 중</span><span class="v num"><b>0</b><small>일</small></span><span class="s"></span></button>
+      <button class="tile done" data-f="done"><span class="k"><i></i>완료</span><span class="v num"><b>0</b><small>일</small></span><span class="s"></span></button>
     </div>
-    <div class="pk-facts" id="heroFacts"></div>
 
-    <!-- ── 촬영일 하나 = 한 줄. 생애주기가 축이다 ──────────────
-         예전에는 「라벨링 가능」과 「원본 촬영일」 두 목록이었는데, 같은 날이
-         양쪽에 나와 정보가 갈렸다 (20221013 이 두 번 떴다). 사람은 목록이 아니라
-         **촬영일**로 생각한다 — 한 줄에 모으고 다음에 할 일을 그 줄에 둔다. -->
+    <!-- ── 촬영일 표 — 상태 띠 · 진행률 열. 한 줄에 다음 할 일 하나 ─────── -->
     <section class="pk-sec">
       <div class="pk-sech">
         <h2>촬영일</h2>
         <span class="pk-n" id="nDays"></span>
-        <span class="pk-note">진행 순서: 원본 → 전처리 → AI 사전 라벨 → 라벨링</span>
+        <span class="pk-note" id="dayNote">진행 순서: 원본 → 전처리 → AI 사전 라벨 → 라벨링 · 타일을 누르면 그 상태만 표시</span>
         <span class="pk-grow"></span>
-        <!-- 「전체 선택」은 늘 보인다. 일괄 막대 안에 뒀더니 하나를 먼저 골라야
-             막대가 뜨고, 그래야 전체선택이 보였다 — 닭이 먼저인 문이었다. -->
         <label class="chk pk-all"><input type="checkbox" id="bulkAll"><span>전체 선택</span></label>
-        <div class="pk-filter" id="dayFilter">
-          <button data-f="all" class="on">전체</button>
-          <button data-f="todo">미완료</button>
-          <button data-f="done">완료</button>
-        </div>
       </div>
 
       <!-- 일괄 작업 — 여러 날을 한꺼번에 -->
@@ -78,7 +71,7 @@
         <button class="btn btn-sm" id="bulkAI">AI 사전 라벨</button>
       </div>
 
-      <div id="dayList" class="day-list"></div>
+      <div id="dayList"></div>
       <div class="empty hidden" id="pickEmpty"></div>
     </section>
 
