@@ -14,7 +14,7 @@
 .pg-viewer .ins-top {
   display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap;
   min-height: 46px; padding: 6px 16px;
-  background: var(--page); border-bottom: 2px solid var(--brand);
+  background: var(--page);
 }
 .pg-viewer .ins-sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
 .pg-viewer .ins-grow { flex: 1; }
@@ -103,7 +103,7 @@
 .pg-viewer .ins-sec > h2 {
   display: flex; align-items: baseline; gap: 8px;
   padding-bottom: 6px; margin-bottom: 8px;
-  border-bottom: 2px solid var(--ink);           
+
   font-size: 14px; font-weight: 800; letter-spacing: -.02em;
 }
 .pg-viewer .ins-v { margin-left: auto; font: 700 12.5px var(--font-num); color: var(--ink-2); }

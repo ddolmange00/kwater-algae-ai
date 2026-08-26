@@ -271,7 +271,7 @@
 }
 .nr .mo-head {
   display: flex; align-items: center; gap: 10px;
-  padding: 14px 16px; border-bottom: 2px solid var(--ink);
+  padding: 14px 16px;
 }
 .nr .mo-head h3 { font-size: 18px; font-weight: 800; }
 .nr .mo-head .x { margin-left: auto; width: 30px; height: 30px; font-size: 19px; color: var(--ink-3); }
@@ -368,7 +368,7 @@
 .nr .sec { margin-top: 26px; }
 .nr .sec-head {
   display: flex; align-items: center; gap: 10px;
-  padding-bottom: 10px; border-bottom: 2px solid var(--ink); flex-wrap: wrap;
+  padding-bottom: 10px;flex-wrap: wrap;
 }
 .nr .sec-head h2 { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
 .nr .sec-head .sub { font-size: 13px; color: var(--ink-3); }
