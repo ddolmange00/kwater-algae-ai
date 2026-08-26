@@ -84,21 +84,31 @@ function setStride(v) {
    그 자리에 무엇을 놓느냐가 화면의 첫 결정이다. 라벨링에서 사람이 먼저 알아야 할
    하나는 **얼마나 칠했나** 다 — 학습을 돌릴지 더 칠할지가 그 숫자에서 갈린다. */
 function fillHero(dates, raws) {
-  const big = $('#tileBig'); if (!big) return;
+  const big = $('#heroBig'); if (!big) return;
   const done = dates.reduce((s, d) => s + (d.done || 0), 0);
   const cap  = dates.reduce((s, d) => s + (d.captures || 0), 0);
   const ai   = dates.reduce((s, d) => s + (d.ai || 0), 0);
   const left = cap - done;
   const frac = cap ? done / cap : 0;
 
-  big.textContent = cap ? done.toLocaleString() : '—';
-  $('#tileOf').textContent = cap ? `/ ${cap.toLocaleString()}장` : '';
-  $('#tileSub').innerHTML = !cap
-    ? '전처리된 촬영일 없음'
-    : left === 0
-      ? `<b>라벨링 완료</b> · 학습 가능 · AI 사전 ${ai}장`
-      : `완료율 <b>${(100 * frac).toFixed(0)}%</b> · 잔여 ${left.toLocaleString()}장 · AI 사전 ${ai}장`;
-  $('#tileBar').style.width = (100 * frac).toFixed(1) + '%';
+  big.innerHTML = cap ? `${done.toLocaleString()}<small>장</small>` : '—';
+  $('#heroOf').innerHTML = cap ? `전체(<b>${cap.toLocaleString()}</b>)` : '';
+  $('#heroTrio').innerHTML = [
+    ['완료율', cap ? (100 * frac).toFixed(0) : '—', '%'],
+    ['AI 사전', ai || '—', ai ? '장' : ''],
+    ['촬영일', dates.length, '일'],
+  ].map(t => `<li><span class="k">${t[0]}</span><span class="v num">${t[1]}` +
+             (t[2] ? `<small>${t[2]}</small>` : '') + '</span></li>').join('');
+
+  const tag = $('#heroTag');
+  tag.hidden = !cap;
+  if (cap) {
+    const k = frac >= .95 ? 'st-done' : frac >= .4 ? 'st-hand' : 'st-pre';
+    tag.className = 'stb ' + k;
+    tag.textContent = frac >= .95 ? '학습 가능' : frac >= .4 ? '진행 중' : '라벨 부족';
+  }
+  $('#heroCmp').innerHTML = !cap ? '<span class="dim">전처리된 촬영일 없음</span>'
+    : left === 0 ? '<b>라벨링 완료</b> · 학습 가능' : `잔여 <b>${left.toLocaleString()}장</b>`;
 }
 
 /* 촬영일 목록은 days.js 가 그린다 — 두 응답(/api/dates · /api/raw)을 날짜로
@@ -127,7 +137,6 @@ function fillHero(dates, raws) {
   /* 촬영일 목록 — 두 응답을 날짜로 합쳐 한 줄씩 그린다 (days.js) */
   DAYS.rows = mergeDays(dates, raws);
   wireDays();
-  renderTiles();
   renderDays();
   pollDays();
   loadAIModels();

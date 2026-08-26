@@ -105,94 +105,87 @@ function pipeHTML(r) {
    같은 눈금이어야 한다. 예전에 여기서 10/5 로 따로 잘랐다가 「보통」이 빨강으로
    나왔다 — 색과 낱말이 다른 것을 말하면 둘 다 못 믿는다. */
 
-/* ── 상태 타일 — 몇 일이 어느 단계에 있나. 누르면 표가 그 상태만 남는다 ── */
+/* ── 칸반 — 열이 곧 단계다 ──────────────────────────────────────
+ *
+ *     원본 · 대기        전처리 전 (captures 없음)
+ *     라벨링 진행        전처리됨 · 진행 중
+ *     완료               done ≥ captures
+ *
+ * 열 머리에 몇 일·몇 캡처가 있는지, 카드에는 다음 할 일 하나. */
 var STAGE_NAME = { raw: '원본 · 대기', pre: '전처리됨', hand: '진행 중', done: '완료' };
+var COL_OF = { raw: 'raw', pre: 'run', hand: 'run', done: 'done' };
 
-function renderTiles() {
-  var box = $('#tiles'); if (!box) return;
-  var agg = { raw: { n: 0, cap: 0, done: 0, raw: 0 }, pre: { n: 0, cap: 0, done: 0, raw: 0 },
-              hand: { n: 0, cap: 0, done: 0, raw: 0 }, done: { n: 0, cap: 0, done: 0, raw: 0 } };
-  DAYS.rows.forEach(function (r) {
-    var a = agg[dayStage(r)]; a.n++; a.cap += r.captures || 0; a.done += r.done || 0; a.raw += r.raw_captures || 0;
-  });
-  Object.keys(agg).forEach(function (k) {
-    var t = box.querySelector('.tile[data-f="' + k + '"]'); if (!t) return;
-    var a = agg[k];
-    t.querySelector('.v b').textContent = a.n;
-    t.querySelector('.s').textContent =
-      k === 'raw'  ? (a.n ? '원본 ' + a.raw + '장 · 전처리 필요' : '전처리 필요 없음')
-    : k === 'pre'  ? (a.n ? a.cap + '캡처 · 라벨 전' : '—')
-    : k === 'hand' ? (a.n ? a.cap + '캡처 · 라벨 ' + a.done : '—')
-    :                (a.n ? a.cap + '캡처 · 라벨 ' + a.done : '—');
-    t.classList.toggle('zero', !a.n);
-  });
-  Array.prototype.forEach.call(box.querySelectorAll('.tile'), function (t) {
-    t.classList.toggle('on', t.dataset.f === DAYS.filter);
-  });
+function cardHTML(r) {
+  var st = dayStage(r), act = nextAction(r);
+  var pct = r.captures ? Math.round(100 * r.done / r.captures) : 0;
+  var busy = act.busy;
+  var job = r.preJob === 'running' ? r.preMsg : r.aiJob === 'running' ? r.aiMsg : '';
+
+  var bits = [];
+  if (r.captures) bits.push('<b>' + r.captures + '</b>캡처');
+  if (r.captures) bits.push('라벨 <b>' + r.done + '</b>');
+  if (r.raw_captures) bits.push('원본 ' + r.raw_captures + '장');
+  if (r.ai) bits.push('AI ' + r.ai);
+  if (r.susLeft) bits.push('<em class="sus">의심 ' + r.susLeft + '</em>');
+
+  return '<div class="kc st-' + st + (busy ? ' busy' : '') + '" data-d="' + esc(r.date) + '">'
+    + '<div class="kc-h">'
+    + '<input type="checkbox" data-sel="' + esc(r.date) + '"' + (DAYS.sel[r.date] ? ' checked' : '') + '>'
+    + '<span class="date">' + esc(r.date) + '</span>'
+    + '<span class="stb st-' + st + '">' + STAGE_NAME[st] + '</span>'
+    + '</div>'
+    + '<div class="kc-m">' + (bits.join(' · ') || '<span class="dim">전처리 전</span>') + '</div>'
+    + pipeHTML(r)
+    + (r.captures ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '<div class="bar none"></div>')
+    + (job ? '<div class="job">' + esc(job) + '</div>' : '')
+    + '<div class="kc-f">'
+    + (r.captures ? '<span class="pct">' + pct + '%</span>' : '')
+    + '<span class="algae ' + algaeCls(r.algae) + '" title="촬영일의 녹조 면적 비율"><i></i>'
+    + '<b>' + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b>' + esc(r.algae_tag) + '</span>'
+    + '<span class="grow"></span>'
+    + '<button class="btn btn-sm' + (act.go ? ' btn-go' : '') + '"'
+    + (busy ? ' disabled' : ' data-act="' + act.act + '" data-d="' + esc(r.date) + '"')
+    + '>' + esc(act.label) + '</button>'
+    + '<button class="day-more" data-more="' + esc(r.date) + '" title="다른 작업">⋯</button>'
+    + '</div>'
+    + '</div>';
 }
 
-/* ── 표 — 상태 띠 · 진행률 열 · 다음 할 일 하나 ─────────────────── */
 function renderDays() {
   var box = $('#dayList');
   if (!box) return;
-  var rows = DAYS.rows.filter(function (r) {
-    return DAYS.filter === 'all' || dayStage(r) === DAYS.filter;
-  });
 
   $('#nDays').textContent = DAYS.rows.length ? DAYS.rows.length + '일' : '';
   $('#pickEmpty').classList.toggle('hidden', !!DAYS.rows.length);
+  box.classList.toggle('hidden', !DAYS.rows.length);
   if (!DAYS.rows.length) {
     $('#pickEmpty').textContent = '전처리 자료·원본 촬영일 폴더 없음 · 아래 [파일]에서 원본 폴더 지정';
-    box.innerHTML = '';
     return;
   }
 
-  var body = rows.map(function (r) {
-    var st = dayStage(r), act = nextAction(r);
-    var pct = r.captures ? Math.round(100 * r.done / r.captures) : 0;
-    var busy = act.busy;
-    var job = r.preJob === 'running' ? r.preMsg : r.aiJob === 'running' ? r.aiMsg : '';
+  var cols = { raw: [], run: [], done: [] };
+  var agg = { raw: { n: 0, cap: 0, done: 0, raw: 0 }, run: { n: 0, cap: 0, done: 0, raw: 0 }, done: { n: 0, cap: 0, done: 0, raw: 0 } };
+  DAYS.rows.forEach(function (r) {
+    var c = COL_OF[dayStage(r)];
+    cols[c].push(r);
+    var a = agg[c]; a.n++; a.cap += r.captures || 0; a.done += r.done || 0; a.raw += r.raw_captures || 0;
+  });
+  var nRawDirs = DAYS.rows.filter(function (r) { return r.raw_captures; }).length;
 
-    var bits = [];
-    if (r.captures) bits.push('<b>' + r.captures + '</b>캡처');
-    if (r.captures) bits.push('라벨 <b>' + r.done + '</b>');
-    if (r.raw_captures) bits.push('원본 ' + r.raw_captures + '장');
-    if (r.ai) bits.push('AI ' + r.ai);
-    if (r.susLeft) bits.push('<em class="sus">의심 ' + r.susLeft + '</em>');
-
-    return '<tr class="st-' + st + (busy ? ' busy' : '') + '" data-d="' + esc(r.date) + '">'
-      + '<td class="sel"><input type="checkbox" data-sel="' + esc(r.date) + '"'
-      + (DAYS.sel[r.date] ? ' checked' : '') + '></td>'
-      + '<td class="band"></td>'
-      + '<td><div class="date">' + esc(r.date) + '</div>' + pipeHTML(r) + '</td>'
-      + '<td class="stx"><span class="stb st-' + st + '">' + STAGE_NAME[st] + '</span></td>'
-      + '<td>'
-      + (r.captures
-          ? '<div class="pg"><div class="bar"><i style="width:' + pct + '%"></i></div>'
-            + '<span class="pct">' + pct + '%</span></div>'
-          : '<div class="pg"><div class="bar none"></div><span class="pct">—</span></div>')
-      + (job ? '<div class="job">' + esc(job) + '</div>' : '')
-      + '</td>'
-      + '<td class="cnt">' + (bits.join(' · ') || '<span class="dim">전처리 전</span>') + '</td>'
-      + '<td><span class="algae ' + algaeCls(r.algae) + '" title="촬영일의 녹조 면적 비율"><i></i>'
-      + '<b>' + (r.algae == null ? '?' : r.algae.toFixed(1) + '%') + '</b>' + esc(r.algae_tag) + '</span></td>'
-      + '<td class="act">'
-      + '<button class="btn btn-sm' + (act.go ? ' btn-go' : '') + '"'
-      + (busy ? ' disabled' : ' data-act="' + act.act + '" data-d="' + esc(r.date) + '"')
-      + '>' + esc(act.label) + '</button>'
-      + '<button class="day-more" data-more="' + esc(r.date) + '" title="다른 작업">⋯</button>'
-      + '</td>'
-      + '</tr>';
-  }).join('');
-
-  if (!rows.length) {
-    body = '<tr class="none"><td colspan="8">' + esc(STAGE_NAME[DAYS.filter] || '') + ' 상태의 촬영일 없음</td></tr>';
-  }
-
-  box.innerHTML = '<table class="tb"><thead><tr>'
-    + '<th class="sel"></th><th class="st"></th><th>촬영일</th><th>상태</th>'
-    + '<th class="pgh">라벨 진행</th><th>캡처</th><th>녹조</th><th></th>'
-    + '</tr></thead><tbody>' + body + '</tbody></table>';
+  Object.keys(cols).forEach(function (c) {
+    var col = box.querySelector('.kcol[data-col="' + c + '"]'); if (!col) return;
+    var a = agg[c];
+    col.querySelector('.cnt').textContent = a.n;
+    col.querySelector('.kcol-s').textContent =
+      c === 'raw' ? (a.n ? '원본 ' + a.raw + '장 · 전처리 필요' : '')
+    : a.n ? a.cap + '캡처 · 라벨 ' + a.done : '';
+    col.querySelector('.kcol-b').innerHTML = cols[c].length ? cols[c].map(cardHTML).join('')
+      : '<div class="kcol-empty">' + (
+          c === 'raw' ? (nRawDirs ? '원본 폴더의 촬영일 ' + nRawDirs + '개 모두 전처리 완료<br><span class="dim">새 촬영일 폴더를 넣으면 여기에 표시</span>'
+                                  : '원본 폴더에 촬영일 없음')
+        : c === 'run' ? '진행 중인 촬영일 없음'
+        : '완료된 촬영일 없음') + '</div>';
+  });
 
   bindDays(box);
   syncBulk();
@@ -297,7 +290,7 @@ async function pollDays() {
     }
     if (r.preJob === 'running' || r.aiJob === 'running') live = true;
   }));
-  renderTiles(); renderDays();
+  renderDays();
   if (live) DAYS.timer = setTimeout(pollDays, 1200);
   else if (DAYS.wasLive) { DAYS.wasLive = false; boot(); }   /* 끝났으면 목록을 새로 읽는다 */
   DAYS.wasLive = live;
@@ -374,18 +367,6 @@ async function loadFolders() {
 
 /* ── 배선 ────────────────────────────────────────────────────────── */
 function wireDays() {
-  var tl = $('#tiles');
-  if (tl && !tl.dataset.wired) {
-    tl.dataset.wired = '1';
-    Array.prototype.forEach.call(tl.querySelectorAll('.tile'), function (t) {
-      on(t, 'click', function () {
-        var f = t.dataset.f;
-        /* 켜진 타일을 다시 누르면 전체로 돌아간다 */
-        DAYS.filter = (f !== 'all' && DAYS.filter === f) ? 'all' : f;
-        renderTiles(); renderDays();
-      });
-    });
-  }
   var all = $('#bulkAll');
   if (all && !all.dataset.wired) {
     all.dataset.wired = '1';
