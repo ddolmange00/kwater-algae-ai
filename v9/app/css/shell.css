@@ -392,6 +392,12 @@
 .pp-hist li .ha { font: 700 16px var(--font-num); min-width: 80px; text-align: right; }
 .pp-hist li .at { color: var(--ink-3); }
 .pp-hist li .sp { flex: 1; }
+.mk-map { margin-top: 16px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--page); }
+.mk-map .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 15px; border-bottom: 1px solid var(--line); }
+.mk-map .bar span { color: var(--ink-3); }
+.mk-map .bar .sp { flex: 1; }
+.mk-map .bar.dim { border-bottom: 0; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 14.5px; }
+#mk-leaf { height: 520px; background: #0b1016; }
 details.mk-more { margin-top: 26px; }
 details.mk-more > summary { cursor: pointer; font-size: 17px; font-weight: 800; color: var(--ink-2); list-style: none; display: flex; align-items: center; gap: 8px; }
 details.mk-more > summary::before { content: '▸'; color: var(--ink-3); }
@@ -766,3 +772,30 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .rg-row .sub code { font-family: var(--font-mono); font-size: 14.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rg-row .act { flex: none; display: flex; gap: 6px; }
 @media (max-width: 760px) { .rg-row { flex-wrap: wrap; } .rg-row .act { width: 100%; justify-content: flex-end; } }
+/* 현황판 아래 추세 띠 · 통계·예측 화면 (trend.js) */
+.tr-strip { margin-top: 18px; }
+.tr-h { display: flex; align-items: center; gap: 8px; }
+.tr-h h2 { margin: 0; font-size: 20px; font-weight: 800; }
+.tr-more { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--sky); }
+.tr-tiles { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+.tr-tiles li { min-width: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.tr-tiles .k { display: block; font-size: 14px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.tr-tiles .k small { font-size: 12.5px; font-weight: 500; }
+.tr-tiles b { display: block; margin-top: 2px; font: 700 19px var(--font-num); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-tiles b small, .st-tile .v small { font-size: 13px; font-weight: 500; color: var(--ink-3); font-family: var(--font); }
+.tr-tiles .dim, .st-tile .dim { color: var(--ink-3); font-weight: 500; font-size: 15px; font-family: var(--font); }
+.tr-empty { margin-top: 10px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-3); }
+.tr-spark { display: block; width: 100%; height: 40px; margin-top: 8px; }
+.st-tiles { display: flex; flex-wrap: wrap; gap: 14px 30px; margin: 14px 2px 4px; }
+.st-tile { min-width: 0; }
+.st-tile .k { display: block; font-size: 14px; font-weight: 600; color: var(--ink-3); }
+.st-tile .v { display: block; margin-top: 1px; font: 700 22px var(--font-num); letter-spacing: -.01em; }
+.st-note { margin: 12px 0 0; font-size: 15px; color: var(--ink-3); line-height: 1.6; }
+.st-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.st-row { display: flex; align-items: center; gap: 14px; padding: 11px 6px; border-bottom: 1px solid var(--line); }
+.st-row .no { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 700 15px var(--font-num); }
+.st-row b { font-size: 17px; }
+.st-row .runs { font: 700 17px var(--font-num); color: var(--sky); }
+.st-row .sub { color: var(--ink-3); font-size: 15px; }
+.st-row .act { margin-left: auto; }
+.st-empty { margin-top: 12px; padding: 18px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-3); }

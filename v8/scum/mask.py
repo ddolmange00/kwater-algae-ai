@@ -2,6 +2,7 @@
 """호수 마스크 — 위성 배경에서 초안을 뽑고, 사람이 다듬고, 좌표로 박아 둔다.
 
     python v8/scum/mask.py                         편집기 — 지금 마스크(없으면 초안)를 위성 배경에 얹어 연다
+    python v8/scum/mask.py --extent W S E N        마스킹 범위 (WGS84 사각형) 를 정한다 — 화면에서는 지도에 그린다
     python v8/scum/mask.py --recut                 위성에서 자동으로 잘라 **그대로 마스크로 저장**한다 (2차 수정은 편집기에서)
     python v8/scum/mask.py --draft                 편집기를 지금 마스크 대신 위성 초안에서 연다
     python v8/scum/mask.py --date 20220831         그날 굽기 그림도 같이 얹는다 (편집기에서 배경 토글)
@@ -111,14 +112,30 @@ def ref_tif(region=None, date=None):
         "  → 촬영일을 주십시오:  python v8/scum/mask.py --date <YYYYMMDD>")
 
 
+def ref_grid(region=None, date=None):
+    """편집기·초안이 설 격자 (res, e0, n1, H, W).
+
+    `date` 를 주면 그날 굽기 격자. 아니면 **사람이 그린 범위**(`extent.json`) 의 격자,
+    그것도 없으면 위성 배경 → 지금 마스크 → 촬영일 합집합 순.
+    """
+    if date:
+        return raster.grid(ref_tif(region, date))
+    ext = basemap.load_extent(region)
+    if ext:
+        return basemap.extent_grid(ext)
+    return raster.grid(ref_tif(region))
+
+
 def _esri(region, ref, date, log):
-    """위성 배경을 기준 격자 위 (H,W,3) 으로. 없으면 굽는다 (네트워크 · 12초)."""
-    rgb = basemap.load(region, ref=ref)
-    if rgb is None:
-        log("  위성 배경이 없습니다 — 지금 굽습니다 (네트워크가 필요합니다)")
-        basemap.bake(date=date, tif=None if date else ref_tif(region), region=region, log=log)
-        rgb = basemap.load(region, ref=ref)
-    return rgb
+    """위성 배경을 기준 격자 위 (H,W,3) 으로. 없거나 범위가 바뀌었으면 굽는다 (네트워크 · 15~40초)."""
+    bp = basemap.basemap_tif(region)
+    need = not os.path.exists(bp)
+    if not need and basemap.load_extent(region):
+        need = not basemap.same_grid(bp, basemap.extent_grid(basemap.load_extent(region)))
+    if need:
+        log("  위성 배경이 없거나 범위가 바뀌었습니다 — 지금 굽습니다 (네트워크가 필요합니다)")
+        basemap.bake(region=region, log=log)
+    return basemap.load(region, ref=ref)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -126,7 +143,7 @@ def _esri(region, ref, date, log):
 # ══════════════════════════════════════════════════════════════════════
 def draft(region=None, ref=None, date=None, log=print, **kw):
     """위성 배경 → 호수 초안 (bool (H,W)) 과 경위. 경위는 `lake_draft.json` 에 남긴다."""
-    ref = ref or raster.grid(ref_tif(region, date))
+    ref = ref or ref_grid(region, date)
     rgb = _esri(region, ref, date, log)
     log("  초안 만들기 (위성 배경 · 색 + 질감)")
     m, rep = automask.draft(rgb, ref[0], log=log, **kw)
@@ -198,7 +215,7 @@ def editor(region=None, date=None, use_draft=False, out=None, post_url="", log=p
     `post_url` 을 주면 [저장] 이 PNG 를 내려받는 대신 거기로 POST 한다 — 녹조누리가
     `/api/mask` 로 받아 `ingest` 를 부른다. 명령창에서는 비워 두고 내려받는다.
     """
-    ref = raster.grid(ref_tif(region, date))
+    ref = ref_grid(region, date)
     res, e0, n1, H, W = ref
     px_ha = res * res / 1e4
     region_id = region or paths.REGION
@@ -246,6 +263,11 @@ def _grid_for_png(shape, region, date):
     cands = [basemap.basemap_tif(region), paths.mask_tif(KIND, region)]
     if date:
         cands.insert(0, os.path.join(paths.out_dir(date), "map_rgb.tif"))
+    ext = basemap.load_extent(region)
+    if ext:
+        g = basemap.extent_grid(ext)
+        if (g[3], g[4]) == shape:
+            return g
     seen = []
     for p in cands:
         if not os.path.exists(p):
@@ -276,7 +298,7 @@ def recut(region=None, date=None, delta=True, log=print, **kw):
     직선으로 잘려 있다. 위성 절단이 바탕이고 사람은 그 위에서 2차 수정만 한다
     (`ingest`). 직전 판은 이력에 남고 델타를 낸다.
     """
-    ref = raster.grid(ref_tif(region, date))
+    ref = ref_grid(region, date)
     m, rep = draft(region, ref, date, log, **kw)
     return commit(m, ref, region, what="recut", note="위성 재절단 전",
                   src="esri:%s" % rep.get("at", ""), delta=delta, log=log)
@@ -424,6 +446,8 @@ def main():
     ap = argparse.ArgumentParser(description="호수 마스크 — 위성 초안을 사람이 다듬는다")
     ap.add_argument("--region", default=None, help="수역 (기본 %s)" % paths.REGION)
     ap.add_argument("--date", default=None, help="그날 굽기 격자에서 열고 그림도 같이 얹는다 (YYYYMMDD)")
+    ap.add_argument("--extent", nargs=4, type=float, metavar=("W", "S", "E", "N"),
+                    help="마스킹 범위 — WGS84 사각형 (서 남 동 북)")
     ap.add_argument("--recut", action="store_true", help="위성에서 자동으로 잘라 그대로 마스크로 저장한다")
     ap.add_argument("--draft", action="store_true", help="편집기를 지금 마스크 대신 위성 초안에서 연다")
     ap.add_argument("--load", metavar="PNG", help="편집기가 내보낸 PNG 를 마스크로 넣는다")
@@ -444,6 +468,12 @@ def main():
     if a.restore:
         restore(a.restore, a.region, delta=not a.no_delta)
         return
+    if a.extent:
+        g = basemap.save_extent(*a.extent, region=a.region)
+        print("  범위 저장: %s  → 격자 %dx%d @ %.1f m (%.1f km²)"
+              % (basemap.extent_path(a.region), g[4], g[3], g[0], g[3] * g[4] * g[0] * g[0] / 1e6))
+        if not a.recut:
+            return
     if a.load:
         ingest(a.load, a.region, a.date, delta=not a.no_delta)
         return

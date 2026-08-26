@@ -3,6 +3,7 @@
 
     GET  /api/mask                          마스크·위성 배경·초안·이력·촬영일별 후처리 상태
     GET  /api/mask/preview                  위성 배경 위에 마스크를 얹은 그림 (JPEG · 화면 미리보기)
+    POST /api/mask/extent  {w,s,e,n}        마스킹 범위 (지도에서 그린 사각형 · WGS84) 저장
     POST /api/mask/recut                    위성에서 자동으로 잘라 그대로 마스크로 (스냅숏 · 델타)
     GET  /api/mask/editor?mode=&date=       편집기 HTML (그 자리에서 만든다 · 저장은 POST /api/mask 로)
     POST /api/mask        {png, date}       편집기가 그린 PNG → 스냅숏 · 저장 · 검출 델타
@@ -47,10 +48,23 @@ def status(scum_dates=None):
                 draft = json.load(f)
         except (OSError, ValueError):
             draft = None
+    ext = basemap.load_extent()
+    grid = None
+    try:
+        g = basemap.extent_grid(ext) if ext else raster.grid(basemap.basemap_tif())
+        grid = {"W": g[4], "H": g[3], "res": g[0], "km2": round(g[3] * g[4] * g[0] * g[0] / 1e6, 2)}
+    except Exception:
+        grid = None
     return {
-        "region": {"id": paths.REGION, "name": paths.REGION_NAME},
+        "region": {"id": paths.REGION, "name": paths.REGION_NAME,
+                   "center": paths.REGION_CENTER, "zoom": paths.REGION_ZOOM},
+        "extent": ext,
+        "grid": grid,
         "lake": lake,
-        "basemap": dict(basemap.status(), cite=basemap.SOURCES[basemap.DEFAULT_SOURCE]["cite"]),
+        "basemap": dict(basemap.status(), cite=basemap.SOURCES[basemap.DEFAULT_SOURCE]["cite"],
+                        bounds=basemap.bounds_wgs84(),
+                        current=(bool(ext) and basemap.same_grid(basemap.basemap_tif(), basemap.extent_grid(ext)))
+                                if ext else os.path.exists(basemap.basemap_tif())),
         "draft": draft,
         "history": mask.history(),
         "records": mask.records(),
@@ -92,6 +106,20 @@ def save(body):
     except SystemExit as e:
         return {"error": str(e), "log": logs}
     return {"ok": True, "ha": r["ha"], "prev": r["prev"], "delta": r["delta"], "log": logs}
+
+
+def set_extent(body):
+    """지도에서 그린 사각형을 범위로 저장한다. 다음 「위성에서 자르기」가 이 격자로 굽는다."""
+    try:
+        vals = [float(body.get(k)) for k in ("w", "s", "e", "n")]
+    except (TypeError, ValueError):
+        return {"error": "w · s · e · n 이 필요합니다"}
+    try:
+        g = basemap.save_extent(*vals)
+    except SystemExit as e:
+        return {"error": str(e)}
+    return {"ok": True, "extent": basemap.load_extent(),
+            "grid": {"W": g[4], "H": g[3], "res": g[0], "km2": round(g[3] * g[4] * g[0] * g[0] / 1e6, 2)}}
 
 
 def recut():

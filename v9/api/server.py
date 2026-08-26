@@ -352,6 +352,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, jobs.start("restore" if b.get("restore") else "scum", d))
             if u.path == "/api/mask":
                 return self._json(200, masks.save(b))
+            if u.path == "/api/mask/extent":
+                return self._json(200, masks.set_extent(b))
             if u.path == "/api/mask/recut":
                 return self._json(200, masks.recut())
             if u.path == "/api/mask/restore":

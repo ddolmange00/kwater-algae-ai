@@ -77,6 +77,78 @@ def basemap_tif(region=None, source=DEFAULT_SOURCE):
     return os.path.join(base, "%s_base.tif" % source)
 
 
+def extent_path(region=None):
+    """`<fixed>/extent.json` — 사람이 지도에서 그린 마스킹 범위 (WGS84 사각형)."""
+    return os.path.join(os.path.dirname(paths.mask_tif("lake", region)), "extent.json")
+
+
+def load_extent(region=None):
+    """{w, s, e, n, res, at} 또는 None."""
+    p = extent_path(region)
+    if not os.path.exists(p):
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if all(k in d for k in ("w", "s", "e", "n")) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_extent(w, s, e, n, region=None, res=1.0):
+    """범위를 저장한다. → 그 격자 (res, e0, n1, H, W). 사각형이 뒤집혔거나 너무 크면 SystemExit."""
+    w, s, e, n = (float(v) for v in (w, s, e, n))
+    if not (w < e and s < n):
+        raise SystemExit("사각형이 뒤집혀 있습니다 (w<e · s<n 이어야)")
+    ext = {"w": w, "s": s, "e": e, "n": n, "res": float(res),
+           "at": time.strftime("%Y-%m-%dT%H:%M:%S+09:00")}
+    g = extent_grid(ext)
+    km2 = g[3] * g[4] * g[0] * g[0] / 1e6
+    if km2 > 150:
+        raise SystemExit("범위가 너무 큽니다 (%.0f km²) — 150 km² 안으로 잡으십시오" % km2)
+    p = extent_path(region)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(ext, f, ensure_ascii=False, indent=2)
+    return g
+
+
+def extent_grid(ext, res=None):
+    """WGS84 사각형 → UTM 격자 (res, e0, n1, H, W). 화소 경계를 res 단위로 맞춘다."""
+    from rasterio.warp import transform_bounds
+
+    res = float(res or ext.get("res") or 1.0)
+    left, bottom, right, top = transform_bounds(paths.WGS84, paths.UTM,
+                                                ext["w"], ext["s"], ext["e"], ext["n"])
+    e0 = math.floor(left / res) * res
+    n1 = math.ceil(top / res) * res
+    W = int(math.ceil((right - e0) / res))
+    H = int(math.ceil((n1 - bottom) / res))
+    return (res, e0, n1, H, W)
+
+
+def bounds_wgs84(region=None, source=DEFAULT_SOURCE):
+    """구운 배경의 경계 [w, s, e, n] (WGS84). 없으면 None — 화면이 미리보기를 지도에 얹을 때."""
+    import rasterio
+    from rasterio.warp import transform_bounds
+
+    p = basemap_tif(region, source)
+    if not os.path.exists(p):
+        return None
+    with rasterio.open(p) as s:
+        b = s.bounds
+    return [round(float(v), 7) for v in transform_bounds(paths.UTM, paths.WGS84, b.left, b.bottom, b.right, b.top)]
+
+
+def same_grid(path, ref):
+    """GeoTIFF 의 격자가 `ref` 와 같은가."""
+    if not os.path.exists(path):
+        return False
+    g = raster.grid(path)
+    return (abs(g[0] - ref[0]) < 1e-9 and abs(g[1] - ref[1]) < 1e-6 and abs(g[2] - ref[2]) < 1e-6
+            and g[3] == ref[3] and g[4] == ref[4])
+
+
 def cache_dir(region=None, source=DEFAULT_SOURCE):
     return os.path.join(paths.ROOT, "v9", "_cache", "tiles", str(region or paths.REGION), source)
 
@@ -87,14 +159,21 @@ def cache_dir(region=None, source=DEFAULT_SOURCE):
 def grid_of(date=None, tif=None, region=None, union=True):
     """배경을 박을 격자 (res, e0, n1, H, W).
 
-    **모든 촬영일 굽기 범위의 합집합**이 기본이다. 한 촬영일 격자로 구우면 비행 범위가
+    **사람이 지도에서 그린 범위(`extent.json`)가 있으면 그것이 격자다.** 수역이 어디까지인지는
+    비행 범위가 아니라 사람이 정하는 것이 맞다 — 비행이 안 닿은 호수 끝도 마스크에 있어야
+    다음 비행에서 그대로 쓰인다.
+
+    범위가 없으면 **모든 촬영일 굽기 범위의 합집합**이다. 한 촬영일 격자로 구우면 비행 범위가
     더 넓은 다른 촬영일의 물이 마스크 밖으로 떨어진다 — 회남 2022 격자로 구운 마스크가
-    2023 비행(더 넓다)의 물 27 ha 를 못 덮은 적이 있다. 마스크는 수역의 고정물이므로
-    수역을 본 모든 비행을 덮어야 한다.
+    2023 비행(더 넓다)의 물 27 ha 를 못 덮은 적이 있다.
 
     `date` 나 `tif` 를 주면 그것도 합집합에 넣는다 (`union=False` 면 그것만).
     화소 크기는 가장 잘게 구운 것을 따른다.
     """
+    if union:
+        ext = load_extent(region)
+        if ext:
+            return extent_grid(ext)
     cands = []
     if tif:
         cands.append(tif)
@@ -205,11 +284,13 @@ def bake(date=None, tif=None, region=None, source=DEFAULT_SOURCE, z=None,
     spec = SOURCES[source]
     z = int(z or spec["max_z"])
     out = out or basemap_tif(region, source)
-    if os.path.exists(out) and not force:
-        log("  이미 있습니다: %s  (--force 로 다시 굽습니다)" % out)
-        return out
-
     res, e0, n1, H, W = grid_of(date, tif, region, union=union)
+    if os.path.exists(out) and not force:
+        if same_grid(out, (res, e0, n1, H, W)):
+            log("  이미 있습니다: %s  (--force 로 다시 굽습니다)" % out)
+            return out
+        log("  격자가 달라졌습니다 (범위를 바꿨거나 촬영일이 늘었다) — 다시 굽습니다")
+
     left, top = e0, n1
     right, bottom = e0 + W * res, n1 - H * res
     wgs = transform_bounds(paths.UTM, paths.WGS84,

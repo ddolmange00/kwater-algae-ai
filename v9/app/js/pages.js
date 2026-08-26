@@ -417,7 +417,7 @@ function renderMask() {
   }
   var job = m.job || {}, busy = job.state === 'running';
   var dates = m.dates || [], done = dates.filter(function (d) { return d.done; }), can = dates.filter(function (d) { return d.can; });
-  var bm = m.basemap || {}, lk = m.lake || {}, dr = m.draft;
+  var bm = m.basemap || {}, lk = m.lake || {}, dr = m.draft, ext = m.extent, grid = m.grid;
   var recs = m.records || [], rec = recs[0];
   var edits = recs.filter(function (r) { return r.what === 'save'; }).length;
   var fromSat = !!dr && lk.ok;
@@ -442,13 +442,23 @@ function renderMask() {
       + '후처리 적용 <b>' + done.length + ' / ' + can.length + '</b>일'
     + '</div>'
     + '<div class="mk-btns">'
-      + '<button class="btn' + (lk.ok && fromSat ? '' : ' btn-go') + '" data-recut' + (busy ? ' disabled' : '') + '><span class="n">1</span>위성에서 자르기<small>' + (bm.ok ? '자동 · 5초' : '배경 받기 15초') + '</small></button>'
-      + '<button class="btn' + (lk.ok && fromSat ? ' btn-go' : '') + '" data-editor="current"' + (busy || !lk.ok ? ' disabled' : '') + '><span class="n">2</span>2차 수정<small>새 창 · 칠하기=물 · 지우기=육지</small></button>'
-      + '<button class="btn" data-apply-all' + (busy || !can.length || !lk.ok ? ' disabled' : '') + '><span class="n">3</span>후처리에 적용<small>촬영일 ' + can.length + '일 · 색인 재빌드</small></button>'
+      + '<button class="btn' + (ext ? '' : ' btn-go') + '" data-extent' + (busy ? ' disabled' : '') + '><span class="n">1</span>범위 잡기<small>' + (ext ? (grid ? grid.km2 + ' km² · ' + grid.W + '×' + grid.H : '있음') : '지도에서 사각형') + '</small></button>'
+      + '<button class="btn' + (ext && !(lk.ok && fromSat && bm.current) ? ' btn-go' : '') + '" data-recut' + (busy || !ext ? ' disabled' : '') + '><span class="n">2</span>위성에서 자르기<small>' + (bm.current ? '자동 · 5초' : '배경 받기 15~40초') + '</small></button>'
+      + '<button class="btn' + (lk.ok && fromSat && bm.current ? ' btn-go' : '') + '" data-editor="current"' + (busy || !lk.ok ? ' disabled' : '') + '><span class="n">3</span>2차 수정<small>새 창 · 칠하기=물 · 지우기=육지</small></button>'
+      + '<button class="btn" data-apply-all' + (busy || !can.length || !lk.ok ? ' disabled' : '') + '><span class="n">4</span>후처리에 적용<small>촬영일 ' + can.length + '일 · 색인 재빌드</small></button>'
     + '</div>'
+    + (ext ? '' : '<div class="meta" style="margin-top:12px;color:var(--danger)">범위가 아직 없습니다 — 지도에서 호수를 감싸는 사각형을 한 번 그리십시오. 그 안에서만 자릅니다.</div>')
     + '<div class="meta" style="margin-top:14px">위성 배경 ' + (bm.ok ? esc((bm.name || 'Esri') + ' · ' + when(bm.at)) + ' · <a href="#" data-bake style="text-decoration:underline">다시 받기</a>' : '없음') + '</div>'
     + '</div>';
   html += '</div>';
+
+  // ── 범위 잡기 — 지도 (버튼을 누르면 펼친다) ──
+  html += '<div class="mk-map" id="mk-map" hidden>'
+    + '<div class="bar"><b>범위 잡기</b><span>지도를 드래그하면 사각형이 그려집니다 · 호수 전체를 넉넉히 감싸십시오 (범위 밖은 물이라도 안 봅니다)</span>'
+    + '<span class="sp"></span><button class="btn btn-sm" id="mk-pan">✋ 지도 이동</button><button class="btn btn-sm btn-go" id="mk-ext-save" disabled>이 범위로</button><button class="btn btn-sm" id="mk-ext-x">닫기</button></div>'
+    + '<div id="mk-leaf"></div>'
+    + '<div class="bar dim" id="mk-ext-info">' + (ext ? '지금 범위 ' + (grid ? grid.km2 + ' km² · ' + grid.W + '×' + grid.H + ' m' : '') : '범위 없음') + '</div>'
+    + '</div>';
 
   // ── 왜 마스킹인가 — 세 줄 ──
   html += '<div class="mk-why"><b>왜 마스크인가.</b> 짙은 스컴은 NIR 이 튀어 물마스크가 「육지」로 밀어내고, AI 도 그 자리를 못 봅니다. '
@@ -511,6 +521,7 @@ function renderMask() {
       });
     });
   });
+  on(box.querySelector('[data-extent]'), 'click', function () { openExtentMap(m); });
   on(box.querySelector('[data-editor]'), 'click', function () {
     window.open('api/mask/editor?mode=current', '_blank');
     NURI.notify('2차 수정 창을 엽니다 · 다 되면 그 창의 「저장」');
@@ -552,6 +563,84 @@ function renderMask() {
   wireScum(box, function () { loadMask().then(renderMask); });
 
   if (busy) _mkTimer = setTimeout(function () { loadMask().then(renderMask); }, 3000);
+}
+
+/* ── 범위 잡기 — Leaflet 위에 사각형 하나 ──────────────────────────────
+ * 그리기 도구를 따로 들이지 않는다. 드래그 = 사각형, 「지도 이동」을 켜면 드래그 = 이동.
+ * 지금 마스크 미리보기(api/mask/preview)를 배경 경계에 얹어, 어디까지 잘렸는지 보면서 잡는다. */
+var _mk = { map: null, rect: null, cur: null, prev: null, draw: true, start: null, bounds: null };
+function openExtentMap(m) {
+  var box = $('mk-map'); if (!box) return;
+  box.hidden = false;
+  var ESRI_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  var ext = m.extent, bm = m.basemap || {}, reg = m.region || {};
+  if (!_mk.map) {
+    _mk.map = L.map('mk-leaf', { zoomControl: true, attributionControl: true });
+    L.tileLayer(ESRI_URL, { maxZoom: 21, maxNativeZoom: 18, attribution: '© ' + (bm.cite || 'Esri') }).addTo(_mk.map);
+    var mp = _mk.map, el = mp.getContainer();
+    el.style.cursor = 'crosshair';
+    mp.on('mousedown', function (e) {
+      if (!_mk.draw) return;
+      _mk.start = e.latlng; mp.dragging.disable();
+      if (_mk.rect) { mp.removeLayer(_mk.rect); _mk.rect = null; }
+    });
+    mp.on('mousemove', function (e) {
+      if (!_mk.draw || !_mk.start) return;
+      var b = L.latLngBounds(_mk.start, e.latlng);
+      if (_mk.rect) _mk.rect.setBounds(b); else _mk.rect = L.rectangle(b, { color: '#ffd400', weight: 2, fillOpacity: 0.08 }).addTo(mp);
+      _mk.bounds = b; extInfo();
+    });
+    var up = function () {
+      if (!_mk.start) return;
+      _mk.start = null; mp.dragging.enable();
+      $('mk-ext-save').disabled = !_mk.bounds;
+    };
+    mp.on('mouseup', up); document.addEventListener('mouseup', up);
+    on($('mk-pan'), 'click', function () {
+      _mk.draw = !_mk.draw;
+      $('mk-pan').textContent = _mk.draw ? '✋ 지도 이동' : '▭ 사각형 그리기';
+      el.style.cursor = _mk.draw ? 'crosshair' : 'grab';
+    });
+    on($('mk-ext-x'), 'click', function () { box.hidden = true; });
+    on($('mk-ext-save'), 'click', function () {
+      if (!_mk.bounds) return;
+      var b = _mk.bounds, body = { w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() };
+      NURI.ask({ title: '이 범위로', lines: ['이 사각형 안에서만 위성을 자르고 후처리·색인을 셉니다', '다음 「위성에서 자르기」가 이 범위로 배경을 다시 받습니다 (네트워크 · 15~40초)'], ok: '저장' }).then(function (yes) {
+        if (!yes) return;
+        post('api/mask/extent', body).then(function (r) {
+          if (r.error) return NURI.notify(r.error, { err: true });
+          NURI.notify('범위 저장 · ' + r.grid.km2 + ' km² — 이제 「위성에서 자르기」');
+          loadMask().then(function (mm) { renderMask(); openExtentMap(mm); });
+        });
+      });
+    });
+  }
+  var mp = _mk.map;
+  if (_mk.cur) { mp.removeLayer(_mk.cur); _mk.cur = null; }
+  if (_mk.prev) { mp.removeLayer(_mk.prev); _mk.prev = null; }
+  if (bm.ok && bm.bounds) {
+    var bb = L.latLngBounds([bm.bounds[1], bm.bounds[0]], [bm.bounds[3], bm.bounds[2]]);
+    _mk.prev = L.imageOverlay('api/mask/preview?v=' + encodeURIComponent((m.lake && m.lake.at) || ''), bb, { opacity: 0.85 }).addTo(mp);
+  }
+  if (ext) {
+    var eb = L.latLngBounds([ext.s, ext.w], [ext.n, ext.e]);
+    _mk.cur = L.rectangle(eb, { color: '#1e78ff', weight: 2, dashArray: '6 4', fill: false }).addTo(mp);
+    mp.fitBounds(eb.pad(0.15));
+  } else if (bm.ok && bm.bounds) {
+    mp.fitBounds(_mk.prev.getBounds().pad(0.2));
+  } else {
+    mp.setView(reg.center || [36.436, 127.579], reg.zoom || 14);
+  }
+  _mk.bounds = null; if (_mk.rect) { mp.removeLayer(_mk.rect); _mk.rect = null; }
+  $('mk-ext-save').disabled = true;
+  setTimeout(function () { mp.invalidateSize(); }, 30);
+  function extInfo() {
+    var b = _mk.bounds; if (!b) return;
+    var lat = (b.getSouth() + b.getNorth()) / 2;
+    var wkm = (b.getEast() - b.getWest()) * 111.32 * Math.cos(lat * Math.PI / 180), hkm = (b.getNorth() - b.getSouth()) * 110.57;
+    $('mk-ext-info').textContent = '새 사각형 ' + wkm.toFixed(2) + ' × ' + hkm.toFixed(2) + ' km ≈ ' + (wkm * hkm).toFixed(1) + ' km²' + (wkm * hkm > 150 ? ' — 너무 큽니다 (150 km² 안)' : '');
+  }
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 /* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */
