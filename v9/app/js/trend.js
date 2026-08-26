@@ -278,23 +278,46 @@ function adviceTiles(t, extra) {
   }).join('') + '</div>';
 }
 
-/* ── 현황 아래 「전망」 — 예측 화면의 요약 ─────────────────────────── */
+/* ── 현황 — 왼쪽(지도 아래) 「최근 비행 · 예상」 · 오른쪽(현황판 아래) 「예측」 요약 ─────
+ * 둘 다 통계·예측 화면의 요약이다. 카드는 통계로, 판정 상자는 예측으로 이어진다. */
 function renderForecast() {
-  var after = $('legend');
-  if (!after) return;
-  var box = $('forecast');
-  if (!box) { box = el('section', 'sec fc'); box.id = 'forecast'; after.insertAdjacentElement('afterend', box); }
   var t = S.trend;
   if (!t) { loadTrend().then(renderForecast); return; }
-  var head = '<div class="sec-head"><h2>전망</h2><span class="sub">최근 비행을 잇는다 · 예상은 범위</span>'
-    + '<div class="right"><a href="#forecast" class="fc-more">예측 ' + ico('chev') + '</a></div></div>';
-  if (!t.n) { box.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; return; }
-  var v = t.verdict, d = v ? (VD[v.level] || VD.unknown) : null;
-  var line = v ? '<div class="fc-verdict ' + d[1] + '"><b>' + d[0] + '</b><span>' + esc(v.horizon) + '은 <strong>' + esc(v.text) + '</strong></span>'
-    + (v.why && v.why.length ? '<small>' + esc(v.why[0]) + '</small>' : '') + '</div>' : '';
-  box.innerHTML = head + line + timeline(t, 3, 1) + wxBlock(renderForecast) + adviceTiles(t, wxTile());
-  bindCards(box); bindWxSetup(box);
-  on(box.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('forecast'); });
+  var legend = $('legend'), siteSec = $('site-tbl') && $('site-tbl').closest('section');
+  /* 왼쪽 — 최근 비행 셋 | 오늘 | 예상 하나 */
+  var L = $('now-stats');
+  if (!L && legend) { L = el('section', 'sec fc'); L.id = 'now-stats'; legend.insertAdjacentElement('afterend', L); }
+  if (L) {
+    L.innerHTML = '<div class="sec-head"><h2>최근 비행 · 예상</h2><span class="sub">오늘 선 오른쪽은 추세 연장</span>'
+      + '<div class="right"><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div></div>'
+      + (t.n ? timeline(t, 3, 1) : '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>');
+    bindCards(L);
+    on(L.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('stats'); });
+  }
+  /* 오른쪽 — 판정 상자 + 할 일 셋 */
+  var R = $('now-forecast');
+  if (!R && siteSec) { R = el('section', 'sec nf'); R.id = 'now-forecast'; siteSec.insertAdjacentElement('afterend', R); }
+  if (!R) return;
+  var v = t.verdict, fc = t.forecast, h0 = fc && fc.horizons[0], us = h0 && h0.usable;
+  var d = v ? (VD[v.level] || VD.unknown) : VD.unknown;
+  var html = '<div class="sec-head"><h2>예측</h2><div class="right"><a href="#forecast" class="fc-more">자세히 ' + ico('chev') + '</a></div></div>';
+  if (!t.n) {
+    html += '<div class="empty"><b>비행 없음</b>비행이 쌓이면 판단이 생깁니다</div>';
+  } else {
+    html += '<div class="nf-card ' + d[1] + '">'
+      + '<div class="nf-h"><b class="arrow">' + d[0] + '</b><div><span class="h">' + esc(v ? v.horizon : '다음 비행') + '은</span><strong>' + esc(v ? v.text : '판단 보류') + '</strong></div></div>'
+      + '<div class="nf-n"><span>짙음이상 <b class="num">' + (us ? ha(h0.act.lo) + '~' + ha(h0.act.hi) : '—') + '</b><small>ha</small></span>'
+      + '<span>심각 <b class="num red">' + (us ? ha(h0.severe.lo) + '~' + ha(h0.severe.hi) : '—') + '</b><small>ha</small></span>'
+      + '<span class="conf">' + confTxt(v && v.confidence) + '</span></div>'
+      + (v && v.why && v.why.length ? '<p class="nf-why">' + esc(v.why[0]) + '</p>' : '')
+      + '</div>';
+    html += '<div class="nf-todo">' + (t.advice || []).slice(0, 3).map(function (a) {
+      return '<div class="fp-todo' + (a.level ? ' hot' : '') + '"' + (a.level ? ' style="--c:var(--lv-' + esc(a.level) + ')"' : '') + '>'
+        + '<span class="ic">' + ico(ADV_ICON[a.kind] || 'flag') + '</span><div class="tx"><span class="k">' + esc(a.title) + '</span><b>' + esc(a.text) + '</b></div></div>';
+    }).join('') + '</div>';
+  }
+  R.innerHTML = html;
+  on(R.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('forecast'); });
 }
 hook(renderForecast);
 
