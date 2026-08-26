@@ -25,7 +25,7 @@ set PY=.venv\Scripts\python.exe
 if not exist "%PY%" set PY=python.exe
 
 set PRIMARY=
-set EXTRA=
+set EXTRA=--no-demo
 if /I "%~1"=="ndci" set PRIMARY=--primary ndci
 if /I "%~1"=="ai"   set PRIMARY=--primary ai
 if /I "%~1"=="demo" set EXTRA=--demo
@@ -35,7 +35,7 @@ echo   [1/2] 색인 — 새로 구운 촬영일이 있으면 색인합니다
 "%PY%" v8\index.py %PRIMARY%
 if errorlevel 1 (
   echo.
-  echo   * 색인할 굽기가 없습니다. 표본으로 띄웁니다.
+  echo   * 색인할 굽기가 없습니다. 빈 상태로 띄웁니다 (산출 › 촬영일에서 구우십시오).
 )
 
 echo.

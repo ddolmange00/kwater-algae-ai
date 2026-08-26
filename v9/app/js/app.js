@@ -128,31 +128,33 @@ function boot() {
   initSplash();
   loadConfig()
     .then(function (c) {
-      if (!c.dates || !c.dates.length) {
-        fail('색인된 촬영일 없음',
-          '표본 없음 · python v9/demo/make.py 또는 산출 › 촬영일에서 합성 → 색인');
-        throw new Error('no dates');
-      }
-      return Promise.all([loadSeries(), loadOps(), loadSites(), loadDate(c.dates[0])]);
-    })
-    .then(function () {
-      $('boot').hidden = true;
-      initUI();
-      render();
-      initJobsUI();
-      checkSetupBanner();
-      var r = routeFromHash() || { id: 'now', arg: null };
-      setPage(r.id, r.arg, true);
-      window.addEventListener('hashchange', function () {
-        var t = routeFromHash();
-        if (t && (t.id !== S.tab || t.arg)) setPage(t.id, t.arg, true);
+      /* 빈 상태 — 표본을 만들지 않으면(--no-demo) 색인이 하나도 없을 수 있다. 예전에는
+       * 여기서 막다른 안내만 띄웠는데, 그러면 nav 가 안 떠 산출 탭에도 못 가 원본을
+       * 구울 수 없었다. 이제는 셸을 띄우고 산출 › 촬영일로 착지시킨다 — 거기서 구우면
+       * 색인이 생기고, 새로고침하면 현황이 채워진다. render() 는 훅마다 try/catch 라
+       * S.st 가 없어도 안전하다(state.js:render). */
+      var empty = !c.dates || !c.dates.length;
+      var load = empty
+        ? Promise.resolve()
+        : Promise.all([loadSeries(), loadOps(), loadSites(), loadDate(c.dates[0])]);
+      return load.then(function () {
+        $('boot').hidden = true;
+        initUI();
+        render();
+        initJobsUI();
+        checkSetupBanner();
+        var r = empty ? { id: 'dates', arg: null }
+                      : (routeFromHash() || { id: 'now', arg: null });
+        setPage(r.id, r.arg, true);
+        window.addEventListener('hashchange', function () {
+          var t = routeFromHash();
+          if (t && (t.id !== S.tab || t.arg)) setPage(t.id, t.arg, true);
+        });
       });
     })
     .catch(function (e) {
-      if (String(e.message) !== 'no dates') {
-        console.error(e);
-        fail('불러오기 실패', String(e.message || e));
-      }
+      console.error(e);
+      fail('불러오기 실패', String(e.message || e));
     });
 }
 

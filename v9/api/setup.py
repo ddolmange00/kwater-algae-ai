@@ -31,7 +31,10 @@ import shutil
 import subprocess
 import sys
 import time
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:            # Python 3.10 — 표준 tomllib 이 없다. 백포트로 대체.
+    import tomli as tomllib
 
 from v9.api import jobs
 from v9.paths import ROOT

@@ -35,7 +35,9 @@ function renderPlace() {
   $('d-prev').disabled = i < 0 || i >= (S.cfg.dates || []).length - 1;
 
   var f = st && st.flight;
-  $('updated').innerHTML = f && f.start
+  $('updated').innerHTML = !st
+    ? '색인된 촬영일이 없습니다 — <b>산출 › 촬영일</b>에서 원본을 구우면 채워집니다'
+    : f && f.start
     ? '촬영 <b>' + ymd(st.date) + '(' + weekday(st.date) + ') ' + hm(f.start) + '</b> 기준'
     : '촬영일 <b>' + ymd(st.date) + '(' + weekday(st.date) + ')</b> · 색인 ' + nowStamp();
 }

@@ -79,6 +79,9 @@ def main():
     ap.add_argument("--no-open", action="store_true", help="브라우저를 열지 않는다")
     ap.add_argument("--demo", action="store_true",
                     help="표본을 다시 만든 뒤 띄운다 (진짜 색인이 있으면 그쪽이 이긴다)")
+    ap.add_argument("--no-demo", action="store_true",
+                    help="표본을 만들지 않는다 — 진짜 색인이 없으면 빈 화면으로 뜬다 "
+                         "(환경변수 ALGAE_NO_DEMO 로도 켠다)")
     ap.add_argument("--label-root", nargs="+", default=None, metavar="폴더",
                     help="라벨링·학습이 읽을 학습셋 폴더들 (첫 번째가 새 전처리 결과를 쓸 곳)")
     ap.add_argument("--raw", default=None, help="원본 촬영일 폴더들이 있는 경로 (라벨링 전처리용)")
@@ -92,11 +95,16 @@ def main():
 
     # 산출도 표본도 없으면 화면이 빈 껍데기가 된다. 표본은 make.py 가 언제든 다시
     # 만들 수 있으므로 git 에서 뺐고(.gitignore), 없으면 여기서 한 번 만든다.
-    if a.demo or payload.source_of()[0] == "none":
+    # --no-demo(또는 ALGAE_NO_DEMO)면 만들지 않는다 — 화면이 빈 상태를 스스로 처리한다
+    # (산출 › 촬영일로 착지 · v9/app/js/app.js:boot).
+    no_demo = a.no_demo or os.environ.get("ALGAE_NO_DEMO")
+    if not no_demo and (a.demo or payload.source_of()[0] == "none"):
         from v9.demo import make
         if not a.demo:
             print("  색인도 표본도 없습니다 — 표본을 먼저 만듭니다.")
         make.main()
+    elif no_demo and payload.source_of()[0] == "none":
+        print("  색인이 없습니다 — 빈 상태로 띄웁니다 (산출 › 촬영일에서 구우십시오).")
 
     from v8 import paths as v8paths
     from v8.learn import trainapp, webapp
