@@ -85,10 +85,15 @@ def build(date, res=RES, feather=FEATHER, glint=GLINT, out_dir=OUT_DIR, sfm_dir=
     od = os.path.join(out_dir, date)
     ref_p = os.path.join(od, "map_rgb.tif")
     meta_p = os.path.join(od, "meta.json")
-    if not (os.path.exists(ref_p) and os.path.exists(meta_p)):
+    if not os.path.exists(ref_p):
         raise SystemExit(f"{date} — 먼저 합성(v8/build.py)이 있어야 한다: {ref_p}")
-    with open(meta_p, encoding="utf-8") as f:
-        meta = json.load(f)
+    meta = {}
+    if z is None or shots is None or frames is None or cam is None:
+        # 굽기 안에서 부르면 자세·프레임·z 를 넘겨받으므로 meta.json 이 아직 없어도 된다
+        if not os.path.exists(meta_p):
+            raise SystemExit(f"{date} — 굽기 meta 가 없다: {meta_p}")
+        with open(meta_p, encoding="utf-8") as f:
+            meta = json.load(f)
     if z is None:
         z = float(meta["plane_z"])
 

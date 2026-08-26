@@ -91,16 +91,6 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
     # 육안 확인용 — 물까지 최선 뷰 한 장. 이미 계산돼 있으니 버리지 않는 것뿐이다.
     # 왜 필요한지(수면 국소대비 0.55% ↔ 육지 15.0%)는 compose/rgbbest.py 머리말.
     rgbbest.write(od, mo, res)
-    # 화면용 — 화소마다 한 장 + 이음새 페더 + 밝기 맞춤 (compose/rgbview.py 머리말).
-    # 판정 산출물은 위에서 이미 다 썼다. 여기서 실패해도 굽기는 성공이다.
-    try:
-        t = time.time()
-        log("      보기용 RGB (best-view · 이음새 페더 · 0.5 m)")
-        rgbview.build(date, out_dir=out_dir, sfm_dir=sfm_dir,
-                      frames=frames, shots=shots, cam=cam, z=z, log=log)
-        log(f"      {time.time()-t:.0f}s")
-    except Exception as e:                       # noqa: BLE001
-        log(f"      ⚠ 보기용 RGB 실패 — {e} (판정 산출물은 정상)")
 
     # 판정마다 **한 파일**, 밴드 배치는 똑같다 — 읽는 쪽(v8/viewer · v8/service/index)이
     # 파일 이름만 바꿔 끼우면 되고, 판정이 늘어도 기존 파일이 안 흔들린다.
@@ -129,6 +119,19 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
                                     if cov.any() else 0.0)}
     with open(os.path.join(od, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    # 화면용 — 화소마다 한 장 + 이음새 페더 + 밝기 맞춤 (compose/rgbview.py 머리말).
+    # 판정 산출물(score · meta.json)은 위에서 다 썼다 — **여기서 실패해도 굽기는 성공이다.**
+    # ⚠ SystemExit 까지 잡는다. 2026-08-27 20220812 에서 meta.json 전에 불러 SystemExit 이 났고
+    #   `except Exception` 을 뚫고 합성 전체가 종료 코드 1 로 죽었다 (원클릭이 거기서 멈춤).
+    try:
+        t = time.time()
+        log("      보기용 RGB (best-view · 이음새 페더 · 0.5 m)")
+        rgbview.build(date, out_dir=out_dir, sfm_dir=sfm_dir,
+                      frames=frames, shots=shots, cam=cam, z=z, log=log)
+        log(f"      {time.time()-t:.0f}s")
+    except (Exception, SystemExit) as e:         # noqa: BLE001
+        log(f"      ⚠ 보기용 RGB 실패 — {e} (판정 산출물은 정상 · 촬영일 표의 「보기용 RGB」로 다시)")
 
     log("")
     log(f"  피복 {100*meta['cov_frac']:.1f}% · 물 {100*meta['water_frac']:.1f}% "
