@@ -336,19 +336,26 @@ function shortPath(p) {
   return '… ' + (i >= 0 ? t.slice(i) : t);
 }
 
+var FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+  + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  + '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
 async function loadFolders() {
   var box = $('#folderList');
   if (!box) return;
   var fs = await fetch('api/label/folders').then(function (r) { return r.json(); })
     .catch(function () { return []; });
   box.innerHTML = (fs || []).map(function (f) {
+    var m = /^(.*?)\s*\((.*)\)\s*$/.exec(f.name || '');      /* "원본 (드론 촬영)" → 이름 · 부제 */
+    var title = m ? m[1] : f.name, sub = m ? m[2] : '';
     return '<div class="fol' + (f.exists ? '' : ' missing') + '">'
+      + '<span class="fol-ico">' + FOLDER_SVG + '</span>'
       + '<div class="fol-a">'
-      + '<b>' + esc(f.name) + '</b>'
-      + (f.gb != null ? '<span class="fol-gb">' + f.gb + ' GB</span>' : '')
+      + '<div class="fol-t"><b>' + esc(title) + '</b>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>'
       + '<div class="fol-note">' + esc(f.note) + '</div>'
       + '<div class="fol-path" title="' + esc(f.path) + '">' + esc(shortPath(f.path)) + '</div>'
       + '</div>'
+      + '<span class="fol-gb">' + (f.gb != null ? f.gb + ' GB' : '') + '</span>'
       + '<button class="btn btn-sm" data-open="' + esc(f.path) + '"'
       + (f.exists ? '' : ' disabled') + '>열기</button>'
       + '</div>';
