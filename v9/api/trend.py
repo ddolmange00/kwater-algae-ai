@@ -38,10 +38,14 @@ def _rows():
             continue
         p = idx["methods"][idx["primary"]]
         m = meta.get(d) or {}
+        q = idx.get("quality") or {}
         rows.append({"date": d,
                      "act": float(p.get("act_ha") or 0), "severe": float(p.get("severe_ha") or 0),
                      "judged": float(p.get("judged_ha") or idx.get("water_ha") or 0),
+                     "water": float(p.get("water_ha") or idx.get("water_ha") or 0),
+                     "grade_ha": list(p.get("grade_ha") or []),
                      "grade_max": m.get("grade_max", 0), "alert": m.get("alert"), "alert_n": m.get("alert_n", 0),
+                     "delta": idx.get("delta"), "count_median": q.get("count_median"), "cov_frac": q.get("cov_frac"),
                      "hotspots": p.get("hotspots") or [], "sites": p.get("sites") or []})
     return rows
 
@@ -185,7 +189,57 @@ def compute():
                       "d_act": round(cur["act"] - r["act"], 1), "d_severe": round(cur["severe"] - r["severe"], 1)}
 
     out["advice"] = _advice(cur, out)
+    out["verdict"] = _verdict(cur, out, chain)
+    out["flights"] = [{"date": r["date"], "water": r["water"], "judged": r["judged"], "grade_ha": r["grade_ha"],
+                       "act": r["act"], "severe": r["severe"], "alert": r["alert"], "alert_n": r["alert_n"],
+                       "d_act": (r["delta"] or {}).get("act_ha"), "days": (r["delta"] or {}).get("days"),
+                       "count_median": r["count_median"], "cov_frac": r["cov_frac"],
+                       "spots": len(r["hotspots"]), "spot_max": max([float(h.get("ha") or 0) for h in r["hotspots"]] or [0])}
+                      for r in rows]
     return out
+
+
+def _verdict(cur, t, chain):
+    """다음 비행이 더 심해질까 — 신호를 더해 넷 중 하나로. 근거는 숫자와 함께 돌려준다."""
+    score, why = 0, []
+    r, fc, ps = t.get("rate"), t.get("forecast"), t.get("persist") or []
+    if r:
+        if r["act"] > 0:
+            strong = r["act"] * r["days"] >= max(1.0, cur["act"] * 0.25)
+            score += 2 if strong else 1
+            why.append("%d일간 짙음이상 +%.1f ha/일" % (r["days"], r["act"]))
+        elif r["act"] < 0:
+            score -= 2 if -r["act"] * r["days"] >= max(1.0, cur["act"] * 0.25) else 1
+            why.append("%d일간 짙음이상 %.1f ha/일" % (r["days"], r["act"]))
+        if r["severe"] > 0:
+            score += 1
+            why.append("심각 +%.1f ha/일" % r["severe"])
+    grow = [x for x in ps if x["runs"] >= 2 and (x.get("delta") or 0) > 0]
+    if grow:
+        x = max(grow, key=lambda x: x["delta"])
+        score += 1
+        why.append("%s번 구역 %d비행째 커지는 중 (+%.1f ha)" % (x["id"].lstrip("H"), x["runs"], x["delta"]))
+    month = int(cur["date"][4:6])
+    if month in (7, 8, 9):
+        why.append("%d월 — 해마다 녹조가 가장 짙은 철" % month)
+    if fc:
+        horizon = "내일" if fc["days"] <= 1 else "다음 비행(+%d일)" % fc["days"]
+    else:
+        horizon = "다음 비행"
+    if not r:
+        return {"level": "unknown", "text": "판단 보류 — %d일 안 직전 비행이 없다" % rules.PREV_MAX_DAYS,
+                "horizon": horizon, "confidence": "none", "why": why}
+    if score >= 3:
+        level, text = "worse2", "더 심해질 가능성이 높다"
+    elif score >= 1:
+        level, text = "worse1", "조금 더 심해질 듯하다"
+    elif score <= -2:
+        level, text = "better", "나아질 듯하다"
+    else:
+        level, text = "same", "비슷할 듯하다"
+    conf = "mid" if len(chain) >= 3 and r["days"] <= 7 else "low"
+    return {"level": level, "text": text, "horizon": horizon, "confidence": conf,
+            "conf_text": ("비행 %d회 · 간격 %d일" % (len(chain), r["days"])), "why": why}
 
 
 def _advice(cur, t):
