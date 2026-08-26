@@ -1009,3 +1009,17 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .nf .fp-todo .ic { width: 32px; height: 32px; } .nf .fp-todo .ic svg { width: 18px; height: 18px; }
 .nf .fp-todo b { font-size: 15px; } .nf .fp-todo .k { font-size: 12.5px; }
 .wx-credit { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink-3); } .wx-credit b { color: var(--ink-2); }
+/* 현장 › 날씨 — 시간별 격자 */
+.sgt-c.wxh { padding: 6px 2px; font-size: 14px; } .sgt-c.wxh.day0 { border-left: 1px solid var(--line-2); }
+.sgt-c.wxh.head b.num { font-size: 15px; } .sgt-c.wxh.head small { font-size: 12px; min-height: 16px; }
+.sgt-c.wxh.sky i { font-style: normal; font-size: 20px; }
+.sgt-c.wxh b.num { font-size: 15px; } .sgt-c.wxh b.num.blue { color: var(--sky); } .sgt-c.wxh b.num.red { color: var(--danger); }
+.sgt-c.wxh.wind small { display: block; font-size: 11px; color: var(--ink-3); }
+.sgt-c.wxh .wxh-bar { display: block; height: 28px; position: relative; margin: 0 14px 2px; }
+.sgt-c.wxh .wxh-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sky-dim); border-radius: 2px 2px 0 0; }
+.sgt-c.wxh .dim { color: var(--ink-3); }
+.wxh-t { font: 700 12px var(--font-num); fill: var(--danger); }
+.sgt-c.wxh .wxh-q { display: block; height: 10px; margin: 4px 3px 2px; border-radius: 2px; background: var(--line-2); }
+.sgt-c.wxh.q-good .wxh-q { background: var(--ok); } .sgt-c.wxh.q-ok .wxh-q { background: var(--sky); }
+.sgt-c.wxh.q-no .wxh-q { background: var(--danger); opacity: .55; } .sgt-c.wxh.q-off .wxh-q { opacity: .35; }
+.wx-flags.left { justify-content: flex-start; margin-top: 0; }

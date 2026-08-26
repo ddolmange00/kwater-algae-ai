@@ -563,6 +563,8 @@ def status(refresh=False):
         nc = dict(nc, sky=sky0, sky_txt=SKY.get(sky0, ""), pty_txt=PTY.get(nc.get("pty") or 0, ""), wd_txt=wd16(nc.get("wd")))
     out["now"] = nc
     hours = _hours(uf, vf)
+    for h in hours:
+        h["q"] = _quality(h) or ("off" if not (HOUR_FROM <= h["h"] <= HOUR_TO) else "no")
     out["hours"] = hours
     out["days"] = _days(hours)
     out["windows"] = _windows(hours)
