@@ -12,7 +12,8 @@
 
 ## 무엇을 하는가 — 스크립트를 **하위 프로세스로 그대로** 부른다
 
-    build     v8/build.py <날짜>            ① 산출 (정사영상 · 지수)
+    build     v8/build.py <날짜>            ① 산출 (정사영상 · 지수 · 보기용 RGB)
+    rgbview   v8/compose/rgbview.py <날짜>   ①' 보기용 RGB 만 다시 (옛 굽기에 없을 때 · 3~5분)
     infer     v8/detect/infer.py <날짜>     ② AI 판정
     index     v8/index.py <날짜>            ③ 색인 · 경보
     scum      v8/scum/apply.py <날짜>       ④ 스컴 후처리 (색인 재빌드 포함)
@@ -37,6 +38,7 @@ from v9.paths import ROOT
 
 KINDS = {
     "build":   ("합성",          ("v8", "build.py")),
+    "rgbview": ("보기용 RGB",     ("v8", "compose", "rgbview.py")),
     "infer":   ("AI 판정",       ("v8", "detect", "infer.py")),
     "index":   ("색인",          ("v8", "index.py")),
     "scum":    ("스컴 보정",     ("v8", "scum", "apply.py")),

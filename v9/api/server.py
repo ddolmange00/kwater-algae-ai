@@ -9,6 +9,7 @@
     GET  /api/frames?date=      드론 원본 **사진** 목록 + 발자국 (합성 안 한 한 장 — api/frames.py)
     GET  /api/frames/at?date=&lat=&lon=      그 지점을 찍은 프레임 (정면순) + 사진 속 화소
     GET  /api/frame?date=&name=&kind=rgb|ai  사진 JPEG · 그 프레임의 AI 확률 PNG
+    GET  /api/rgbtile?date=&z=&x=&y=         보기용 RGB 타일 (map_rgb_view.tif · api/rgbtiles.py)
     GET  /api/ops               인력 · 장비 · 지시
     GET  /api/scum              스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황
     GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
@@ -77,7 +78,7 @@ from v8.service.ops import store
 from v8.viewer import server as viewer
 from urllib.parse import unquote
 
-from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, setup, preview, trend
+from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, setup, preview, trend
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -235,6 +236,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(400, {"error": "lat · lon 필요"})
                 j = frames.at(d, lat, lon) if d else None
                 return self._json(200, j) if j else self._json(404, {"error": "no poses"})
+            if u.path == "/api/rgbtile":
+                try:
+                    z, x, y = (int(q[k][0]) for k in ("z", "x", "y"))
+                except (KeyError, ValueError):
+                    return self._json(400, {"error": "z · x · y 필요"})
+                data = rgbtiles.tile(d, z, x, y) if d else None
+                if data is None:
+                    return self._json(404, {"error": "no view raster"})
+                return self._send(200, data, "image/png", {"Cache-Control": "max-age=3600"})
             if u.path == "/api/frame":
                 nm = q.get("name", [""])[0]
                 if not re.match(r"^IMG_\d+_\d\.tif$", nm):

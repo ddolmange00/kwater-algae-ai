@@ -23,7 +23,7 @@ import numpy as np
 
 from .. import raster
 from ..paths import OUT_DIR, SFM_DIR
-from . import blend, engine as engines, plane, rgbbest, select, source
+from . import blend, engine as engines, plane, rgbbest, rgbview, select, source
 from ..pose import load as pose
 
 OVERLAP_RULE = "map-tool: 물=w가중평균 · 육지=w최대 최선뷰 · w=페더12% x cos^4"
@@ -91,6 +91,16 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
     # 육안 확인용 — 물까지 최선 뷰 한 장. 이미 계산돼 있으니 버리지 않는 것뿐이다.
     # 왜 필요한지(수면 국소대비 0.55% ↔ 육지 15.0%)는 compose/rgbbest.py 머리말.
     rgbbest.write(od, mo, res)
+    # 화면용 — 화소마다 한 장 + 이음새 페더 + 밝기 맞춤 (compose/rgbview.py 머리말).
+    # 판정 산출물은 위에서 이미 다 썼다. 여기서 실패해도 굽기는 성공이다.
+    try:
+        t = time.time()
+        log("      보기용 RGB (best-view · 이음새 페더 · 0.5 m)")
+        rgbview.build(date, out_dir=out_dir, sfm_dir=sfm_dir,
+                      frames=frames, shots=shots, cam=cam, z=z, log=log)
+        log(f"      {time.time()-t:.0f}s")
+    except Exception as e:                       # noqa: BLE001
+        log(f"      ⚠ 보기용 RGB 실패 — {e} (판정 산출물은 정상)")
 
     # 판정마다 **한 파일**, 밴드 배치는 똑같다 — 읽는 쪽(v8/viewer · v8/service/index)이
     # 파일 이름만 바꿔 끼우면 되고, 판정이 늘어도 기존 파일이 안 흔들린다.

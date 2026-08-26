@@ -112,7 +112,8 @@ function renderDates() {
     html += '<tr><td class="num"><b>' + esc(ymd(d.date)) + '</b></td>'
       + '<td>' + (d.raw ? '<span class="st-ok">✓</span> <span class="dim">' + d.frames + '장</span>' : mark(false, '원본')) + '</td>'
       + '<td>' + mark(d.sfm, 'SfM') + '</td>'
-      + '<td>' + mark(d.bake, '합성') + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>' : '') + '</td>'
+      + '<td>' + mark(d.bake, '합성') + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>' : '')
+          + (d.bake && d.rgb && !d.rgbview ? ' ' + btnRun('rgbview', d.date, '보기용 RGB', busy, true) : '') + '</td>'
       + '<td>' + mark(d.ai, 'AI 판정') + '</td>'
       + '<td>' + mark(d.index, '색인') + '</td>'
       + '<td>' + mark(d.alert, '경보') + '</td>'
@@ -127,11 +128,12 @@ function renderDates() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-run]'), function (b) {
     on(b, 'click', function () {
       var kind = b.dataset.run, date = b.dataset.date;
-      var name = { build: '합성', infer: 'AI 판정', index: '색인' }[kind];
+      var name = { build: '합성', infer: 'AI 판정', index: '색인', rgbview: '보기용 RGB' }[kind];
       var why = {
-        build: ['프레임 → 정사영상 · 지수', '수십 분 · GPU 권장'],
+        build: ['프레임 → 정사영상 · 지수 · 보기용 RGB', '수십 분 · GPU 권장'],
         infer: ['AI 판정', '1.5~3분'],
         index: ['색인 · 경보 재계산', '수 초'],
+        rgbview: ['화소마다 사진 한 장 · 이음새 페더 · 밝기 맞춤 · 0.5 m — 수면 무늬가 산다', '3~5분 · 끝나면 「다시 색인」'],
       }[kind];
       NURI.ask({ title: ymd(date) + ' ' + name, lines: why, ok: name + ' 시작' }).then(function (yes) {
         if (!yes) return;

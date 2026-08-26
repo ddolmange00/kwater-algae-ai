@@ -188,6 +188,15 @@ function drawRGB() {
   if (rgbLayer) { map.removeLayer(rgbLayer); rgbLayer = null; }
   if (!S.rgb || !S.st.rgb_png) return Promise.resolve();
   var b = S.st.rgb_bounds || S.st.bounds;
+  /* 보기용 0.5 m 판(compose/rgbview.py)이 있으면 타일로 — 1400px PNG 한 장은 2 m/px 라
+   * 구워 둔 수면 무늬가 다 사라진다. z18 이 0.48 m/px 로 원본과 맞고 그 위는 서버가 늘린다 */
+  if (S.st.rgb_tiles) {
+    rgbLayer = L.tileLayer('api/rgbtile?date=' + S.date + '&z={z}&x={x}&y={y}', {
+      pane: 'rgbPane', tileSize: 256, maxZoom: 21, maxNativeZoom: 20, minZoom: 10,
+      bounds: L.latLngBounds([[b[1], b[0]], [b[3], b[2]]]), updateWhenZooming: false, keepBuffer: 4,
+    }).addTo(map);
+    return Promise.resolve();
+  }
   return fetch('api/overlay?kind=rgb&date=' + S.date).then(function (r) {
     if (!r.ok) return;
     var hb = r.headers.get('X-Bounds');
@@ -239,7 +248,7 @@ function drawFrames() {
     }
     j.frames.forEach(function (f) {
       L.polygon(f.quad.map(function (p) { return [p[1], p[0]]; }), {
-        pane: 'footPane', interactive: false, color: '#fff', weight: 1, opacity: 0.25, fill: false,
+        pane: 'footPane', interactive: false, color: '#fff', weight: 0.8, opacity: 0.16, fill: false,
       }).addTo(gFoot);
     });
     frameHint('지도를 클릭 → 그 자리를 찍은 원본 사진 한 장 (' + j.n + '장 · 합성 없음)');

@@ -59,6 +59,7 @@ def dates():
             "sfm": d in sfm,
             "bake": os.path.exists(os.path.join(o, "score.tif")),
             "rgb": os.path.exists(os.path.join(o, "map_rgb.tif")),
+            "rgbview": os.path.exists(os.path.join(o, "map_rgb_view.tif")),
             "ai": os.path.exists(os.path.join(o, "ai.tif")),
             "index": d in idx,
             "alert": os.path.exists(paths.alert_json(d)),

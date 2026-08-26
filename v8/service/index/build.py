@@ -21,7 +21,7 @@ import numpy as np
 
 from .. import grade, methods
 from ..ops import store
-from v8.paths import INDEX_DIR, KST, RAW_ROOT, SRC, ensure, index_json, index_png
+from v8.paths import INDEX_DIR, KST, OUT_DIR, RAW_ROOT, SRC, ensure, index_json, index_png
 from . import raster, zones
 
 MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 진단 뷰어 기본(2000)보다 줄였다
@@ -256,6 +256,8 @@ def build_one(date, log=print):
         "rgb_png": os.path.basename(index_png(date, "rgb")) if rgb else None,
         "rgb_bounds": rgb_bounds,
         "rgb_src": rgb_src if rgb else None,
+        # 보기용 0.5 m 판이 있으면 화면은 PNG 대신 타일(/api/rgbtile)로 받는다
+        "rgb_tiles": os.path.exists(os.path.join(OUT_DIR, date, "map_rgb_view.tif")),
         "skipped": skipped,
         "shore_m": grade.SHORE_M,
         "primary": prim,

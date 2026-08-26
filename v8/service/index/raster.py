@@ -224,6 +224,10 @@ def rgb_png(date, maxdim=RGB_MAXDIM):
     from v8 import raster
 
     cand = []
+    # 보기용 판(compose/rgbview.py · best-view + 이음새 페더 + 밝기 맞춤 · 0.5 m · uint8)이
+    # 있으면 그것이 먼저다 — 수면 무늬가 산다. 화면은 이 PNG 를 개요로만 쓰고 확대는 타일
+    # (v9/api/rgbtiles.py)로 받는다. 스트레치는 굽기가 이미 했으므로 여기서 다시 하지 않는다.
+    cand.append((os.path.join(RGB_OUT, date, "map_rgb_view.tif"), RGB_SRC + "·보기용"))
     if RGB_VIEW != "avg":
         cand.append((os.path.join(RGB_OUT, date, "map_rgb_best.tif"), RGB_SRC + "·최선뷰"))
     cand.append((os.path.join(RGB_OUT, date, "map_rgb.tif"), RGB_SRC))
@@ -233,6 +237,13 @@ def rgb_png(date, maxdim=RGB_MAXDIM):
         return None, None, None
     a, b = raster.read(p, maxdim=maxdim, mode="warp")
     rgb, cov = a[:3], a[3] > 0.5
+    if p.endswith("map_rgb_view.tif"):
+        arr = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8).transpose(1, 2, 0),
+                         (cov * 255).astype(np.uint8)])
+        img = Image.fromarray(arr, "RGBA").quantize(colors=255, method=Image.FASTOCTREE)
+        buf = io.BytesIO()
+        img.save(buf, "PNG", optimize=True)
+        return buf.getvalue(), [round(float(x), 8) for x in b], src
     v = rgb[:, cov]
     v = v[np.isfinite(v) & (v > 0)]
     if v.size < 50:
