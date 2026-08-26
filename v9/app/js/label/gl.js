@@ -54,7 +54,7 @@ void main(){
   vec2 fc = gl_FragCoord.xy;
   vec2 img = uOrigin + vec2(fc.x, uCanvas.y - fc.y) / uScale;
   if (img.x < 0.0 || img.y < 0.0 || img.x >= uTex.x || img.y >= uTex.y){
-    outColor = vec4(0.055,0.06,0.065,1.0); return;
+    outColor = vec4(0.851,0.851,0.839,1.0); return;   /* 이미지 바깥 = --uos-gray-soft · 밝은 면 (2026-08-26) */
   }
   vec2 uv = img / uTex;
   ivec2 px = ivec2(img);

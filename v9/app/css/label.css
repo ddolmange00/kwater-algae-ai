@@ -240,30 +240,29 @@
 
 /* ── v8/learn/web/style.css ── */
 
+/* 작업 화면 팔레트 — 2026-08-26 밝은 면으로. 원래는 검정 지면이었다(이미지 편집기 관례).
+ * 앱 넷이 한 화면이 되자 라벨링만 검정인 것이 이상해서(사용자 지적) 셸과 같은 키트
+ * 토큰에 묶었다. 이름(--bg --panel --txt …)은 그대로 두고 값만 키트를 가리킨다 —
+ * 셸의 밝게/어둡게 토글([data-theme])을 따라 같이 뒤집힌다. */
 .pg-label {
-  
-  --bg:#08080a;          
-  --canvas:#000000;      
-  --panel:#0d0d10;       
-  --panel-2:#141418;     
-  --elev:#1b1b21;        
-  --elev-2:#26262e;      
-  --line:#242429;        
-  --line-2:#34343d;      
+  --bg:var(--page-2);
+  --canvas:var(--uos-gray-soft);      /* 캔버스 바깥 여백 — 이미지 테두리가 보일 만큼만 어둡게 */
+  --panel:var(--page);
+  --panel-2:var(--soft);
+  --elev:var(--soft);
+  --elev-2:var(--uos-gray-soft);
+  /* --line · --line-2 는 키트 것을 그대로 쓴다 */
 
-  --txt:#f5f5f7; --txt-2:#a4a4af; --txt-3:#6a6a74;
+  --txt:var(--ink); --txt-2:var(--ink-2); --txt-3:var(--ink-3);
 
-  
-  --accent:var(--uos-blue-light); --accent-hi:#66B8EA;
-  --accent-dim:rgba(0, 119, 200, .22);
-  --danger:#ff5a52; --warn:#ffb020;
+  --accent:var(--sky); --accent-hi:var(--uos-blue-light);
+  --accent-dim:var(--sky-dim);
+  --danger:var(--danger); --warn:var(--warn-deep);
 
-  
   --algae:#3cf15c;
   --none:#3ca3ff;
   --exclude:#ffffff;
 
-  
   --r:var(--r-chip); --r-sm:3px; --r-lg:var(--r-box);
   --ease:cubic-bezier(.2,.6,.3,1);
 }
@@ -506,7 +505,7 @@
   box-shadow:0 0 0 1px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06) inset}
 .pg-label .sw.algae {background:var(--algae)}
 .pg-label .sw.noalgae {background:var(--none)}
-.pg-label .sw.exclude {background:#fff}
+.pg-label .sw.exclude {background:#fff;box-shadow:0 0 0 1px var(--line-2)}
 
 
 

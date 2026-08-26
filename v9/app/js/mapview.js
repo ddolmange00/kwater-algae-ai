@@ -82,7 +82,8 @@ function boundsLL() {
 }
 function fitBounds() {
   var b = boundsLL();
-  if (b) map.fitBounds(b, { padding: [12, 12] });
+  /* 촬영 구역이 지도를 꽉 채우면 호수 어디인지 안 보인다 — 여백을 두고 한 단 물러선다 */
+  if (b) map.fitBounds(b, { padding: [40, 40], maxZoom: 15.5 });
 }
 
 /* ── 칩 ──────────────────────────────────────────────────────────── */
@@ -316,8 +317,8 @@ function renderMap() {
   drawBase();
   if (!fitted) {                     /* 오버레이보다 먼저 — bounds 는 색인에 이미 있다 */
     map.invalidateSize();
-    fitBounds();
-    fitted = true;
+    /* 판이 숨겨진 채(크기 0)로 맞추면 줌이 엉뚱하게 잡힌다 — 보일 때 다시 맞춘다 (pages.js:now.enter) */
+    if (map.getSize().x > 0) { fitBounds(); fitted = true; }
   }
   drawMarkers();
   renderStamp();

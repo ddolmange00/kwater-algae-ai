@@ -333,7 +333,13 @@ function renderInstall() {
 }
 
 /* ── 화면 훅 — 들어올 때 · 나갈 때 ──────────────────────────────── */
-PAGES.now.enter = function () { if (window.map) setTimeout(function () { map.invalidateSize(); }, 30); };
+PAGES.now.enter = function () {
+  if (!window.map) return;
+  setTimeout(function () {
+    map.invalidateSize();
+    if (!fitted) { fitBounds(); fitted = true; }   /* 숨겨진 채 못 맞춘 첫 줌 */
+  }, 30);
+};
 PAGES.hist.enter = function () { setTimeout(renderTrend, 30); };   /* 숨겨진 채로 잰 폭은 0 이다 */
 PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); };
 PAGES.dates.leave = function () { clearTimeout(_pipeTimer); };
