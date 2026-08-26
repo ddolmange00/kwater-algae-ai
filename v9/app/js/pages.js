@@ -379,50 +379,76 @@ function renderModels() {
 function renderRules() {
   var box = $('rules-body'), st = S.settings;
   if (!st || !S.cfg) return;
-  var g = st.grade, names = g.names || [], sc0 = scaleOf();
-  var html = '<div class="rl-wrap">';
-
-  /* 등급 사다리 — 위가 심각. 칸마다 주 판정(AI) 눈금의 경계값, 대응 대상·심각은 태그로.
-     규칙식·Chl-a 눈금은 2026-08-26 뺐다 — 판정은 AI 하나다 */
+  var g = st.grade, names = g.names || [];
   var pm = S.cfg.methods.filter(function (m) { return m.id === S.cfg.primary; })[0]
         || S.cfg.methods.filter(function (m) { return m.id === 'ai'; })[0] || {};
-  var ticks = (pm.scale && pm.scale.ticks) || [];
-  html += '<div class="rl-col"><h3>등급 <small>' + esc(pm.label || 'AI') + ' 눈금</small></h3><div class="rl-ladder">';
-  for (var i = names.length - 1; i >= 1; i--) {
-    var t = ticks[i - 1];
-    html += '<div class="rl-step" style="--c:' + gradeHex(i, sc0, S.cfg.ramp) + '"><span class="g">' + i + '</span><b>' + esc(names[i]) + '</b>'
-      + (t ? '<span class="v">≥ ' + esc(t.v) + '</span>' : '')
-      + (i === g.severe ? '<span class="tag danger">심각</span>' : '')
-      + (i === g.act ? '<span class="tag">대응 대상</span>' : '') + '</div>';
-  }
-  html += '<div class="rl-step none"><span class="g">0</span><b>' + esc(names[0]) + '</b>'
-    + (ticks[0] ? '<span class="v">&lt; ' + esc(ticks[0].v) + '</span>' : '') + '</div></div>';
-  if (pm.scale) {
-    html += '<div class="rl-scale"><div class="m">' + esc(pm.label) + '<small>' + esc(pm.scale.range[0]) + ' ~ ' + esc(pm.scale.range[1]) + (pm.unit ? ' ' + esc(pm.unit) : '') + '</small></div>'
-      + '<div class="bar">' + ticks.map(function (t, k) {
-        var gi = k + 1;
-        return '<span style="background:' + gradeHex(gi, pm.scale, S.cfg.ramp) + '"><b>' + esc(names[gi]) + '</b><small>≥ ' + esc(t.v) + '</small></span>';
-      }).join('') + '</div></div>';
-  }
-  html += '<div class="rl-kv"><div><span>물가 제외</span><b>' + g.shore_m + ' m</b></div><div><span>주 판정</span><b>' + (S.cfg.primary === 'ai' ? 'AI' : esc(S.cfg.primary)) + '</b></div>'
-    + '<div><span>스컴 흰색 임계값</span><b>' + esc(st.scum.white) + '</b></div><div><span>스컴 보정값</span><b>' + esc(st.scum.value) + ' <small>' + esc(names[g.severe]) + '</small></b></div></div>'
-    + '<div class="rl-mask">마스크 <code>' + esc(st.scum.region) + '</code></div></div>';
+  var sc = pm.scale || scaleOf(), ticks = (sc && sc.ticks) || [];
+  var hex = function (i) { return gradeHex(i, sc, S.cfg.ramp); };
+  var bound = function (i) {            /* 등급 i 의 경계값 글 */
+    if (i === 0) return ticks[0] ? '&lt; ' + esc(ticks[0].v) : '';
+    return ticks[i - 1] ? '≥ ' + esc(ticks[i - 1].v) : '';
+  };
+  var kpi = function (ic, k, v) {
+    return '<div class="rl-kpi"><span class="ic">' + ico(ic) + '</span><div><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span></div></div>';
+  };
 
-  /* 경보 레벨 — 위가 위험. 기준값은 제 레벨 아래 */
+  /* 요약 띠 — 한눈에 보는 넷 */
+  var html = '<div class="rl-strip">'
+    + kpi('sliders', '주 판정', esc(pm.short || pm.label || 'AI'))
+    + kpi('bars', '대응 대상', esc(names[g.act] || '—') + ' <small>이상</small>')
+    + kpi('flag', '심각', esc(names[g.severe] || '—'))
+    + kpi('waves', '물가 제외', esc(g.shore_m) + ' <small>m</small>')
+    + '</div>';
+
+  /* 등급 — 색 띠는 얇게, 글자는 띠 아래 지면 위에. 목록은 위가 심각 */
+  html += '<div class="rl-grid"><section class="rl-sec"><h3>' + ico('bars') + '등급'
+    + '<small>' + esc(pm.label || 'AI') + (sc.range ? ' · ' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + (pm.unit ? ' ' + esc(pm.unit) : '') : '') + '</small></h3>';
+  html += '<div class="rl-band">' + names.map(function (n, i) { return '<span style="background:' + (i === 0 ? 'var(--line-2)' : hex(i)) + '"></span>'; }).join('') + '</div>'
+    + '<div class="rl-band-l">' + names.map(function (n, i) { return '<span><b>' + esc(n) + '</b><small>' + bound(i) + '</small></span>'; }).join('') + '</div>';
+  html += '<ul class="rl-grades">';
+  for (var i = names.length - 1; i >= 0; i--) {
+    html += '<li class="rl-g' + (i === 0 ? ' none' : '') + '"><i style="background:' + (i === 0 ? 'var(--line-2)' : hex(i)) + '"></i>'
+      + '<span class="n">' + i + '</span><b>' + esc(names[i]) + '</b><span class="v">' + (bound(i) || '—') + '</span>'
+      + '<span class="tags">' + (i === g.severe ? '<span class="tag danger">심각</span>' : '') + (i === g.act ? '<span class="tag">대응 대상</span>' : '') + '</span></li>';
+  }
+  html += '</ul>';
+
+  /* 스컴 후처리 — 값 셋 */
+  html += '<div class="rl-sub"><h4>' + ico('waves') + '스컴 후처리</h4><dl class="rl-dl">'
+    + '<div><dt>흰색 임계값</dt><dd>' + esc(st.scum.white) + '</dd></div>'
+    + '<div><dt>보정값</dt><dd>' + esc(st.scum.value) + ' <small>→ ' + esc(names[g.severe] || '') + '</small></dd></div>'
+    + '<div><dt>마스크</dt><dd><code>' + esc(st.scum.region) + '</code></dd></div>'
+    + '</dl></div></section>';
+
+  /* 경보 레벨 — 위가 위험. 색은 왼쪽 띠와 점, 글자는 지면 위 */
   var lv = (st.alert.levels || []).slice().reverse();
   var thr = st.alert.thresholds.map(function (t) {
     var m = /→\s*(\S+)$/.exec(t[3] || '');
     return { code: t[0], v: t[1], u: t[2], label: (t[3] || '').replace(/\s*→\s*\S+$/, ''), lv: m ? m[1] : '' };
   });
-  html += '<div class="rl-col"><h3>경보 레벨 <small>기준값</small></h3><div class="rl-levels">' + lv.map(function (l) {
+  html += '<section class="rl-sec"><h3>' + ico('bell') + '경보 레벨<small>기준값 · 위가 위험</small></h3><div class="rl-levels">' + lv.map(function (l) {
     var rows = thr.filter(function (t) { return t.lv === l; });
-    return '<div class="rl-lv" style="--c:var(--lv-' + esc(l) + ')"><div class="h"><b>' + esc(l) + '</b><span class="n">' + rows.length + '</span></div>'
+    return '<div class="rl-lv" style="--c:var(--lv-' + esc(l) + ')"><div class="h"><i></i><b>' + esc(l) + '</b><span class="n">' + rows.length + '</span></div>'
       + (rows.length ? rows.map(function (t) {
-        return '<div class="th" title="' + esc(t.code) + '"><span>' + esc(t.label) + '</span><b>' + esc(t.v) + ' <small>' + esc(t.u) + '</small></b></div>';
+        return '<div class="th" title="' + esc(t.code) + '"><span>' + esc(t.label) + '</span><b>' + esc(t.v) + (t.u ? ' <small>' + esc(t.u) + '</small>' : '') + '</b></div>';
       }).join('') : '<div class="th dim"><span>수치 기준 없음 · 규칙 판단</span></div>') + '</div>';
-  }).join('') + '</div></div>';
+  }).join('');
+  /* 레벨 표기가 없는 보조 기준 — 빠뜨리지 않고 맨 아래에 */
+  var rest = thr.filter(function (t) { return lv.indexOf(t.lv) < 0; });
+  if (rest.length) {
+    html += '<div class="rl-lv" style="--c:var(--line-2)"><div class="h"><i></i><b>보조 기준</b><span class="n">' + rest.length + '</span></div>'
+      + rest.map(function (t) {
+        return '<div class="th" title="' + esc(t.code) + '"><span>' + esc(t.label) + '</span><b>' + esc(t.v) + (t.u ? ' <small>' + esc(t.u) + '</small>' : '') + '</b></div>';
+      }).join('') + '</div>';
+  }
+  html += '</div></section></div>';
 
-  html += '</div>';
+  /* 출처 — 값 옆에 어느 파일인지 */
+  html += '<div class="rl-src">' + ico('terminal')
+    + '<span>경보 기준 <code>' + esc(st.alert.where || '') + '</code></span>'
+    + '<span>등급 · 스컴 <code>' + esc(st.scum.where || '') + '</code></span>'
+    + (st.alert.rebuild ? '<span>다시 계산 <code>' + esc(st.alert.rebuild) + '</code></span>' : '')
+    + '</div>';
   box.innerHTML = html;
 }
 
