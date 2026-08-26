@@ -14,6 +14,8 @@
     GET  /api/jobs              돌고 있는 작업 전부 (전처리 · AI 사전 라벨 · 학습 · 산출)
     GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
     GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
+    GET  /api/audit?n=          작업 기록 (누가 언제 무엇을) — 모든 POST 가 X-Nuri-User 와 함께 남는다
+    POST /api/asset             장비 추가 · 변경 · 삭제 {id?, delete?}
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
@@ -68,7 +70,9 @@ from v8.learn import trainapp, webapp
 from v8.service import methods
 from v8.service.ops import store
 from v8.viewer import server as viewer
-from v9.api import jobs, payload, pipeline, registry, setup
+from urllib.parse import unquote
+
+from v9.api import audit, jobs, payload, pipeline, registry, setup
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -234,6 +238,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, regions.listing(methods.PRIMARY))
             if u.path == "/api/setup":
                 return self._json(200, setup.status(force=bool(q.get("force")), quick=bool(q.get("quick"))))
+            if u.path == "/api/audit":
+                return self._json(200, {"rows": audit.tail(int((q.get("n") or ["300"])[0]))})
             return self._json(404, {"error": "not found"})
         except Exception as e:                       # 화면이 통째로 죽지 않게
             import traceback
@@ -270,13 +276,21 @@ class Handler(BaseHTTPRequestHandler):
         return self._file(os.path.join(INDEX_DIR, nm), "image/png", hdr)
 
     # ── POST ────────────────────────────────────────────────────
+    def _user(self):
+        try:
+            return unquote(self.headers.get("X-Nuri-User") or "")
+        except Exception:
+            return ""
+
     def do_POST(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
             if self._mount("POST", u.path, q):
+                audit.write(self._user(), u.path, None)
                 return
             b = self._body()
+            audit.write(self._user(), u.path, b)
             if u.path == "/api/ticket":
                 return self._json(200, self._ticket(b))
             if u.path == "/api/scum":
@@ -307,13 +321,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/setup/verify":
                 return self._json(200, setup.verify(list(b.get("packages") or [])))
             if u.path == "/api/crew":
-                if not b.get("id"):
-                    return self._json(400, {"error": "id 필요"})
-                row = {"id": b["id"], "reported_at": now()}
-                for k in ("status", "lat", "lon", "memo"):
-                    if k in b:
-                        row[k] = b[k]
-                return self._json(200, store.put("crew", row))
+                return self._json(200, self._roster("crew", "C", b,
+                                                    ("name", "role", "people", "boat", "tel", "status", "memo", "lat", "lon")))
+            if u.path == "/api/asset":
+                return self._json(200, self._roster("assets", "A", b,
+                                                    ("name", "kind", "state", "memo", "lat", "lon")))
             return self._json(404, {"error": "not found"})
         except Exception as e:
             import traceback
@@ -350,6 +362,26 @@ class Handler(BaseHTTPRequestHandler):
             return {"error": str(e)}
         restart_later()
         return {"ok": True, "restart": True, "id": rid}
+
+    def _roster(self, name, prefix, b, fields):
+        """인력·장비 — 추가 · 변경 · 삭제. 표본은 없다; 담당자가 직접 넣는다."""
+        if b.get("delete"):
+            if not b.get("id"):
+                return {"error": "id 필요"}
+            store.remove(name, b["id"])
+            return {"ok": True, "deleted": b["id"]}
+        row = {"id": b.get("id") or store.next_id(name, prefix)}
+        if not b.get("id"):
+            row["created_at"] = now()
+        row["updated_at"] = now()
+        if "status" in b:
+            row["reported_at"] = now()
+        for k in fields:
+            if k in b:
+                row[k] = b[k]
+        if not b.get("id") and not str(row.get("name") or "").strip():
+            return {"error": "이름 필요"}
+        return store.put(name, row)
 
     def _ticket(self, b):
         """지시 생성·변경. 대상 좌표는 **핫스팟에서 그대로 가져온다** —

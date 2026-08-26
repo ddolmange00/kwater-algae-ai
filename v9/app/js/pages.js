@@ -77,13 +77,13 @@ function renderDates() {
     return;
   }
   var html = '<table class="tbl"><thead><tr>'
-    + '<th>촬영일</th><th>원본</th><th>자세</th><th>산출</th><th>AI 판정</th><th>색인</th><th>경보</th><th>스컴</th><th>다음 단계</th>'
+    + '<th>촬영일</th><th>원본</th><th>SfM</th><th>합성</th><th>AI 판정</th><th>색인</th><th>경보</th><th>스컴 후처리</th><th>다음 단계</th>'
     + '</tr></thead><tbody>';
   p.dates.forEach(function (d) {
     var next = '', why = '';
     if (!d.bake) {
-      if (d.sfm) next = btnRun('build', d.date, '산출', busy);
-      else why = d.raw ? '자세 없음' : '원본 없음';
+      if (d.sfm) next = btnRun('build', d.date, '합성', busy);
+      else why = d.raw ? 'SfM 없음' : '원본 없음';
     } else if (ai && !d.ai) {
       next = btnRun('infer', d.date, 'AI 판정', busy);
     } else if (!d.index) {
@@ -95,12 +95,15 @@ function renderDates() {
     }
     html += '<tr><td class="num"><b>' + esc(ymd(d.date)) + '</b></td>'
       + '<td>' + (d.raw ? '<span class="st-ok">✓</span> <span class="dim">' + d.frames + '장</span>' : mark(false, '원본')) + '</td>'
-      + '<td>' + mark(d.sfm, '자세') + '</td>'
-      + '<td>' + mark(d.bake, '산출') + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>' : '') + '</td>'
+      + '<td>' + mark(d.sfm, 'SfM') + '</td>'
+      + '<td>' + mark(d.bake, '합성') + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>' : '') + '</td>'
       + '<td>' + mark(d.ai, 'AI 판정') + '</td>'
       + '<td>' + mark(d.index, '색인') + '</td>'
       + '<td>' + mark(d.alert, '경보') + '</td>'
-      + '<td>' + (d.scum ? '<span class="st-part" title="스컴 보정 적용됨">보정</span>' : mark(false, '스컴 보정')) + '</td>'
+      + '<td class="act">' + (!d.ai ? mark(false, '스컴 후처리')
+          : d.scum ? '<span class="st-ok">✓</span> <button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>재실행</button> '
+                     + '<button class="btn btn-sm btn-danger" data-unscum="' + d.date + '"' + (busy ? ' disabled' : '') + '>되돌리기</button>'
+          : '<button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>보정</button>') + '</td>'
       + '<td class="act">' + (next || '<span class="dim">' + esc(why) + '</span>') + '</td></tr>';
   });
   html += '</tbody></table>';
@@ -108,9 +111,9 @@ function renderDates() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-run]'), function (b) {
     on(b, 'click', function () {
       var kind = b.dataset.run, date = b.dataset.date;
-      var name = { build: '산출', infer: 'AI 판정', index: '색인' }[kind];
+      var name = { build: '합성', infer: 'AI 판정', index: '색인' }[kind];
       var why = {
-        build: ['정사영상 · 지수 산출', '수십 분 · GPU 권장'],
+        build: ['프레임 → 정사영상 · 지수', '수십 분 · GPU 권장'],
         infer: ['AI 판정', '1.5~3분'],
         index: ['색인 · 경보 재계산', '수 초'],
       }[kind];
@@ -119,6 +122,22 @@ function renderDates() {
         post('api/run', { kind: kind, date: date }).then(function (r) {
           if (r.error) NURI.notify(r.error, { err: true });
           else NURI.notify(ymd(date) + ' ' + name + ' 시작', { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+          loadPipeline().then(renderPipelinePage);
+          pollJobs();
+        });
+      });
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-scum],[data-unscum]'), function (b) {
+    on(b, 'click', function () {
+      var undo = b.hasAttribute('data-unscum'), date = undo ? b.dataset.unscum : b.dataset.scum;
+      NURI.ask(undo
+        ? { title: ymd(date) + ' 스컴 후처리 되돌리기', lines: ['후처리 이전으로 복귀 · 색인 재계산'], ok: '되돌리기', danger: true }
+        : { title: ymd(date) + ' 스컴 후처리', lines: ['흰 스컴 구역 보정 · 되돌리기 가능', '수 초 ~ 1분'], ok: '실행' })
+      .then(function (yes) {
+        if (!yes) return;
+        post('api/scum', { date: date, restore: undo }).then(function (r) {
+          if (r.error) NURI.notify(r.error, { err: true });
           loadPipeline().then(renderPipelinePage);
           pollJobs();
         });
@@ -264,30 +283,162 @@ function renderSitesCfg() {
     }).join('') + '</tbody></table>';
 }
 
-/* ── 설정 › 담당자·장비 ──────────────────────────────────────────── */
+/* ── 설정 › 담당자·장비 — 표본 없이 비워 두고 담당자가 넣는다 ──────── */
+var ROLES = ['수거·방제', '살수·순환', '채수·측정', '장비 점검', '기타'];
+var CREW_ST = ['대기', '이동', '작업', '복귀'];
+var ASSET_KINDS = ['조류제거선', '살수장치', '물순환장치', '수면차단막', '드론', '기타'];
+var ASSET_ST = ['가동', '정지', '점검', '설치'];
+
 function renderCrewCfg() {
   var box = $('crew-body'), o = S.ops || { crew: [], assets: [] };
+  var crew = (o.crew || []).filter(function (c) { return !c.sample; });
+  var assets = (o.assets || []).filter(function (a) { return !a.sample; });
   var stc = { 대기: 'var(--lv-주의)', 이동: 'var(--sky)', 작업: 'var(--ok)', 복귀: 'var(--ink-3)' };
-  var crew = (o.crew || []).map(function (c) {
-    return '<tr><td>' + esc(c.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(c.name || '—')
-      + (c.sample ? ' <span class="sample">표본</span>' : '') + '</th>'
-      + '<td>' + esc(c.role || '—') + '</td><td>' + (c.people != null ? c.people + '명' : '—') + '</td>'
-      + '<td>' + esc(c.boat || '—') + '</td><td>' + esc(c.tel || '—') + '</td>'
-      + '<td><span class="lv" style="background:' + (stc[c.status] || 'var(--ink-3)') + '">' + esc(c.status || '—') + '</span>'
-      + (c.reported_at ? '<br><span class="dim">' + esc(String(c.reported_at).slice(5, 16).replace('T', ' ')) + '</span>' : '') + '</td></tr>';
-  }).join('');
-  var assets = (o.assets || []).map(function (a) {
-    return '<tr><td>' + esc(a.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(a.name || '—')
-      + (a.sample ? ' <span class="sample">표본</span>' : '') + '</th>'
-      + '<td>' + esc(a.kind || '—') + '</td><td>' + esc(a.state || a.status || '—') + '</td>'
-      + '<td>' + (a.lat != null ? a.lat.toFixed(4) + ', ' + a.lon.toFixed(4) : '—') + '</td></tr>';
-  }).join('');
-  box.innerHTML = '<h3>인력</h3>'
-    + (crew ? '<table class="tbl"><thead><tr><th>ID</th><th>반</th><th>역할</th><th>인원</th><th>선박</th><th>연락</th><th>상태</th></tr></thead><tbody>' + crew + '</tbody></table>'
-            : '<div class="empty">등록된 인력 없음</div>')
-    + '<h3 style="margin-top:26px">장비</h3>'
-    + (assets ? '<table class="tbl"><thead><tr><th>ID</th><th>장비</th><th>종류</th><th>상태</th><th>위치</th></tr></thead><tbody>' + assets + '</tbody></table>'
-              : '<div class="empty">등록된 장비 없음</div>');
+  var html = '<div class="roster-h"><h3>인력</h3><span class="n">' + crew.length + '</span><button class="btn btn-go btn-sm" id="crew-add">추가</button></div>';
+  html += crew.length
+    ? '<table class="tbl"><thead><tr><th>ID</th><th>이름</th><th>역할</th><th>인원</th><th>선박</th><th>연락처</th><th>상태</th><th></th></tr></thead><tbody>'
+      + crew.map(function (c) {
+        return '<tr><td class="num">' + esc(c.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(c.name || '—') + '</th>'
+          + '<td>' + esc(c.role || '—') + '</td><td>' + (c.people != null && c.people !== '' ? c.people + '명' : '—') + '</td>'
+          + '<td>' + esc(c.boat || '—') + '</td><td>' + esc(c.tel || '—') + '</td>'
+          + '<td><span class="lv" style="background:' + (stc[c.status] || 'var(--ink-3)') + '">' + esc(c.status || '대기') + '</span></td>'
+          + '<td class="act"><button class="btn btn-sm" data-ed="' + esc(c.id) + '">편집</button> <button class="btn btn-sm btn-danger" data-del="' + esc(c.id) + '">삭제</button></td></tr>';
+      }).join('') + '</tbody></table>'
+    : '<div class="roster-empty">등록된 인력 없음</div>';
+  html += '<div class="roster-h"><h3>장비</h3><span class="n">' + assets.length + '</span><button class="btn btn-go btn-sm" id="asset-add">추가</button></div>';
+  html += assets.length
+    ? '<table class="tbl"><thead><tr><th>ID</th><th>장비</th><th>종류</th><th>상태</th><th>메모</th><th></th></tr></thead><tbody>'
+      + assets.map(function (a) {
+        return '<tr><td class="num">' + esc(a.id) + '</td><th scope="row" class="lbl" style="text-align:left">' + esc(a.name || '—') + '</th>'
+          + '<td>' + esc(a.kind || '—') + '</td><td>' + esc(a.state || '—') + '</td><td class="dim">' + esc(a.memo || '') + '</td>'
+          + '<td class="act"><button class="btn btn-sm" data-aed="' + esc(a.id) + '">편집</button> <button class="btn btn-sm btn-danger" data-adel="' + esc(a.id) + '">삭제</button></td></tr>';
+      }).join('') + '</tbody></table>'
+    : '<div class="roster-empty">등록된 장비 없음</div>';
+  box.innerHTML = html;
+
+  on($('crew-add'), 'click', function () { crewForm(null); });
+  on($('asset-add'), 'click', function () { assetForm(null); });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-ed]'), function (b) {
+    on(b, 'click', function () { crewForm(crew.filter(function (c) { return c.id === b.dataset.ed; })[0]); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-aed]'), function (b) {
+    on(b, 'click', function () { assetForm(assets.filter(function (a) { return a.id === b.dataset.aed; })[0]); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function (b) {
+    on(b, 'click', function () { rosterDelete('crew', b.dataset.del, '인력'); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-adel]'), function (b) {
+    on(b, 'click', function () { rosterDelete('asset', b.dataset.adel, '장비'); });
+  });
+}
+function opts(list, cur) { return list.map(function (v) { return { v: v, label: v }; }).concat(cur && list.indexOf(cur) < 0 ? [{ v: cur, label: cur }] : []); }
+function crewForm(c) {
+  var isNew = !c; c = c || {};
+  NURI.form({
+    title: isNew ? '인력 추가' : '인력 편집 · ' + c.name,
+    fields: [
+      { key: 'name', label: '이름 / 반', type: 'text', value: c.name || '', placeholder: '대응 1반', req: true },
+      { key: 'role', label: '역할', type: 'select', value: c.role || ROLES[0], options: opts(ROLES, c.role) },
+      { key: 'people', label: '인원', type: 'number', step: '1', value: c.people, inline: true },
+      { key: 'boat', label: '선박 · 차량', type: 'text', value: c.boat || '' },
+      { key: 'tel', label: '연락처', type: 'text', value: c.tel || '', placeholder: '내선 · 휴대전화' },
+      { key: 'status', label: '상태', type: 'select', value: c.status || '대기', options: opts(CREW_ST, c.status) },
+      { key: 'memo', label: '메모', type: 'textarea', value: c.memo || '' },
+    ],
+    validate: function (v) { return v.name ? null : '이름 필요'; },
+    ok: isNew ? '추가' : '저장',
+  }).then(function (v) {
+    if (!v) return;
+    if (!isNew) v.id = c.id;
+    post('api/crew', v).then(function (r) {
+      if (r.error) return NURI.notify(r.error, { err: true });
+      NURI.notify((isNew ? '인력 추가 · ' : '인력 저장 · ') + v.name);
+      loadOps().then(renderCrewCfg);
+    });
+  });
+}
+function assetForm(a) {
+  var isNew = !a; a = a || {};
+  NURI.form({
+    title: isNew ? '장비 추가' : '장비 편집 · ' + a.name,
+    fields: [
+      { key: 'name', label: '장비명', type: 'text', value: a.name || '', placeholder: '조류제거선 1호', req: true },
+      { key: 'kind', label: '종류', type: 'select', value: a.kind || ASSET_KINDS[0], options: opts(ASSET_KINDS, a.kind) },
+      { key: 'state', label: '상태', type: 'select', value: a.state || ASSET_ST[0], options: opts(ASSET_ST, a.state) },
+      { key: 'memo', label: '메모', type: 'textarea', value: a.memo || '' },
+    ],
+    validate: function (v) { return v.name ? null : '장비명 필요'; },
+    ok: isNew ? '추가' : '저장',
+  }).then(function (v) {
+    if (!v) return;
+    if (!isNew) v.id = a.id;
+    post('api/asset', v).then(function (r) {
+      if (r.error) return NURI.notify(r.error, { err: true });
+      NURI.notify((isNew ? '장비 추가 · ' : '장비 저장 · ') + v.name);
+      loadOps().then(renderCrewCfg);
+    });
+  });
+}
+function rosterDelete(kind, id, what) {
+  NURI.ask({ title: what + ' 삭제 · ' + id, lines: ['목록에서 삭제'], ok: '삭제', danger: true }).then(function (yes) {
+    if (!yes) return;
+    post('api/' + kind, { id: id, delete: true }).then(function (r) {
+      if (r.error) return NURI.notify(r.error, { err: true });
+      loadOps().then(renderCrewCfg);
+    });
+  });
+}
+
+/* ── 설정 › 작업 기록 ─────────────────────────────────────────────── */
+function renderAudit() {
+  var box = $('audit-body');
+  box.innerHTML = '<p class="tbl-note">불러오는 중…</p>';
+  get('api/audit?n=300').then(function (r) {
+    var rows = r.rows || [];
+    if (!rows.length) { box.innerHTML = '<div class="roster-empty">기록 없음</div>'; return; }
+    box.innerHTML = '<table class="tbl audit-t"><thead><tr><th>시각</th><th>이름</th><th>작업</th><th>내용</th></tr></thead><tbody>'
+      + rows.map(function (x) {
+        var t = String(x.ts || '').replace('T', ' ').slice(0, 16);
+        return '<tr><td class="when">' + esc(t) + '</td><td>' + esc(x.user) + '</td><td><b>' + esc(x.action) + '</b></td><td class="det">' + esc(x.detail || '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  });
+}
+
+/* ── 스플래시 · 사용자 이름 ──────────────────────────────────────────
+ * 로그인이 아니다 — 누가 했는지 기록에 남기려고 이름만 받는다. ?user=이름 으로 미리 줄 수도 있다. */
+function initSplash() {
+  var qs = new URLSearchParams(location.search).get('user');
+  if (qs) { try { localStorage.setItem('nuri-user', qs.trim().slice(0, 20)); } catch (e) { /* */ } }
+  var sp = $('splash');
+  if (currentUser()) { sp.hidden = true; return; }
+  sp.hidden = false;
+  setTimeout(function () { var i = $('splash-name'); if (i) i.focus(); }, 50);
+  on($('splash-form'), 'submit', function (e) {
+    e.preventDefault();
+    var v = ($('splash-name').value || '').trim();
+    if (!v) { $('splash-name').focus(); return; }
+    try { localStorage.setItem('nuri-user', v.slice(0, 20)); } catch (err) { /* */ }
+    sp.hidden = true;
+    renderUser();
+  });
+}
+function initUser() {
+  renderUser();
+  on($('rail-user'), 'click', function () {
+    NURI.form({ title: '이름', fields: [{ key: 'name', label: '이름', type: 'text', value: currentUser(), req: true }],
+                validate: function (v) { return v.name ? null : '이름 필요'; }, ok: '저장' })
+      .then(function (v) {
+        if (!v) return;
+        try { localStorage.setItem('nuri-user', v.name.slice(0, 20)); } catch (e) { /* */ }
+        renderUser();
+      });
+  });
+}
+function renderUser() {
+  var b = $('rail-user'), u = currentUser();
+  if (!b) return;
+  b.textContent = u ? u.slice(0, 2) : '?';
+  b.title = (u || '이름 없음') + ' · 이름 바꾸기';
 }
 
 /* ── 지역 — 칩 · 피커 · 전환 · 설정 표 ─────────────────────────────
@@ -709,6 +860,7 @@ PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
 PAGES.regions.enter = function () { loadRegions().then(renderRegions); };
 PAGES.sites.enter = function () { loadSettings().then(renderSitesCfg); };
 PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
+PAGES.audit.enter = function () { renderAudit(); on($('audit-refresh'), 'click', renderAudit); };
 PAGES.wizard.enter = function () { $('setup-banner').hidden = true; loadSetup().then(renderSetup); };
 PAGES.wizard.leave = function () { clearTimeout(_setupTimer); };
 PAGES.label.enter = appEnter('LABEL', 'label');   PAGES.label.leave = appLeave('LABEL');

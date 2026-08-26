@@ -26,6 +26,10 @@ def path_of(name):
     return os.path.join(WHERE[name], name + ".json")
 
 
+def path_exists(name):
+    return os.path.exists(path_of(name))
+
+
 def load(name):
     p = path_of(name)
     if not os.path.exists(p):
@@ -55,6 +59,15 @@ def put(name, row, key="id"):
         rows.append(row)
         save(name, rows)
         return row
+
+
+def remove(name, rid, key="id"):
+    with _LOCK:
+        rows = load(name)
+        keep = [r for r in rows if r.get(key) != rid]
+        if len(keep) != len(rows):
+            save(name, keep)
+        return len(keep) != len(rows)
 
 
 def next_id(name, prefix):

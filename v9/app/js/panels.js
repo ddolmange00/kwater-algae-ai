@@ -51,17 +51,36 @@ function renderAlerts() {
   var st = S.st, evs = (st && st.alerts) || [];
   $('alert-when').textContent = st ? ymd(st.date) + ' 기준' : '';
 
+  /* 레벨 넷의 수 — 무엇이 급한지가 숫자 넷으로 먼저 읽혀야 한다 */
+  var LV = (S.cfg.levels || []).slice().reverse();          /* 위험 → 확인 */
+  var cnt = {};
+  evs.forEach(function (e) { cnt[e.level] = (cnt[e.level] || 0) + 1; });
+  $('alert-sum').innerHTML = LV.map(function (l) {
+    return '<div class="al-tile' + (cnt[l] ? ' has' : '') + '" style="--c:var(--lv-' + esc(l) + ')">'
+      + '<span class="k">' + esc(l) + '</span><b class="num">' + (cnt[l] || 0) + '<small>건</small></b></div>';
+  }).join('');
+
   var box = $('alert-list');
   if (!evs.length) {
-    box.innerHTML = '<div class="empty"><b>발령된 사건이 없습니다</b>'
-      + '해당 촬영일 경보 규칙 해당 없음</div>';
+    box.innerHTML = '<div class="al-list"><div class="al-none">발령된 경보 없음</div></div>';
   } else {
-    box.innerHTML = '<div class="cards">' + evs.map(function (e) {
-      return '<div class="card"><span class="lv" style="background:var(--lv-'
-        + esc(e.level) + ');min-width:44px;text-align:center">' + esc(e.level) + '</span>'
-        + '<span class="body"><span class="t">' + esc(e.title) + '</span>'
-        + '<span class="d">' + esc(e.detail || '') + '</span></span></div>';
+    var rank = {}; LV.forEach(function (l, i) { rank[l] = i; });
+    var rows = evs.slice().sort(function (a, b) { return (rank[a.level] || 0) - (rank[b.level] || 0); });
+    box.innerHTML = '<div class="al-list">' + rows.map(function (e, i) {
+      var t = e.target || {};
+      return '<div class="al-row" style="--c:var(--lv-' + esc(e.level) + ')">'
+        + '<span class="al-lv">' + esc(e.level) + '</span>'
+        + '<span class="al-body"><b>' + esc(e.title) + '</b><span>' + esc(e.detail || '') + '</span></span>'
+        + (t.lat != null ? '<button class="btn btn-sm" data-al="' + i + '">지도</button>' : '')
+        + '</div>';
     }).join('') + '</div>';
+    Array.prototype.forEach.call(box.querySelectorAll('[data-al]'), function (b) {
+      on(b, 'click', function () {
+        var t = rows[+b.dataset.al].target;
+        setPage('now');
+        setTimeout(function () { if (window.map) map.setView([t.lat, t.lon], 16); }, 120);
+      });
+    });
   }
 
   /* 「판정을 믿기 전에 볼 것」 — 품질 도넛 셋을 글로 다시 푼다 */
@@ -91,7 +110,7 @@ function renderAlerts() {
           + '<span class="body"><span class="t">' + esc(r[0]) + '</span>'
           + '<span class="d">' + esc(r[1]) + '</span></span></div>';
       }).join('') + '</div>'
-    : '<div class="empty">품질 특이사항 없음</div>';
+    : '<div class="empty">확인 사항 없음</div>';
 }
 
 /* ── 대응 ────────────────────────────────────────────────────────── */
@@ -101,10 +120,8 @@ function renderOps() {
   var rows = v === 'ticket' ? o.tickets : v === 'crew' ? o.crew : o.assets;
 
   if (!rows || !rows.length) {
-    box.innerHTML = '<div class="empty"><b>등록된 자료가 없습니다</b>'
-      + (v === 'ticket'
-        ? '핫스팟에서 출동 지시 작성 시 표시'
-        : 'v8/data/&lt;판정&gt;/ops/ 에 실제 대장 등록 시 표본 대체') + '</div>';
+    box.innerHTML = '<div class="empty"><b>' + (v === 'ticket' ? '출동 지시 없음' : v === 'crew' ? '등록된 인력 없음' : '등록된 장비 없음') + '</b>'
+      + (v === 'ticket' ? '현황 › 대응 대상에서 작성' : '설정 › 담당자·장비에서 추가') + '</div>';
     return;
   }
   var STCOL = { 대기: 'var(--lv-주의)', 진행: 'var(--sky)', 완료: 'var(--q2)' };
@@ -194,101 +211,4 @@ function renderInfo() {
     + '</dl>';
 
   function row(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }
-}
-
-/* ── 놓친 스컴 되찾기 ──────────────────────────────────────────────
- * 예전에는 녹조스컴.bat 으로만 돌릴 수 있었다. 그런데 「이 날은 흰 스컴이 빠졌네」를
- * 알아차리는 곳이 이 화면이라, 명령창을 따로 열게 하면 그 순간에 안 돌린다.
- *
- * 로직은 v8/scum/apply.py 를 **하위 프로세스로 그대로** 부른다 — 명령창으로 돌린
- * 결과와 화면으로 돌린 결과가 갈리면 안 된다. */
-var _scumTimer = null;
-
-function renderScum() {
-  var box = $('scum-list');
-  if (!box) return;
-  get('api/scum').then(function (r) {
-    var job = r.job || {}, running = job.state === 'running';
-
-    $('scum-state').textContent = running
-      ? job.date + ' ' + (job.label || '작업') + ' 진행 중…'
-      : job.state === 'error' ? '마지막 실행 실패' : '';
-    var scumJob = ['scum', 'restore'].indexOf(job.kind) >= 0;
-
-    box.innerHTML = '<div class="cards">' + (r.dates || []).map(function (d) {
-      var why = d.why;
-      return '<div class="card">'
-        + '<span class="rank" style="background:'
-        + (d.done ? 'var(--q2)' : d.can ? 'var(--sky)' : 'var(--ink-3)') + '">'
-        + (d.done ? '✓' : '·') + '</span>'
-        + '<span class="body"><span class="t">' + esc(ymd(d.date))
-        + (d.done ? ' <span class="lv" style="background:var(--q2)">후처리됨</span>' : '')
-        + '</span><span class="d">'
-        + esc(why || (d.done
-            ? '스컴 보정 적용됨 · 되돌리기 시 보정 이전으로 복귀'
-            : '가시광 흰색 ∩ 호수 − 도로 기준 탐지 · 누락 구역만 보정'))
-        + '</span></span>'
-        + (d.can
-            ? '<span style="display:flex;gap:6px">'
-              + '<button class="btn btn-sm" data-scum="' + esc(d.date) + '"'
-              + (running ? ' disabled' : '') + '>'
-              + (d.done ? '재실행' : '보정 실행') + '</button>'
-              + (d.done
-                  ? '<button class="btn btn-sm btn-danger" data-undo="' + esc(d.date) + '"'
-                    + (running ? ' disabled' : '') + '>되돌리기</button>'
-                  : '')
-              + '</span>'
-            : '')
-        + '</div>';
-    }).join('') + '</div>';
-
-    if (!(r.dates || []).length) {
-      box.innerHTML = '<div class="empty"><b>산출된 촬영일 없음</b>'
-        + 'python v8/build.py &lt;날짜&gt; → python v8/detect/infer.py &lt;날짜&gt; 순서로 실행 시 표시</div>';
-    }
-
-    Array.prototype.forEach.call(box.querySelectorAll('[data-scum],[data-undo]'), function (b) {
-      on(b, 'click', function () {
-        var undo = b.hasAttribute('data-undo');
-        var date = undo ? b.dataset.undo : b.dataset.scum;
-        var go = undo
-          ? NURI.ask({ title: ymd(date) + ' 스컴 보정 되돌리기',
-                       lines: ['보정 이전으로 복귀 · 색인 재계산'],
-                       ok: '되돌리기', danger: true })
-          : NURI.ask({ title: ymd(date) + ' 스컴 보정',
-                       lines: ['흰 스컴 구역 보정 · 되돌리기 가능', '수 초 ~ 1분'],
-                       ok: '보정 실행' });
-        go.then(function (yes) { if (yes) startScum(date, undo); });
-      });
-    });
-
-    var log = $('scum-log');
-    if (scumJob && job.log && job.log.length) {
-      log.hidden = false;
-      log.textContent = job.log.join('\n');
-      log.scrollTop = log.scrollHeight;
-    } else if (!running) {
-      log.hidden = true;
-    }
-
-    /* 돌고 있으면 계속 물어본다. 끝나면 색인이 새로 구워졌으니 화면을 다시 읽는다. */
-    clearTimeout(_scumTimer);
-    if (running) {
-      _scumTimer = setTimeout(renderScum, 1500);
-    } else if (box.dataset.was === 'running') {
-      box.dataset.was = '';
-      reloadAfterJob();
-    }
-    box.dataset.was = running ? 'running' : '';
-  }).catch(function () {
-    box.innerHTML = '<div class="empty">스컴 상태 조회 실패</div>';
-  });
-}
-
-function startScum(date, restore) {
-  post('api/scum', { date: date, restore: !!restore }).then(function (r) {
-    if (r.error) NURI.notify(r.error, { err: true });
-    renderScum();
-    pollJobs();
-  });
 }

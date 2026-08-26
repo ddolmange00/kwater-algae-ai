@@ -54,6 +54,7 @@ function seg(id, key, after) {
 function initUI() {
   renderRail();
   wireRegionChip();
+  initUser();
 
   on($('d-prev'), 'click', function () {
     var i = S.cfg.dates.indexOf(S.date);
@@ -98,7 +99,6 @@ function initUI() {
   hook(renderTrend);
   hook(renderAlerts);
   hook(renderOps);
-  hook(renderScum);
   hook(renderInfo);
   hook(renderRail);
   hook(renderSide);
@@ -126,6 +126,7 @@ window.addEventListener('error', function (e) {
 });
 
 function boot() {
+  initSplash();
   loadConfig()
     .then(function (c) {
       if (!c.dates || !c.dates.length) {

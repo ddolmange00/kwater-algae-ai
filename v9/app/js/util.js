@@ -26,10 +26,15 @@ function get(u) {
     return r.json();
   });
 }
+/** 스플래시에서 받은 이름 — 모든 POST 에 실려 작업 기록(v9/api/audit.py)에 남는다. 로그인은 없다. */
+function currentUser() {
+  try { return localStorage.getItem('nuri-user') || ''; } catch (e) { return ''; }
+}
 /** POST JSON. 서버가 낸 오류 문구를 그대로 돌려준다 — 화면이 사유를 보여야 한다. */
 function post(u, body) {
   return fetch(u, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Nuri-User': encodeURIComponent(currentUser()) },
     body: JSON.stringify(body || {}),
   }).then(function (r) { return r.json(); });
 }

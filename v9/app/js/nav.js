@@ -89,6 +89,7 @@ var NAV = [
       { id: 'sites', label: '감시지점', icon: 'pin',
         count: function () { return S.settings ? S.settings.sites.length : 0; } },
       { id: 'crew',  label: '담당자·장비', icon: 'users' },
+      { id: 'audit', label: '작업 기록', icon: 'terminal' },
     ] },
   ] },
   { id: 'about', label: '정보', icon: 'info', bottom: true, groups: [

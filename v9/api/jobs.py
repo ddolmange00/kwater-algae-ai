@@ -36,7 +36,7 @@ import threading
 from v9.paths import ROOT
 
 KINDS = {
-    "build":   ("산출",          ("v8", "build.py")),
+    "build":   ("합성",          ("v8", "build.py")),
     "infer":   ("AI 판정",       ("v8", "detect", "infer.py")),
     "index":   ("색인",          ("v8", "index.py")),
     "scum":    ("스컴 보정",     ("v8", "scum", "apply.py")),
