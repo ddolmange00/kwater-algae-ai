@@ -269,6 +269,38 @@
   position: relative; width: min(520px, 94vw); max-height: 86vh; overflow: auto;
   background: var(--page); border-radius: var(--r-box); box-shadow: var(--shadow);
 }
+.nr #modal .sheet.wide { width: min(1120px, 96vw); }
+
+
+
+.nr .ph-wrap { display: flex; justify-content: center; background: #000; border-radius: 6px; overflow: hidden; }
+.nr .ph { position: relative; line-height: 0; display: inline-block; }
+.nr .ph img.ph-img { display: block; max-width: 100%; max-height: 60vh; width: auto; height: auto; }
+
+.nr .ph .ph-ai { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.nr .ph .ph-ai[hidden] { display: none; }
+.nr .ph-x {
+  position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  border: 2.5px solid #ffd400; box-shadow: 0 0 0 1.5px rgba(0,0,0,.7), inset 0 0 0 1.5px rgba(0,0,0,.7);
+  pointer-events: none;
+}
+.nr .ph-x::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: #ffd400; box-shadow: 0 0 0 1px rgba(0,0,0,.7);
+}
+.nr .ph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.nr .ph-bar .chip { position: relative; }
+.nr .ph-meta { margin-left: auto; font: 500 15px var(--font-num); color: var(--ink-3); }
+.nr .ph-n { font-size: 15.5px; color: var(--ink-3); white-space: nowrap; }
+.nr .mapbox.framepick #map { cursor: crosshair; }
+.nr .chip.note { cursor: default; font-weight: 500; opacity: .92; }
+.nr .ph-wrap { min-height: 200px; }
+.nr .ph-wait {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 8px 12px; border-radius: var(--r-chip); background: rgba(0,0,0,.7); color: #fff;
+  font-size: 15.5px; line-height: 1.4; white-space: nowrap;
+}
+.nr .ph-wait[hidden] { display: none; }
 .nr .mo-head {
   display: flex; align-items: center; gap: 10px;
   padding: 14px 16px;

@@ -45,13 +45,19 @@ function renderHotList() {
 }
 
 /* ── 모달 ────────────────────────────────────────────────────────── */
-function openModal(html) {
-  $('modal-card').innerHTML = html;
+function openModal(html, wide) {
+  var card = $('modal-card');
+  card.innerHTML = html;
+  card.classList.toggle('wide', !!wide);       /* 사진 모달(mapview.js:openFrame)만 넓게 */
   $('modal').hidden = false;
-  var x = $('modal-card').querySelector('.x');
+  var x = card.querySelector('.x');
   if (x) on(x, 'click', closeModal);
 }
-function closeModal() { $('modal').hidden = true; }
+function closeModal() {
+  $('modal').hidden = true;
+  /* 연 쪽이 정리할 것이 있으면 한 번 부른다 (지도 위 강조 등) — 닫는 길이 셋(✕·바깥·Esc)이라 여기서 */
+  if (S.onModalClose) { var f = S.onModalClose; S.onModalClose = null; try { f(); } catch (e) { console.error(e); } }
+}
 
 function openHotspot(h) {
   var sc = scaleOf(), c = gradeHex(h.grade, sc, S.cfg.ramp);

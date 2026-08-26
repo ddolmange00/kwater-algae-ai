@@ -296,6 +296,40 @@
   position: relative; width: min(520px, 94vw); max-height: 86vh; overflow: auto;
   background: var(--page); border-radius: var(--r-box); box-shadow: var(--shadow);
 }
+#modal .sheet.wide { width: min(1120px, 96vw); }
+
+/* 원본 사진 모달 — mapview.js:openFrame. 사진은 1280×960 한 장, 십자선은 클릭한 자리 */
+/* 사진 상자 — .ph 의 크기 = 사진 크기여야 AI 겹침(inset:0)과 십자선(%)이 사진에 맞는다.
+ * 높이를 60vh 로 눌러 ◀ ▶ · AI 단추가 스크롤 없이 보이게 한다 (1280×960 은 화면보다 크다) */
+.ph-wrap { display: flex; justify-content: center; background: #000; border-radius: 6px; overflow: hidden; }
+.ph { position: relative; line-height: 0; display: inline-block; }
+.ph img.ph-img { display: block; max-width: 100%; max-height: 60vh; width: auto; height: auto; }
+/* width·height 100% 을 꼭 준다 — 절대배치 <img> 는 inset 만으로는 안 늘어나고 원본 1280px 로 그려져
+ * 사진(60vh 로 줄인 것)과 어긋난다. 실측(2026-08-27): 물 칠이 사진 밖 땅까지 밀려 나갔다 */
+.ph .ph-ai { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ph .ph-ai[hidden] { display: none; }
+.ph-x {
+  position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  border: 2.5px solid #ffd400; box-shadow: 0 0 0 1.5px rgba(0,0,0,.7), inset 0 0 0 1.5px rgba(0,0,0,.7);
+  pointer-events: none;
+}
+.ph-x::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: #ffd400; box-shadow: 0 0 0 1px rgba(0,0,0,.7);
+}
+.ph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.ph-bar .chip { position: relative; }
+.ph-meta { margin-left: auto; font: 500 15px var(--font-num); color: var(--ink-3); }
+.ph-n { font-size: 15.5px; color: var(--ink-3); white-space: nowrap; }
+.mapbox.framepick #map { cursor: crosshair; }
+.chip.note { cursor: default; font-weight: 500; opacity: .92; }
+.ph-wrap { min-height: 200px; }
+.ph-wait {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 8px 12px; border-radius: var(--r-chip); background: rgba(0,0,0,.7); color: #fff;
+  font-size: 15.5px; line-height: 1.4; white-space: nowrap;
+}
+.ph-wait[hidden] { display: none; }
 .mo-head {
   display: flex; align-items: center; gap: 10px;
   padding: 14px 16px;

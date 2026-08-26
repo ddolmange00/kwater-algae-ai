@@ -26,7 +26,8 @@ var S = {
   noneOn: false,      /* 「원본」 — 판정 레이어 숨김 */
   shore: '0',         /* '0' 그대로 · '10' 물가 10 m 제외 */
   base: 'esri',       /* 배경 — 목록은 mapview.js:BASES (esri 기본 · VWorld 는 legacy) */
-  rgb: false,         /* 드론 원본 RGB 를 판정 아래 깔까 */
+  rgb: false,         /* 드론 원본 — 정사영상을 판정 아래 깔고, 지도 클릭 → 그 자리 원본 사진 한 장 */
+  onModalClose: null, /* detail.js:closeModal 이 한 번 부르고 비운다 */
   spots: true,        /* 핫스팟 말풍선 */
   sites: true,        /* 감시지점 말풍선 */
   opacity: 0.85,

@@ -11,6 +11,8 @@
 
 var map = null, ovLayer = null, rgbLayer = null;
 var gHot = null, gSite = null;
+var gFoot = null, gFrameHi = null;           /* 드론 원본 사진 — 발자국 · 보고 있는 한 장 강조 */
+var frameList = { date: null, data: null };  /* /api/frames 목록 (촬영일마다 한 번) */
 var baseLayers = {}, labelLayer = null, fitted = false;
 
 /* ── 배경지도 ────────────────────────────────────────────────────────
@@ -58,11 +60,18 @@ function initMap() {
    * 지명을 판정 **아래**에 두는 것은 의도다. 위에 두면 글자가 녹조 덩어리를
    * 가리는데, 판정은 반투명이라 아래에 둬도 지명이 비쳐 읽힌다. */
   map.createPane('rgbPane').style.zIndex = 350;
+  map.createPane('footPane').style.zIndex = 360;      /* 사진 발자국 — 원본 위 · 판정 아래 */
   map.createPane('labelPane').style.zIndex = 400;
   map.createPane('gradePane').style.zIndex = 450;
+  map.createPane('framePane').style.zIndex = 460;     /* 보고 있는 사진의 발자국 — 판정 위 */
   map.getPane('labelPane').style.pointerEvents = 'none';
+  map.getPane('footPane').style.pointerEvents = 'none';
+  map.getPane('framePane').style.pointerEvents = 'none';
   gHot = L.layerGroup().addTo(map);
   gSite = L.layerGroup().addTo(map);
+  gFoot = L.layerGroup().addTo(map);
+  gFrameHi = L.layerGroup().addTo(map);
+  map.on('click', onMapClick);
 
   on($('site-add-cancel'), 'click', stopSiteAdd);
   on($('zin'), 'click', function () { map.zoomIn(); });
@@ -113,7 +122,7 @@ function renderChips() {
   row2.appendChild(baseChip());
   row2.appendChild(chip('드론 원본', S.rgb, function () {
     S.rgb = !S.rgb; render();
-  }, S.st.rgb_png ? null : '원본 RGB 없음', true));
+  }, (S.st.rgb_png || S.st.source === 'real') ? null : '원본 RGB 없음', true));
   row2.appendChild(chip('핫스팟', S.spots, function () { S.spots = !S.spots; render(); }, null, true));
   row2.appendChild(chip('+ 지점', false, function () { startSiteAdd(); }, null, true));
 }
@@ -188,6 +197,131 @@ function drawRGB() {
         [[b[1], b[0]], [b[3], b[2]]], { pane: 'rgbPane' }).addTo(map);
     });
   }).catch(function () { /* 그림이 없으면 조용히 넘어간다 */ });
+}
+
+/* ── 드론 원본 **사진** — 합성하지 않은 한 장 ────────────────────────────
+ * 위의 rgbLayer(정사영상)는 판정과 같은 규칙으로 합친 그림이라 수면이 뭉개진다 — 한 화소를
+ * 덮는 12~18장을 4~5분에 걸쳐 평균한 것이니 물결·스컴 무늬가 남을 수 없고(v8/compose/
+ * rgbbest.py), 자세가 조금만 틀려도 번짐이 된다. 그래서 "저기 실제로 무엇이 떠 있나" 는
+ * 그 그림으로 못 가린다. 여기서는 지도를 누르면 그 자리를 찍은 프레임을 자세로 찾아
+ * **원본 사진 그대로** 띄운다 (v9/api/frames.py). 판정은 손대지 않는다 — 보는 것만 바뀐다. */
+function loadFrames() {
+  if (frameList.date === S.date) return Promise.resolve(frameList.data);
+  frameList = { date: S.date, data: null };
+  return get('api/frames?date=' + S.date).then(function (j) {
+    if (frameList.date === S.date) frameList.data = j;
+    return j;
+  }).catch(function () { return null; });
+}
+
+/* 칩 셋째 줄 — 안내 한 줄 (칩과 같은 검정 띠, 누를 수 없다). 가운데 띠로 띄웠더니 칩을 가렸다 */
+function frameHint(text) {
+  var row = clear($('chips-hint'));
+  if (text) row.appendChild(el('span', 'chip sm note', esc(text)));
+}
+
+function drawFrames() {
+  gFoot.clearLayers();
+  var box = map.getContainer().parentNode;
+  if (!S.rgb) {
+    gFrameHi.clearLayers();
+    frameHint(null);
+    box.classList.remove('framepick');
+    return Promise.resolve();
+  }
+  frameHint('사진 목록 읽는 중…');
+  return loadFrames().then(function (j) {
+    if (frameList.date !== S.date || !S.rgb) return;
+    if (!j) {
+      frameHint('이 촬영일은 자세(sfm)가 없어 원본 사진을 못 찾습니다');
+      box.classList.remove('framepick');
+      return;
+    }
+    j.frames.forEach(function (f) {
+      L.polygon(f.quad.map(function (p) { return [p[1], p[0]]; }), {
+        pane: 'footPane', interactive: false, color: '#fff', weight: 1, opacity: 0.25, fill: false,
+      }).addTo(gFoot);
+    });
+    frameHint('지도를 클릭 → 그 자리를 찍은 원본 사진 한 장 (' + j.n + '장 · 합성 없음)');
+    box.classList.add('framepick');
+  });
+}
+
+function onMapClick(e) {
+  if (!S.rgb || S.siteAdd || !frameList.data) return;
+  var ll = e.latlng;
+  get('api/frames/at?date=' + S.date + '&lat=' + ll.lat.toFixed(7) + '&lon=' + ll.lng.toFixed(7))
+    .then(function (r) {
+      if (!r || !r.n) {
+        frameHint('이 자리를 찍은 사진이 없습니다 — 흰 사각형(사진 발자국) 안을 클릭');
+        return;
+      }
+      openFrame(r, 0);
+    }).catch(function () { /* 서버가 없으면 조용히 */ });
+}
+
+/* 사진 모달 — 한 장 · 십자선은 클릭한 자리 · ◀ ▶ 로 같은 자리를 찍은 다른 사진 */
+var frameAi = false;
+function openFrame(r, i) {
+  var f = r.frames[i], list = frameList.data || {}, hasAi = !!list.ai;
+  var px = (f.u / (r.w - 1) * 100).toFixed(2), py = (f.v / (r.h - 1) * 100).toFixed(2);
+  var src = 'api/frame?date=' + S.date + '&name=' + encodeURIComponent(f.name);
+  var stem = f.name.replace(/_\d\.tif$/, '');
+  openModal(
+    '<div class="mo-head"><span class="lv" style="background:var(--ink-3)">원본 사진</span>'
+    + '<h3>' + esc(stem) + (f.t ? ' · ' + esc(f.t) : '') + '</h3>'
+    + '<span class="ph-n">이 자리를 찍은 ' + r.n + '장 중 ' + (i + 1) + '번째 · 정면순</span>'
+    + '<button class="x" aria-label="닫기">✕</button></div>'
+    + '<div class="mo-body">'
+    + '<div class="ph-wrap"><div class="ph" id="ph"><img class="ph-img" id="ph-img" src="' + src + '" alt="' + esc(stem) + '">'
+    + '<span class="ph-wait" id="ph-wait">사진 불러오는 중 — 촬영일의 첫 장은 밴드 정합 계산으로 10초쯤 걸립니다</span>'
+    + (hasAi ? '<img class="ph-ai" id="ph-ai" src="' + src + '&kind=ai" alt=""' + (frameAi ? '' : ' hidden') + '>' : '')
+    + '<i class="ph-x" style="left:' + px + '%;top:' + py + '%"></i></div></div>'
+    + '<div class="ph-bar">'
+    + '<button class="chip sm" id="ph-prev"' + (i ? '' : ' disabled') + '>◀ 이전</button>'
+    + '<button class="chip sm" id="ph-next"' + (i + 1 < r.frames.length ? '' : ' disabled') + '>다음 ▶</button>'
+    + (hasAi ? '<button class="chip sm' + (frameAi ? ' on' : '') + '" id="ph-ai-btn"><span>AI 판정 겹치기</span></button>' : '')
+    + '<span class="ph-meta">시선 ' + Math.round(Math.acos(Math.min(1, f.view)) * 180 / Math.PI) + '° · '
+    + '십자선 = 클릭한 자리 (' + r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) + ')</span>'
+    + '</div>'
+    + '<div class="callout">왜곡보정·밴드정합만 한 <b>원본 한 장</b> — 합성·평균·이음 없음. 색은 밴드별 스트레치라 색상비는 참고용. '
+    + (hasAi ? 'AI 칠은 판정 굽기가 이 프레임에 남긴 확률(τ ' + (list.tau != null ? list.tau : '—') + ' 이상)이며, 지도의 판정은 여러 장을 합친 것이라 조금 다를 수 있음.' : '')
+    + '</div></div>', true);
+
+  /* 지도 — 보고 있는 사진의 발자국 + 클릭 자리 */
+  gFrameHi.clearLayers();
+  if (f.quad) {
+    L.polygon(f.quad.map(function (p) { return [p[1], p[0]]; }), {
+      pane: 'framePane', interactive: false, color: '#ffd400', weight: 2.5, opacity: 0.95, fill: false,
+    }).addTo(gFrameHi);
+  }
+  L.circleMarker([r.lat, r.lon], {
+    pane: 'framePane', interactive: false, radius: 6, color: '#ffd400', weight: 2.5, fillColor: '#000', fillOpacity: .6,
+  }).addTo(gFrameHi);
+
+  var img = $('ph-img');
+  function loaded() { var w = $('ph-wait'); if (w) w.hidden = true; }
+  if (img.complete && img.naturalWidth) loaded();
+  else { on(img, 'load', loaded); on(img, 'error', function () { var w = $('ph-wait'); if (w) w.textContent = '사진을 못 읽었습니다 (원본 폴더·자세 확인)'; }); }
+  on($('ph-prev'), 'click', function () { if (i > 0) openFrame(r, i - 1); });
+  on($('ph-next'), 'click', function () { if (i + 1 < r.frames.length) openFrame(r, i + 1); });
+  on($('ph-ai-btn'), 'click', function () {
+    frameAi = !frameAi;
+    $('ph-ai').hidden = !frameAi;
+    $('ph-ai-btn').classList.toggle('on', frameAi);
+  });
+  function keys(e) {
+    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); openFrame(r, i - 1); }
+    else if (e.key === 'ArrowRight' && i + 1 < r.frames.length) { e.preventDefault(); openFrame(r, i + 1); }
+    else if ((e.key === 'a' || e.key === 'A') && $('ph-ai-btn')) $('ph-ai-btn').click();
+  }
+  /* 다음 장으로 넘길 때 openModal 이 앞 장을 덮으므로 closeModal 이 안 불린다 — 앞 장의 정리를 여기서 */
+  if (S.onModalClose) { var prev = S.onModalClose; S.onModalClose = null; prev(); }
+  document.addEventListener('keydown', keys);
+  S.onModalClose = function () {
+    document.removeEventListener('keydown', keys);
+    gFrameHi.clearLayers();
+  };
 }
 
 function drawOverlay() {
@@ -345,6 +479,7 @@ function renderMap() {
   renderStamp();
   renderLegend();
   drawRGB();
+  drawFrames();
   drawOverlay().then(renderMapNote);
 }
 
