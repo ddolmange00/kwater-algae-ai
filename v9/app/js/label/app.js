@@ -968,7 +968,7 @@ function buildUI() {
 
   $('#btnAI').onclick = aiToggle;
   /* AI 사전 라벨 줄 — 한 번씩 쓰는 일괄 작업이라 접어 둔다. 캔버스 도구에서
-     가로 막대는 곧 그림이 줄어드는 것이다 (v8/webkit/MOOD.md). */
+     가로 막대는 곧 그림이 줄어드는 것이다. */
   $('#btnAIBar').onclick = () => {
     const bar = $('#aibar'), open = bar.classList.toggle('folded') === false;
     $('#btnAIBar').setAttribute('aria-expanded', String(open));

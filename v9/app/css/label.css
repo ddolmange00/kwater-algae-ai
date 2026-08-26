@@ -74,7 +74,7 @@
 .pg-label #picker .mini.ok { color: var(--ok); font-weight: 600; }
 .pg-label #picker .mini.warn { color: var(--warn); font-weight: 600; }
 
-/* 라벨 규칙 — 색 · 이름 · 뜻 세 칸. 줄로 나눈다 (MOOD ①-2) */
+/* 라벨 규칙 — 색 · 이름 · 뜻 세 칸. 줄로 나눈다 */
 .pg-label .pk-rule { margin: 0; display: grid; list-style: none; padding: 0; }
 .pg-label .pk-rule li {
   display: grid; grid-template-columns: 14px 62px minmax(0, 1fr); gap: 10px; align-items: center;
