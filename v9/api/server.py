@@ -19,6 +19,10 @@
     GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
     GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
     GET  /api/audit?n=          작업 기록 (누가 언제 무엇을) — 모든 POST 가 X-Nuri-User 와 함께 남는다
+    GET  /api/weather           기상청 실황 · 72시간 · 비행 적기 창 · 녹조 신호 (api/weather.py · ?refresh=1)
+    GET  /api/weather/flights   색인된 비행일마다 그날 기상(ASOS) + 판정 꼬리표
+    POST /api/weather           서비스키 · ASOS 지점 저장 {key, asos_stn}  →  config/weather.json
+    POST /api/weather/test      연결 시험 — 실황 한 번
     POST /api/asset             장비 추가 · 변경 · 삭제 {id?, delete?}
     GET  /api/sites             감시구역 (config/sites.json · 그룹 1~3)
     POST /api/sites             감시구역 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
@@ -78,7 +82,7 @@ from v8.service.ops import store
 from v8.viewer import server as viewer
 from urllib.parse import unquote
 
-from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, setup, preview, trend
+from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, setup, preview, trend, weather
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -308,6 +312,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"sites": store.load("sites")})
             if u.path == "/api/audit":
                 return self._json(200, {"rows": audit.tail(int((q.get("n") or ["300"])[0]))})
+            if u.path == "/api/weather":
+                return self._json(200, dict(weather.status(refresh=bool(q.get("refresh"))), stations=weather.stations()))
+            if u.path == "/api/weather/flights":
+                _, dates = payload.source_of()
+                return self._json(200, weather.flights(list(dates)))
             return self._json(404, {"error": "not found"})
         except Exception as e:                       # 화면이 통째로 죽지 않게
             import traceback
@@ -406,6 +415,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/asset":
                 return self._json(200, self._roster("assets", "A", b,
                                                     ("name", "kind", "state", "memo", "lat", "lon")))
+            if u.path == "/api/weather":
+                r = weather.save_cfg(b)
+                return self._json(400 if r.get("error") else 200, r)
+            if u.path == "/api/weather/test":
+                return self._json(200, weather.test())
             if u.path == "/api/sites":
                 if not b.get("delete"):
                     try:

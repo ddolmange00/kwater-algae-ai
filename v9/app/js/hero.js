@@ -119,4 +119,5 @@ function renderFlightline() {
     w.textContent = '⚠ 프레임 시각 중복 (카메라 시계 오차)';
     box.appendChild(w);
   }
+  wxFlightline(box);                                     /* 그날 날씨 — 기상청 ASOS (weather.js) */
 }

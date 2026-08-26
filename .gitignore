@@ -8,6 +8,7 @@
 # 지역 프로필 — 본보기만 추적한다. regions.json 은 PC 마다 경로가 달라 각자 것이다.
 !/config/
 /config/regions.json
+/config/weather.json
 !/README.md
 !/*.bat
 !/DATA.md

@@ -943,3 +943,47 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .fp-todo small { display: block; font-size: 14px; color: var(--ink-3); }
 .fp-todo .act { flex: none; }
 @media (max-width: 980px) { .fp-verdict { grid-template-columns: 1fr; } .fp-vn { border-left: 0; border-top: 1px solid var(--line); } .fp-two { grid-template-columns: 1fr; } .fq-row { grid-template-columns: 150px minmax(0, 1fr); } }
+
+/* ── 기상 (weather.js) — 전망 카드 줄 아래 실황 · 3일 · 신호 ─────────── */
+.wx { margin-top: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; background: var(--paper, #fff); }
+.wx.wx-none { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 15px; padding: 10px 14px; }
+.wx.wx-none .ic { display: inline-grid; place-items: center; width: 26px; height: 26px; color: var(--sky); } .wx.wx-none .ic svg { width: 18px; height: 18px; }
+.wx-setup { color: var(--sky); font-weight: 600; text-decoration: none; } .wx-setup:hover { text-decoration: underline; }
+.wx-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; font-size: 15px; color: var(--ink-2); }
+.wx-now .wx-ic { font-size: 26px; line-height: 1; align-self: center; }
+.wx-now .wx-t b { font: 700 30px/1 var(--font-num); color: var(--ink); } .wx-now .wx-t small { font-size: 15px; margin-left: 2px; }
+.wx-now .wx-g b { font-family: var(--font-num); font-weight: 700; color: var(--ink); } .wx-now .wx-g small { margin-left: 2px; }
+.wx-now .wx-src { margin-left: auto; font-size: 13px; color: var(--ink-3); }
+.wx-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.wx-day { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; font-size: 14px; color: var(--ink-2); min-width: 0; }
+.wx-day .wx-d b { font-size: 16px; color: var(--ink); } .wx-day .wx-d small { margin-left: 6px; color: var(--ink-3); }
+.wx-day .wx-sky i { font-style: normal; font-size: 22px; margin-right: 6px; vertical-align: -2px; }
+.wx-day .wx-tt .hi { color: var(--danger); font-weight: 800; font-size: 18px; } .wx-day .wx-tt .lo { color: var(--sky); font-weight: 700; font-size: 16px; }
+.wx-day b { font-family: var(--font-num); color: var(--ink); }
+.wx-day .wx-w small { color: var(--ink-3); }
+.wx-win { margin-top: 6px; padding: 6px 8px; border-radius: 4px; font-weight: 700; font-size: 14px; background: var(--sky-dim); color: var(--sky); }
+.wx-win.good { background: rgba(0,140,80,.10); color: var(--ok); }
+.wx-win.no { background: var(--line-2, #f0f0f0); color: var(--ink-3); font-weight: 600; }
+.wx-win small { display: block; font-weight: 500; font-size: 12.5px; opacity: .85; }
+.wx-sig { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 15px; }
+.wx-sig b { font: 700 22px/1 var(--font-num); } .wx-sig strong { font-weight: 800; }
+.wx-sig.up b, .wx-sig.up strong { color: var(--danger); } .wx-sig.up1 b, .wx-sig.up1 strong { color: var(--lv-2단계); } .wx-sig.down b, .wx-sig.down strong { color: var(--ok); }
+.wx-sig small { color: var(--ink-3); font-size: 13.5px; } .wx-sig small.note { flex-basis: 100%; font-size: 12.5px; }
+.fc-tile small.wx-sub { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+/* 비행별 기록 한 줄 · 히어로 꼬리표 */
+.sgt-c.wx { font-size: 14px; } .sgt-c.wx .wx-line b.num { font-size: 16px; } .sgt-c.wx > small { display: block; margin-top: 2px; }
+.wx-flags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 5px; }
+.wx-flag { display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 12px; font-weight: 700; background: var(--line-2, #eee); color: var(--ink-2); }
+.wx-flag.rain { background: rgba(0,94,184,.12); color: var(--sky); } .wx-flag.wind { background: rgba(229,43,39,.10); color: var(--danger); }
+.wx-flag.cloud { background: rgba(0,0,0,.07); color: var(--ink-2); } .wx-flag.calm { background: rgba(0,140,80,.10); color: var(--ok); }
+.flightline .wx-fl { flex-basis: 100%; flex-wrap: wrap; } .flightline .wx-fl .wx-flag { margin-left: 2px; }
+/* 설정 › 기상청 API */
+.wx-form { margin: 14px 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; display: grid; gap: 12px; }
+.wx-f { display: grid; gap: 4px; font-size: 14px; } .wx-f > span { font-weight: 700; color: var(--ink-2); } .wx-f small { font-weight: 500; color: var(--ink-3); margin-left: 6px; }
+.wx-f input, .wx-f select { font: 15px/1.4 var(--font-num, monospace); padding: 8px 10px; border: 1px solid var(--line-2, #ccc); border-radius: 4px; width: 100%; max-width: 720px; }
+.wx-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wx-msg { font-size: 14px; color: var(--ink-3); } .wx-msg.ok { color: var(--ok); font-weight: 700; } .wx-msg.no { color: var(--danger); font-weight: 700; }
+.wx-steps { margin: 6px 0 0 20px; font-size: 15px; line-height: 1.7; } .wx-ul { margin: 6px 0 0 20px; font-size: 15px; line-height: 1.7; }
+.wx-alt { margin-top: 8px; font-size: 13.5px; color: var(--ink-3); }
+.wx-lim { display: grid; gap: 6px; margin-top: 6px; } .wx-lim > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; font-size: 14.5px; line-height: 1.5; } .wx-lim b { color: var(--ink-2); }
+.fp-why li.wx-why small { color: var(--ink-3); font-size: 13px; }

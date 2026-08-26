@@ -94,6 +94,7 @@ var NAV = [
       { id: 'regions', label: '지역', icon: 'globe',
         count: function () { return S.regions ? S.regions.regions.length : 0; } },
       { id: 'paths', label: '폴더·포트', icon: 'folder' },
+      { id: 'weather', label: '기상청 API', icon: 'sun' },
       { id: 'sites', label: '감시구역', icon: 'pin',
         count: function () { return S.settings ? S.settings.sites.length : 0; } },
       { id: 'crew',  label: '담당자·장비', icon: 'users' },
