@@ -1,0 +1,2 @@
+# 배치 파일은 CRLF 여야 한다 — cmd.exe 가 LF+UTF-8 파일을 chcp 뒤에서 잘못 읽어 명령이 조각난다 (2026-08-26 실측)
+*.bat text eol=crlf
