@@ -41,6 +41,15 @@
 
 # ↑ 반대로 v8/scum/fixed/ 는 **추적한다** — 사람이 그린 도로·호수 마스크라
 #   다시 만들 수 없다 (수십 KB · 그 수역의 고정물). 경위는 v8/docs/SCUM.md §4.
+# 단 위성 배경(_base.tif)은 **파생물**이라 뺀다 — 수역당 8 MB 인데 타일에서 12초면
+# 다시 굽는다 (scum/basemap.py). 폐쇄망 납품에는 따로 챙겨 넣어야 한다.
+/v8/scum/fixed/*/*_base.tif
+/v8/scum/fixed/*/*_base.tif.json
+/v8/scum/fixed/*/ATTRIBUTION.txt
+
+# ── _wip_automask/ — 호수마스크 자동 초안, 1차 ──────────────────────
+# 검토 뒤 scum/ 두 파일은 v8/scum/ 으로, 문서는 docs/ 로 옮긴다. 그때 이 줄도 뺀다.
+!/_wip_automask/
 
 # ── archive/ — 물러난 것들. **삭제가 아니라 이동**이다 ───────────────
 # v1 · v3/learn · v4~v6 의 흡수된 진입점 · v2(절대 반사율) · 옛 학습 코드.

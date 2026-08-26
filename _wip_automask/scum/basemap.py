@@ -1,0 +1,319 @@
+# -*- coding: utf-8 -*-
+"""위성 배경 굽기 — 타일을 받아 **우리 격자 한 장**으로 박아 둔다.
+
+    python -m scum.basemap 20220831              배경을 굽는다 (그 날 굽기를 격자로)
+    python -m scum.basemap 20220831 --force      이미 있어도 다시 굽는다
+
+## 왜 굽나 — 두 몫을 한다
+
+**① 초안 마스크의 재료.** `automask.py` 가 이 배경에서 호수를 뽑는다.
+
+**② 폐쇄망 배경지도.** 지금 `v9/app/js/mapview.js` 가 Esri 를 실시간으로 물어오는데
+납품 환경에서는 안 열린다. Leaflet CDN 하나 때문에 지도가 통째로 안 뜨던 것과 같은
+자리다. 구워 둔 배경을 얹으면 된다.
+
+## 크기 — 이것 때문에 폐쇄망이 문제가 아니게 된다
+
+회남 수역(1.88 × 1.86 km)이 z18 로 **361 장 · 12 초 · 구운 뒤 8.2 MB** 다. 수역당 한
+번이고, 마스크 제작은 원래 납품 현장이 아니라 사무실에서 하는 일이다. 완성된
+`lake_mask.tif` 만 들고 들어가면 된다.
+
+## 좌표로 만난다
+
+`mask.py` 머리말과 같은 규약이다. 타일은 WebMercator(EPSG:3857), 우리 굽기는
+UTM 52N 이다. 화소로 맞추면 틀리고 **좌표로** 맞추면 맞는다 — `rasterio.warp.reproject`
+가 처리한다. 결과는 기준 격자와 화소 대 화소로 겹친다.
+
+## 출처 표기
+
+Esri 이용조건이다. `mapview.js` 가 화면에 다는 것과 같은 문자열을 `.txt` 로 같이 둔다.
+**지우지 말 것.**
+"""
+from __future__ import annotations
+
+import concurrent.futures as _cf
+import json
+import math
+import os
+import sys
+import time
+import urllib.request
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from v8 import paths, raster                             # noqa: E402
+from v8.console import use_stdout_utf8                   # noqa: E402
+
+TILE_PX = 256
+MERC = "EPSG:3857"          # 타일이 사는 좌표계 (WebMercator). 우리 격자는 paths.UTM
+UA = "kwater-algae-mapping/1.0 (basemap bake; contact: repository owner)"
+
+# ── 타일 바탕 ────────────────────────────────────────────────────────
+# maxNative 를 꼭 준다 — Esri 는 이 지역 z19 부터 "Map data not yet available" 이다
+# (mapview.js:22 가 같은 것을 경고한다).
+SOURCES = {
+    "esri": {
+        "url": "https://server.arcgisonline.com/ArcGIS/rest/services/"
+               "World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        "max_z": 18,
+        "cite": "Esri, Maxar, Earthstar Geographics",
+        "name": "Esri 위성",
+    },
+}
+DEFAULT_SOURCE = "esri"
+DEFAULT_PAD_M = 150.0        # 수역 경계 바깥 여유 — 물가선이 밖으로 나갈 여지를 준다
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 경로 — 고정마스크와 같은 자리에 산다 (수역당 한 벌)
+# ══════════════════════════════════════════════════════════════════════
+def basemap_tif(region=None, source=DEFAULT_SOURCE):
+    """`<fixed>/<source>_base.tif`.
+
+    정식으로 옮길 때는 `v8/paths.py` 로 간다 — `mask_tif()` 옆이 제자리다.
+    """
+    base = os.path.dirname(paths.mask_tif("lake", region))
+    return os.path.join(base, "%s_base.tif" % source)
+
+
+def cache_dir(region=None, source=DEFAULT_SOURCE):
+    return os.path.join(paths.ROOT, "v9", "_cache", "tiles", str(region or paths.REGION), source)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 기준 격자
+# ══════════════════════════════════════════════════════════════════════
+def grid_of(date=None, tif=None, region=None):
+    """배경을 박을 격자 (res, e0, n1, H, W).
+
+    **굽기(map_rgb.tif)를 기준으로 삼는 것이 맞다.** 마스크를 아직 안 그렸을 수도 있고
+    (그리려고 이걸 만드는 참이다), 굽기가 그 촬영일이 실제로 본 범위이기 때문이다.
+    이미 마스크가 있으면 그것도 받는다 — 다시 그릴 때 격자를 안 흔들려는 것이다.
+    """
+    if tif is None:
+        if date:
+            tif = os.path.join(paths.out_dir(date), "map_rgb.tif")
+        else:
+            tif = paths.mask_tif("lake", region)
+    if not os.path.exists(tif):
+        raise SystemExit(
+            "기준 격자를 못 찾습니다: %s\n"
+            "  → 촬영일 하나를 먼저 구우십시오 (python v8/build.py <날짜>)\n"
+            "     또는 --tif 로 기준 GeoTIFF 를 직접 주십시오." % tif)
+    return raster.grid(tif)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 타일
+# ══════════════════════════════════════════════════════════════════════
+def _deg2tile(lon, lat, z):
+    la = math.radians(lat)
+    return ((lon + 180.0) / 360.0 * 2 ** z,
+            (1.0 - math.log(math.tan(la) + 1 / math.cos(la)) / math.pi) / 2.0 * 2 ** z)
+
+
+def _tile_range(bounds_wgs84, z):
+    w, s, e, n = bounds_wgs84
+    x0, y0 = _deg2tile(w, n, z)
+    x1, y1 = _deg2tile(e, s, z)
+    return int(math.floor(x0)), int(math.floor(x1)), int(math.floor(y0)), int(math.floor(y1))
+
+
+def _fetch_one(url_tpl, cdir, z, x, y, tries=4):
+    """한 장. 이미 받아 둔 것은 그대로 쓴다 — 다시 구울 때 네트워크를 안 탄다."""
+    p = os.path.join(cdir, "%d_%d_%d.jpg" % (z, x, y))
+    if os.path.exists(p) and os.path.getsize(p) > 0:
+        return p, True
+    url = url_tpl.format(z=z, x=x, y=y)
+    for attempt in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                body = r.read()
+            if len(body) < 200:                     # 빈 타일·오류쪽지
+                raise IOError("본문이 %d 바이트" % len(body))
+            with open(p, "wb") as f:
+                f.write(body)
+            return p, False
+        except Exception as exc:
+            if attempt == tries - 1:
+                return None, False
+            time.sleep(1.2 * (attempt + 1))         # 남의 서버다 — 물러섰다 다시
+    return None, False
+
+
+def fetch(bounds_wgs84, z, region=None, source=DEFAULT_SOURCE, workers=6, log=print):
+    """범위 안 타일을 전부 받아 캐시에 둔다. → (받은 목록, 실패 수, 타일범위)"""
+    spec = SOURCES[source]
+    cdir = cache_dir(region, source)
+    os.makedirs(cdir, exist_ok=True)
+    x0, x1, y0, y1 = _tile_range(bounds_wgs84, z)
+    jobs = [(z, x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+    log("  타일 %d장 (z%d · x %d~%d · y %d~%d)" % (len(jobs), z, x0, x1, y0, y1))
+
+    t0, done, cached, miss = time.time(), 0, 0, 0
+    with _cf.ThreadPoolExecutor(max_workers=workers) as ex:
+        for p, hit in ex.map(lambda a: _fetch_one(spec["url"], cdir, *a), jobs):
+            done += 1
+            cached += int(hit)
+            miss += int(p is None)
+            if done % 80 == 0 or done == len(jobs):
+                log("    %d/%d  (%.0f초)" % (done, len(jobs), time.time() - t0))
+    if miss:
+        log("  ⚠ %d장을 못 받았습니다 — 그 자리는 검게 남습니다" % miss)
+    log("  받기 끝 %.0f초 (캐시에서 %d장)" % (time.time() - t0, cached))
+    return jobs, miss, (x0, x1, y0, y1)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 굽기
+# ══════════════════════════════════════════════════════════════════════
+def bake(date=None, tif=None, region=None, source=DEFAULT_SOURCE, z=None,
+         pad_m=DEFAULT_PAD_M, out=None, force=False, log=print):
+    """타일을 받아 기준 격자 위 RGB GeoTIFF 한 장으로. → 그 경로"""
+    from PIL import Image
+    from rasterio.transform import Affine
+    from rasterio.warp import Resampling, reproject, transform_bounds
+
+    spec = SOURCES[source]
+    z = int(z or spec["max_z"])
+    out = out or basemap_tif(region, source)
+    if os.path.exists(out) and not force:
+        log("  이미 있습니다: %s  (--force 로 다시 굽습니다)" % out)
+        return out
+
+    res, e0, n1, H, W = grid_of(date, tif, region)
+    left, top = e0, n1
+    right, bottom = e0 + W * res, n1 - H * res
+    wgs = transform_bounds(paths.UTM, paths.WGS84,
+                           left - pad_m, bottom - pad_m, right + pad_m, top + pad_m)
+    log("  격자 %dx%d @ %.1f m · 여유 %.0f m" % (W, H, res, pad_m))
+
+    jobs, miss, (x0, x1, y0, y1) = fetch(wgs, z, region, source, log=log)
+
+    # ── WebMercator 모자이크 ──────────────────────────────────────────
+    cdir = cache_dir(region, source)
+    MW, MH = (x1 - x0 + 1) * TILE_PX, (y1 - y0 + 1) * TILE_PX
+    mos = np.zeros((3, MH, MW), np.uint8)
+    for (zz, x, y) in jobs:
+        p = os.path.join(cdir, "%d_%d_%d.jpg" % (zz, x, y))
+        if not os.path.exists(p):
+            continue
+        a = np.array(Image.open(p).convert("RGB"))
+        r0, c0 = (y - y0) * TILE_PX, (x - x0) * TILE_PX
+        mos[:, r0:r0 + TILE_PX, c0:c0 + TILE_PX] = a.transpose(2, 0, 1)
+
+    ORG = math.pi * 6378137.0                      # WebMercator 반폭 (m)
+    mpp = 2 * ORG / (TILE_PX * 2 ** z)
+    src_T = Affine(mpp, 0, -ORG + x0 * TILE_PX * mpp,
+                   0, -mpp, ORG - y0 * TILE_PX * mpp)
+
+    # ── 우리 격자로 ─────────────────────────────────────────────────
+    dst = np.zeros((3, H, W), np.uint8)
+    dst_T = Affine(res, 0.0, e0, 0.0, -res, n1)
+    for i in range(3):
+        reproject(mos[i], dst[i],
+                  src_transform=src_T, src_crs=MERC,
+                  dst_transform=dst_T, dst_crs=paths.UTM,
+                  resampling=Resampling.bilinear)
+
+    _write_rgb(out, dst, e0, n1, res)
+    _write_meta(out, source, z, mpp, len(jobs), miss, spec)
+    log("  배경: %s  (%.1f MB · %dx%d @ %.1f m · z%d ≈ %.2f m/px)"
+        % (out, os.path.getsize(out) / 1e6, W, H, res, z, mpp))
+    return out
+
+
+def load(region=None, source=DEFAULT_SOURCE, ref=None):
+    """구워 둔 배경을 (H,W,3) uint8 로. 없으면 None (부르는 쪽이 없는 대로 돈다)."""
+    import rasterio
+
+    p = basemap_tif(region, source)
+    if not os.path.exists(p):
+        return None
+    with rasterio.open(p) as s:
+        a = s.read().transpose(1, 2, 0)
+        if ref is not None:
+            res, e0, n1, H, W = ref
+            if (s.height, s.width) != (H, W):
+                raise SystemExit(
+                    "배경 격자가 기준과 다릅니다: 배경 %dx%d ≠ 기준 %dx%d\n"
+                    "  → 같은 기준으로 다시 구우십시오 (--force)"
+                    % (s.width, s.height, W, H))
+    return a
+
+
+def status(region=None, source=DEFAULT_SOURCE):
+    """화면이 「배경이 있나 · 언제 받았나」를 물을 자리."""
+    p = basemap_tif(region, source)
+    if not os.path.exists(p):
+        return {"ok": False, "path": p, "source": source}
+    meta = {}
+    mp = p + ".json"
+    if os.path.exists(mp):
+        try:
+            with open(mp, encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            pass
+    st = os.stat(p)
+    return {"ok": True, "path": p, "source": source,
+            "mb": round(st.st_size / 1e6, 1),
+            "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(st.st_mtime)),
+            **meta}
+
+
+# ── 쓰기 ────────────────────────────────────────────────────────────
+def _write_rgb(path, arr, e0, n1, res):
+    """RGB uint8 3밴드. `raster.write` 는 float32 판정용이라 여기서 따로 쓴다."""
+    import rasterio
+    from rasterio.transform import Affine
+
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with rasterio.open(path, "w", driver="GTiff",
+                       height=arr.shape[1], width=arr.shape[2], count=3,
+                       dtype="uint8", crs=paths.UTM,
+                       transform=Affine(res, 0.0, e0, 0.0, -res, n1),
+                       compress="deflate", predictor=2, tiled=True) as d:
+        d.write(arr)
+
+
+def _write_meta(path, source, z, mpp, tiles, miss, spec):
+    """언제 · 어디서 · 몇 장. 출처 표기는 이용조건이라 같이 남긴다 — 지우지 말 것."""
+    meta = {"source": source, "name": spec["name"], "zoom": z,
+            "m_per_px": round(mpp, 3), "tiles": tiles, "missing": miss,
+            "cite": spec["cite"],
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S+09:00")}
+    with open(path + ".json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+    with open(os.path.join(os.path.dirname(path), "ATTRIBUTION.txt"), "w",
+              encoding="utf-8") as f:
+        f.write("%s\n%s\n\n화면에 이 표기를 다는 것이 이용조건이다. 지우지 말 것.\n"
+                % (spec["name"], spec["cite"]))
+
+
+# ══════════════════════════════════════════════════════════════════════
+def main():
+    import argparse
+
+    use_stdout_utf8()
+    ap = argparse.ArgumentParser(description="위성 배경 굽기 — 타일을 우리 격자 한 장으로")
+    ap.add_argument("date", nargs="?", help="기준 격자로 쓸 촬영일 YYYYMMDD (구워져 있어야 한다)")
+    ap.add_argument("--tif", help="기준 격자 GeoTIFF 를 직접 준다 (date 대신)")
+    ap.add_argument("--region", default=None, help="수역 (기본 %s)" % paths.REGION)
+    ap.add_argument("--source", default=DEFAULT_SOURCE, choices=tuple(SOURCES))
+    ap.add_argument("--zoom", type=int, default=None, help="타일 줌 (기본 바탕별 최대)")
+    ap.add_argument("--pad", type=float, default=DEFAULT_PAD_M, help="바깥 여유 m (기본 %g)" % DEFAULT_PAD_M)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--force", action="store_true", help="이미 있어도 다시 굽는다")
+    a = ap.parse_args()
+
+    if not a.date and not a.tif:
+        ap.error("촬영일이나 --tif 중 하나는 있어야 합니다")
+    bake(a.date, a.tif, a.region, a.source, a.zoom, a.pad, a.out, a.force)
+
+
+if __name__ == "__main__":
+    main()
