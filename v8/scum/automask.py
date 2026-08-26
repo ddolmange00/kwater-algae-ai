@@ -52,6 +52,8 @@ MIN_HA = 0.05       # 최종 마스크에 남길 최소 덩어리
 CLOSE_PX = 5        # 닫기 구조요소 (다리·좁은 목을 잇는다)
 SMOOTH_PX = 2.0     # 절단선을 매끈하게 — 가우시안 σ(화소). 나무 그늘이 만드는 1~3 px 잔물결을 편다
 SHADOW_LUM = 0.75   # 본체에서 떨어진 덩어리는 밝기 중앙값이 본체의 이 배 미만이면 그늘이다
+HOLE_HA = 0.01      # 물 안의 구멍은 이보다 작으면 메운다 (배·부표·잡음). 크면 섬이다 — 남긴다
+ISLAND_LUM = 1.3    # 큰 구멍이라도 물보다 이 배 이상 밝지 않고 매끈하면 물이다 (파도·잡음)
 
 
 def otsu(v):
@@ -110,14 +112,15 @@ def roughness(rgb, k=TEXTURE_K):
 
 def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
           regrow=REGROW_PX, core_ha=CORE_HA, min_ha=MIN_HA, close_px=CLOSE_PX,
-          smooth_px=SMOOTH_PX, shadow_lum=SHADOW_LUM, log=None):
+          smooth_px=SMOOTH_PX, shadow_lum=SHADOW_LUM, hole_ha=HOLE_HA, island_lum=ISLAND_LUM,
+          log=None):
     """위성 RGB(H,W,3) → 호수 초안 마스크(H,W) 와 그 경위(dict).
 
         ① 색      idx = (B−R)/(B+R) ≥ Otsu                  넓게 잡는다
         ② 질감    sd  = 국소표준편차(휘도, k)  < Otsu        매끄러운 곳
         ③ 속살    ① ∩ ② 에서 core_ha 이상 덩어리만          확실한 물
         ④ 되불림  dilate(③, regrow) ∩ ①                     물가 띠를 살린다
-        ⑤ 정리    닫기 → 구멍 채우기 → min_ha 이상만         잔조각·다리
+        ⑤ 정리    닫기 → 작은 구멍만 채우기 → min_ha 이상만    잔조각·다리 · **섬은 남긴다**
         ⑥ 매끈    가우시안(σ=smooth_px) 뒤 0.5 절단              절단선의 잔물결을 편다
         ⑦ 그늘    본체가 아닌 덩어리 중 어두운 것을 버린다         숲 속 그늘 웅덩이
 
@@ -125,7 +128,11 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
     갈리는데, 그러면 다리 아래 하류 수역이 별개 덩어리로 떨어져 나간다. 실제로 회남에서
     0.80 ha 가 그렇게 통째로 빠진 적이 있다 (최대 덩어리만 남기던 판).
 
-    **구멍 채우기**는 물 위에 뜬 배·부표를 메운다. 호수 한복판의 구멍은 물이 아닐 수 없다.
+    **구멍 채우기**는 물 위에 뜬 배·부표를 메운다 — 그런데 **섬도 구멍이다.** 회남 실측에서
+    물 안 구멍 1,595개 중 100 m² 이상 6개는 전부 밝고 거친 섬(최대 0.15 ha)이었고 그 미만
+    1,589개(합 0.36 ha)는 배·부표·잡음이었다. 그래서 `hole_ha` 미만만 메우고, 큰 구멍은
+    **섬의 증거**(물보다 `island_lum` 배 이상 밝거나 질감이 거칠다)가 있을 때만 남긴다.
+    증거 없이 크기만 큰 구멍(파도·잡음이 뭉친 것)은 메운다.
 
     ⑥이 있는 이유: 질감 임계는 화소 단위라 나무 그늘이 물가로 늘어진 곳에서 절단선이
     1~3 px 잔물결로 흔들린다. 사람이 그 위에서 2차 수정을 하는데, 잔물결은 고칠 것도
@@ -146,8 +153,8 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
     `log` 를 주면 단계마다 면적을 흘린다 — 사람이 화면에서 「왜 이렇게 나왔나」를
     되짚을 수 있어야 한다.
     """
-    from scipy.ndimage import (binary_closing, binary_dilation, binary_fill_holes,
-                               gaussian_filter, label, sum as ndsum, uniform_filter)
+    from scipy.ndimage import (binary_closing, binary_dilation, gaussian_filter, label,
+                               sum as ndsum, uniform_filter)
 
     say = log or (lambda *_: None)
     px2ha = res * res / 1e4
@@ -166,6 +173,13 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
     core = _keep(color & smooth, core_ha, px2ha)
     say("  ③ 속살 %.2f ha" % ha(core))
 
+    # 섬의 증거 — 물보다 훨씬 밝거나 거칠다. 구멍을 메울지 남길지 이걸로 가른다 (⑤⑥⑦)
+    R, G, B = _rgb01(rgb)
+    mu = uniform_filter(0.299 * R + 0.587 * G + 0.114 * B, texture_k)
+    water_lum = float(np.median(mu[core])) if core.any() else float(np.median(mu))
+    island = (mu >= water_lum * island_lum) | (sd >= texture_t)
+    fill = dict(hole_ha=hole_ha, island=island)
+
     if regrow > 0 and core.any():
         grown = binary_dilation(core, np.ones((3, 3), bool), iterations=int(regrow)) & color
     else:
@@ -173,19 +187,17 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
     say("  ④ 물가 %d px 되불림 → %.2f ha" % (regrow, ha(grown)))
 
     m = binary_closing(grown, np.ones((close_px, close_px), bool))
-    m = binary_fill_holes(m)
-    m = _keep(m, min_ha, px2ha)
-    say("  ⑤ 정리 → %.2f ha" % ha(m))
+    m = _keep(m, min_ha, px2ha, **fill)
+    isl = _holes(m)
+    say("  ⑤ 정리 → %.2f ha · 섬 %d개 %.3f ha 남김" % (ha(m), isl[0], isl[1] * px2ha))
 
     if smooth_px and smooth_px > 0:
         m = gaussian_filter(m.astype(np.float32), float(smooth_px)) > 0.5
-        m = _keep(binary_fill_holes(m), min_ha, px2ha)
+        m = _keep(m, min_ha, px2ha, **fill)
         say("  ⑥ 매끈 σ=%.1f → %.2f ha" % (smooth_px, ha(m)))
 
     shadow_ha = 0.0
     if shadow_lum and m.any():
-        R, G, B = _rgb01(rgb)
-        mu = uniform_filter(0.299 * R + 0.587 * G + 0.114 * B, texture_k)
         lab, n = label(m, np.ones((3, 3), bool))
         sizes = ndsum(m, lab, range(1, n + 1))
         main = int(np.argmax(sizes)) + 1
@@ -202,11 +214,14 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
 
     lab, n = label(m, np.ones((3, 3), bool))
     sizes = ndsum(m, lab, range(1, n + 1)) * px2ha if n else np.array([])
+    isl = _holes(m)
     report = {
+        "islands": int(isl[0]), "islands_ha": round(float(isl[1]) * px2ha, 3),
         "color_t": color_t, "texture_t": texture_t,
         "texture_k": int(texture_k), "regrow": int(regrow),
         "core_ha": float(core_ha), "min_ha": float(min_ha), "smooth_px": float(smooth_px or 0),
         "shadow_lum": float(shadow_lum or 0), "shadow_dropped_ha": round(shadow_ha, 3),
+        "hole_ha": float(hole_ha), "island_lum": float(island_lum),
         "area_color_ha": ha(color), "area_core_ha": ha(core), "area_ha": ha(m),
         "parts": int(n),
         "largest_ha": float(sizes.max()) if n else 0.0,
@@ -230,11 +245,14 @@ def _rgb01(rgb):
     return a[..., 0], a[..., 1], a[..., 2]
 
 
-def _keep(m, min_ha, px2ha):
+def _keep(m, min_ha, px2ha, hole_ha=None, island=None):
     """구멍을 메우고 `min_ha` 이상 덩어리만 남긴다.
 
     **최대 덩어리만 남기지 않는다.** 다리로 끊긴 하류 수역, 지류 상류가 별개 덩어리로
     나오는데 그것도 호수다. 크기로 거르는 편이 안전하다 — 넉넉한 쪽으로 틀린다.
+
+    구멍은 `hole_ha` 미만만 메운다 (`None` 이면 전부). 그 이상은 `island`(섬의 증거 · bool
+    (H,W)) 가 구멍의 절반 이상에서 참일 때만 남기고, 아니면 메운다 — 섬은 남고 잡음은 메워진다.
     """
     from scipy.ndimage import binary_fill_holes, label, sum as ndsum
 
@@ -244,4 +262,26 @@ def _keep(m, min_ha, px2ha):
     sizes = ndsum(m, lab, range(1, n + 1)) * px2ha
     keep = np.zeros(n + 1, bool)
     keep[1:] = sizes >= min_ha
-    return binary_fill_holes(keep[lab])
+    m = keep[lab]
+    filled = binary_fill_holes(m)
+    if hole_ha is None:
+        return filled
+    holes = filled & ~m
+    lab, n = label(holes, np.ones((3, 3), bool))
+    if n == 0:
+        return filled
+    hsz = ndsum(holes, lab, range(1, n + 1)) * px2ha
+    isl = (ndsum(island, lab, range(1, n + 1)) / np.maximum(ndsum(holes, lab, range(1, n + 1)), 1)
+           if island is not None else np.ones(n))
+    stay = np.zeros(n + 1, bool)                       # 남길 구멍 = 섬
+    stay[1:] = (hsz >= hole_ha) & (isl >= 0.5)
+    return filled & ~stay[lab]
+
+
+def _holes(m):
+    """(구멍 수, 구멍 화소 수) — 마스크 안에 남은 섬."""
+    from scipy.ndimage import binary_fill_holes, label
+
+    holes = binary_fill_holes(m) & ~m
+    lab, n = label(holes, np.ones((3, 3), bool))
+    return n, int(holes.sum())
