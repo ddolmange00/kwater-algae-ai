@@ -16,20 +16,8 @@
  * `position:sticky` 로 붙인다 — 행을 하나 늘려도 안 깨진다. */
 'use strict';
 
-var HIST_ROWS = [
-  { key: 'head',   lbl: '날짜',   h: 42 },
-  { key: 'year',   lbl: '구분',   h: 24 },
-  { key: 'grade',  lbl: '등급',   h: 56 },
-  { key: 'act',    lbl: '대응',   h: 30 },
-  { key: 'severe', lbl: '심각',   h: 30 },
-  { key: 'shore',  lbl: '물가',   h: 30 },
-  { key: 'alert',  lbl: '경보',   h: 30 },
-];
-
-function histTemplate() {
-  return HIST_ROWS.map(function (r) { return r.h + 'px'; }).join(' ');
-}
-
+/* 2026-08-26 — 열 격자 대신 **비행 카드**. 한 장에 그날 사진(판정 레이어 포함) ·
+   등급 · 대응/심각 면적 · 직전 비행 대비 · 경보. 최신이 먼저다. */
 function cell(cls, html) {
   var c = el('div', 'c' + (cls ? ' ' + cls : ''));
   if (html != null) c.innerHTML = html;
@@ -39,63 +27,40 @@ function cell(cls, html) {
 function renderHistory() {
   var box = clear($('hist-grid'));
   var rows = (S.series && S.series.series) || [];
-  var tpl = histTemplate();
 
   $('hist-count').textContent = rows.length
     ? '촬영일 ' + rows.length + '일' + (S.series.source === 'demo' ? ' · 표본' : '')
     : '';
 
   if (!rows.length) {
-    box.parentNode.innerHTML =
-      '<div class="empty"><b>색인된 촬영일 없음</b>'
-      + 'python v8/build.py &lt;날짜&gt; → python v8/index.py 실행 시 표시</div>';
+    box.innerHTML = '<div class="empty"><b>색인된 촬영일 없음</b>산출 › 촬영일에서 합성 · 색인</div>';
     return;
   }
 
-  /* 라벨 열 */
-  var lbl = el('div', 'fcol lbl');
-  lbl.style.gridTemplateRows = tpl;
-  HIST_ROWS.forEach(function (r) {
-    var unit = (r.key === 'act' || r.key === 'severe') ? '<small>ha</small>' : '';
-    lbl.appendChild(cell('', esc(r.lbl) + unit));
+  var sc = scaleOf(S.st ? S.st.primary : null) || scaleOf();
+  var html = '';
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i], prev = rows[i - 1];
+    var c = gradeHex(r.grade_max, sc, S.cfg.ramp);
+    var d = prev ? r.act_ha - prev.act_ha : null;
+    var dl = d == null ? '<span class="dim">첫 비행</span>'
+      : Math.abs(d) < 0.005 ? '<span class="dim">직전과 같음</span>'
+        : '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + ' ' + ha(Math.abs(d)) + ' ha</span>';
+    html += '<div class="hs-card' + (r.date === S.date ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 보기">'
+      + '<div class="pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=440&h=250" onerror="this.parentNode.classList.add(\'none\')">'
+      + '<span class="ph">미리보기 없음</span>'
+      + (r.alert ? '<span class="lv" style="background:var(--lv-' + esc(r.alert) + ')">' + esc(r.alert) + (r.alert_n ? ' ' + r.alert_n : '') + '</span>' : '')
+      + '</div>'
+      + '<div class="bd">'
+      + '<div class="hd"><b>' + ymd(r.date) + '</b><small>' + weekday(r.date) + '</small>'
+      + '<span class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[r.grade_max]) + '</span></div>'
+      + '<div class="nums"><span><i>대응</i><b class="num">' + ha(r.act_ha) + '</b>ha</span>'
+      + '<span><i>심각</i><b class="num">' + ha(r.severe_ha) + '</b>ha</span>'
+      + '<span><i>직전 대비</i>' + dl + '</span></div>'
+      + '</div></div>';
+  }
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('.hs-card'), function (card) {
+    on(card, 'click', function () { goDate(card.dataset.d); });
   });
-  box.appendChild(lbl);
-
-  /* 자료 열 — 오래된 날부터 (series 가 그 순서로 온다) */
-  var cw = fitColW(rows.length, box.parentNode);
-  var prevYear = null;
-  rows.forEach(function (r) {
-    var col = el('div', 'fcol data click' + (r.date === S.date ? ' now' : ''));
-    col.style.gridTemplateRows = tpl;
-    col.style.width = cw + 'px';
-    col.title = ymd(r.date) + ' 보기';
-
-    col.appendChild(cell('head', md(r.date) + '<small>(' + weekday(r.date) + ')</small>'));
-
-    var yr = r.date.slice(0, 4);
-    col.appendChild(cell(prevYear === yr ? 'dim' : '',
-      prevYear === yr ? '〃' : yr + '년'));
-    prevYear = yr;
-
-    var c = gradeHex(r.grade_max, scaleOf(S.st ? S.st.primary : null) || scaleOf(), S.cfg.ramp);
-    col.appendChild(cell('icon',
-      '<span class="gicon"><i class="dot" style="background:' + c + '"></i>'
-      + '<span class="nm">' + esc(S.cfg.grade_names[r.grade_max]) + '</span></span>'));
-
-    col.appendChild(cell('', ha(r.act_ha)));
-    col.appendChild(cell(r.severe_ha > 0 ? '' : 'dim', ha(r.severe_ha)));
-    col.appendChild(cell(r.shore_share >= 0.4 ? '' : 'dim', pct(r.shore_share)));
-
-    var lv = r.alert;
-    col.appendChild(cell('', lv
-      ? '<span class="lvband" style="background:var(--lv-' + lv + ')">' + esc(lv) + '</span>'
-      : '<span class="lvband none">—</span>'));
-
-    on(col, 'click', function () { goDate(r.date); });
-    box.appendChild(col);
-  });
-
-  /* 최신 열이 보이게 오른쪽 끝으로 */
-  var wrap = box.parentNode;
-  requestAnimationFrame(function () { wrap.scrollLeft = wrap.scrollWidth; });
 }

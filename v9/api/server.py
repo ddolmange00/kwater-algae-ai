@@ -74,7 +74,7 @@ from v8.service.ops import store
 from v8.viewer import server as viewer
 from urllib.parse import unquote
 
-from v9.api import audit, jobs, payload, pipeline, registry, setup
+from v9.api import audit, jobs, payload, pipeline, registry, setup, preview
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -218,6 +218,18 @@ class Handler(BaseHTTPRequestHandler):
 
             if u.path == "/api/overlay":
                 return self._overlay(d, q)
+
+            if u.path == "/api/preview":
+                idx = payload.index_of(d)
+                if not idx:
+                    return self._json(404, {"error": "no index"})
+                f = lambda k, dv=None: (float(q[k][0]) if q.get(k) and q[k][0] != "" else dv)
+                data = preview.render(idx, (q.get("method") or [methods.PRIMARY])[0],
+                                      f("lat"), f("lon"), f("r", 250) or 250,
+                                      int(f("w", 480)), int(f("h", 300)))
+                if not data:
+                    return self._json(404, {"error": "no raster"})
+                return self._send(200, data, "image/jpeg")
 
             if u.path == "/api/ops":
                 return self._json(200, {"crew": store.load("crew"),

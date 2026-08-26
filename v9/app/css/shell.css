@@ -73,18 +73,23 @@
 
 /* 경보 — 레벨 보드 (시안 A). 레벨이 열, 열 머리는 레벨 색, 사건은 카드 */
 .al-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-.al-col { border-radius: 6px; background: var(--soft); overflow: hidden; min-height: 360px; }
+.al-col { border-radius: 12px; background: var(--soft); overflow: hidden; min-height: 380px; }
 .al-col-h { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--c); color: #fff; }
 .al-col-h b { font-size: 17px; font-weight: 800; }
 .al-col-h small { font-size: 12px; opacity: .85; }
 .al-col-h .n { margin-left: auto; font: 500 28px/1 var(--font-num); }
 .al-col-b { padding: 10px; display: grid; gap: 10px; align-content: start; }
-.al-card { background: var(--page); border-radius: 5px; padding: 12px 12px 10px; box-shadow: inset 4px 0 0 var(--c); }
-.al-card b { display: block; font-size: 15.5px; font-weight: 800; line-height: 1.35; }
-.al-card p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
-.al-card .foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.al-card { background: var(--page); border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(15,23,42,.06); border: 1px solid var(--line); }
+.al-card .pic { position: relative; aspect-ratio: 16 / 9.5; background: var(--tab-off); border-bottom: 3px solid var(--c); }
+.al-card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.al-card .pic .ph { display: none; position: absolute; inset: 0; place-items: center; font-size: 12px; color: var(--ink-3); }
+.al-card .pic.none img { display: none; } .al-card .pic.none .ph { display: grid; }
+.al-card b { display: block; padding: 11px 12px 0; font-size: 15px; font-weight: 800; line-height: 1.35; }
+.al-card p { margin: 5px 12px 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+.al-card .foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 0 12px 11px; }
 .al-card .foot .site { font-size: 12px; color: var(--ink-3); }
 .al-card .foot .btn { margin-left: auto; height: 26px; font-size: 12px; }
+.al-card > b:last-child, .al-card > p:last-child { padding-bottom: 12px; }
 .al-none { padding: 26px 10px; text-align: center; font-size: 13px; color: var(--ink-3); }
 @media (max-width: 960px) { .al-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .al-col { min-height: 0; } }
 
@@ -97,7 +102,7 @@
 .roster-h h3 { margin: 0; font-size: 16px; font-weight: 800; }
 .roster-h .n { font: 600 12.5px var(--font-num); color: var(--ink-3); }
 .roster-h .btn { margin-left: auto; }
-.roster-empty { padding: 22px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--grid); font-size: 14px; color: var(--ink-3); text-align: center; }
+.roster-empty { padding: 26px 0; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--page); font-size: 14px; color: var(--ink-3); text-align: center; }
 
 
 /* 작업 표시 — 레일 맨 아래. 돌고 있는 것이 없으면 안 보인다 */
@@ -287,13 +292,28 @@
 .th-scale { display: flex; align-items: center; gap: 0; margin-top: 10px; height: 34px; border-radius: 4px; overflow: hidden; }
 .th-scale span { flex: 1; display: grid; place-items: center; font: 700 12.5px var(--font); color: #fff; }
 
-/* 설정 화면 — 요약 타일 + 큰 표. 값이 먼저 읽히게 */
-.st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 14px 0 20px; }
-.st-tile { padding: 12px 14px 10px; background: var(--soft); border-left: 4px solid var(--c, var(--sky)); min-width: 0; }
-.st-tile .k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
-.st-tile b { display: block; margin-top: 3px; font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
-.st-tile b.sm { font-size: 14px; font-family: var(--font-mono); font-weight: 500; }
-.st-tile .s { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+/* 설정·모델 — 카드 결. 흰 카드 · 아이콘 · 큰 값 (2026-08-26, 작대기+글자 타일을 버림) */
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0 22px; }
+.kc {
+  display: flex; gap: 14px; align-items: flex-start; min-width: 0; padding: 16px 18px;
+  background: var(--page); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04);
+}
+.kc .ic {
+  flex: none; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+  color: var(--c, var(--sky)); background: color-mix(in srgb, var(--c, var(--sky)) 12%, #fff);
+}
+.kc .ic svg { width: 21px; height: 21px; }
+.kc .tx { min-width: 0; }
+.kc .k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+.kc b { display: block; margin-top: 2px; font-size: 23px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.kc b.sm { font-size: 13px; font-family: var(--font-mono); font-weight: 500; line-height: 1.45; }
+.kc .s { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); }
+.st-page .sec-head { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.st-page .sec-head h2 { font-size: 18px; }
+.st-page .tbl { border-top: 1px solid var(--line-2); }
+.st-page .tbl th { background: var(--soft); border-bottom: 1px solid var(--line); }
+.st-page .roster-h { margin-top: 26px; }
 .st-page .tbl th { font-size: 14px; }
 .st-page .tbl td { font-size: 14.5px; padding: 12px 8px; }
 .st-page .tbl tbody tr:hover { background: var(--soft); }
@@ -302,7 +322,7 @@
 .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--uos-gray-light); }
 .pill.ok { color: var(--ok); } .pill.ok::before { background: var(--ok); }
 .pill.no { color: var(--warn-deep); } .pill.no::before { background: var(--warn-deep); }
-.st-scales { border-top: 2px solid var(--ink); }
+.st-scales { border-top: 1px solid var(--line-2); }
 .st-scale { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--grid); }
 .st-scale .m { font-size: 14.5px; font-weight: 700; }
 .st-scale .m small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); margin-top: 2px; }
@@ -334,19 +354,28 @@
 .gd-go { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; margin: 14px 6px 0 0; border: 1px solid var(--line-2); border-radius: var(--r-chip); font-size: 13.5px; font-weight: 600; color: var(--sky); }
 .gd-go:hover { border-color: var(--sky); }
 
-/* 모델 목록 — 적용 중 모델 한 판 + 전체 표 */
-.md-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 28px; align-items: center; padding: 16px 0 14px; margin-top: 12px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--grid); }
+/* 모델 목록 — 적용 중 모델 한 카드 + 전체 표 */
+.md-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 28px; align-items: center;
+  padding: 20px 22px 18px; margin-top: 16px; background: var(--page); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 12px 30px -18px rgba(15,23,42,.25); border-top: 4px solid var(--ok);
+}
 .md-id { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .md-id b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
-.md-id .ver { padding: 2px 8px; border-radius: 3px; background: var(--soft); font: 700 12.5px var(--font-num); color: var(--ink-2); }
+.md-id .ver { padding: 2px 8px; border-radius: 20px; background: var(--soft); font: 700 12.5px var(--font-num); color: var(--ink-2); }
 .md-id .s { font-size: 13px; color: var(--ink-3); }
 .md-big { text-align: right; }
 .md-big .k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
 .md-big b { display: block; font: 500 44px/1 var(--font-num); letter-spacing: -.03em; color: var(--brand); }
-.md-hero .st-tiles { grid-column: 1 / -1; margin: 6px 0 4px; }
+.md-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.md-stats > div { padding: 10px 12px; border-radius: 10px; background: var(--soft); min-width: 0; }
+.md-stats .k { display: block; font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.md-stats b { display: block; margin-top: 2px; font-size: 19px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.md-stats b small { font-size: 12px; font-weight: 500; color: var(--ink-3); }
 .md-split { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--ink-2); }
 .md-split i { font-style: normal; font-weight: 700; color: var(--ink-3); margin-right: 6px; }
 .md-split code { font-family: var(--font-mono); font-size: 12px; }
+@media (max-width: 960px) { .md-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .md-h { display: flex; align-items: center; gap: 8px; margin: 26px 0 8px; font-size: 16px; font-weight: 800; }
 .md-h .n { font: 600 12.5px var(--font-num); color: var(--ink-3); }
 .md-t td { font-size: 14.5px; padding: 11px 6px; }
@@ -462,3 +491,28 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 @media print {
   .sh-rail, .side, .sh-top, .jobs-pop, .toast-j { display: none !important; }
 }
+
+/* 이력 — 비행 카드 (2026-08-26). 사진 위, 날짜·등급·면적 아래. 최신이 먼저 */
+.hs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 16px; }
+.hs-card {
+  cursor: pointer; overflow: hidden; background: var(--page); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15,23,42,.05); transition: box-shadow .15s, transform .15s;
+}
+.hs-card:hover { box-shadow: 0 8px 22px -12px rgba(15,23,42,.35); transform: translateY(-1px); }
+.hs-card.now { outline: 2px solid var(--sky); outline-offset: -2px; }
+.hs-card .pic { position: relative; aspect-ratio: 16 / 9; background: var(--tab-off); }
+.hs-card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hs-card .pic .ph { display: none; position: absolute; inset: 0; place-items: center; font-size: 12.5px; color: var(--ink-3); }
+.hs-card .pic.none img { display: none; } .hs-card .pic.none .ph { display: grid; }
+.hs-card .pic .lv { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 20px; color: #fff; font: 700 12px var(--font); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.hs-card .bd { padding: 12px 14px 13px; }
+.hs-card .hd { display: flex; align-items: baseline; gap: 6px; }
+.hs-card .hd b { font: 800 17px var(--font-num); letter-spacing: -.02em; }
+.hs-card .hd small { font-size: 12px; color: var(--ink-3); }
+.hs-card .hd .g { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.hs-card .hd .g i { width: 12px; height: 12px; border-radius: 50%; }
+.hs-card .nums { display: flex; gap: 18px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--grid); font-size: 12.5px; color: var(--ink-3); }
+.hs-card .nums i { font-style: normal; margin-right: 5px; }
+.hs-card .nums b { font-size: 16px; color: var(--ink); margin-right: 2px; }
+.hs-card .nums .up { color: var(--danger); font-weight: 700; } .hs-card .nums .down { color: var(--ok); font-weight: 700; }
+.hs-card .nums .dim { color: var(--ink-3); }

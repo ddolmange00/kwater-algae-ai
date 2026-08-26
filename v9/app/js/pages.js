@@ -6,10 +6,18 @@
 'use strict';
 
 /* ── 설정 화면 공용 — 요약 타일 ──────────────────────────────────── */
+/* 요약 카드 — 아이콘 · 이름 · 값. 아이콘은 이름으로 고른다 (t.ic 로 직접 줄 수도) */
+var KC_ICON = {
+  '대응 대상': 'flag', '심각': 'bell', '물가 제외': 'waves', '경보 레벨': 'bell', '주 판정': 'nodes',
+  '활성 지역': 'globe', '지역': 'globe', 'Root path': 'folder', '포트': 'nodes', '폴더': 'folder', 'Python': 'terminal',
+  '인력': 'users', '작업 중': 'play', '장비': 'cube', '오늘': 'calendar', '최근 300건 사용자': 'users', '마지막': 'terminal',
+};
 function stTiles(items) {
-  return '<div class="st-tiles">' + items.map(function (t) {
-    return '<div class="st-tile"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="k">' + esc(t.k) + '</span>'
-      + '<b class="' + (t.sm ? 'sm' : 'num') + '">' + (t.html ? t.v : esc(t.v)) + '</b>' + (t.s ? '<span class="s">' + esc(t.s) + '</span>' : '') + '</div>';
+  return '<div class="kc-grid">' + items.map(function (t) {
+    var ic = t.ic || KC_ICON[t.k] || (/^\d/.test(t.k) ? 'pin' : 'grid');
+    return '<div class="kc"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="ic">' + ico(ic) + '</span><div class="tx">'
+      + '<span class="k">' + esc(t.k) + '</span>'
+      + '<b class="' + (t.sm ? 'sm' : 'num') + '">' + (t.html ? t.v : esc(t.v)) + '</b>' + (t.s ? '<span class="s">' + esc(t.s) + '</span>' : '') + '</div></div>';
   }).join('') + '</div>';
 }
 
@@ -269,12 +277,12 @@ function renderModels() {
       + '<b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version || 'v?') + '</span>'
       + '<span class="s">' + esc(act.trained || '—') + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span></div>'
       + '<div class="md-big"><span class="k">IoU</span><b class="num">' + f3(act.iou) + '</b></div>'
-      + stTiles([
-          { k: 'Dice', v: f3(act.dice) }, { k: '정밀도', v: f3(act.precision) }, { k: '재현율', v: f3(act.recall) },
-          { k: 'τ', v: act.tau != null ? act.tau : '—' },
-          { k: 'epoch', v: (act.epoch != null ? act.epoch : '—') + (act.epochs ? ' / ' + act.epochs : '') },
-          { k: '학습셋', v: act.data_dates ? act.data_dates + '일' : '—', s: act.data_captures ? act.data_captures.toLocaleString() + '장' : '' },
-        ])
+      + '<div class="md-stats">' + [
+          ['Dice', f3(act.dice)], ['정밀도', f3(act.precision)], ['재현율', f3(act.recall)],
+          ['τ', act.tau != null ? act.tau : '—'],
+          ['epoch', (act.epoch != null ? act.epoch : '—') + (act.epochs ? '<small> / ' + act.epochs + '</small>' : '')],
+          ['학습셋', (act.data_dates ? act.data_dates + '일' : '—') + (act.data_captures ? '<small> · ' + act.data_captures.toLocaleString() + '장</small>' : '')],
+        ].map(function (p) { return '<div><span class="k">' + esc(p[0]) + '</span><b class="num">' + p[1] + '</b></div>'; }).join('') + '</div>'
       + '<div class="md-split"><span><i>검증</i>' + ((act.val_dates || []).length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
       + '<span><i>시험</i>' + ((act.test_dates || []).length ? act.test_dates.map(ymd).join(' · ') : '—') + '</span>'
       + '<span><i>파일</i><code>' + esc(act.ckpt) + '</code></span></div></div>';

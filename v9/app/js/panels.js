@@ -63,7 +63,10 @@ function renderAlerts() {
       + '<div class="al-col-h"><b>' + esc(l) + '</b><small>' + esc(CAP[l] || '') + '</small><span class="n num">' + rows.length + '</span></div>'
       + '<div class="al-col-b">' + (rows.length ? rows.map(function (e) {
         var i = all.push(e) - 1, t = e.target || {};
-        return '<div class="al-card"><b>' + esc(e.title) + '</b>'
+        var pv = 'api/preview?date=' + esc(st.date) + '&w=440&h=260' + (t.lat != null ? '&lat=' + t.lat + '&lon=' + t.lon + '&r=250' : '');
+        return '<div class="al-card">'
+          + '<div class="pic"><img alt="" loading="lazy" src="' + pv + '" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">미리보기 없음</span></div>'
+          + '<b>' + esc(e.title) + '</b>'
           + (e.detail ? '<p>' + esc(e.detail) + '</p>' : '')
           + ((t.name || t.lat != null) ? '<div class="foot">' + (t.name ? '<span class="site">' + esc(t.name) + '</span>' : '')
               + (t.lat != null ? '<button class="btn btn-sm" data-al="' + i + '">지도</button>' : '') + '</div>' : '')

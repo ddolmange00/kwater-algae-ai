@@ -16,9 +16,6 @@ var TREND_ROWS = [
   { key: 'act',    lbl: '대응',   h: 30 },
   { key: 'severe', lbl: '심각',   h: 30 },
   { key: 'vmax',   lbl: '최고',   h: 30 },
-  { key: 'shore',  lbl: '물가',   h: 30 },
-  { key: 'count',  lbl: '겹침',   h: 30 },
-  { key: 'cov',    lbl: '커버',   h: 30 },
   { key: 'alert',  lbl: '경보',   h: 30 },
 ];
 
@@ -150,16 +147,6 @@ function trendGrid(rows, cw) {
     col.appendChild(cell('', ha(r.act_ha)));
     col.appendChild(cell(r.severe_ha > 0 ? '' : 'dim', ha(r.severe_ha)));
     col.appendChild(cell('', fixVal(r.value && r.value.max, sc)));
-
-    var sl = qLevel(r.shore_share, Q_SPEC[0].th, false);
-    col.appendChild(cell('', '<span style="color:' + QC[sl] + '">'
-      + pct(r.shore_share) + '</span>'));
-    var cl = qLevel(r.count_median, Q_SPEC[1].th, true);
-    col.appendChild(cell('', '<span style="color:' + QC[cl] + '">'
-      + (r.count_median == null ? '—' : r.count_median) + '</span>'));
-    var vl = qLevel(r.cov_frac, Q_SPEC[2].th, true);
-    col.appendChild(cell('', '<span style="color:' + QC[vl] + '">'
-      + pct(r.cov_frac) + '</span>'));
 
     col.appendChild(cell('', r.alert
       ? '<span class="lvband" style="background:var(--lv-' + r.alert + ')">'
