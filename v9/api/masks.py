@@ -20,7 +20,7 @@ import json
 import os
 import time
 
-from v8 import paths
+from v8 import paths, raster
 from v8.scum import basemap, delta as _delta, mask
 from v9.api import jobs
 from v9.paths import ROOT
@@ -135,7 +135,7 @@ def preview(maxdim=1400):
         img = img.resize((int(W * s), int(H * s)), Image.BILINEAR)
     a = np.array(img).astype(np.float32)
     if os.path.exists(mp):
-        m = mask.load("lake", basemap.grid_of(tif=bp))
+        m = mask.load("lake", raster.grid(bp))
         if s < 1.0:
             m = zoom(m.astype(np.float32), s, order=1) > 0.5
         m = m[:a.shape[0], :a.shape[1]]

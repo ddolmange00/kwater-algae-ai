@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from v8 import paths, raster                             # noqa: E402
 from v8.console import use_stdout_utf8                   # noqa: E402
 
-TOL_HA = 0.005        # 이보다 작게 준 것은 「그대로」로 본다 (재투영 잔차 · 50 m²)
+TOL_HA = 0.02         # 이보다 작게 준 것은 「그대로」로 본다 (격자 재투영 잔차 · 200 m² · 스컴 화소 20개)
 
 
 def dates_available(root=None):

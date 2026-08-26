@@ -7,6 +7,14 @@
     4326 워핑            화면에 얹을 PNG    Leaflet imageOverlay 가 위경도 축 정렬이라
 
 `v8/raster.py` 가 rasterio 를 아는 유일한 곳이므로 워핑은 거기에 맡긴다.
+
+## 호수 마스크 게이트 — 색인은 마스크 안만 센다
+
+규칙식·AI 는 그날 NDWI 가 물이라 한 곳이면 호수 밖(논·저수지·젖은 밭·건물 그림자)도
+판정한다. 그 값이 면적·핫스팟·등급·경보에 들어가면 상황실이 호수 밖으로 사람을 보낸다.
+판정 파일(`ai.tif`·`score.tif`)은 손대지 않고 **읽을 때** 호수 마스크(`v8/scum/fixed/`)로
+자른다 — 면적(`native`)과 화면 그림(`grade_png`) 둘 다. 마스크가 없는 수역은 예전처럼
+NDWI 그대로다 (없는 것을 지어내지 않는다). 마스크를 고치면 `index.py --all` 로 다시 굽는다.
 """
 from __future__ import annotations
 
@@ -44,6 +52,10 @@ def native(date, method=methods.PRIMARY):
     val, std, cnt, water, alpha = a
     valid = (alpha > 0) & np.isfinite(val)
     wet = (water > 0.5) & (alpha > 0)
+    lake = lake_native(T, val.shape)
+    if lake is not None:                       # 호수 마스크 게이트 (머리말)
+        valid &= lake
+        wet &= lake
     # 수면과 '판정이 값을 준 곳' 은 다르다. 규칙식은 물이면 어디나 값을 주지만
     # **AI 는 녹조가 아니라고 본 물에는 값을 안 준다**(게이트). 그때 물 면적까지 같이
     # 줄면 화면의 '수면 N ha'(app.js:575)가 녹조 면적으로 바뀌어 버린다.
@@ -55,7 +67,37 @@ def native(date, method=methods.PRIMARY):
         "water": (water > 0.5) & valid, "wet": wet, "valid": valid,
         "T": T, "crs": crs, "res": abs(T.a),
         "shape": val.shape,
+        "lake_gated": lake is not None,
     }
+
+
+def lake_native(T, shape):
+    """호수 마스크를 이 격자 위 bool 로. 없으면 None (게이트 없이 예전처럼 돈다)."""
+    from v8 import paths
+    from v8.scum import mask as scum_mask
+    if not os.path.exists(paths.mask_tif("lake")):
+        return None
+    return scum_mask.load("lake", (abs(T.a), T.c, T.f, shape[0], shape[1]))
+
+
+def lake_warped(bounds, shape):
+    """호수 마스크를 화면용 4326 격자(`bounds`=[w,s,e,n] · `shape`) 위 bool 로. 없으면 None."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.transform import from_bounds
+    from rasterio.warp import reproject
+    from v8 import paths
+    p = paths.mask_tif("lake")
+    if not os.path.exists(p):
+        return None
+    w, s, e, n = bounds
+    dst = np.zeros(shape, np.uint8)
+    with rasterio.open(p) as src:
+        reproject(source=(src.read(1) > 0).astype(np.uint8), destination=dst,
+                  src_transform=src.transform, src_crs=src.crs,
+                  dst_transform=from_bounds(w, s, e, n, shape[1], shape[0]), dst_crs="EPSG:4326",
+                  resampling=Resampling.nearest)
+    return dst > 0
 
 
 def px_area_ha(d, n):
@@ -126,6 +168,9 @@ def grade_png(date, method=methods.PRIMARY, maxdim=1800, shore_m=0.0):
             from scipy import ndimage
             water = ndimage.binary_erosion(water, iterations=k)
     m = np.isfinite(val) & water & alpha
+    lake = lake_warped(b, val.shape)
+    if lake is not None:                       # 호수 마스크 게이트 — 숫자와 그림이 같은 범위를 본다
+        m &= lake
 
     t = grade.norm(np.where(m, val, 0.0), method)
     rgb = grade.ramp_rgb(t)

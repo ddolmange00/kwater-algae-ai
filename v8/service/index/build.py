@@ -210,7 +210,8 @@ def build_one(date, log=print):
     ms = raster.available(date)
     if not ms:
         raise SystemExit("%s — 굽기 산출물이 없습니다" % date)
-    log("  %s  판정 %s  읽는 중…" % (date, "·".join(ms)))
+    log("  %s  판정 %s  읽는 중…%s" % (date, "·".join(ms),
+        "  (호수 마스크 안만 센다)" if os.path.exists(__import__("v8.paths", fromlist=["mask_tif"]).mask_tif("lake")) else ""))
 
     sites_rows = store.sites()
     ds, gs, blocks, skipped = {}, {}, {}, {}

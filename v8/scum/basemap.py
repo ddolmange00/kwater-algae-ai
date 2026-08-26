@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """위성 배경 굽기 — 타일을 받아 **우리 격자 한 장**으로 박아 둔다.
 
-    python v8/scum/basemap.py 20220831           배경을 굽는다 (그 날 굽기를 격자로)
-    python v8/scum/basemap.py 20220831 --force   이미 있어도 다시 굽는다
-    python v8/scum/basemap.py --tif <기준.tif>    격자를 직접 준다 (지금 마스크 등)
+    python v8/scum/basemap.py                    배경을 굽는다 (구워진 촬영일 전부의 합집합 격자)
+    python v8/scum/basemap.py --force            이미 있어도 다시 굽는다
+    python v8/scum/basemap.py 20220831 --only    그 촬영일 격자만으로
 
 ## 왜 굽나 — 두 몫을 한다
 
@@ -84,24 +84,50 @@ def cache_dir(region=None, source=DEFAULT_SOURCE):
 # ══════════════════════════════════════════════════════════════════════
 # 기준 격자
 # ══════════════════════════════════════════════════════════════════════
-def grid_of(date=None, tif=None, region=None):
+def grid_of(date=None, tif=None, region=None, union=True):
     """배경을 박을 격자 (res, e0, n1, H, W).
 
-    **굽기(map_rgb.tif)를 기준으로 삼는 것이 맞다.** 마스크를 아직 안 그렸을 수도 있고
-    (그리려고 이걸 만드는 참이다), 굽기가 그 촬영일이 실제로 본 범위이기 때문이다.
-    이미 마스크가 있으면 그것도 받는다 — 다시 그릴 때 격자를 안 흔들려는 것이다.
+    **모든 촬영일 굽기 범위의 합집합**이 기본이다. 한 촬영일 격자로 구우면 비행 범위가
+    더 넓은 다른 촬영일의 물이 마스크 밖으로 떨어진다 — 회남 2022 격자로 구운 마스크가
+    2023 비행(더 넓다)의 물 27 ha 를 못 덮은 적이 있다. 마스크는 수역의 고정물이므로
+    수역을 본 모든 비행을 덮어야 한다.
+
+    `date` 나 `tif` 를 주면 그것도 합집합에 넣는다 (`union=False` 면 그것만).
+    화소 크기는 가장 잘게 구운 것을 따른다.
     """
-    if tif is None:
-        if date:
-            tif = os.path.join(paths.out_dir(date), "map_rgb.tif")
-        else:
-            tif = paths.mask_tif("lake", region)
-    if not os.path.exists(tif):
+    cands = []
+    if tif:
+        cands.append(tif)
+    if date:
+        cands.append(os.path.join(paths.out_dir(date), "map_rgb.tif"))
+    if union or not cands:
+        for d in paths.dates_in(paths.SRC_OUT):
+            q = os.path.join(paths.out_dir(d), "map_rgb.tif")
+            if os.path.exists(q):
+                cands.append(q)
+        for q in (basemap_tif(region), paths.mask_tif("lake", region)):
+            if os.path.exists(q):
+                cands.append(q)
+    cands = [q for q in dict.fromkeys(cands) if os.path.exists(q)]
+    if not cands:
         raise SystemExit(
-            "기준 격자를 못 찾습니다: %s\n"
+            "기준 격자를 못 찾습니다.\n"
             "  → 촬영일 하나를 먼저 구우십시오 (python v8/build.py <날짜>)\n"
-            "     또는 --tif 로 기준 GeoTIFF 를 직접 주십시오." % tif)
-    return raster.grid(tif)
+            "     또는 --tif 로 기준 GeoTIFF 를 직접 주십시오.")
+    grids = [raster.grid(q) for q in cands]
+    if len(grids) == 1:
+        return grids[0]
+    res = min(g[0] for g in grids)
+    e0 = min(g[1] for g in grids)
+    n1 = max(g[2] for g in grids)
+    e1 = max(g[1] + g[4] * g[0] for g in grids)
+    n0 = min(g[2] - g[3] * g[0] for g in grids)
+    # 격자를 res 단위로 맞춘다 — 촬영일 격자와 화소가 어긋나지 않게
+    e0 = math.floor(e0 / res) * res
+    n1 = math.ceil(n1 / res) * res
+    W = int(math.ceil((e1 - e0) / res))
+    H = int(math.ceil((n1 - n0) / res))
+    return (res, e0, n1, H, W)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -170,7 +196,7 @@ def fetch(bounds_wgs84, z, region=None, source=DEFAULT_SOURCE, workers=6, log=pr
 # 굽기
 # ══════════════════════════════════════════════════════════════════════
 def bake(date=None, tif=None, region=None, source=DEFAULT_SOURCE, z=None,
-         pad_m=DEFAULT_PAD_M, out=None, force=False, log=print):
+         pad_m=DEFAULT_PAD_M, out=None, force=False, union=True, log=print):
     """타일을 받아 기준 격자 위 RGB GeoTIFF 한 장으로. → 그 경로"""
     from PIL import Image
     from rasterio.transform import Affine
@@ -183,7 +209,7 @@ def bake(date=None, tif=None, region=None, source=DEFAULT_SOURCE, z=None,
         log("  이미 있습니다: %s  (--force 로 다시 굽습니다)" % out)
         return out
 
-    res, e0, n1, H, W = grid_of(date, tif, region)
+    res, e0, n1, H, W = grid_of(date, tif, region, union=union)
     left, top = e0, n1
     right, bottom = e0 + W * res, n1 - H * res
     wgs = transform_bounds(paths.UTM, paths.WGS84,
@@ -311,8 +337,9 @@ def main():
 
     use_stdout_utf8()
     ap = argparse.ArgumentParser(description="위성 배경 굽기 — 타일을 우리 격자 한 장으로")
-    ap.add_argument("date", nargs="?", help="기준 격자로 쓸 촬영일 YYYYMMDD (구워져 있어야 한다)")
-    ap.add_argument("--tif", help="기준 격자 GeoTIFF 를 직접 준다 (date 대신)")
+    ap.add_argument("date", nargs="?", help="합집합에 넣을 촬영일 YYYYMMDD (없으면 구워진 촬영일 전부)")
+    ap.add_argument("--tif", help="합집합에 넣을 기준 GeoTIFF")
+    ap.add_argument("--only", action="store_true", help="합집합을 안 잡고 준 것(date · --tif)만 쓴다")
     ap.add_argument("--region", default=None, help="수역 (기본 %s)" % paths.REGION)
     ap.add_argument("--source", default=DEFAULT_SOURCE, choices=tuple(SOURCES))
     ap.add_argument("--zoom", type=int, default=None, help="타일 줌 (기본 바탕별 최대)")
@@ -321,9 +348,9 @@ def main():
     ap.add_argument("--force", action="store_true", help="이미 있어도 다시 굽는다")
     a = ap.parse_args()
 
-    if not a.date and not a.tif:
-        ap.error("촬영일이나 --tif 중 하나는 있어야 합니다")
-    bake(a.date, a.tif, a.region, a.source, a.zoom, a.pad, a.out, a.force)
+    if a.only and not a.date and not a.tif:
+        ap.error("--only 는 촬영일이나 --tif 와 같이 씁니다")
+    bake(a.date, a.tif, a.region, a.source, a.zoom, a.pad, a.out, a.force, union=not a.only)
 
 
 if __name__ == "__main__":
