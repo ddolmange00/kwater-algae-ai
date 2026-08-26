@@ -74,9 +74,8 @@ var NAV = [
       { id: 'models', label: '모델 목록', icon: 'cube',
         count: function () { return S.models ? S.models.models.length : 0; } },
     ] },
-    { title: '검토', items: [
-      { id: 'viewer', label: '진단 뷰어', icon: 'eye', app: 'VIEWER' },
-    ] },
+    /* 진단 뷰어(viewer)는 2026-08-26 메뉴에서 뺐다 — 코드(js/viewer · css/viewer.css · /api/viewer)는 둔다.
+       다시 넣으려면 아래 한 줄: { title: '검토', items: [{ id: 'viewer', label: '진단 뷰어', icon: 'eye', app: 'VIEWER' }] } */
   ] },
   { id: 'setup', label: '설정', icon: 'gear', groups: [
     { title: '기준', items: [

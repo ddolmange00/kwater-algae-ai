@@ -95,7 +95,7 @@ function renderJobsPop() {
       JOBS.open = false; renderJobsPop(); renderJobsRail();
       var pg = b.dataset.go, arg = b.dataset.arg;
       /* 라벨링·뷰어는 그 날짜로, 나머지는 화면만 */
-      setPage(pg, (pg === 'label' || pg === 'viewer') && /^\d{8}$/.test(arg) ? arg : null);
+      setPage(pg, pg === 'label' && /^\d{8}$/.test(arg) ? arg : null);
     });
   });
   Array.prototype.forEach.call(pop.querySelectorAll('[data-cancel]'), function (b) {

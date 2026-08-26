@@ -48,39 +48,34 @@ function renderSites() {
 /* ── 경보 ────────────────────────────────────────────────────────── */
 function renderAlerts() {
   var st = S.st, evs = (st && st.alerts) || [];
-  $('alert-when').textContent = st ? ymd(st.date) + ' 기준' : '';
+  $('alert-when').textContent = st ? ymd(st.date) + ' 기준 · ' + evs.length + '건' : '';
 
-  /* 레벨 넷의 수 — 무엇이 급한지가 숫자 넷으로 먼저 읽혀야 한다 */
+  /* 레벨 보드 — 레벨이 열이다. 빈 레벨도 자리를 지켜 「없음」이 읽힌다 (시안 A) */
   var LV = (S.cfg.levels || []).slice().reverse();          /* 위험 → 확인 */
-  var cnt = {};
-  evs.forEach(function (e) { cnt[e.level] = (cnt[e.level] || 0) + 1; });
-  $('alert-sum').innerHTML = LV.map(function (l) {
-    return '<div class="al-tile' + (cnt[l] ? ' has' : '') + '" style="--c:var(--lv-' + esc(l) + ')">'
-      + '<span class="k">' + esc(l) + '</span><b class="num">' + (cnt[l] || 0) + '<small>건</small></b></div>';
-  }).join('');
-
+  var CAP = { 위험: '지금 출동', 경보: '오늘 안에 계획', 주의: '지켜봄', 확인: '판정을 믿기 전에' };
+  var all = [];
+  var html = '<div class="al-board">' + LV.map(function (l) {
+    var rows = evs.filter(function (e) { return e.level === l; });
+    return '<div class="al-col" style="--c:var(--lv-' + esc(l) + ')">'
+      + '<div class="al-col-h"><b>' + esc(l) + '</b><small>' + esc(CAP[l] || '') + '</small><span class="n num">' + rows.length + '</span></div>'
+      + '<div class="al-col-b">' + (rows.length ? rows.map(function (e) {
+        var i = all.push(e) - 1, t = e.target || {};
+        return '<div class="al-card"><b>' + esc(e.title) + '</b>'
+          + (e.detail ? '<p>' + esc(e.detail) + '</p>' : '')
+          + ((t.name || t.lat != null) ? '<div class="foot">' + (t.name ? '<span class="site">' + esc(t.name) + '</span>' : '')
+              + (t.lat != null ? '<button class="btn btn-sm" data-al="' + i + '">지도</button>' : '') + '</div>' : '')
+          + '</div>';
+      }).join('') : '<div class="al-none">없음</div>') + '</div></div>';
+  }).join('') + '</div>';
   var box = $('alert-list');
-  if (!evs.length) {
-    box.innerHTML = '<div class="al-list"><div class="al-none">발령된 경보 없음</div></div>';
-  } else {
-    var rank = {}; LV.forEach(function (l, i) { rank[l] = i; });
-    var rows = evs.slice().sort(function (a, b) { return (rank[a.level] || 0) - (rank[b.level] || 0); });
-    box.innerHTML = '<div class="al-list">' + rows.map(function (e, i) {
-      var t = e.target || {};
-      return '<div class="al-row" style="--c:var(--lv-' + esc(e.level) + ')">'
-        + '<span class="al-lv">' + esc(e.level) + '</span>'
-        + '<span class="al-body"><b>' + esc(e.title) + '</b><span>' + esc(e.detail || '') + '</span></span>'
-        + (t.lat != null ? '<button class="btn btn-sm" data-al="' + i + '">지도</button>' : '')
-        + '</div>';
-    }).join('') + '</div>';
-    Array.prototype.forEach.call(box.querySelectorAll('[data-al]'), function (b) {
-      on(b, 'click', function () {
-        var t = rows[+b.dataset.al].target;
-        setPage('now');
-        setTimeout(function () { if (window.map) map.setView([t.lat, t.lon], 16); }, 120);
-      });
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-al]'), function (b) {
+    on(b, 'click', function () {
+      var t = all[+b.dataset.al].target;
+      setPage('now');
+      setTimeout(function () { if (window.map) map.setView([t.lat, t.lon], 16); }, 120);
     });
-  }
+  });
 }
 
 /* ── 대응 ────────────────────────────────────────────────────────── */

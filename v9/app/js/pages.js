@@ -1076,4 +1076,4 @@ PAGES.wizard.enter = function () { $('setup-banner').hidden = true; loadSetup().
 PAGES.wizard.leave = function () { clearTimeout(_setupTimer); };
 PAGES.label.enter = appEnter('LABEL', 'label');   PAGES.label.leave = appLeave('LABEL');
 PAGES.train.enter = appEnter('TRAIN', 'train');   PAGES.train.leave = appLeave('TRAIN');
-PAGES.viewer.enter = appEnter('VIEWER', 'viewer'); PAGES.viewer.leave = appLeave('VIEWER');
+if (PAGES.viewer) { PAGES.viewer.enter = appEnter('VIEWER', 'viewer'); PAGES.viewer.leave = appLeave('VIEWER'); }

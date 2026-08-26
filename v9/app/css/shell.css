@@ -71,25 +71,22 @@
 .splash .btn { height: 48px; padding: 0 24px; border: 0; border-radius: 6px; background: #fff; color: var(--brand); font-size: 16px; font-weight: 800; }
 .splash-org { display: block; margin-top: 28px; font-size: 12.5px; color: rgba(255, 255, 255, .55); }
 
-/* 경보 — 레벨 넷의 수, 그 아래 사건 줄. 왼쪽 6px 띠가 레벨이다 */
-.al-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.al-tile { padding: 12px 14px 10px; border-left: 5px solid var(--c); background: var(--soft); opacity: .5; }
-.al-tile.has { opacity: 1; }
-.al-tile .k { display: block; font-size: 13px; font-weight: 700; color: var(--c); }
-.al-tile b { display: block; margin-top: 2px; font-size: 32px; line-height: 1.1; font-weight: 500; letter-spacing: -.02em; }
-.al-tile b small { font-size: 13px; font-weight: 600; margin-left: 3px; color: var(--ink-3); }
-.al-list { margin-top: 16px; border-top: 2px solid var(--ink); }
-.al-row {
-  display: flex; align-items: center; gap: 14px; padding: 14px 10px 14px 14px;
-  border-bottom: 1px solid var(--grid); border-left: 6px solid var(--c);
-}
-.al-row:hover { background: var(--soft); }
-.al-lv { flex: none; width: 52px; font-size: 15px; font-weight: 800; color: var(--c); }
-.al-body { flex: 1; min-width: 0; }
-.al-body b { display: block; font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; }
-.al-body span { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
-.al-row .btn { flex: none; }
-.al-none { padding: 26px 0; font-size: 15px; color: var(--ink-3); text-align: center; border-bottom: 1px solid var(--grid); }
+/* 경보 — 레벨 보드 (시안 A). 레벨이 열, 열 머리는 레벨 색, 사건은 카드 */
+.al-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.al-col { border-radius: 6px; background: var(--soft); overflow: hidden; min-height: 360px; }
+.al-col-h { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--c); color: #fff; }
+.al-col-h b { font-size: 17px; font-weight: 800; }
+.al-col-h small { font-size: 12px; opacity: .85; }
+.al-col-h .n { margin-left: auto; font: 500 28px/1 var(--font-num); }
+.al-col-b { padding: 10px; display: grid; gap: 10px; align-content: start; }
+.al-card { background: var(--page); border-radius: 5px; padding: 12px 12px 10px; box-shadow: inset 4px 0 0 var(--c); }
+.al-card b { display: block; font-size: 15.5px; font-weight: 800; line-height: 1.35; }
+.al-card p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+.al-card .foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.al-card .foot .site { font-size: 12px; color: var(--ink-3); }
+.al-card .foot .btn { margin-left: auto; height: 26px; font-size: 12px; }
+.al-none { padding: 26px 10px; text-align: center; font-size: 13px; color: var(--ink-3); }
+@media (max-width: 960px) { .al-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .al-col { min-height: 0; } }
 
 /* 작업 기록 */
 .audit-t td.when { white-space: nowrap; font-family: var(--font-num); }
