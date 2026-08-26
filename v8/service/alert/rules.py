@@ -41,9 +41,9 @@ SEVERE_HA = 3.0            # 전체 심각 면적
 SEVERE_PCT = 3.0           # 또는 판정된 물의 이 % — 촬영 범위가 반이면 합도 반이라, 비율로도 본다
 ACT_HA = 20.0              # 전체 짙음+심각 면적
 ACT_PCT = 10.0             # 또는 판정된 물의 이 %
-HOT_SCORE_2 = 1.0          # 덩어리 하나의 점수(ha × 짙기 t · zones.py:prioritize) — 2단계
-HOT_SCORE_1 = 0.3          # 1단계. 합이 문턱을 못 넘어도 덩어리 하나가 짙고 크면 울린다
-HOT_MAX = 3                # 덩어리 카드는 큰 순 이만큼까지
+HOT_SCORE_2 = 1.0          # 구역 하나의 점수(ha × 짙기 t · zones.py:prioritize) — 2단계
+HOT_SCORE_1 = 0.3          # 1단계. 합이 문턱을 못 넘어도 구역 하나가 짙고 크면 울린다
+HOT_MAX = 3                # 구역 카드는 큰 순 이만큼까지
 SURGE_PCT = 50.0           # 직전 비행 대비 증가율
 SURGE_HA = 1.0             # 다만 절대 증가가 이 미만이면 안 울린다 (작은 값의 큰 비율)
 PREV_MAX_DAYS = 30         # 직전 비행이 이보다 오래됐으면 증감을 견주지 않는다 (1년 전과 비교는 뜻이 없다)
@@ -94,7 +94,7 @@ def evaluate(idx):
     for h in [h for h in hots if h["score"] >= HOT_SCORE_1][:HOT_MAX]:
         lv = "2단계" if h["score"] >= HOT_SCORE_2 else "1단계"
         gname = "심각" if h.get("grade", 0) >= 4 else "짙음"
-        out.append(_ev(lv, "hot_score", "%s 덩어리 %.1f ha" % (gname, h["ha"]),
+        out.append(_ev(lv, "hot_score", "%s 구역 %.1f ha" % (gname, h["ha"]),
                        "짙기 %.2f · 점수 %.1f · 기준 %.1f" % (h.get("intensity", 0), h["score"],
                                                           HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1),
                        {"lat": h["lat"], "lon": h["lon"], "id": h["id"]}, hotspot=h["id"]))

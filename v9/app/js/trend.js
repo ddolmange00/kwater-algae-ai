@@ -298,7 +298,7 @@ function ensureStatsPane() {
   if ($('pane-stats')) return;
   var pane = el('div', 'tabpane nr'); pane.id = 'pane-stats'; pane.hidden = true;
   pane.innerHTML = '<section class="sec fc" style="margin-top:18px"><div class="sec-head"><h2>전망</h2><span class="sub">모든 비행 · 예상은 범위</span></div><div id="st-forecast"></div></section>'
-    + '<section class="sec"><div class="sec-head"><h2>같은 자리에 남은 녹조</h2><span class="sub">최신 비행의 덩어리가 이전 비행에도 있었나</span></div><div id="st-persist"></div></section>'
+    + '<section class="sec"><div class="sec-head"><h2>같은 자리에 남은 녹조</h2><span class="sub">최신 비행의 구역이 이전 비행에도 있었나</span></div><div id="st-persist"></div></section>'
     + '<section class="sec"><div class="sec-head"><h2>작년 이맘때</h2><span class="sub">같은 시기 ±20일</span></div><div id="st-yoy"></div></section>';
   $('pane-hist').insertAdjacentElement('afterend', pane);
   var chart = $('trend-chart') && $('trend-chart').closest('section');
@@ -321,7 +321,7 @@ function renderStats() {
 
   var pbox = $('st-persist'), sc = scaleOf();
   if (!t.persist || !t.persist.length) {
-    pbox.innerHTML = '<div class="st-empty">최신 비행에 덩어리 없음</div>';
+    pbox.innerHTML = '<div class="st-empty">최신 비행에 구역 없음</div>';
   } else {
     var byNo = t.persist.slice().sort(function (a, b) { return +hotNo(a.id) - +hotNo(b.id); });
     pbox.innerHTML = '<ul class="st-list">' + byNo.map(function (h) {

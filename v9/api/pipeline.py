@@ -134,8 +134,8 @@ def settings():
     thresholds = [
         ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시지점 반경 안 심각 면적 → 3단계"),
         ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시지점에 접근 → 2단계"),
-        ("HOT_SCORE_2", rules.HOT_SCORE_2, "", "덩어리 점수(면적×짙기) → 2단계"),
-        ("HOT_SCORE_1", rules.HOT_SCORE_1, "", "덩어리 점수(면적×짙기) → 1단계"),
+        ("HOT_SCORE_2", rules.HOT_SCORE_2, "", "구역 점수(면적×짙기) → 2단계"),
+        ("HOT_SCORE_1", rules.HOT_SCORE_1, "", "구역 점수(면적×짙기) → 1단계"),
         ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 2단계"),
         ("SEVERE_PCT", rules.SEVERE_PCT, "%", "또는 판정된 물의 비율 → 2단계"),
         ("ACT_HA", rules.ACT_HA, "ha", "전체 짙음+심각 면적 → 1단계"),
