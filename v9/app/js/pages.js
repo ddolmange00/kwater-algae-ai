@@ -92,7 +92,10 @@ function renderDates() {
       + '원본 폴더(설정 › 폴더·포트)에 YYYYMMDD 폴더를 넣으면 여기에 표시</div>';
     return;
   }
-  var html = '<table class="tbl"><thead><tr>'
+  var html = (p.mask ? '' : '<div class="callout warn" style="margin-bottom:10px">이 지역의 <b>호수 마스크</b>가 아직 없습니다 — '
+      + '원클릭은 스컴 후처리를 빼고 돌고, 만든 뒤 표의 「보정」으로 따로 돌리면 됩니다. '
+      + '<button class="btn btn-sm" data-page="mask">호수 마스킹으로 →</button></div>')
+    + '<table class="tbl"><thead><tr>'
     + '<th>촬영일</th><th>원본</th><th>SfM</th><th>합성</th><th>AI 판정</th><th>색인</th><th>경보</th><th>스컴 후처리</th><th>다음 단계</th>'
     + '</tr></thead><tbody>';
   p.dates.forEach(function (d) {
@@ -121,17 +124,42 @@ function renderDates() {
       + '<td class="act">' + (!d.ai ? mark(false, '스컴 후처리')
           : d.scum ? '<span class="st-ok">✓</span> <button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>재실행</button> '
                      + '<button class="btn btn-sm btn-danger" data-unscum="' + d.date + '"' + (busy ? ' disabled' : '') + '>되돌리기</button>'
+          : !p.mask ? '<button class="btn btn-sm" data-page="mask" title="호수 마스크가 없어 후처리를 못 합니다">마스크 만들기 →</button>'
           : '<button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>보정</button>') + '</td>'
-      + '<td class="act">' + (next || '<span class="dim">' + esc(why) + '</span>') + '</td></tr>';
+      + '<td class="act">' + (d.raw && d.plan && d.plan.length > 1 && !d.index
+            ? btnAuto(d, busy) + ' ' : '')
+          + (next || '<span class="dim">' + esc(why) + '</span>') + '</td></tr>';
   });
   html += '</tbody></table>';
   box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-page]'), function (b) {
+    on(b, 'click', function () { setPage(b.dataset.page); });
+  });
+  /* 원클릭 — 없는 단계만 순서대로 (jobs.plan). 확인 창에 단계와 소요 시간을 다 적는다 */
+  Array.prototype.forEach.call(box.querySelectorAll('[data-auto]'), function (b) {
+    on(b, 'click', function () {
+      var date = b.dataset.auto;
+      var d = p.dates.filter(function (x) { return x.date === date; })[0] || {};
+      var steps = d.plan || [];
+      var lines = steps.map(function (k, i) { return (i + 1) + '. ' + ((p.notes || {})[k] || k); });
+      if (!p.mask && steps.indexOf('scum') < 0) lines.push('※ 호수 마스크가 없어 스컴 후처리는 뺌 — 모델 › 호수 마스킹에서 만든 뒤 「보정」');
+      NURI.ask({ title: ymd(date) + ' 전부 실행', lines: lines, ok: '시작' }).then(function (yes) {
+        if (!yes) return;
+        post('api/run', { kind: 'auto', date: date }).then(function (r) {
+          if (r.error) NURI.notify(r.error, { err: true });
+          else NURI.notify(ymd(date) + ' 전부 실행 시작 · ' + steps.length + '단계', { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+          loadPipeline().then(renderPipelinePage);
+          pollJobs();
+        });
+      });
+    });
+  });
   Array.prototype.forEach.call(box.querySelectorAll('[data-run]'), function (b) {
     on(b, 'click', function () {
       var kind = b.dataset.run, date = b.dataset.date;
       var name = { sfm: 'SfM 자세', build: '합성', infer: 'AI 판정', index: '색인', rgbview: '보기용 RGB' }[kind];
       var why = {
-        sfm: ['프레임 위치·자세 복원 (poses.npz) — 특징점 추적 → 번들조정 → 확인용 NDCI 지도', '10~30분 · CPU · 끝나면 「합성」'],
+        sfm: ['프레임 위치·자세 복원 (poses.npz) — 특징점 매칭 → 번들조정 → 확인용 NDCI 지도', '약 1분 (torch · GPU 있으면 GPU) · 끝나면 「합성」'],
         build: ['프레임 → 정사영상 · 지수 · 보기용 RGB', '수십 분 · GPU 권장'],
         infer: ['AI 판정', '1.5~3분'],
         index: ['색인 · 경보 재계산', '수 초'],
@@ -168,6 +196,12 @@ function wireScum(box, after) {
       });
     });
   });
+}
+function btnAuto(d, busy) {
+  var names = { sfm: 'SfM', build: '합성', infer: 'AI', index: '색인', scum: '스컴' };
+  return '<button class="btn btn-sm btn-go" data-auto="' + d.date + '"'
+    + (busy ? ' disabled title="다른 작업 진행 중"' : ' title="' + esc(d.plan.map(function (k) { return names[k] || k; }).join(' → ')) + '"')
+    + '>전부 실행</button>';
 }
 function btnRun(kind, date, label, busy, quiet) {
   return '<button class="btn btn-sm' + (quiet ? '' : ' btn-go') + '" data-run="' + kind + '" data-date="' + date + '"'

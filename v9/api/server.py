@@ -389,8 +389,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, masks.apply_all())
             if u.path == "/api/run":
                 kind, d = b.get("kind"), b.get("date")
-                if kind not in ("build", "infer", "index") or not d:
-                    return self._json(400, {"error": "kind(build·infer·index) 와 date 필요"})
+                if (kind not in jobs.KINDS and kind != "auto") or not d:
+                    return self._json(400, {"error": "kind(%s·auto) 와 date 필요" % "·".join(jobs.KINDS)})
                 return self._json(200, jobs.start(kind, d))
             if u.path == "/api/jobs/cancel":
                 return self._json(200, registry.cancel(str(b.get("id") or "")))

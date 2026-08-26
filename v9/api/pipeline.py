@@ -64,8 +64,10 @@ def dates():
             "index": d in idx,
             "alert": os.path.exists(paths.alert_json(d)),
             "scum": os.path.exists(os.path.join(o, "ai_orig.tif")),
+            "plan": jobs.plan(d) if d in raw else [],        # 원클릭이 돌릴 단계
         })
-    return {"dates": rows, "primary": paths.PRIMARY, "job": jobs.status()}
+    return {"dates": rows, "primary": paths.PRIMARY, "job": jobs.status(),
+            "mask": jobs.has_mask(), "notes": jobs.STEP_NOTE}
 
 
 def active_ckpt():

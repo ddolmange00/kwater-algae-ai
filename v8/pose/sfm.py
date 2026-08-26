@@ -106,18 +106,15 @@ def build_tracks(frames, scale=0.5, nfeat=4000, ratio=0.75, ransac=2.0,
         if ra != rb:
             parent[rb] = ra
 
-    bf = cv2.BFMatcher()
+    knn2 = _knn2_matcher(dess, ratio)
     rel = []                                  # (i, j, R_rel, t_rel, inlier수)
     npair, t0 = 0, time.time()
     for c, (i, j) in enumerate(cand, 1):
         if len(dess[i]) < 10 or len(dess[j]) < 10:
             continue
-        good = [m for m, nn in bf.knnMatch(dess[i], dess[j], k=2)
-                if m.distance < ratio * nn.distance]
-        if len(good) < 8:
+        qi, ti = knn2(i, j)
+        if len(qi) < 8:
             continue
-        qi = np.array([m.queryIdx for m in good])
-        ti = np.array([m.trainIdx for m in good])
         # 정규화 좌표에서 에센셜 행렬로 걸러낸다 (내부표정을 아니까 F 보다 정확하다)
         E, mask = cv2.findEssentialMat(kps[i][qi], kps[j][ti], np.eye(3),
                                        cv2.RANSAC, 0.999, ransac / K[0, 0])
@@ -164,6 +161,38 @@ def build_tracks(frames, scale=0.5, nfeat=4000, ratio=0.75, ransac=2.0,
     return tracks, rel
 
 
+def _knn2_matcher(dess, ratio):
+    """(i, j) → (qi, ti) — 2-NN + 비율 검정. torch 가 있으면 GPU/CPU 텐서로, 없으면 cv2.
+
+    BFMatcher(NORM_L2).knnMatch(k=2) 와 같은 규칙이다 — 결과가 같아야 트랙이 같다.
+    842쌍 × 4000×4000 거리행렬이 CPU 에서 ~20 s, GPU 에서 수 초.
+    """
+    try:
+        import torch
+        dev = "cuda" if torch.cuda.is_available() else "cpu"
+        td = [torch.as_tensor(d, dtype=torch.float32, device=dev) for d in dess]
+
+        def knn(i, j):
+            D = torch.cdist(td[i], td[j])                         # (ni, nj)
+            v, ix = D.topk(2, dim=1, largest=False)
+            good = v[:, 0] < ratio * v[:, 1]
+            qi = torch.nonzero(good).ravel()
+            return qi.cpu().numpy(), ix[good, 0].cpu().numpy()
+        print(f"[SfM] 매칭 — torch ({dev})")
+        return knn
+    except ImportError:
+        import cv2
+        bf = cv2.BFMatcher()
+
+        def knn(i, j):
+            good = [m for m, nn in bf.knnMatch(dess[i], dess[j], k=2)
+                    if m.distance < ratio * nn.distance]
+            return (np.array([m.queryIdx for m in good], int),
+                    np.array([m.trainIdx for m in good], int))
+        print("[SfM] 매칭 — cv2 BFMatcher (torch 없음)")
+        return knn
+
+
 def save_tracks(path, tracks, rel):
     cnt = np.array([len(t) for t in tracks], np.int32)
     img = np.concatenate([[o[0] for o in t] for t in tracks]).astype(np.int32)
@@ -177,12 +206,16 @@ def save_tracks(path, tracks, rel):
 
 
 def load_tracks(path):
+    # ⚠ NpzFile 은 `z["img"]` 를 부를 때마다 압축을 다시 푼다. 관측마다 인덱싱했더니
+    #   20230831(관측 85,286) 에서 **289 s** 가 여기서 나갔다 (번들조정 34 s 보다 훨씬 길다).
+    #   배열을 한 번만 꺼내 둔다 → 0.5 s.
     z = np.load(path)
-    off = np.r_[0, np.cumsum(z["cnt"])]
-    tracks = [[(int(z["img"][k]), z["uv"][k].astype(np.float64))
-               for k in range(off[t], off[t + 1])] for t in range(len(z["cnt"]))]
-    rel = [(int(z["rel_ij"][k, 0]), int(z["rel_ij"][k, 1]), z["rel_R"][k],
-            z["rel_t"][k], int(z["rel_n"][k])) for k in range(len(z["rel_n"]))]
+    cnt, img, uv = z["cnt"], z["img"], z["uv"].astype(np.float64)
+    rel_ij, rel_R, rel_t, rel_n = z["rel_ij"], z["rel_R"], z["rel_t"], z["rel_n"]
+    off = np.r_[0, np.cumsum(cnt)]
+    tracks = [[(int(img[k]), uv[k]) for k in range(off[t], off[t + 1])] for t in range(len(cnt))]
+    rel = [(int(rel_ij[k, 0]), int(rel_ij[k, 1]), rel_R[k], rel_t[k], int(rel_n[k]))
+           for k in range(len(rel_n))]
     return tracks, rel
 
 
@@ -384,6 +417,26 @@ def bundle_sfm(R, C, X, obs_cam, obs_pt, obs_uv, gps, f_px,
     print(f"[번들] 카메라 {ncam} · 3D점 {npt} · 관측 {nobs} · 파라미터 {len(p0)}")
     report(p0, "초기 ")
     t0 = time.time()
+
+    # ★ torch 가 있으면 GPU/CPU LM + Schur 보완 (v8/pose/bundle.py) — 같은 잔차, 같은 2단계.
+    #   scipy 판은 20230831 에서 251 s 걸리고도 200회 상한에서 수렴 못 한 채 멈췄다.
+    try:
+        from . import bundle as _bundle
+    except ImportError:                          # `python v8/pose/sfm.py` 로 직접 실행
+        import bundle as _bundle                 # noqa
+    try:
+        import torch  # noqa: F401
+        has_torch = True
+    except ImportError:
+        has_torch = False
+    if has_torch:
+        def _rep(rv_, C_, X_, tag):
+            report(np.concatenate([rv_.ravel(), C_.ravel(), X_.ravel()]), f"{tag}단계")
+        rv2, C2, X2 = _bundle.solve(rv, C, X, obs_cam, obs_pt, obs_uv, gps, f_px, sigma_pix, sg,
+                                    phases=(("linear", 1.0, max_nfev), ("huber", 3.0, max_nfev)),
+                                    report=_rep)
+        print(f"[번들] 완료 {time.time()-t0:.0f}s")
+        return rodrigues(rv2), C2, X2
 
     # 2단계로 나눈다. 초기 잔차가 ~30 px 인데 Huber f_scale=3 을 바로 걸면 모든 관측이
     # 이상치 취급되어 손실이 선형이 되고 기울기가 죽는다 (실제로 44회 만에 ftol 로 멈췄다).

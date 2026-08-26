@@ -86,8 +86,8 @@ python v8/learn/preprocess.py 20221011 20221013 20221021 --out ./dataset
 python v8/pose/sfm.py 20221013 --out ./sfm --source ndci --cell 1.0 --wgs84
 
 # 또는 단계별 (각 단계는 캐시된다)
-python v8/pose/sfm.py 20221013 --stage track                      # tracks.npz  (~5분)
-python v8/pose/sfm.py 20221013 --stage solve --max-iter 400        # poses.npz   (~5분)
+python v8/pose/sfm.py 20221013 --stage track                      # tracks.npz  (~20 s · 매칭은 torch)
+python v8/pose/sfm.py 20221013 --stage solve --max-iter 400        # poses.npz   (~30 s GPU · ~50 s CPU · v8/pose/bundle.py)
 python v8/pose/sfm.py 20221013 --stage render --source ndci --wgs84
 ```
 

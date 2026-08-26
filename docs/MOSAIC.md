@@ -306,7 +306,7 @@ NDCI도 어긋난다(물 화소 p90: dataset +0.142 vs All.tif +0.078). 기하�
 ```bash
 python v8/pose/sfm.py 20221013 --out ./sfm --wgs84          # 전체
 python v8/pose/sfm.py 20221013 --stage track                # 트랙 캐시
-python v8/pose/sfm.py 20221013 --stage solve --max-iter 400 # 번들 (~5분)
+python v8/pose/sfm.py 20221013 --stage solve --max-iter 400 # 번들 (torch ~30 s GPU · ~50 s CPU · 옛 scipy 판 ~4분)
 python v8/pose/sfm.py 20221013 --stage render --source ndci --cell 1.0 --wgs84
 ```
 
