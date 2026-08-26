@@ -237,8 +237,8 @@ def editor(region=None, date=None, use_draft=False, out=None, post_url="", log=p
     bg2 = _png_uri(_bake_rgb(date, ref)) if date else ""
     title = "%s · %s%s" % (paths.REGION_NAME if region is None else region_id, origin,
                            " · 굽기 %s" % date if date else "")
-    hint = ("배경: 위성(Esri)%s · 칠하기=물 · 지우기=육지(둑·도로·다리) · 휠=확대 · 이동버튼후 드래그=이동"
-            % (" / 굽기 토글" if date else ""))
+    hint = ("배경 위성(Esri)%s · 물 = 남길 곳 · 육지 = 지울 곳(둑·도로·다리·딸려온 밭) · 저장 → 녹조누리에서 「후처리에 적용」"
+            % (" · T 굽기 전환" if date else ""))
 
     html = _io.open(TEMPLATE, encoding="utf-8").read()
     for k, v in (("{{WHAT}}", WHAT), ("{{COLOR}}", COLOR), ("{{FILE}}", EXPORT),

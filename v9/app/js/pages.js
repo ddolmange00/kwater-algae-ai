@@ -389,7 +389,7 @@ var _mkTimer = null;
 function deltaTable(d) {
   if (!d) return '';
   var f = function (v) { return (+v).toFixed(2); };
-  if (!d.rows || !d.rows.length) return '<div class="pp-note">검출 델타를 잴 굽기가 없었습니다 — 마스크 대 마스크만 바뀐 셈입니다.</div>';
+  if (!d.rows || !d.rows.length) return '<div class="pp-note">검출 델타 계산용 굽기 없음 — 마스크 대 마스크 비교만</div>';
   var html = '<table class="tbl pp-delta"><thead><tr><th>촬영일</th><th>흰 스컴 (ha)</th><th>조류 매트 (ha)</th><th>합계 (ha)</th><th>증감</th></tr></thead><tbody>';
   d.rows.forEach(function (x) {
     var c = x.dropped ? 'down' : (x.all[1] > x.all[0] + 0.005 ? 'up' : '');
@@ -402,7 +402,7 @@ function deltaTable(d) {
   html += '</tbody></table>';
   html += '<div class="pp-note">' + (d.ok
     ? '<span class="pp-verdict ok">' + ico('check') + '통과</span> 줄어든 날 0일 · 매트 합계 ' + signed(d.mat_delta, 2) + ' ha'
-    : '<span class="pp-verdict warn">⚠ 확인</span> 검출이 줄어든 날: ' + esc((d.dropped || []).join(', ')) + ' — 물가를 깎았다면 매트가 먼저 죽습니다. 이력에서 되돌릴 수 있습니다.')
+    : '<span class="pp-verdict warn">⚠ 확인</span> 검출 감소일: ' + esc((d.dropped || []).join(', ')) + ' · 물가 훼손 시 매트부터 소실 · 이력에서 되돌리기 가능')
     + '</div>';
   return html;
 }
@@ -423,7 +423,7 @@ function renderMask() {
   var when = function (t) { return String(t || '').slice(0, 16).replace('T', ' '); };
   /* 사람이 「범위 다시 잡기」를 눌렀으면 서버 단계와 무관하게 범위 화면 */
   var stage = S.maskRedo ? 'extent' : m.stage;
-  $('mask-sub').innerHTML = esc(m.region.name) + ' · 스컴 후처리가 보는 범위';
+  $('mask-sub').innerHTML = esc(m.region.name) + ' · 스컴 후처리 탐색 범위';
 
   // ── 단계 표시줄 ──
   var ORDER = ['extent', 'cut', 'apply', 'done'], NAMES = { extent: '범위 잡기', cut: '위성에서 자르기', apply: '수정 · 적용', done: '완료' };
@@ -450,7 +450,7 @@ function renderMask() {
     html += '<div class="mk-prog' + (job.state === 'error' ? ' err' : '') + '">'
       + '<div class="h">' + (running ? '<span class="spin"></span>' : '✕') + esc(job.label || '작업') + (running ? ' 진행 중' : ' 실패') + '</div>'
       + (running ? '<div class="bar' + (pct == null ? ' ind' : '') + '"><i style="width:' + (pct == null ? 30 : pct) + '%"></i></div>' : '')
-      + '<div class="stage">' + esc(st || (running ? '시작하는 중…' : '로그를 확인하십시오')) + '</div>'
+      + '<div class="stage">' + esc(st || (running ? '시작 중…' : '실행 로그 확인')) + '</div>'
       + '<pre>' + esc(tail.join('\n')) + '</pre>'
       + (job.state === 'error' ? '<div class="mk-acts"><button class="btn" data-retry>다시 시도</button><a class="btn" href="#joblog">실행 로그</a></div>' : '')
       + '</div>';
@@ -459,37 +459,37 @@ function renderMask() {
   // ── 단계별 화면 ──
   if (stage === 'extent') {
     html += '<div class="mk-page"><h3>① 범위 잡기</h3>'
-      + '<p class="lead">지도에서 <b>호수 전체를 감싸는 사각형</b>을 드래그로 그리십시오. 스컴 후처리·면적·핫스팟은 <b>이 사각형 안에서만</b> 셉니다 — 넉넉하게 잡아도 됩니다 (물이 아닌 곳은 다음 단계가 걸러냅니다).</p>'
-      + (ext ? '<div class="mk-facts"><span>지금 범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span><span>' + (lk.ok ? '마스크 ' + (+lk.ha).toFixed(2) + ' ha 는 이력에 남습니다' : '') + '</span></div>' : '')
-      + '<div class="mk-map" id="mk-map"><div class="bar"><span>드래그 = 사각형</span><span class="sp"></span><button class="btn btn-sm" id="mk-pan">✋ 지도 이동</button>'
+      + '<p class="lead">지도 드래그 → <b>호수 전체를 감싸는 사각형</b> · 후처리·면적·핫스팟은 <b>사각형 안에서만</b> · 넉넉해도 됨 (물 아닌 곳은 다음 단계에서 제외)</p>'
+      + (ext ? '<div class="mk-facts"><span>현재 범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span><span>' + (lk.ok ? '현재 마스크 ' + (+lk.ha).toFixed(2) + ' ha → 이력 보관' : '') + '</span></div>' : '')
+      + '<div class="mk-map" id="mk-map"><div class="bar"><span>드래그 = 사각형 · 휠 = 확대</span><span class="sp"></span><button class="btn btn-sm" id="mk-pan">✋ 지도 이동</button>'
       + '<button class="btn btn-sm btn-go" id="mk-ext-save" disabled>이 범위로 →</button>' + (ext && S.maskRedo ? '<button class="btn btn-sm" id="mk-ext-x">취소</button>' : '') + '</div>'
-      + '<div id="mk-leaf"></div><div class="bar dim" id="mk-ext-info">' + (ext ? '점선 = 지금 범위' : '아직 범위 없음') + '</div></div>'
+      + '<div id="mk-leaf"></div><div class="bar dim" id="mk-ext-info">' + (ext ? '점선 = 현재 범위' : '범위 없음') + '</div></div>'
       + '</div>';
   } else if (stage === 'cut') {
     html += '<div class="mk-page"><h3>② 위성에서 자르기</h3>'
-      + '<p class="lead">범위 안의 <b>Esri 위성사진</b>을 받아 호수를 자동으로 잘라 마스크로 씁니다. 색·질감으로 물을 고르고, 섬은 남기고, 숲 그늘은 뺍니다. 넉넉한 쪽으로 자릅니다 — 딸려온 육지는 다음 단계에서 지웁니다.</p>'
+      + '<p class="lead">범위 안 <b>Esri 위성사진</b> → 호수 자동 절단 → 마스크 · 색·질감으로 물 선별 · 섬 보존 · 숲 그늘 제외 · 넉넉하게 절단 (딸려온 육지는 다음 단계에서 제거)</p>'
       + '<div class="mk-facts"><span>범위 <b>' + (grid ? grid.km2 + ' km²' : '—') + '</b> · ' + (grid ? grid.W + '×' + grid.H + ' m' : '') + '</span>'
-      + '<span>위성 배경 ' + (bm.current ? '<span class="ok">있음</span>' : '<b>받아야 함</b> · 15~40초') + '</span>'
-      + (lk.ok ? '<span class="warn">지금 마스크는 다른 범위의 것 — 다시 잘라야 합니다</span>' : '') + '</div>'
+      + '<span>위성 배경 ' + (bm.current ? '<span class="ok">있음</span>' : '<b>수신 필요</b> · 15~40초') + '</span>'
+      + (lk.ok ? '<span class="warn">현재 마스크는 다른 범위 — 재절단 필요</span>' : '') + '</div>'
       + '<div class="mk-acts"><button class="btn btn-go" data-cut' + (running ? ' disabled' : '') + '>위성에서 자르기</button>'
       + '<button class="btn" data-redo' + (running ? ' disabled' : '') + '>← 범위 다시 잡기</button><span class="sp"></span>'
       + '<button class="btn btn-sm btn-danger" data-reset' + (running ? ' disabled' : '') + '>처음부터</button></div>'
       + '</div>';
   } else if (stage === 'apply') {
     html += '<div class="mk-page"><h3>③ 수정 · 적용</h3>'
-      + '<p class="lead">위성에서 자른 마스크입니다 (파랑). 딸려온 육지·다리가 보이면 <b>2차 수정</b>으로 지우고, 됐으면 <b>후처리에 적용</b>하십시오 — 적용해야 현황의 「AI + 스컴 후처리」에 반영됩니다.</p>'
-      + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '아직 2차 수정 없음') + '</span>'
+      + '<p class="lead">위성 절단 마스크 (파랑) · 딸려온 육지·다리 → <b>2차 수정</b>에서 제거 · 완료 시 <b>후처리에 적용</b> → 현황 「AI + 스컴 후처리」 반영</p>'
+      + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span>'
       + '<span class="warn">적용 필요 — 촬영일 ' + (can.length - applied.length) + ' / ' + can.length + '일 미반영</span></div>'
       + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 호수 마스크"><div class="cap"><span><i></i>호수 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
       + '<div class="mk-acts"><button class="btn" data-editor' + (running ? ' disabled' : '') + '>2차 수정 (새 창)</button>'
       + '<button class="btn btn-go" data-apply-all' + (running || !can.length ? ' disabled' : '') + '>후처리에 적용 →</button>'
       + '<button class="btn" data-redo' + (running ? ' disabled' : '') + '>← 범위 다시 잡기</button><span class="sp"></span>'
       + '<button class="btn btn-sm btn-danger" data-reset' + (running ? ' disabled' : '') + '>처음부터</button></div>'
-      + (!can.length ? '<div class="pp-note">AI 판정이 있는 촬영일이 없어 적용할 것이 없습니다 — 산출 › 촬영일에서 AI 판정을 먼저 돌리십시오.</div>' : '')
+      + (!can.length ? '<div class="pp-note">AI 판정 촬영일 없음 → 적용 대상 없음 · 산출 › 촬영일에서 AI 판정 먼저</div>' : '')
       + '</div>';
   } else {
     html += '<div class="mk-page"><h3>✓ 완료 — 반영됨</h3>'
-      + '<p class="lead">이 마스크로 촬영일 <b>' + applied.length + ' / ' + can.length + '</b>일에 스컴 후처리가 반영돼 있습니다. 현황의 「AI + 스컴 후처리」가 이것을 봅니다.</p>'
+      + '<p class="lead">촬영일 <b>' + applied.length + ' / ' + can.length + '</b>일 반영 · 현황 「AI + 스컴 후처리」 = 이 마스크 기준</p>'
       + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>절단 ' + esc(lk.at || '') + '</span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span><span>범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span></div>'
       + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 호수 마스크"><div class="cap"><span><i></i>호수 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
       + '<div class="mk-acts"><button class="btn" data-editor' + (running ? ' disabled' : '') + '>2차 수정 (새 창)</button>'
@@ -503,7 +503,7 @@ function renderMask() {
   if (stage !== 'extent') {
     if (rec) {
       html += '<details class="mk-more"' + (stage === 'apply' && rec.delta && rec.delta.ok === false ? ' open' : '') + '><summary>' + (rec.what === 'recut' ? '위성에서 자른 뒤' : rec.what === 'restore' ? '되돌린 뒤' : '2차 수정 뒤') + ' 검출이 어떻게 변했나 <span class="n" style="font-weight:500;color:var(--ink-3)">' + esc(when(rec.at)) + (rec.delta && rec.delta.ok === false ? ' · ⚠ 줄어든 날 있음' : '') + '</span></summary>'
-        + (rec.delta ? deltaTable(rec.delta) : '<div class="pp-note">첫 마스크라 견줄 직전 판이 없었습니다.</div>') + '</details>';
+        + (rec.delta ? deltaTable(rec.delta) : '<div class="pp-note">첫 마스크 — 견줄 직전 판 없음</div>') + '</details>';
     }
     html += '<details class="mk-more"><summary>촬영일별 반영 <span class="n" style="font-weight:500;color:var(--ink-3)">' + applied.length + ' / ' + can.length + '</span></summary>';
     if (!dates.length) html += '<div class="roster-empty">촬영일 없음 · 산출 › 촬영일</div>';
@@ -511,7 +511,7 @@ function renderMask() {
       html += '<table class="tbl" style="margin-top:10px"><thead><tr><th>촬영일</th><th>AI 판정</th><th>스컴 후처리</th><th></th></tr></thead><tbody>';
       dates.forEach(function (d) {
         html += '<tr><td class="num"><b>' + esc(ymd(d.date)) + '</b></td><td>' + mark(d.can, 'AI 판정') + '</td>'
-          + '<td>' + (d.applied ? '<span class="st-ok">✓</span> 반영됨 <span class="dim">' + esc(d.applied_at || '') + '</span>' : d.stale ? '<span class="warn" style="color:var(--danger);font-weight:700">이전 마스크로 적용됨 — 다시 적용</span>' : d.can ? '<span class="dim">미적용</span>' : '<span class="dim">' + esc(d.why || '') + '</span>') + '</td>'
+          + '<td>' + (d.applied ? '<span class="st-ok">✓</span> 반영 <span class="dim">' + esc(d.applied_at || '') + '</span>' : d.stale ? '<span class="warn" style="color:var(--danger);font-weight:700">이전 마스크 적용분 — 재적용 필요</span>' : d.can ? '<span class="dim">미적용</span>' : '<span class="dim">' + esc(d.why || '') + '</span>') + '</td>'
           + '<td class="act">' + (!d.can ? '' : '<button class="btn btn-sm" data-scum="' + d.date + '"' + (running ? ' disabled' : '') + '>' + (d.done ? '다시 적용' : '적용') + '</button>' + (d.done ? ' <button class="btn btn-sm btn-danger" data-unscum="' + d.date + '"' + (running ? ' disabled' : '') + '>되돌리기</button>' : '')) + '</td></tr>';
       });
       html += '</tbody></table>';
@@ -524,7 +524,7 @@ function renderMask() {
     }).join('') + '</ul>';
     html += '</details>';
   }
-  html += '<div class="mk-why"><b>왜 마스크인가.</b> 짙은 스컴은 NIR 이 튀어 물마스크가 「육지」로 밀어내고, AI 도 그 자리를 못 봅니다. 후처리는 그 빈 자리를 <b>가시광 흰색(스컴) · 진한 초록(매트)</b> 으로 찾는데, 둑·도로·다리도 같은 흰색이라 색으로는 못 가릅니다. 그래서 <code>흰색 ∩ 호수 마스크</code> — <b>마스크 안만 봅니다.</b> 자동 절단은 일부러 넉넉합니다 — 딸려온 육지는 2차 수정에서 지우면 됩니다.</div>';
+  html += '<div class="mk-why"><b>마스크가 필요한 이유</b> · 짙은 스컴 = NIR 급등 → 물마스크가 「육지」로 분류 → AI 미탐 · 후처리 = 그 빈 자리를 <b>가시광 흰색(스컴) · 진한 초록(매트)</b>으로 탐색 · 둑·도로·다리도 흰색 → 색만으로 구분 불가 → <code>흰색 ∩ 호수 마스크</code>, <b>마스크 안만 탐색</b> · 자동 절단은 넉넉하게 → 딸려온 육지는 2차 수정에서 제거</div>';
 
   box.innerHTML = html;
 
@@ -534,7 +534,7 @@ function renderMask() {
   on(box.querySelector('[data-cut]'), 'click', function () {
     post('api/mask/cut', {}).then(function (r) {
       if (r.error) return NURI.notify(r.error, { err: true });
-      after('위성에서 자르기 시작 — 끝나면 다음 단계로 넘어갑니다');
+      after('위성에서 자르기 시작 · 완료 시 다음 단계 자동 이동');
     });
   });
   on(box.querySelector('[data-retry]'), 'click', function () {
@@ -547,10 +547,10 @@ function renderMask() {
   on(box.querySelector('[data-redo]'), 'click', function () { S.maskRedo = true; renderMask(); });
   on(box.querySelector('[data-editor]'), 'click', function () {
     window.open('api/mask/editor?mode=current', '_blank');
-    NURI.notify('2차 수정 창을 엽니다 · 그 창의 「저장」을 누르면 여기로 돌아와 「적용」하십시오');
+    NURI.notify('2차 수정 창 열림 · 저장 후 이 화면에서 「후처리에 적용」');
   });
   on(box.querySelector('[data-apply-all]'), 'click', function () {
-    NURI.ask({ title: '후처리에 적용', lines: ['AI 판정이 있는 촬영일 ' + can.length + '일에 이 마스크로 스컴 후처리를 합니다', '색인 재빌드 포함 · 촬영일당 수 초 · 현황 「AI + 스컴 후처리」에 반영 · 되돌리기 가능'], ok: '적용' }).then(function (yes) {
+    NURI.ask({ title: '후처리에 적용', lines: ['대상: AI 판정 촬영일 ' + can.length + '일 · 이 마스크로 스컴 후처리', '색인 재빌드 포함 · 촬영일당 수 초 · 현황 「AI + 스컴 후처리」 반영 · 되돌리기 가능'], ok: '적용' }).then(function (yes) {
       if (!yes) return;
       post('api/mask/apply', {}).then(function (r) {
         if (r.error) return NURI.notify(r.error, { err: true });
@@ -559,21 +559,21 @@ function renderMask() {
     });
   });
   on(box.querySelector('[data-reset]'), 'click', function () {
-    NURI.ask({ title: '처음부터', lines: ['범위 · 위성 배경 · 마스크 · 이력을 지우고, 촬영일 전부의 스컴 후처리를 되돌립니다', '판정(ai_orig)과 굽기는 그대로 · 되돌릴 수 없습니다'], ok: '지우고 처음부터', danger: true }).then(function (yes) {
+    NURI.ask({ title: '처음부터', lines: ['삭제: 범위 · 위성 배경 · 마스크 · 이력 · 촬영일 전부 스컴 후처리 되돌리기', '유지: 판정(ai_orig) · 굽기 · 복구 불가'], ok: '삭제 후 처음부터', danger: true }).then(function (yes) {
       if (!yes) return;
       post('api/mask/reset', {}).then(function (r) {
         if (r.error) return NURI.notify(r.error, { err: true });
         S.maskRedo = false;
-        after('지웠습니다 — 범위부터 다시');
+        after('삭제 완료 · 범위부터 다시');
       });
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-restore]'), function (b) {
     on(b, 'click', function () {
       var f = b.dataset.restore;
-      NURI.ask({ title: '마스크 되돌리기', lines: [f + ' 판으로 되돌립니다', '지금 판도 이력에 남습니다 · 되돌린 뒤 「후처리에 적용」을 다시 해야 반영됩니다'], ok: '되돌리기', danger: true }).then(function (yes) {
+      NURI.ask({ title: '마스크 되돌리기', lines: ['대상: ' + f, '현재 판 → 이력 보관 · 되돌린 뒤 「후처리에 적용」 재실행 필요'], ok: '되돌리기', danger: true }).then(function (yes) {
         if (!yes) return;
-        NURI.notify('되돌리는 중 · 검출 델타 재는 중…');
+        NURI.notify('되돌리는 중 · 검출 델타 계산 중…');
         post('api/mask/restore', { which: f }).then(function (r) {
           if (r.error) return NURI.notify(r.error, { err: true });
           after('되돌렸습니다 · 호수 ' + (+r.ha).toFixed(2) + ' ha');
@@ -627,12 +627,12 @@ function openExtentMap(m) {
     on($('mk-ext-save'), 'click', function () {
       if (!_mk.bounds) return;
       var b = _mk.bounds, body = { w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() };
-      NURI.ask({ title: '이 범위로', lines: ['이 사각형 안에서만 위성을 자르고 후처리·색인을 셉니다', '다음 단계에서 이 범위의 위성 배경을 받습니다 (네트워크 · 15~40초)'], ok: '저장하고 다음 →' }).then(function (yes) {
+      NURI.ask({ title: '이 범위로', lines: ['위성 절단 · 후처리 · 색인 = 이 사각형 안에서만', '다음 단계: 이 범위의 위성 배경 수신 (네트워크 · 15~40초)'], ok: '저장 후 다음 →' }).then(function (yes) {
         if (!yes) return;
         post('api/mask/extent', body).then(function (r) {
           if (r.error) return NURI.notify(r.error, { err: true });
           S.maskRedo = false;
-          NURI.notify('범위 저장 · ' + r.grid.km2 + ' km² — 다음: 위성에서 자르기');
+          NURI.notify('범위 저장 · ' + r.grid.km2 + ' km² · 다음: 위성에서 자르기');
           loadMask().then(renderMask);
         });
       });
