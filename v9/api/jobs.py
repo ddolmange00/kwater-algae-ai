@@ -70,20 +70,26 @@ def _push(line):
 
 
 def start(kind, date):
-    """작업을 하위 프로세스로 시작. 이미 돌고 있으면 그대로 둔다."""
+    """산출 작업을 하위 프로세스로 시작. 이미 돌고 있으면 그대로 둔다."""
     if kind not in KINDS:
         return dict(status(), error="모르는 작업 — %s" % kind)
     label, rel = KINDS[kind]
+    cmd = [python(), os.path.join(ROOT, *rel), date]
+    if kind == "restore":
+        cmd.append("--restore")
+    return start_cmd(kind, label, date, cmd)
+
+
+def start_cmd(kind, label, target, cmd):
+    """임의 명령을 같은 러너로 — 설치 마법사의 pip 가 쓴다 (한 번에 하나 · 로그 · 레일 표시)."""
     with _LOCK:
         if _JOB["state"] == "running":
             return dict(_JOB, log=list(_JOB["log"]),
                         error="%s %s 진행 중 · 끝난 뒤 실행" % (_JOB["date"], _JOB["label"]))
-        _JOB.update(state="running", kind=kind, label=label, date=date, log=[], rc=None)
+        _JOB.update(state="running", kind=kind, label=label, date=target, log=[], rc=None)
 
-    cmd = [python(), os.path.join(ROOT, *rel), date]
-    if kind == "restore":
-        cmd.append("--restore")
-    _push("$ " + " ".join(os.path.relpath(c, ROOT) if os.path.isabs(c) else c for c in cmd))
+    _push("$ " + " ".join(os.path.relpath(c, ROOT) if os.path.isabs(c) and c.startswith(ROOT) else c
+                          for c in cmd))
 
     def run():
         try:

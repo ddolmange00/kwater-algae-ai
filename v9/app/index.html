@@ -68,6 +68,8 @@
   <button class="alert-badge quiet" id="alert-badge"><i></i><span>경보 없음</span></button>
 </div>
 
+<div class="sh-banner nr" id="setup-banner" hidden></div>
+
 <main id="content">
   <div class="container">
 
@@ -315,6 +317,13 @@
     </div>
     <div class="tabpane nr" id="pane-install" hidden>
       <div class="prose" id="install-body"></div>
+    </div>
+    <div class="tabpane nr" id="pane-wizard" hidden>
+      <section class="sec" style="margin-top:18px">
+        <div class="sec-head"><h2>설치 마법사</h2><span class="sub">파이썬 꾸러미 · GPU 에 맞는 torch 판 · 검증</span>
+          <div class="right"><span class="jobstate" id="setup-state"></span></div></div>
+        <div id="setup-body"></div>
+      </section>
     </div>
 
   </div>

@@ -32,7 +32,7 @@ def _pipeline():
              "kind": j["kind"], "label": j["label"], "target": j["date"],
              "state": j["state"], "done": 0, "total": 0,
              "msg": tail if j["state"] != "running" or n else "시작…",
-             "page": "dates", "cancel": False}]
+             "page": "wizard" if j["kind"] == "pip" else "dates", "cancel": False}]
 
 
 def all_jobs():

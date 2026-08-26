@@ -65,6 +65,12 @@ v9/app/css/kit.scoped.css · components.scoped.css     생성 파일 — python 
 띄움 → 화면은 `/api/config.started` 가 바뀌면 새로고침 (3~5초). 진행 중 작업이 있으면 거절한다.
 설정 › 지역에서 추가·편집·삭제·뿌리 폴더를 바꾸고, 모델(`runs/`)은 지역 공통이다.
 
+**설치는 마법사가 한다** — 정보 › 설치 마법사 (`v9/api/setup.py`). 파이썬·.venv·numpy 까지는
+`설치.bat`, 나머지 묶음(판정·산출 / 학습·AI 판정 / 그림 / 자료 처리)은 화면에서 pip 작업으로.
+묶음의 진실은 `pyproject.toml` extras 하나(tomllib). GPU 는 `nvidia-smi` 로 보고 torch 판
+(cu124 · cu121 · cpu)을 고른다. 환경 확인 → 구성 선택 → 설치(묶음/개별 · 실패 사유) → 검증(실제 import).
+pip 가 없는 .venv 면 ensurepip 로 먼저 넣는다 (실측). 덜 깔린 것이 있으면 상단에 띠가 뜬다.
+
 **작업은 서버 안에서 돈다.** 어느 화면을 보든 계속 돌고, 레일 맨 아래 「진행 N」과 팝오버가
 `/api/jobs` 를 3초마다 읽어 보여 준다. 끝나면 토스트 한 줄, 산출물이 바뀐 화면은 다시 읽는다.
 

@@ -137,8 +137,11 @@ function jobFinished(j) {
   } else if (ok && j.page === 'dates') {
     act = { label: j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? '현황 보기' : '촬영일 보기',
             fn: function () { setPage(j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? 'now' : 'dates'); } };
+  } else if (ok && j.page === 'wizard') {
+    act = { label: '설치 마법사', fn: function () { setPage('wizard'); } };
   } else if (!ok) {
-    act = { label: '로그 보기', fn: function () { setPage(j.page === 'dates' ? 'joblog' : (j.page || 'joblog')); } };
+    act = { label: j.page === 'wizard' ? '설치 마법사' : '로그 보기',
+            fn: function () { setPage(j.page === 'dates' ? 'joblog' : (j.page || 'joblog')); } };
   }
   showToast(what + (ok ? ' 완료' : j.state === 'stopped' ? ' 중지됨' : ' 실패' + (j.msg ? ' · ' + j.msg : '')), act, !ok && j.state !== 'stopped');
 
@@ -150,6 +153,10 @@ function jobFinished(j) {
   if (j.kind === 'train') {
     S.models = null;
     if (S.tab === 'models') loadModels().then(renderModels);
+  }
+  if (j.kind === 'pip') {
+    if (S.tab === 'wizard') loadSetup().then(renderSetup);
+    checkSetupBanner();
   }
 }
 

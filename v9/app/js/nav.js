@@ -94,7 +94,8 @@ var NAV = [
   { id: 'about', label: '정보', icon: 'info', bottom: true, groups: [
     { title: '정보', items: [
       { id: 'info',    label: '눈금·출처', icon: 'info' },
-      { id: 'install', label: '설치·실행', icon: 'download' },
+      { id: 'wizard',  label: '설치 마법사', icon: 'download', job: 'pip' },
+      { id: 'install', label: '설치·실행 안내', icon: 'book' },
     ] },
   ] },
 ];
@@ -192,7 +193,7 @@ function jobFor(kind) {
   var mine = list.filter(function (j) {
     if (kind === 'pipe') return ['build', 'infer', 'index', 'scum', 'restore'].indexOf(j.kind) >= 0;
     if (kind === 'label') return j.kind === 'pre' || j.kind === 'ai';
-    return j.kind === kind;
+    return j.kind === kind;   /* train · pip */
   });
   return mine.filter(function (j) { return j.state === 'running'; })[0]
     || mine.filter(function (j) { return j.state === 'error' && !JOBS.dismissed[j.id]; })[0] || null;

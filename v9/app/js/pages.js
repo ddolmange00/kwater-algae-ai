@@ -321,7 +321,8 @@ function renderCrewCfg() {
 function renderInstall() {
   $('install-body').innerHTML =
     '<h3>설치 (PC 당 한 번)</h3>'
-    + '<ul><li><span class="cmd">설치.bat</span> · 가상환경(.venv) 생성 + 의존성 (torch · rasterio · opencv 등) · 인터넷 필요 · 수 분</li>'
+    + '<ul><li><span class="cmd">설치.bat</span> · 가상환경(.venv) + numpy → 녹조누리 실행 · 나머지는 <b>정보 › 설치 마법사</b> (GPU 에 맞는 torch 판)</li>'
+    + '<li><span class="cmd">설치.bat 전부</span> · 화면 없이 전부 (CPU 판 torch) · <span class="cmd">설치.bat 라벨링</span> · numpy 만</li>'
     + '<li>파이썬 3.10 이상 · "Add python to PATH" 체크</li></ul>'
     + '<h3>실행</h3>'
     + '<table class="tbl left"><thead><tr><th>실행기</th><th>화면</th><th>주소</th></tr></thead><tbody>'
@@ -566,6 +567,191 @@ function saveRegions(patch) {
   });
 }
 
+/* ── 정보 › 설치 마법사 ─────────────────────────────────────────────
+ * 파이썬은 설치.bat 이 깔고(.venv + numpy), 나머지는 여기서. 묶음의 진실은 pyproject.toml,
+ * 설치는 pip 를 작업 러너로 (한 번에 하나 · 로그 · 레일 「진행」). 환경 검사는 서버가 한다. */
+var _setupTimer = null;
+function loadSetup(force) {
+  return get('api/setup' + (force ? '?force=1' : '')).then(function (r) {
+    S.setup = r;
+    if (!S.setupPick.variant && r.env) S.setupPick.variant = r.env.gpu.variant;
+    return r;
+  });
+}
+function checkSetupBanner() {
+  get('api/setup?quick=1').then(function (r) {
+    var b = $('setup-banner');
+    if (!b) return;
+    var hide = false;
+    try { hide = sessionStorage.getItem('nuri-setup-banner') === '1'; } catch (e) { /* */ }
+    if (r.all_ok || hide || S.tab === 'wizard') { b.hidden = true; return; }
+    b.innerHTML = '<b>설치 안 된 기능</b><span>' + esc(r.missing_groups.join(' · ')) + ' · 산출·판정·학습이 안 됨</span>'
+      + '<button class="btn btn-go" id="setup-banner-go">설치 마법사</button>'
+      + '<button class="x" id="setup-banner-x" aria-label="닫기">×</button>';
+    b.hidden = false;
+    on($('setup-banner-go'), 'click', function () { setPage('wizard'); });
+    on($('setup-banner-x'), 'click', function () {
+      b.hidden = true;
+      try { sessionStorage.setItem('nuri-setup-banner', '1'); } catch (e) { /* */ }
+    });
+  }).catch(function () { /* 서버가 아직 없으면 조용히 */ });
+}
+
+function renderSetup() {
+  var box = $('setup-body'), st = S.setup;
+  if (!st) return;
+  var e = st.env || {}, job = st.job || {}, running = job.state === 'running' && job.kind === 'pip';
+  var pick = S.setupPick;
+  var prof = st.profiles.filter(function (p) { return p.id === pick.profile; })[0] || st.profiles[0];
+  var gById = {}; st.groups.forEach(function (g) { gById[g.id] = g; });
+  var need = prof.groups.map(function (id) { return gById[id]; }).filter(function (g) { return g && g.state !== 'ok'; });
+
+  $('setup-state').innerHTML = running ? '<b class="run">' + esc(job.label) + ' 진행 중…</b>'
+    : st.all_ok ? '<b class="ok">전부 설치됨</b>' : '<b class="err">' + st.missing_groups.length + '묶음 미설치</b>';
+
+  var okEnv = e.python && e.python.ok && e.pip && e.pip.ok && e.disk && e.disk.ok;
+  var steps = [['환경 확인', okEnv ? 'ok' : (e.python ? 'bad' : '')], ['구성 선택', ''],
+               ['설치', st.all_ok ? 'ok' : (need.length ? '' : 'ok')], ['검증', S.setupVerified ? 'ok' : '']];
+  var html = '<ol class="wz-steps">' + steps.map(function (x, i) {
+    return '<li class="' + x[1] + '"><i>' + (i + 1) + '</i>' + x[0] + '</li>';
+  }).join('') + '</ol>';
+
+  /* ① 환경 */
+  var g = e.gpu || {};
+  var row = function (k, v, ok) { return '<dt>' + k + '</dt><dd>' + (ok === true ? '<span class="st-ok">✓</span> ' : ok === false ? '<span class="st-part">!</span> ' : '') + v + '</dd>'; };
+  html += '<div class="wz-sec"><h3>① 환경 확인<span class="sub">이 PC</span>'
+    + '<span class="right"><button class="btn btn-sm" id="setup-recheck">다시 확인</button></span></h3>'
+    + (e.python ? '<dl class="kv">'
+      + row('파이썬', esc(e.python.version) + ' · ' + esc(e.python.note) + '<br><span class="dim" style="font-family:var(--font-mono);font-size:12px">' + esc(e.python.exe) + '</span>', e.python.ok)
+      + row('pip', e.pip.version ? esc(e.pip.version) : '없음 · <span class="cmd">python -m ensurepip</span>', e.pip.ok)
+      + row('GPU', g.present ? esc(g.name) + ' · 드라이버 ' + esc(g.driver) + (g.vram_gb ? ' · ' + g.vram_gb + ' GB' : '') + '<br>' + esc(g.note) : esc(g.note || '확인 안 됨'), g.present ? true : null)
+      + row('디스크 여유', e.disk.free_gb + ' GB · ' + esc(e.disk.note), e.disk.ok)
+      + row('인터넷 (PyPI)', e.internet ? '연결됨' : '연결 안 됨 · 사내망 프록시 또는 오프라인 → 휠 파일로 설치', e.internet)
+      + '</dl>' : '<p class="tbl-note">환경 확인 중…</p>') + '</div>';
+
+  /* ② 구성 */
+  html += '<div class="wz-sec"><h3>② 구성 선택<span class="sub">무엇을 쓸 PC 인가</span></h3><div class="prof">'
+    + st.profiles.map(function (p) {
+      var ids = p.groups.map(function (id) { return gById[id] ? gById[id].label : id; });
+      return '<label class="' + (p.id === pick.profile ? 'on' : '') + '"><input type="radio" name="prof" value="' + p.id + '"' + (p.id === pick.profile ? ' checked' : '') + '>'
+        + '<b>' + esc(p.label) + '</b><span>' + esc(p.why) + '</span><span>' + esc(ids.join(' · ')) + '</span></label>';
+    }).join('') + '</div>'
+    + '<div class="wz-var"><b>torch 판</b><select id="setup-variant">'
+    + st.variants.map(function (v) { return '<option value="' + v + '"' + (v === pick.variant ? ' selected' : '') + '>' + v + (v === (g.variant || 'cpu') ? ' (감지됨)' : '') + '</option>'; }).join('')
+    + '</select><span class="dim" style="font-size:12.5px">cu124 · cu121 = NVIDIA GPU (드라이버의 CUDA 판) · cpu = GPU 없음 (학습 느림)</span></div></div>';
+
+  /* ③ 설치 */
+  html += '<div class="wz-sec"><h3>③ 설치<span class="sub">한 번에 하나 · 진행은 아래 로그와 레일 「진행」</span>'
+    + '<span class="right"><button class="btn btn-go" id="setup-all"' + (running || !need.length ? ' disabled' : '') + '>'
+    + (need.length ? '선택 구성 설치 · ' + need.length + '묶음' : '선택 구성 설치됨') + '</button></span></h3>'
+    + '<table class="tbl left"><thead><tr><th>묶음</th><th>용도</th><th>꾸러미</th><th>상태</th><th></th></tr></thead><tbody>';
+  st.groups.forEach(function (gr) {
+    var inProf = prof.groups.indexOf(gr.id) >= 0;
+    var stTxt = gr.state === 'ok' ? '<span class="st-ok">✓ 설치됨</span>'
+      : gr.state === 'part' ? '<span class="st-part">' + gr.n_ok + '/' + gr.n + '</span>'
+      : '<span class="st-no">미설치</span>';
+    if (running && job.date === gr.id) stTxt = '<span class="st-run">진행 중…</span>';
+    html += '<tr' + (inProf ? '' : ' style="opacity:.6"') + '><th scope="row" class="lbl">' + esc(gr.label) + (gr.required ? ' <span class="lv" style="background:var(--ink-3)">필수</span>' : '') + '</th>'
+      + '<td>' + esc(gr.why) + '</td>'
+      + '<td><button class="btn btn-sm" data-open="' + gr.id + '">' + gr.n + '개 ' + (pick.open[gr.id] ? '▴' : '▾') + '</button>'
+      + (pick.open[gr.id] ? '<ul class="pk-list">' + gr.packages.map(function (p) {
+          return '<li><code>' + esc(p.spec) + '</code><span class="dim">' + (p.installed ? 'v' + esc(p.version) : '미설치') + '</span>'
+            + '<button class="btn" data-pkg="' + esc(p.spec) + '"' + (running ? ' disabled' : '') + '>' + (p.installed ? '다시' : '설치') + '</button></li>';
+        }).join('') + '</ul>' : '') + '</td>'
+      + '<td>' + stTxt + '</td>'
+      + '<td class="act"><button class="btn btn-sm' + (gr.state === 'ok' ? '' : ' btn-go') + '" data-group="' + gr.id + '"' + (running ? ' disabled' : '') + '>' + (gr.state === 'ok' ? '다시 설치' : '설치') + '</button></td></tr>';
+  });
+  html += '</tbody></table>';
+  if (job.kind === 'pip' && job.state && job.state !== 'idle') {
+    html += '<p class="jobstate" style="margin-top:12px"><b class="' + (running ? 'run' : job.state === 'done' ? 'ok' : 'err') + '">'
+      + esc(JOB_STATE[job.state] || job.state) + '</b> · ' + esc(job.label) + '</p>'
+      + (st.hint ? '<div class="callout warn">· 사유: ' + esc(st.hint) + '</div>' : '')
+      + '<pre class="joblog" id="setup-log">' + esc((job.log || []).slice(-60).join('\n')) + '</pre>';
+  }
+  html += '</div>';
+
+  /* ④ 검증 */
+  html += '<div class="wz-sec"><h3>④ 검증<span class="sub">실제 import · torch 는 CUDA 까지</span>'
+    + '<span class="right"><button class="btn btn-go btn-sm" id="setup-verify"' + (running ? ' disabled' : '') + '>검증 실행</button></span></h3>'
+    + '<div id="setup-verify-out">' + (S.setupVerify ? verifyTable(S.setupVerify) : '<p class="tbl-note">선택 구성의 꾸러미를 하나씩 불러와 본다 (torch 는 몇 초)</p>') + '</div></div>';
+
+  box.innerHTML = html;
+  var log = $('setup-log'); if (log) log.scrollTop = log.scrollHeight;
+
+  on($('setup-recheck'), 'click', function () { loadSetup(true).then(renderSetup); });
+  Array.prototype.forEach.call(box.querySelectorAll('input[name="prof"]'), function (r) {
+    on(r, 'change', function () { pick.profile = r.value; renderSetup(); });
+  });
+  on($('setup-variant'), 'change', function () { pick.variant = $('setup-variant').value; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
+    on(b, 'click', function () { pick.open[b.dataset.open] = !pick.open[b.dataset.open]; renderSetup(); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-group]'), function (b) {
+    on(b, 'click', function () { installQueue([b.dataset.group]); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-pkg]'), function (b) {
+    on(b, 'click', function () { installPackages([b.dataset.pkg]); });
+  });
+  on($('setup-all'), 'click', function () { installQueue(need.map(function (x) { return x.id; })); });
+  on($('setup-verify'), 'click', function () {
+    var names = [];
+    prof.groups.forEach(function (id) { (gById[id] ? gById[id].packages : []).forEach(function (p) { if (names.indexOf(p['import']) < 0) names.push(p['import']); }); });
+    $('setup-verify-out').innerHTML = '<p class="tbl-note">검증 중… (' + names.length + '개)</p>';
+    post('api/setup/verify', { packages: names }).then(function (r) {
+      S.setupVerify = r; S.setupVerified = Object.keys(r).every(function (k) { return r[k].ok; });
+      renderSetup();
+    });
+  });
+
+  clearTimeout(_setupTimer);
+  if (running && S.tab === 'wizard') _setupTimer = setTimeout(function () { loadSetup().then(renderSetup); }, 1500);
+}
+function verifyTable(r) {
+  var keys = Object.keys(r);
+  return '<table class="tbl left"><thead><tr><th>모듈</th><th>결과</th><th>판</th><th>비고</th></tr></thead><tbody>'
+    + keys.map(function (k) {
+      var x = r[k];
+      return '<tr><td class="path">' + esc(k) + '</td><td>' + (x.ok ? '<span class="st-ok">✓</span>' : '<span class="st-part">실패</span>') + '</td>'
+        + '<td class="num">' + esc(x.version || '—') + '</td>'
+        + '<td class="dim">' + (x.ok ? (k === 'torch' ? (x.cuda ? 'CUDA · ' + esc(x.device) : 'CPU 판 · GPU 미사용') : (x.sec != null ? x.sec + 's' : '')) : esc(x.error || '')) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+/* 묶음을 순서대로 — 서버는 한 번에 하나만 돌린다 */
+function installQueue(ids) {
+  if (!ids.length) return;
+  var names = ids.map(function (id) { return (S.setup.groups.filter(function (g) { return g.id === id; })[0] || {}).label || id; });
+  NURI.ask({ title: '설치 · ' + names.join(' · '),
+             lines: ['pip 로 순서대로 설치 · 묶음마다 수 분 (torch 는 3 GB)', 'torch 판: ' + S.setupPick.variant, '진행은 아래 로그와 레일 「진행」 · 다른 화면으로 옮겨도 계속'],
+             ok: '설치 시작' }).then(function (yes) {
+    if (!yes) return;
+    var i = 0;
+    (function next() {
+      if (i >= ids.length) { loadSetup(true).then(renderSetup); checkSetupBanner(); return; }
+      var id = ids[i++];
+      post('api/setup/install', { group: id, variant: S.setupPick.variant }).then(function (r) {
+        if (r.error) { NURI.notify(r.error, { err: true }); return; }
+        pollJobs();
+        (function wait() {
+          get('api/setup?quick=1').then(function (st) {
+            S.setup = Object.assign(S.setup || {}, st);
+            if (S.tab === 'wizard') renderSetup();
+            if (st.job && st.job.state === 'running') return setTimeout(wait, 1500);
+            if (st.job && st.job.state === 'error') { NURI.notify(names[i - 1] + ' 설치 실패' + (st.hint ? ' · ' + st.hint : ''), { err: true, action: { label: '설치 마법사', fn: function () { setPage('wizard'); } } }); return; }
+            next();
+          });
+        })();
+      });
+    })();
+  });
+}
+function installPackages(specs) {
+  post('api/setup/install', { packages: specs, variant: S.setupPick.variant }).then(function (r) {
+    if (r.error) return NURI.notify(r.error, { err: true });
+    pollJobs();
+    loadSetup().then(renderSetup);
+  });
+}
+
 /* ── 화면 훅 — 들어올 때 · 나갈 때 ──────────────────────────────── */
 PAGES.now.enter = function () {
   if (!window.map) return;
@@ -587,6 +773,8 @@ PAGES.regions.enter = function () { loadRegions().then(renderRegions); };
 PAGES.sites.enter = function () { loadSettings().then(renderSitesCfg); };
 PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
 PAGES.install.enter = renderInstall;
+PAGES.wizard.enter = function () { $('setup-banner').hidden = true; loadSetup().then(renderSetup); };
+PAGES.wizard.leave = function () { clearTimeout(_setupTimer); };
 PAGES.label.enter = appEnter('LABEL', 'label');   PAGES.label.leave = appLeave('LABEL');
 PAGES.train.enter = appEnter('TRAIN', 'train');   PAGES.train.leave = appLeave('TRAIN');
 PAGES.viewer.enter = appEnter('VIEWER', 'viewer'); PAGES.viewer.leave = appLeave('VIEWER');

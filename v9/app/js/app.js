@@ -141,6 +141,7 @@ function boot() {
       initUI();
       render();
       initJobsUI();
+      checkSetupBanner();
       var r = routeFromHash() || { id: 'now', arg: null };
       setPage(r.id, r.arg, true);
       window.addEventListener('hashchange', function () {

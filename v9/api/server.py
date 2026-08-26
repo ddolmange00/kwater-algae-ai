@@ -13,6 +13,7 @@
     GET  /api/models            runs/<이름>/best.json
     GET  /api/jobs              돌고 있는 작업 전부 (전처리 · AI 사전 라벨 · 학습 · 산출)
     GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
+    GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
@@ -22,6 +23,8 @@
     POST /api/region/switch     활성 지역 바꾸고 서버 재시작 {id}  (진행 중 작업 있으면 거절)
     POST /api/restart           서버 재시작 (경로를 고친 뒤)
     POST /api/browse            OS 폴더 선택 창 → {path}
+    POST /api/setup/install     {group | packages[], variant} → pip 작업 (한 번에 하나)
+    POST /api/setup/verify      {packages[]} → 실제 import 시험
 
     /api/label/…    → v8/learn/webapp.dispatch     라벨링 (전처리 · 캡처 · 라벨 저장 · AI 사전 라벨)
     /api/train/…    → v8/learn/trainapp.dispatch   학습 (GPU · 분할 · 시작 · 중지 · 적용)
@@ -65,7 +68,7 @@ from v8.learn import trainapp, webapp
 from v8.service import methods
 from v8.service.ops import store
 from v8.viewer import server as viewer
-from v9.api import jobs, payload, pipeline, registry
+from v9.api import jobs, payload, pipeline, registry, setup
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -229,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, registry.all_jobs())
             if u.path == "/api/regions":
                 return self._json(200, regions.listing(methods.PRIMARY))
+            if u.path == "/api/setup":
+                return self._json(200, setup.status(force=bool(q.get("force")), quick=bool(q.get("quick"))))
             return self._json(404, {"error": "not found"})
         except Exception as e:                       # 화면이 통째로 죽지 않게
             import traceback
@@ -297,6 +302,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "restart": True})
             if u.path == "/api/browse":
                 return self._json(200, webapp.browse_folder())
+            if u.path == "/api/setup/install":
+                return self._json(200, setup.install(b))
+            if u.path == "/api/setup/verify":
+                return self._json(200, setup.verify(list(b.get("packages") or [])))
             if u.path == "/api/crew":
                 if not b.get("id"):
                     return self._json(400, {"error": "id 필요"})
