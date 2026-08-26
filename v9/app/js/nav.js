@@ -77,8 +77,7 @@ var NAV = [
         count: function () { return S.models ? S.models.models.length : 0; } },
     ] },
     { title: '후처리', items: [
-      { id: 'postproc', label: '스컴 후처리', icon: 'waves', job: 'pipe',
-        count: function () { return S.mask && S.mask.dates ? S.mask.dates.filter(function (d) { return d.done; }).length : 0; } },
+      { id: 'mask', label: '호수 마스킹', icon: 'map', job: 'pipe' },
     ] },
     /* 진단 뷰어(viewer)는 2026-08-26 메뉴에서 뺐다 — 코드(js/viewer · css/viewer.css · /api/viewer)는 둔다.
        다시 넣으려면 아래 한 줄: { title: '검토', items: [{ id: 'viewer', label: '진단 뷰어', icon: 'eye', app: 'VIEWER' }] } */

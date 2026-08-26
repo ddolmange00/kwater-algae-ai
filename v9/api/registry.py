@@ -33,7 +33,7 @@ def _pipeline():
              "state": j["state"], "done": 0, "total": 0,
              "msg": tail if j["state"] != "running" or n else "시작…",
              "page": ("wizard" if j["kind"] == "pip"
-                      else "postproc" if j["kind"] in ("mask_bake", "scum_all") else "dates"),
+                      else "mask" if j["kind"] in ("mask_bake", "scum_all") else "dates"),
              "cancel": False}]
 
 

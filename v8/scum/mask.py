@@ -2,7 +2,8 @@
 """호수 마스크 — 위성 배경에서 초안을 뽑고, 사람이 다듬고, 좌표로 박아 둔다.
 
     python v8/scum/mask.py                         편집기 — 지금 마스크(없으면 초안)를 위성 배경에 얹어 연다
-    python v8/scum/mask.py --draft                 지금 마스크가 있어도 초안에서 다시 시작한다
+    python v8/scum/mask.py --recut                 위성에서 자동으로 잘라 **그대로 마스크로 저장**한다 (2차 수정은 편집기에서)
+    python v8/scum/mask.py --draft                 편집기를 지금 마스크 대신 위성 초안에서 연다
     python v8/scum/mask.py --date 20220831         그날 굽기 그림도 같이 얹는다 (편집기에서 배경 토글)
     python v8/scum/mask.py --load lake_mask_edited.png     그린 것을 되받는다 — 이력을 뜨고 검출 델타를 낸다
     python v8/scum/mask.py --history               편집 이력
@@ -259,22 +260,42 @@ def _grid_for_png(shape, region, date):
 
 
 def ingest(png, region=None, date=None, delta=True, log=print):
-    """편집기가 내보낸 PNG 를 좌표로 박아 호수 마스크에 넣는다.
-
-    직전 판이 있으면 `history/` 에 스냅숏을 뜨고, 검출 델타를 낸다 (머리말 「저장은 곧
-    시험이다」). 델타는 굽기가 있는 촬영일에서만 잰다 — 없으면 그렇다고 말한다.
-    """
+    """편집기가 내보낸 PNG(사람의 2차 수정) 를 좌표로 박아 호수 마스크에 넣는다."""
     from PIL import Image
 
     a = np.array(Image.open(png).convert("L"))
-    res, e0, n1, H, W = _grid_for_png(a.shape, region, date)
-    m = a > 127
+    ref = _grid_for_png(a.shape, region, date)
+    return commit(a > 127, ref, region, what="save", note="2차 수정 전",
+                  src=os.path.basename(png), delta=delta, log=log)
+
+
+def recut(region=None, date=None, delta=True, log=print, **kw):
+    """위성 배경에서 자동으로 잘라 **그대로** 호수 마스크로 저장한다.
+
+    사람이 그린 것을 바탕으로 쓰지 않는다 — 손그림은 위성과 몇 m 어긋나고 비행 범위에서
+    직선으로 잘려 있다. 위성 절단이 바탕이고 사람은 그 위에서 2차 수정만 한다
+    (`ingest`). 직전 판은 이력에 남고 델타를 낸다.
+    """
+    ref = raster.grid(ref_tif(region, date))
+    m, rep = draft(region, ref, date, log, **kw)
+    return commit(m, ref, region, what="recut", note="위성 재절단 전",
+                  src="esri:%s" % rep.get("at", ""), delta=delta, log=log)
+
+
+def commit(m, ref, region=None, what="save", note="", src="", delta=True, log=print):
+    """마스크 한 판을 정식으로 앉힌다 — 스냅숏 → 저장 → 검출 델타 → 기록.
+
+    되받기(`ingest`)와 위성 재절단(`recut`)이 같은 문을 지난다. 마스크가 바뀌는 길이
+    둘이면 안전장치도 둘이어야 하는데, 문이 하나면 하나로 된다 (머리말 「저장은 곧
+    시험이다」). 델타는 굽기가 있는 촬영일에서만 잰다 — 없으면 그렇다고 말한다.
+    """
+    res, e0, n1, H, W = ref
     px_ha = res * res / 1e4
     dst = paths.mask_tif(KIND, region)
 
     prev = None
     if os.path.exists(dst):
-        prev = snapshot(region, note="되받기 전", log=log)
+        prev = snapshot(region, note=note, log=log)
     raster.write_mask(dst, m, e0, n1, res)
     ha = round(float(m.sum()) * px_ha, 3)
     log("  %s 마스크 저장: %s  (%.2f ha)" % (WHAT, dst, ha))
@@ -285,7 +306,7 @@ def ingest(png, region=None, date=None, delta=True, log=print):
         out["delta"] = _delta.compare(prev, dst, region=region, log=log)
     elif delta:
         log("  첫 마스크라 견줄 직전 판이 없습니다 — 검출 델타 생략.")
-    _log_add(region, {"at": _now(), "what": "save", "ha": ha, "png": os.path.basename(png),
+    _log_add(region, {"at": _now(), "what": what, "ha": ha, "src": src,
                       "prev": out["prev"], "delta": out["delta"]})
     return out
 
@@ -348,7 +369,7 @@ def _ha(path):
 
 def records(region=None, n=10):
     """저장·되돌리기 기록 (최근 것 먼저, 델타 포함) — 화면의 「최근 저장」이 먹는다."""
-    rows = [r for r in _log_read(region) if r.get("what") in ("save", "restore")]
+    rows = [r for r in _log_read(region) if r.get("what") in ("save", "restore", "recut")]
     rows.sort(key=lambda r: r.get("at") or "", reverse=True)
     return rows[:n]
 
@@ -403,7 +424,8 @@ def main():
     ap = argparse.ArgumentParser(description="호수 마스크 — 위성 초안을 사람이 다듬는다")
     ap.add_argument("--region", default=None, help="수역 (기본 %s)" % paths.REGION)
     ap.add_argument("--date", default=None, help="그날 굽기 격자에서 열고 그림도 같이 얹는다 (YYYYMMDD)")
-    ap.add_argument("--draft", action="store_true", help="지금 마스크가 있어도 위성 초안에서 시작한다")
+    ap.add_argument("--recut", action="store_true", help="위성에서 자동으로 잘라 그대로 마스크로 저장한다")
+    ap.add_argument("--draft", action="store_true", help="편집기를 지금 마스크 대신 위성 초안에서 연다")
     ap.add_argument("--load", metavar="PNG", help="편집기가 내보낸 PNG 를 마스크로 넣는다")
     ap.add_argument("--no-delta", action="store_true", help="되받을 때 검출 델타를 생략한다")
     ap.add_argument("--history", action="store_true", help="편집 이력을 보인다")
@@ -424,6 +446,9 @@ def main():
         return
     if a.load:
         ingest(a.load, a.region, a.date, delta=not a.no_delta)
+        return
+    if a.recut:
+        recut(a.region, a.date, delta=not a.no_delta)
         return
 
     p = editor(a.region, a.date, a.draft, a.out)

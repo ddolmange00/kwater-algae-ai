@@ -50,6 +50,7 @@ REGROW_PX = 8       # 속살에서 물가 쪽으로 되불릴 거리 (화소)
 CORE_HA = 0.10      # 속살로 인정할 최소 덩어리
 MIN_HA = 0.05       # 최종 마스크에 남길 최소 덩어리
 CLOSE_PX = 5        # 닫기 구조요소 (다리·좁은 목을 잇는다)
+SMOOTH_PX = 2.0     # 절단선을 매끈하게 — 가우시안 σ(화소). 나무 그늘이 만드는 1~3 px 잔물결을 편다
 
 
 def otsu(v):
@@ -108,7 +109,7 @@ def roughness(rgb, k=TEXTURE_K):
 
 def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
           regrow=REGROW_PX, core_ha=CORE_HA, min_ha=MIN_HA, close_px=CLOSE_PX,
-          log=None):
+          smooth_px=SMOOTH_PX, log=None):
     """위성 RGB(H,W,3) → 호수 초안 마스크(H,W) 와 그 경위(dict).
 
         ① 색      idx = (B−R)/(B+R) ≥ Otsu                  넓게 잡는다
@@ -116,6 +117,7 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
         ③ 속살    ① ∩ ② 에서 core_ha 이상 덩어리만          확실한 물
         ④ 되불림  dilate(③, regrow) ∩ ①                     물가 띠를 살린다
         ⑤ 정리    닫기 → 구멍 채우기 → min_ha 이상만         잔조각·다리
+        ⑥ 매끈    가우시안(σ=smooth_px) 뒤 0.5 절단              절단선의 잔물결을 편다
 
     ⑤의 **닫기**가 다리를 잇는다. 다리는 물 위를 가로지르는 고정물이라 색으로 물과
     갈리는데, 그러면 다리 아래 하류 수역이 별개 덩어리로 떨어져 나간다. 실제로 회남에서
@@ -123,11 +125,16 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
 
     **구멍 채우기**는 물 위에 뜬 배·부표를 메운다. 호수 한복판의 구멍은 물이 아닐 수 없다.
 
+    ⑥이 있는 이유: 질감 임계는 화소 단위라 나무 그늘이 물가로 늘어진 곳에서 절단선이
+    1~3 px 잔물결로 흔들린다. 사람이 그 위에서 2차 수정을 하는데, 잔물결은 고칠 것도
+    아니면서 「엉성하다」는 인상을 준다. σ=2 가우시안 뒤 0.5 로 자르면 곡률 반경 몇 px
+    아래의 굴곡만 펴지고 물가선 위치는 그대로다 (면적 변화 0.1 % 안팎).
+
     `log` 를 주면 단계마다 면적을 흘린다 — 사람이 화면에서 「왜 이렇게 나왔나」를
     되짚을 수 있어야 한다.
     """
     from scipy.ndimage import (binary_closing, binary_dilation, binary_fill_holes,
-                               label, sum as ndsum)
+                               gaussian_filter, label, sum as ndsum)
 
     say = log or (lambda *_: None)
     px2ha = res * res / 1e4
@@ -157,12 +164,17 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
     m = _keep(m, min_ha, px2ha)
     say("  ⑤ 정리 → %.2f ha" % ha(m))
 
+    if smooth_px and smooth_px > 0:
+        m = gaussian_filter(m.astype(np.float32), float(smooth_px)) > 0.5
+        m = _keep(binary_fill_holes(m), min_ha, px2ha)
+        say("  ⑥ 매끈 σ=%.1f → %.2f ha" % (smooth_px, ha(m)))
+
     lab, n = label(m, np.ones((3, 3), bool))
     sizes = ndsum(m, lab, range(1, n + 1)) * px2ha if n else np.array([])
     report = {
         "color_t": color_t, "texture_t": texture_t,
         "texture_k": int(texture_k), "regrow": int(regrow),
-        "core_ha": float(core_ha), "min_ha": float(min_ha),
+        "core_ha": float(core_ha), "min_ha": float(min_ha), "smooth_px": float(smooth_px or 0),
         "area_color_ha": ha(color), "area_core_ha": ha(core), "area_ha": ha(m),
         "parts": int(n),
         "largest_ha": float(sizes.max()) if n else 0.0,

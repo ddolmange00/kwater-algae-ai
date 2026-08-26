@@ -2,6 +2,8 @@
 """호수 마스크 — 화면(모델 › 후처리)이 묻고 시키는 것.
 
     GET  /api/mask                          마스크·위성 배경·초안·이력·촬영일별 후처리 상태
+    GET  /api/mask/preview                  위성 배경 위에 마스크를 얹은 그림 (JPEG · 화면 미리보기)
+    POST /api/mask/recut                    위성에서 자동으로 잘라 그대로 마스크로 (스냅숏 · 델타)
     GET  /api/mask/editor?mode=&date=       편집기 HTML (그 자리에서 만든다 · 저장은 POST /api/mask 로)
     POST /api/mask        {png, date}       편집기가 그린 PNG → 스냅숏 · 저장 · 검출 델타
     POST /api/mask/restore {which}          스냅숏으로 되돌린다 (델타 포함)
@@ -48,7 +50,7 @@ def status(scum_dates=None):
     return {
         "region": {"id": paths.REGION, "name": paths.REGION_NAME},
         "lake": lake,
-        "basemap": basemap.status(),
+        "basemap": dict(basemap.status(), cite=basemap.SOURCES[basemap.DEFAULT_SOURCE]["cite"]),
         "draft": draft,
         "history": mask.history(),
         "records": mask.records(),
@@ -90,6 +92,69 @@ def save(body):
     except SystemExit as e:
         return {"error": str(e), "log": logs}
     return {"ok": True, "ha": r["ha"], "prev": r["prev"], "delta": r["delta"], "log": logs}
+
+
+def recut():
+    """위성 배경에서 자동으로 잘라 마스크로 앉힌다 — 사람은 그 위에서 2차 수정만 한다."""
+    if jobs.status()["state"] == "running":
+        return {"error": "다른 작업 진행 중 · 끝난 뒤 실행"}
+    logs = []
+    try:
+        r = mask.recut(delta=True, log=logs.append)
+    except SystemExit as e:
+        return {"error": str(e), "log": logs}
+    return {"ok": True, "ha": r["ha"], "prev": r["prev"], "delta": r["delta"], "log": logs}
+
+
+def preview(maxdim=1400):
+    """위성 배경 + 마스크(파랑 반투명 · 윤곽) → JPEG bytes. 배경이 없으면 None.
+
+    마스크가 무엇인지 말로 설명하는 것보다 그림 한 장이 빠르다 — 화면 첫 자리에 놓는다.
+    마스크·배경 수정시각으로 캐시한다 (8 MB 배경을 매번 줄이지 않게).
+    """
+    import numpy as np
+    from PIL import Image
+
+    bp = basemap.basemap_tif()
+    mp = paths.mask_tif("lake")
+    if not os.path.exists(bp):
+        return None
+    sig = "%d_%d" % (int(os.path.getmtime(bp)), int(os.path.getmtime(mp)) if os.path.exists(mp) else 0)
+    cp = os.path.join(mask.EDITOR_DIR, "preview_%s_%s.jpg" % (paths.REGION, sig))
+    if os.path.exists(cp):
+        with open(cp, "rb") as f:
+            return f.read()
+
+    from scipy.ndimage import binary_dilation, binary_erosion, zoom
+
+    rgb = basemap.load()
+    H, W = rgb.shape[:2]
+    s = min(1.0, maxdim / float(max(H, W)))
+    img = Image.fromarray(rgb)
+    if s < 1.0:
+        img = img.resize((int(W * s), int(H * s)), Image.BILINEAR)
+    a = np.array(img).astype(np.float32)
+    if os.path.exists(mp):
+        m = mask.load("lake", basemap.grid_of(tif=bp))
+        if s < 1.0:
+            m = zoom(m.astype(np.float32), s, order=1) > 0.5
+        m = m[:a.shape[0], :a.shape[1]]
+        fill = np.zeros_like(m); fill[:m.shape[0], :m.shape[1]] = m
+        edge = binary_dilation(fill ^ binary_erosion(fill), iterations=1)
+        blue = np.array([30, 120, 255], np.float32)
+        a[fill] = a[fill] * 0.62 + blue * 0.38
+        a[edge] = blue
+    out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    os.makedirs(mask.EDITOR_DIR, exist_ok=True)
+    for old in os.listdir(mask.EDITOR_DIR):
+        if old.startswith("preview_%s_" % paths.REGION) and old != os.path.basename(cp):
+            try:
+                os.remove(os.path.join(mask.EDITOR_DIR, old))
+            except OSError:
+                pass
+    out.save(cp, "JPEG", quality=82)
+    with open(cp, "rb") as f:
+        return f.read()
 
 
 def restore(which):

@@ -243,6 +243,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mask":
                 _, dates = payload.source_of()
                 return self._json(200, masks.status(jobs.scummable(dates, payload.index_of)))
+            if u.path == "/api/mask/preview":
+                data = masks.preview()
+                if not data:
+                    return self._json(404, {"error": "위성 배경 없음"})
+                return self._send(200, data, "image/jpeg")
             if u.path == "/api/mask/editor":
                 # 편집기 — 배경이 없으면 굽는다 (15초). 저장은 이 서버의 POST /api/mask 로 돌아온다.
                 html = masks.editor_html((q.get("mode") or ["current"])[0], d or None)
@@ -319,6 +324,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, jobs.start("restore" if b.get("restore") else "scum", d))
             if u.path == "/api/mask":
                 return self._json(200, masks.save(b))
+            if u.path == "/api/mask/recut":
+                return self._json(200, masks.recut())
             if u.path == "/api/mask/restore":
                 return self._json(200, masks.restore(str(b.get("which") or "last")))
             if u.path == "/api/mask/bake":
