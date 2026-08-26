@@ -13,9 +13,9 @@ var KC_ICON = {
   '인력': 'users', '작업 중': 'play', '장비': 'cube', '오늘': 'calendar', '최근 300건 사용자': 'users', '마지막': 'terminal',
 };
 function stTiles(items) {
-  return '<div class="kc-grid">' + items.map(function (t) {
+  return '<div class="sk-grid">' + items.map(function (t) {
     var ic = t.ic || KC_ICON[t.k] || (/^\d/.test(t.k) ? 'pin' : 'grid');
-    return '<div class="kc"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="ic">' + ico(ic) + '</span><div class="tx">'
+    return '<div class="sk"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="ic">' + ico(ic) + '</span><div class="tx">'
       + '<span class="k">' + esc(t.k) + '</span>'
       + '<b class="' + (t.sm ? 'sm' : 'num') + '">' + (t.html ? t.v : esc(t.v)) + '</b>' + (t.s ? '<span class="s">' + esc(t.s) + '</span>' : '') + '</div></div>';
   }).join('') + '</div>';
@@ -274,7 +274,7 @@ function renderModels() {
   var best = m.models.slice().sort(function (a, b) { return (b.iou || 0) - (a.iou || 0); })[0];
   var latest = m.models.slice().sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); })[0];
   var kpi = function (ic, k, v, sub) {
-    return '<div class="kc"><span class="ic">' + ico(ic) + '</span><div class="tx"><span class="k">' + esc(k) + '</span><b>' + v + '</b>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') + '</div></div>';
+    return '<div class="sk"><span class="ic">' + ico(ic) + '</span><div class="tx"><span class="k">' + esc(k) + '</span><b>' + v + '</b>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') + '</div></div>';
   };
   var delta = function (r) {
     var d = act && r.iou != null && act.iou != null ? r.iou - act.iou : null;
@@ -365,29 +365,31 @@ function renderRules() {
   var g = st.grade, names = g.names || [], sc0 = scaleOf();
   var html = '<div class="rl-wrap">';
 
-  /* 등급 사다리 — 위가 심각. 대응 대상·심각이 어느 칸부터인지 태그로 */
-  html += '<div class="rl-col"><h3>등급 <small>' + names.length + '단계</small></h3><div class="rl-ladder">';
+  /* 등급 사다리 — 위가 심각. 칸마다 주 판정(AI) 눈금의 경계값, 대응 대상·심각은 태그로.
+     규칙식·Chl-a 눈금은 2026-08-26 뺐다 — 판정은 AI 하나다 */
+  var pm = S.cfg.methods.filter(function (m) { return m.id === S.cfg.primary; })[0]
+        || S.cfg.methods.filter(function (m) { return m.id === 'ai'; })[0] || {};
+  var ticks = (pm.scale && pm.scale.ticks) || [];
+  html += '<div class="rl-col"><h3>등급 <small>' + esc(pm.label || 'AI') + ' 눈금</small></h3><div class="rl-ladder">';
   for (var i = names.length - 1; i >= 1; i--) {
+    var t = ticks[i - 1];
     html += '<div class="rl-step" style="--c:' + gradeHex(i, sc0, S.cfg.ramp) + '"><span class="g">' + i + '</span><b>' + esc(names[i]) + '</b>'
+      + (t ? '<span class="v">≥ ' + esc(t.v) + '</span>' : '')
       + (i === g.severe ? '<span class="tag danger">심각</span>' : '')
-      + (i === g.act ? '<span class="tag">대응 대상 ≥</span>' : '') + '</div>';
+      + (i === g.act ? '<span class="tag">대응 대상</span>' : '') + '</div>';
   }
-  html += '<div class="rl-step none"><span class="g">0</span><b>' + esc(names[0]) + '</b></div></div>'
-    + '<div class="rl-kv"><div><span>물가 제외</span><b>' + g.shore_m + ' m</b></div><div><span>주 판정</span><b>' + (S.cfg.primary === 'ai' ? 'AI' : esc(S.cfg.primary)) + '</b></div></div></div>';
-
-  /* 눈금 — 방법별 경계값 띠 */
-  html += '<div class="rl-col wide"><h3>눈금 <small>방법별 경계값</small></h3><div class="rl-scales">';
-  S.cfg.methods.forEach(function (m) {
-    var sc = m.scale;
-    if (!sc || m.id === 'ai_raw') return;
-    html += '<div class="rl-scale"><div class="m">' + esc(m.label) + '<small>' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + (m.unit ? ' ' + esc(m.unit) : '') + '</small></div>'
-      + '<div class="bar">' + sc.ticks.map(function (t, k) {
+  html += '<div class="rl-step none"><span class="g">0</span><b>' + esc(names[0]) + '</b>'
+    + (ticks[0] ? '<span class="v">&lt; ' + esc(ticks[0].v) + '</span>' : '') + '</div></div>';
+  if (pm.scale) {
+    html += '<div class="rl-scale"><div class="m">' + esc(pm.label) + '<small>' + esc(pm.scale.range[0]) + ' ~ ' + esc(pm.scale.range[1]) + (pm.unit ? ' ' + esc(pm.unit) : '') + '</small></div>'
+      + '<div class="bar">' + ticks.map(function (t, k) {
         var gi = k + 1;
-        return '<span style="background:' + gradeHex(gi, sc, S.cfg.ramp) + '"><b>' + esc(names[gi]) + '</b><small>≥ ' + esc(t.v) + '</small></span>';
+        return '<span style="background:' + gradeHex(gi, pm.scale, S.cfg.ramp) + '"><b>' + esc(names[gi]) + '</b><small>≥ ' + esc(t.v) + '</small></span>';
       }).join('') + '</div></div>';
-  });
-  html += '</div><div class="rl-scum"><b>스컴 후처리</b><span>흰색 임계값 <b>' + esc(st.scum.white) + '</b></span>'
-    + '<span>보정 판정값 <b>' + esc(st.scum.value) + '</b> (' + esc(names[g.severe]) + ')</span><span>마스크 <code>' + esc(st.scum.region) + '</code></span></div></div>';
+  }
+  html += '<div class="rl-kv"><div><span>물가 제외</span><b>' + g.shore_m + ' m</b></div><div><span>주 판정</span><b>' + (S.cfg.primary === 'ai' ? 'AI' : esc(S.cfg.primary)) + '</b></div>'
+    + '<div><span>스컴 흰색 임계값</span><b>' + esc(st.scum.white) + '</b></div><div><span>스컴 보정값</span><b>' + esc(st.scum.value) + ' <small>' + esc(names[g.severe]) + '</small></b></div></div>'
+    + '<div class="rl-mask">마스크 <code>' + esc(st.scum.region) + '</code></div></div>';
 
   /* 경보 레벨 — 위가 위험. 기준값은 제 레벨 아래 */
   var lv = (st.alert.levels || []).slice().reverse();
