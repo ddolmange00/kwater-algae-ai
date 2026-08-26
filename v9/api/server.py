@@ -356,6 +356,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, masks.save(b))
             if u.path == "/api/mask/extent":
                 return self._json(200, masks.set_extent(b))
+            if u.path == "/api/mask/cut":
+                return self._json(200, masks.cut())
+            if u.path == "/api/mask/reset":
+                return self._json(200, masks.reset())
             if u.path == "/api/mask/recut":
                 return self._json(200, masks.recut())
             if u.path == "/api/mask/restore":

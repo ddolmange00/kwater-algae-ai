@@ -147,11 +147,11 @@ function jobFinished(j) {
   showToast(what + (ok ? ' 완료' : j.state === 'stopped' ? ' 중지됨' : ' 실패' + (j.msg ? ' · ' + j.msg : '')), act, !ok && j.state !== 'stopped');
 
   /* 산출물이 바뀌었으면 보고 있던 화면도 새로 읽는다 */
-  if (['build', 'infer', 'index', 'scum', 'restore', 'scum_all'].indexOf(j.kind) >= 0) {
+  if (['build', 'infer', 'index', 'scum', 'restore', 'scum_all', 'mask_reset'].indexOf(j.kind) >= 0) {
     reloadAfterJob();
     if (S.tab === 'dates' || S.tab === 'joblog') loadPipeline().then(renderPipelinePage);
   }
-  if (['scum', 'restore', 'scum_all', 'mask_bake'].indexOf(j.kind) >= 0 && S.tab === 'mask') {
+  if (['scum', 'restore', 'scum_all', 'mask_bake', 'mask_cut', 'mask_reset'].indexOf(j.kind) >= 0 && S.tab === 'mask') {
     loadMask().then(renderMask);
   }
   if (j.kind === 'train') {
