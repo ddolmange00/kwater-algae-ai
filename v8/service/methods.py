@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import os
 
-PRIMARY = os.environ.get("ALGAE_PRIMARY", "ndci")
+PRIMARY = os.environ.get("ALGAE_PRIMARY", "ai")   # 2026-08-26 기본을 AI 로 — 화면의 판정이 AI 뿐이다
 """경보·출동 지시가 따르는 판정 하나. 기본은 규칙식이다.
 
 `ALGAE_PRIMARY=ai` 로 두면 **v1 1차 학습모델**이 주 판정이 된다 — `--primary ai` 가 그 판이다
@@ -81,6 +81,13 @@ METHODS = (
              "(docs/DESIGN.md §6). 규칙식과 단위·눈금이 같으므로 차이는 "
              "'같은 물에서 어디를 녹조로 보나' 뿐이다. 모델이 v1 반사율로 학습돼 "
              "지금 굽기(v1 반사율)에서만 성립한다. 구우려면 v8/detect/infer.py."},
+    # 스컴 후처리 **전**의 AI 판정. apply.py 가 ai.tif 를 고치기 전에 ai_orig.tif 로 남긴다 —
+    # 그래서 후처리를 돌린 촬영일에만 있고, 화면은 「AI」(이것) 와 「AI + 스컴 후처리」(ai) 를
+    # 나란히 보여 준다. 눈금은 ai 와 같다 (grade.SCALES).
+    {"id": "ai_raw", "file": "ai_orig.tif", "band": "ai",
+     "label": "AI (스컴 후처리 전)", "short": "AI 원판", "unit": "",
+     "kind": "스컴 후처리 전 AI 판정",
+     "note": "스컴 후처리 전 판정 · 후처리를 돌린 촬영일에만 존재 (ai_orig.tif)"},
 )
 
 BY_ID = {m["id"]: m for m in METHODS}

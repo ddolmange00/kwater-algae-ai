@@ -20,9 +20,10 @@ var S = {
   regions: null,      /* /api/regions — 지역 목록 · 통계 */
   setup: null,        /* /api/setup — 설치 상태 */
   setupPick: { profile: 'all', variant: null, open: {} },
-  method: null,       /* 지금 보는 판정 (ndci · ai · chla) */
+  method: null,       /* 지금 보는 판정 — 화면 칩은 ai(후처리 후) · ai_raw(후처리 전) 둘 */
+  noneOn: false,      /* 「원본」 — 판정 레이어 숨김 */
   shore: '0',         /* '0' 그대로 · '10' 물가 10 m 제외 */
-  base: 'sat',        /* 배경 — 목록은 mapview.js:BASES (sat·sathy·base·night·esri·none) */
+  base: 'esri',       /* 배경 — 목록은 mapview.js:BASES (esri 기본 · VWorld 는 legacy) */
   rgb: false,         /* 드론 원본 RGB 를 판정 아래 깔까 */
   spots: true,        /* 핫스팟 말풍선 */
   sites: true,        /* 감시지점 말풍선 */
@@ -91,8 +92,11 @@ function loadDate(d) {
   return get('api/status?date=' + encodeURIComponent(d)).then(function (st) {
     S.st = st;
     S.date = d;
-    /* 이 촬영일에 없는 판정을 보고 있었으면 주 판정으로 되돌린다 */
-    if (!st.methods[S.method]) S.method = st.primary;
+    /* 화면의 판정 칩은 AI 둘(후처리 후 ai · 전 ai_raw)뿐이다 — 보던 것이 없으면 AI 쪽으로 */
+    if (!st.methods[S.method] || (S.method !== 'ai' && S.method !== 'ai_raw')) {
+      S.method = st.methods.ai ? 'ai' : st.methods.ai_raw ? 'ai_raw' : st.primary;
+      S.noneOn = !st.methods.ai && !st.methods.ai_raw;
+    }
     /* 물가 깎은 그림이 없으면 안 깎은 쪽으로 */
     var png = (blk() || {}).png || {};
     if (S.shore !== '0' && !png[S.shore]) S.shore = '0';

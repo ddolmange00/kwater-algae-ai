@@ -26,23 +26,15 @@ var baseLayers = {}, labelLayer = null, fitted = false;
 var VW = 'https://xdworld.vworld.kr/2d/{L}/service/{z}/{x}/{y}.{E}';
 function vw(layer, ext) { return VW.replace('{L}', layer).replace('{E}', ext); }
 
+var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+/* 2026-08-26 Esri 가 기본, VWorld 는 legacy (사용자 결정). 일반·야간 배경은 걷었다. */
 var BASES = [
-  { id: 'sat',   name: '위성',      url: vw('Satellite', 'jpeg'), maxNative: 19,
-    cite: '국토교통부 VWorld' },
-  { id: 'sathy', name: '위성+지명', url: vw('Satellite', 'jpeg'), maxNative: 19,
-    labels: vw('Hybrid', 'png'), cite: '국토교통부 VWorld',
-    note: '위성 + 도로·지명' },
-  { id: 'base',  name: '일반',      url: vw('Base', 'png'), maxNative: 19,
-    cite: '국토교통부 VWorld' },
-  { id: 'night', name: '야간',      url: vw('midnight', 'png'), maxNative: 19,
-    cite: '국토교통부 VWorld',
-    note: '어두운 배경 · 판정 대비 최대' },
-  { id: 'esri',  name: 'Esri 대조', url: 'https://server.arcgisonline.com/ArcGIS/rest/'
-      + 'services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNative: 18,
-    cite: 'Esri, Maxar, Earthstar Geographics',
-    note: '촬영 시기 상이 · 물 경계 불일치 가능' },
-  { id: 'none',  name: '없음',      url: null, cite: null,
-    note: '판정만 표시' },
+  { id: 'esri',  name: 'Esri 위성', url: ESRI, maxNative: 18, cite: 'Esri, Maxar, Earthstar Geographics' },
+  { id: 'sat',   name: 'VWorld 위성 (legacy)', url: vw('Satellite', 'jpeg'), maxNative: 19,
+    cite: '국토교통부 VWorld', legacy: true },
+  { id: 'sathy', name: 'VWorld 위성 + 지명 (legacy)', url: vw('Satellite', 'jpeg'), maxNative: 19,
+    labels: vw('Hybrid', 'png'), cite: '국토교통부 VWorld', legacy: true },
+  { id: 'none',  name: '없음', url: null, cite: null },
 ];
 function baseSpec(id) {
   return BASES.filter(function (b) { return b.id === (id || S.base); })[0] || BASES[0];
@@ -100,30 +92,28 @@ function chip(label, isOn, onClick, disabledWhy, small) {
 
 function renderChips() {
   var row1 = clear($('chips-method')), row2 = clear($('chips-layer'));
+  var M = S.st.methods || {};
+  var scum = !!M.ai_raw;                       /* ai_orig.tif 가 있으면 후처리를 돌린 촬영일 */
+  var aiId = scum ? 'ai_raw' : 'ai';
+  var aiWhy = M[aiId] ? null : (skipReason('ai') || 'AI 판정 없음');
 
-  S.cfg.methods.forEach(function (m) {
-    var why = S.st.methods[m.id] ? null
-            : (skipReason(m.id) || '해당 산출물에 이 판정 없음');
-    row1.appendChild(chip(m.short, S.method === m.id && !S.noneOn, function () {
-      S.method = m.id; S.noneOn = false; render();
-    }, why));
-  });
-  row1.appendChild(chip('판정 없음', !!S.noneOn, function () {
+  /* 판정 — AI(후처리 전) · AI + 스컴 후처리 · 원본. 규칙식·Chl-a 는 색인에만 남고 칩에서는 뺐다 */
+  row1.appendChild(chip('AI', !S.noneOn && S.method === aiId, function () {
+    S.method = aiId; S.noneOn = false; render();
+  }, aiWhy));
+  row1.appendChild(chip('AI + 스컴 후처리', !S.noneOn && scum && S.method === 'ai', function () {
+    S.method = 'ai'; S.noneOn = false; render();
+  }, scum ? null : (M.ai ? '스컴 후처리 미실행' : aiWhy)));
+  row1.appendChild(chip('원본', !!S.noneOn, function () {
     S.noneOn = !S.noneOn; render();
   }));
 
-  var png = (blk() || {}).png || {};
-  row2.appendChild(chip('물가 ' + S.cfg.shore_m + 'm 제외', S.shore === '10', function () {
-    S.shore = S.shore === '10' ? '0' : '10'; render();
-  }, png['10'] ? null : '해당 촬영일 물가 제외 영상 없음', true));
-
+  /* 레이어 — 위성사진(배경 고르기) · 드론 원본 · 핫스팟. 감시지점은 늘 그린다 */
+  row2.appendChild(baseChip());
   row2.appendChild(chip('드론 원본', S.rgb, function () {
     S.rgb = !S.rgb; render();
-  }, S.st.rgb_png ? null : '해당 촬영일 원본 RGB 없음', true));
-
+  }, S.st.rgb_png ? null : '원본 RGB 없음', true));
   row2.appendChild(chip('핫스팟', S.spots, function () { S.spots = !S.spots; render(); }, null, true));
-  row2.appendChild(chip('감시지점', S.sites, function () { S.sites = !S.sites; render(); }, null, true));
-  row2.appendChild(baseChip());
 }
 
 /* 배경 고르기 — 다섯을 칩으로 늘어놓으면 지도를 가린다. 칩 하나에 목록을 단다.
@@ -133,8 +123,8 @@ function baseChip() {
   var wrap = el('span');
   wrap.style.position = 'relative';
 
-  var b = el('button', 'chip sm');
-  b.innerHTML = '<span>' + esc(spec.name) + ' ▾</span>';
+  var b = el('button', 'chip sm' + (spec.url ? ' on' : ''));
+  b.innerHTML = '<span>위성사진' + (spec.id === 'none' ? ' · 없음' : spec.legacy ? ' · legacy' : '') + ' ▾</span>';
   wrap.appendChild(b);
 
   var pop = el('div', 'basepick');

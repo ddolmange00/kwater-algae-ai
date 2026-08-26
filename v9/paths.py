@@ -38,7 +38,7 @@ DEMO_DIR = os.path.join(HERE, "demo", "data")
 진짜처럼 보이지 않게 하기 위해서다(`v8/service/ops/seed.py` 와 같은 태도).
 """
 
-_DEFAULT_PORT = {"ndci": "8014", "ai": "8015"}
+_DEFAULT_PORT = {"ai": "8014", "ndci": "8015"}   # 2026-08-26 AI 가 기본 · 규칙식은 legacy
 PORT = int(os.environ.get("ALGAE_NURI_PORT", _DEFAULT_PORT.get(PRIMARY, "8014")))
 """옛 화면이 8012·8013 을 쓰던 자리를 피해 잡았다. 그 화면은 2026-08-25 에
 archive/v8-service-screen/ 으로 물러났고, 포트는 그대로 둔다 — 되살렸을 때 안 부딪힌다."""

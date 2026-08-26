@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """녹조누리 — 화면 하나 · 서버 하나.
 
-    python v9/serve.py                    규칙식 판정  →  http://127.0.0.1:8014/
-    python v9/serve.py --primary ai       AI 판정      →  http://127.0.0.1:8015/
+    python v9/serve.py                    AI 판정      →  http://127.0.0.1:8014/
+    python v9/serve.py --primary ndci     규칙식 (legacy) →  http://127.0.0.1:8015/
     python v9/serve.py --port 9000 --no-open
     python v9/serve.py --host 0.0.0.0     →  ⚠ 인증이 아직 없습니다
 
@@ -73,7 +73,7 @@ def main():
 
     ap = argparse.ArgumentParser(description="녹조누리 — 드론 다중분광 녹조 대응 화면 (서버 하나)")
     ap.add_argument("--primary", default=None, choices=("ndci", "ai"),
-                    help="경보·지시가 따르는 판정 (기본 ndci · 포트와 자료 폴더가 갈린다)")
+                    help="경보·지시가 따르는 판정 (기본 ai · 포트와 자료 폴더가 갈린다)")
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--no-open", action="store_true", help="브라우저를 열지 않는다")

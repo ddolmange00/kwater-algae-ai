@@ -20,7 +20,7 @@ raw 사진 ──build.py──▶ v8/out/<날짜>/ score.tif    규칙식 (NDWI
 ```bash
 python v8/detect/infer.py --all      # ① 판정 — 모델이 굽는다 (촬영일당 1.5~3분, GPU)
 python v8/index.py --primary ai --all      # ② 색인·경보
-python v9/serve.py --primary ai            # ③ http://127.0.0.1:8015/   (또는 녹조누리.bat ai)
+python v9/serve.py                         # ③ http://127.0.0.1:8014/   (AI 가 기본 · 또는 녹조누리.bat)
 ```
 
 ---

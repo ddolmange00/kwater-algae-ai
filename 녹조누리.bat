@@ -4,8 +4,8 @@ cd /d "%~dp0"
 
 REM ────────────────────────────────────────────────────────────────
 REM  녹조누리 — 서버 하나 · 화면 하나 (v9)
-REM    녹조누리.bat          규칙식 판정 (NDWI+NDCI)   :8014
-REM    녹조누리.bat ai       AI 판정 (v1 1차 학습모델) :8015
+REM    녹조누리.bat          AI 판정                   :8014
+REM    녹조누리.bat ndci     규칙식 판정 (legacy)      :8015
 REM    녹조누리.bat demo     표본을 다시 만든 뒤 띄운다
 REM
 REM  현장(현황·경보·대응·이력) · 산출 · 모델(라벨링·학습·진단 뷰어) · 설정이
@@ -26,6 +26,7 @@ if not exist "%PY%" set PY=python.exe
 
 set PRIMARY=
 set EXTRA=
+if /I "%~1"=="ndci" set PRIMARY=--primary ndci
 if /I "%~1"=="ai"   set PRIMARY=--primary ai
 if /I "%~1"=="demo" set EXTRA=--demo
 

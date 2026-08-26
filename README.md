@@ -94,7 +94,7 @@ python v8/build.py    20230831        # ①③ 굽기 → v8/out/20230831/
 python v8/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
 python v8/scum/apply.py   20230831    # ⑤ 놓친 스컴 후처리 (AI 판정에만 심는다)
 python v8/index.py                    # ⑤ 색인·경보
-python v9/serve.py                    # ⑤ 화면  http://127.0.0.1:8014/
+python v9/serve.py                    # ⑤ 화면  http://127.0.0.1:8014/  (AI 판정이 기본)
 
 #   학습 · 라벨링 · 진단 뷰어는 녹조누리 안 (모델 메뉴)
 python v8/formula.py 20220831         # 회남 13항식 vs AI — 면적 맞춘 뒤 위치 비교
@@ -109,7 +109,7 @@ python v8/formula.py 20220831         # 회남 13항식 vs AI — 면적 맞춘 
 
 ```bash
 python v8/index.py --primary ai
-python v9/serve.py --primary ai       # http://127.0.0.1:8015/
+python v9/serve.py --primary ndci     # http://127.0.0.1:8015/  (규칙식 · legacy)
 ```
 
 > 실측: AI 의 대응 대상은 규칙식의 **부분집합**입니다 — 새로 찾아낸 짙음 구역이 세 촬영일
@@ -122,7 +122,7 @@ python v9/serve.py --primary ai       # http://127.0.0.1:8015/
 | 실행기 | 하는 일 |
 |---|---|
 | `설치.bat` | `.venv` + numpy(서버 최소) → 녹조누리 실행 → **정보 › 설치 마법사**가 GPU 를 보고 나머지(rasterio · torch 판 …)를 설치 · `설치.bat 전부` = 화면 없이 전부 · `설치.bat 라벨링` = numpy 만 |
-| `녹조누리.bat` | 색인 + **녹조누리** (현장 · 산출 · 모델 · 설정). 규칙식 `:8014` · `ai` `:8015` · `demo` = 표본으로 |
+| `녹조누리.bat` | 색인 + **녹조누리** (현장 · 산출 · 모델 · 설정). AI `:8014` · `ndci` `:8015` (legacy) · `demo` = 표본으로 |
 | `밴드비교.bat` | 두 지점의 raw 5밴드 스펙트럼·유사도 `:8830` (별도 도구) |
 
 산출(`build.py`)·AI 판정(`detect/infer.py`)·색인(`index.py`)은 녹조누리 「산출 › 촬영일」

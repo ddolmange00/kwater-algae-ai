@@ -134,8 +134,8 @@ CKPT = _active_ckpt()
 # 예전에는 이 갈래가 폴더 둘이었다 (v4 = 규칙식 :8012 · v6 = AI :8013). 코드는 이미
 # 한 벌이었고 다른 것은 손잡이 둘뿐이라, v7 은 손잡이만 남기고 폴더를 합쳤다.
 #
-#   python v9/serve.py                 규칙식 · :8014 · data/ndci
-#   python v9/serve.py --primary ai    AI    · :8015 · data/ai
+#   python v9/serve.py                 AI    · :8014 · data/ai     (2026-08-26 부터 기본)
+#   python v9/serve.py --primary ndci  규칙식 · :8015 · data/ndci  (legacy)
 #
 # 산출·현장상태를 판정별로 나눠 두는 것은 의도다 — 경보·출동 지시가 서로 다른 판정을
 # 따르므로 섞이면 상황실이 어느 쪽을 따르는지 알 수 없다.
@@ -143,7 +143,7 @@ CKPT = _active_ckpt()
 # ⚠ 화면은 2026-08-25 에 v9(녹조누리) 한 벌이 됐다. 여기 남은 것은 **자료 경로**뿐이고,
 #   v9 가 이 상수들과 grade·methods·alert·ops 를 그대로 import 한다. 옛 화면
 #   (v8/serve.py · service/app · service/api)은 archive/v8-service-screen/ 으로 물러났다.
-PRIMARY = os.environ.get("ALGAE_PRIMARY", "ndci")
+PRIMARY = os.environ.get("ALGAE_PRIMARY", "ai")   # 기본 AI (2026-08-26) — service/methods.py 와 같은 값이어야 한다
 
 DATA = os.environ.get("ALGAE_OPS_DATA", os.path.join(_R["data"], PRIMARY))
 INDEX_DIR = os.path.join(DATA, "index")       # service/index/build.py 산출

@@ -199,7 +199,7 @@ function renderRules() {
   html += '<h3>등급 눈금</h3>';
   S.cfg.methods.forEach(function (m) {
     var sc = m.scale;
-    if (!sc) return;
+    if (!sc || m.id === 'ai_raw') return;
     html += '<p class="tbl-note" style="margin:6px 0 4px"><b>' + esc(m.label) + '</b> · 범위 ' + esc(sc.range[0]) + ' ~ ' + esc(sc.range[1]) + '</p>'
       + '<table class="tbl"><thead><tr><th>등급</th><th>기준선</th><th>대응</th></tr></thead><tbody>'
       + sc.ticks.map(function (t, i) {

@@ -3,8 +3,8 @@
 기상청 **날씨누리**(weather.go.kr)의 정보 위계와 컴포넌트 문법을 그대로 옮긴 녹조 대응 화면입니다.
 
 ```bash
-python v9/serve.py                    →  http://127.0.0.1:8014/
-python v9/serve.py --primary ai       →  http://127.0.0.1:8015/   (AI 판정)
+python v9/serve.py                    →  http://127.0.0.1:8014/   (AI 판정 · 기본)
+python v9/serve.py --primary ndci     →  http://127.0.0.1:8015/   (규칙식 · legacy)
 ```
 
 루트의 **`녹조누리.bat`** 을 더블클릭해도 됩니다.

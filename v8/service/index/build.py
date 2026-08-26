@@ -189,6 +189,7 @@ def build_one(date, log=print):
     if not ms:
         raise SystemExit("%s — 쓸 수 있는 판정이 없습니다" % date)
     prim = methods.PRIMARY if methods.PRIMARY in ms else ms[0]
+    others = [m for m in ms if m not in (prim, "ai_raw")]     # 원판은 대조 상대가 아니다
 
     rgb, rgb_bounds, rgb_src = raster.rgb_png(date, MAXDIM)
     if rgb:
@@ -218,8 +219,7 @@ def build_one(date, log=print):
         "shore_m": grade.SHORE_M,
         "primary": prim,
         "methods": blocks,
-        "compare": (_compare(ds, gs, prim, [m for m in ms if m != prim][0])
-                    if len(ms) > 1 else None),
+        "compare": _compare(ds, gs, prim, others[0]) if others else None,
         "bounds": bounds,
     }
     if idx["compare"]:

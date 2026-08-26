@@ -30,7 +30,7 @@ def main():
     ap.add_argument("dates", nargs="*", help="촬영일 (없으면 새 것만)")
     ap.add_argument("--all", action="store_true", help="이미 구운 것도 다시")
     ap.add_argument("--primary", default=None, choices=("ndci", "ai"),
-                    help="경보·지시가 따르는 판정 (기본 ndci)")
+                    help="경보·지시가 따르는 판정 (기본 ai)")
     ap.add_argument("--seed", action="store_true", help="샘플 현장자료를 덮어쓴다")
     a = ap.parse_args()
 
@@ -62,7 +62,7 @@ def main():
     done = index_build.run(dates)
     print("  경보 판정")
     rules.run(done)
-    tail = "" if methods.PRIMARY == "ndci" else " --primary %s" % methods.PRIMARY
+    tail = "" if methods.PRIMARY == "ai" else " --primary %s" % methods.PRIMARY
     print("\n  됐습니다 —  python v9/serve.py%s" % tail)
 
 
