@@ -328,8 +328,7 @@ def _verdict(cur, t, chain):
     if fc and fc["model"] == "exp":
         g = fc["stats"]["act"]
         sig = g["significant"]
-        why.append("짙음이상 하루 %+.1f %% 성장 (지수 모형 · 최근 %d회 · R² %.2f%s)"
-                   % (g["growth_pct_day"], fc["n"], g["r2"], " · 유의" if sig else " · 유의하지 않음"))
+        why.append("짙음이상 하루 %+.1f %% 성장%s" % (g["growth_pct_day"], " · 유의" if sig else ""))
         if g["growth_pct_day"] > 2:
             score += 2 if sig else 1
         elif g["growth_pct_day"] < -2:
@@ -344,7 +343,7 @@ def _verdict(cur, t, chain):
             score += 2 if strong else 1
         elif r["act"] < 0:
             score -= 2 if -r["act"] * r["days"] >= max(1.0, cur["act"] * 0.25) else 1
-        why.append("%d일간 짙음이상 %+.1f ha/일 (비행 2회 · 단순 연장)" % (r["days"], r["act"]))
+        why.append("%d일간 짙음이상 %+.1f ha/일" % (r["days"], r["act"]))
         if r["severe"] > 0:
             score += 1
             why.append("심각 %+.1f ha/일" % r["severe"])
@@ -352,10 +351,10 @@ def _verdict(cur, t, chain):
     if grow:
         x = max(grow, key=lambda x: x["delta"])
         score += 1
-        why.append("%s번 구역 %d비행째 커지는 중 (+%.1f ha · %s)" % (x["id"].lstrip("H"), x["runs"], x["delta"], x["where"]["text"]))
+        why.append("%s번 구역 %d비행째 커지는 중 · +%.1f ha" % (x["id"].lstrip("H"), x["runs"], x["delta"]))
     month = int(cur["date"][4:6])
     if month in (7, 8, 9):
-        why.append("%d월 — 해마다 녹조가 가장 짙은 철 (정성 근거)" % month)
+        why.append("%d월 — 해마다 녹조가 가장 짙은 철" % month)
     if score >= 3:
         level, text = "worse2", "더 심해질 가능성이 높다"
     elif score >= 1:

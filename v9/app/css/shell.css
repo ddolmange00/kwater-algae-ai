@@ -906,8 +906,10 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 /* 표들 */
 .kg-tbl { margin-top: 8px; }
 .kg-tbl th, .kg-tbl td { text-align: right; padding: 8px 8px; font-size: 15px; white-space: nowrap; }
-.kg-tbl th.l, .kg-tbl td.l { text-align: left; white-space: normal; }
-.kg-tbl tbody th { background: var(--soft); font-size: 14px; font-weight: 700; color: var(--ink-2); width: 84px; border-bottom: 1px solid var(--line); }
+.nr .kg-tbl th.l, .nr .kg-tbl td.l { text-align: left; white-space: normal; }
+.nr .kg-tbl tbody th.l { white-space: nowrap; width: 1%; padding-right: 14px; }
+.kg-tbl tbody th { background: var(--soft); font-size: 14px; font-weight: 700; color: var(--ink-2); width: 84px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.kg-tbl tbody th.l { text-align: left; }
 .kg-tbl td.mono { font-family: var(--font-mono); font-size: 14px; color: var(--ink-3); }
 .kg-tbl td.act { text-align: right; } .kg-tbl td.act .btn + .btn { margin-left: 6px; }
 .kg-tbl tr.cand td { background: rgba(0,94,184,.05); } .kg-tbl tr.cand td:first-child { box-shadow: inset 3px 0 0 var(--sky); }
