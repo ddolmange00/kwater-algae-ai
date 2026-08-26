@@ -865,47 +865,69 @@ function waitRestart(title, msg) {
 function renderRegions() {
   var box = $('regions-body'), R = S.regions;
   if (!R) return;
-  var html = '<div class="rg-root"><b>Root path</b>'
-    + '<input id="rg-root" value="' + esc(R.regions_root) + '" spellcheck="false">'
+  var rootOk = R.regions_root_exists !== false;
+  /* 저장 폴더(root) — 자동 배치 지역이 놓이는 뿌리. 서버가 첫 실행 때 만든다 (v8/regions.py:ensure) */
+  var html = '<div class="rg-root">' + ico('folder') + '<b>저장 폴더</b>'
+    + '<input id="rg-root" value="' + esc(R.regions_root) + '" spellcheck="false" title="' + esc(R.regions_root_abs || '') + '">'
+    + '<span class="pill ' + (rootOk ? 'ok' : 'no') + '">' + (rootOk ? '있음' : '없음') + '</span>'
     + '<button class="btn btn-sm" id="rg-root-browse">찾기…</button>'
-    + '<button class="btn btn-sm btn-go" id="rg-root-save">저장</button>'
-    + '<code class="abs" title="' + esc(R.regions_root_abs || '') + '">' + esc(shortPathN(R.regions_root_abs || '', 40)) + '</code></div>'
-    + (R.env_override ? '<p class="rg-note">환경변수 ALGAE_REGION=' + esc(R.env_override) + ' 적용 중</p>' : '')
-    + '<div class="rg-cards">';
+    + '<button class="btn btn-sm btn-go" id="rg-root-save">저장</button></div>'
+    + (R.env_override ? '<p class="rg-note">환경변수 ALGAE_REGION=' + esc(R.env_override) + ' 적용 중 — 활성 지역보다 우선</p>' : '')
+    + '<ul class="rg-list">';
+  /* 지역 한 줄 — 이름 · 활성 · 촬영일/색인 수 · 경로. id 와 모드는 툴팁으로 */
   R.regions.forEach(function (x) {
-    var st = x.stats || {}, ex = st.exists || {};
-    var chips = [['raw', '원본', st.raw], ['sfm', 'SfM', st.sfm], ['out', '합성', st.out], ['data', '색인', st.index], ['dataset', '학습셋', st.dataset]];
-    html += '<div class="rg-card' + (x.active ? ' cur' : '') + '">'
-      + '<div class="hd">' + ico('globe') + '<b>' + esc(x.name) + '</b>' + (x.active ? '<span class="lv" style="background:var(--ok)">활성</span>' : '') + '</div>'
-      + '<code class="id">' + esc(x.id) + '</code>'
-      + '<div class="rgcs">' + chips.map(function (c) {
-        return '<span class="rgc' + (ex[c[0]] ? '' : ' no') + '">' + c[1] + ' <b>' + (ex[c[0]] ? c[2] + '일' : '없음') + '</b></span>';
-      }).join('') + '</div>'
-      + '<div class="path"><span class="mode">' + (x.mode === 'auto' ? '자동 배치' : '직접 경로') + '</span><code title="' + esc(x.base || x.raw) + '">' + esc(shortPathN(x.base || x.raw, 52)) + '</code></div>'
-      + '<div class="act"><button class="btn btn-sm" data-edit="' + esc(x.id) + '">편집</button>'
-      + (x.active ? '' : '<button class="btn btn-sm btn-go" data-switch="' + esc(x.id) + '">전환</button><button class="btn btn-sm btn-danger" data-del="' + esc(x.id) + '">삭제</button>')
-      + '</div></div>';
+    var st = x.stats || {}, where = x.base || x.raw || '';
+    html += '<li class="rg-row' + (x.active ? ' cur' : '') + '">'
+      + '<span class="ic">' + ico('globe') + '</span>'
+      + '<div class="tx"><div class="hd"><b title="' + esc(x.id) + '">' + esc(x.name) + '</b>'
+        + (x.active ? '<span class="apby">' + ico('check') + '활성</span>' : '')
+        + '<button class="rg-ren" data-rename="' + esc(x.id) + '" title="이름 바꾸기">' + ico('pen') + '</button></div>'
+      + '<div class="sub"><span>촬영일 <b>' + (st.raw || 0) + '</b>일</span><span>색인 <b>' + (st.index || 0) + '</b>일</span>'
+        + '<code title="' + (x.mode === 'auto' ? '자동 배치 · ' : '직접 경로 · ') + esc(where) + '">' + esc(shortPathN(where, 56)) + '</code></div></div>'
+      + '<span class="act">'
+        + (x.active ? '' : '<button class="btn btn-sm btn-go" data-switch="' + esc(x.id) + '">전환</button>')
+        + '<button class="btn btn-sm" data-edit="' + esc(x.id) + '">편집</button>'
+        + (x.active ? '' : '<button class="btn btn-sm btn-danger" data-del="' + esc(x.id) + '">삭제</button>')
+      + '</span></li>';
   });
-  html += '<button class="rg-card add" id="region-add2">' + ico('globe') + '<b>지역 추가</b><span>새 수역 · 폴더 배치</span></button></div>';
+  html += '</ul>';
   box.innerHTML = html;
+  var byId = function (id) { return R.regions.filter(function (x) { return x.id === id; })[0]; };
   on($('rg-root-browse'), 'click', function () { browseFolder().then(function (p) { if (p) $('rg-root').value = p; }); });
   on($('rg-root-save'), 'click', function () { saveRegions({ regions_root: $('rg-root').value.trim() }); });
-  on($('region-add2'), 'click', function () { $('region-add').click(); });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-rename]'), function (b) {
+    on(b, 'click', function () { renameRegion(byId(b.dataset.rename)); });
+  });
   Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
-    on(b, 'click', function () { editRegion(R.regions.filter(function (x) { return x.id === b.dataset.edit; })[0]); });
+    on(b, 'click', function () { editRegion(byId(b.dataset.edit)); });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-switch]'), function (b) {
     on(b, 'click', function () { switchRegion(b.dataset.switch); });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-del]'), function (b) {
     on(b, 'click', function () {
-      var x = R.regions.filter(function (y) { return y.id === b.dataset.del; })[0];
+      var x = byId(b.dataset.del);
       NURI.ask({ title: '지역 삭제 · ' + x.name, lines: ['목록에서만 삭제 · 폴더는 유지'], ok: '삭제', danger: true })
         .then(function (yes) {
           if (!yes) return;
           saveRegions({ regions: R.regions.filter(function (y) { return y.id !== x.id; }).map(stripRegion) });
         });
     });
+  });
+}
+/* 이름만 바꾼다 — 경로는 「편집」. 이름은 화면 곳곳(사이드바·상단 칩)이 서버 상수로 읽어 재시작이 따른다 */
+function renameRegion(x) {
+  if (!x) return;
+  NURI.form({
+    title: '이름 · ' + x.name,
+    fields: [{ key: 'name', label: '이름', type: 'text', value: x.name, placeholder: '낙동강 강정고령보', req: true }],
+    validate: function (v) { return (v.name || '').trim() ? null : '이름 필요'; },
+    ok: '저장',
+  }).then(function (v) {
+    if (!v) return;
+    var o = stripRegion(x);
+    o.name = v.name.trim();
+    return commitRegion(o, x.id);
   });
 }
 function shortPathN(p, n) {

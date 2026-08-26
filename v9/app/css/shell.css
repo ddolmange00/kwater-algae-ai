@@ -216,7 +216,8 @@
 :root[data-theme="dark"] .switching { background: rgba(18, 22, 27, .86); }
 
 /* 설정 › 지역 표 */
-.rg-root { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 16.5px; }
+.rg-root { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 16.5px; }
+.rg-root > svg { width: 20px; height: 20px; color: var(--ink-2); flex: none; }
 .rg-root b { flex: none; }
 .rg-root input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-chip);
   background: var(--page); color: var(--ink); font: 400 15.5px var(--font-mono); }
@@ -702,24 +703,22 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 
 /* 지역 — 카드 격자 */
 .rg-root .abs { font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); }
-.rg-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 14px; }
-.rg-card { padding: 16px 18px 14px; background: var(--page); border: 1px solid var(--line); border-radius: 5px; min-width: 0; text-align: left; }
-.rg-card.cur { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
-.rg-card .hd { display: flex; align-items: center; gap: 8px; }
-.rg-card .hd svg { width: 22px; height: 22px; color: var(--sky); }
-.rg-card .hd b { font-size: 22px; font-weight: 800; flex: 1; min-width: 0; }
-.rg-card .id { display: block; margin: 2px 0 10px 28px; font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); }
-.rg-card .rgcs { display: flex; flex-wrap: wrap; gap: 5px; }
-.rg-card .rgc { padding: 3px 9px; border-radius: 3px; background: var(--soft); font-size: 15px; color: var(--ink-2); }
-.rg-card .rgc b { font-family: var(--font-num); color: var(--ink); }
-.rg-card .rgc.no { background: transparent; border: 1px dashed var(--line-2); color: var(--ink-3); } .rg-card .rgc.no b { color: var(--ink-3); font-weight: 500; }
-.rg-card .path { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 15px; }
-.rg-card .path .mode { flex: none; padding: 1px 7px; border-radius: 4px; background: var(--sky-dim); color: var(--sky); font-weight: 700; }
-.rg-card .path code { font-family: var(--font-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rg-card .act { display: flex; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--grid); }
-.rg-card .act .btn-danger { margin-left: auto; }
-.rg-card.add { display: grid; place-items: center; align-content: center; gap: 4px; min-height: 170px; border: 1px dashed var(--line-2); background: transparent; box-shadow: none; cursor: pointer; color: var(--ink-3); font-family: var(--font); }
-.rg-card.add svg { width: 28px; height: 28px; }
-.rg-card.add b { font-size: 18px; color: var(--ink-2); }
-.rg-card.add span { font-size: 15px; }
-.rg-card.add:hover { border-color: var(--sky); color: var(--sky); }
+.rg-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.rg-row { display: flex; align-items: center; gap: 14px; padding: 14px 12px 14px 14px; border-bottom: 1px solid var(--line); }
+.rg-row.cur { background: var(--sky-dim); box-shadow: inset 3px 0 0 var(--sky); }
+.rg-row .ic { flex: none; width: 38px; height: 38px; border-radius: 5px; display: grid; place-items: center; color: var(--sky); background: var(--sky-dim); }
+.rg-row.cur .ic { background: var(--sky); color: #fff; }
+.rg-row .ic svg { width: 21px; height: 21px; }
+.rg-row .tx { flex: 1; min-width: 0; }
+.rg-row .hd { display: flex; align-items: center; gap: 8px; }
+.rg-row .hd b { font-size: 20px; font-weight: 800; }
+.rg-row .apby { display: inline-flex; align-items: center; gap: 3px; font-size: 13.5px; font-weight: 700; color: var(--sky); }
+.rg-row .apby svg { width: 14px; height: 14px; }
+.rg-ren { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 4px; color: var(--ink-3); }
+.rg-ren svg { width: 16px; height: 16px; }
+.rg-ren:hover { background: var(--soft); color: var(--sky); }
+.rg-row .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; margin-top: 4px; font-size: 15px; color: var(--ink-3); }
+.rg-row .sub b { color: var(--ink); font-family: var(--font-num); font-weight: 700; }
+.rg-row .sub code { font-family: var(--font-mono); font-size: 14.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rg-row .act { flex: none; display: flex; gap: 6px; }
+@media (max-width: 760px) { .rg-row { flex-wrap: wrap; } .rg-row .act { width: 100%; justify-content: flex-end; } }

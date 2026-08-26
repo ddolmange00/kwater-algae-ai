@@ -91,6 +91,9 @@ def main():
     if a.primary:
         os.environ["ALGAE_PRIMARY"] = a.primary
 
+    from v8 import regions
+    regions.ensure()                 # config/regions.json · 저장 폴더(root) — 없으면 첫 실행 때 만든다
+
     from v9.api import payload
 
     # 산출도 표본도 없으면 화면이 빈 껍데기가 된다. 표본은 make.py 가 언제든 다시

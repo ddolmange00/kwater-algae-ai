@@ -375,13 +375,19 @@ class Handler(BaseHTTPRequestHandler):
             return {"error": err}
         before = regions.active(cfg)
         regions.save(new)
+        try:
+            os.makedirs(regions._abs(new["regions_root"]), exist_ok=True)   # 저장 폴더는 있어야 보인다
+        except OSError:
+            pass
         after = regions.active(new)
         for r in new["regions"]:
             if r.get("mode", "auto") == "auto":
                 regions.scaffold(r, new)          # 자동 배치 지역은 폴더를 만들어 둔다
         changed = any(before.get(k) != after.get(k) for k in ("id", "raw", "sfm", "out", "data", "dataset", "fixed"))
-        return {"ok": True, "restart_needed": changed,
-                "why": "활성 지역의 경로가 바뀜 · 재시작해야 반영" if changed else None}
+        renamed = before.get("name") != after.get("name")      # 이름은 사이드바·상단 칩이 서버 상수로 읽는다
+        return {"ok": True, "restart_needed": changed or renamed,
+                "why": ("활성 지역의 경로가 바뀜 · 재시작해야 반영" if changed
+                        else "지역 이름이 바뀜 · 재시작해야 화면에 반영" if renamed else None)}
 
     def _switch_region(self, rid):
         if registry.all_jobs()["running"]:

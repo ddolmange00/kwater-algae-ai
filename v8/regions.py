@@ -91,6 +91,22 @@ def save(cfg):
     os.replace(tmp, FILE)
 
 
+def ensure():
+    """첫 실행 — config/regions.json 이 없으면 기본(대청호 하나)을 써 두고, regions_root 폴더를
+    만든다. 설치.bat · 녹조누리.bat 둘 다 서버를 띄우므로 여기 한 곳이면 된다 (v9/serve.py)."""
+    cfg = load()
+    if not os.path.exists(FILE):
+        try:
+            save(cfg)
+        except OSError:
+            pass
+    try:
+        os.makedirs(_abs(cfg.get("regions_root", "regions")), exist_ok=True)
+    except OSError:
+        pass
+    return cfg
+
+
 def validate(cfg):
     """저장 전 검사. 문제가 있으면 문장으로 돌려준다 (없으면 None)."""
     if not isinstance(cfg.get("regions"), list) or not cfg["regions"]:
@@ -229,6 +245,7 @@ def listing(primary="ndci"):
         rows.append(dict(full, stats=stats(r, cfg, primary), active=(r["id"] == act)))
     return {"active": act, "regions_root": cfg.get("regions_root", "regions"),
             "regions_root_abs": _abs(cfg.get("regions_root", "regions")),
+            "regions_root_exists": os.path.isdir(_abs(cfg.get("regions_root", "regions"))),
             "env_override": os.environ.get("ALGAE_REGION") or None,
             "file": FILE, "regions": rows}
 
