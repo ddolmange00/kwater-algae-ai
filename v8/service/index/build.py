@@ -79,6 +79,7 @@ def _block(date, d, sites_rows, log):
 
     ha = [round(raster.px_area_ha(d, ((g == i) & water).sum()), 2)
           for i in range(len(grade.NAMES))]
+    stat = zones._stat(v)
     block = {
         "id": m, "label": spec["label"], "short": spec["short"],
         "unit": spec["unit"], "kind": spec["kind"], "note": spec["note"],
@@ -91,8 +92,21 @@ def _block(date, d, sites_rows, log):
         "shore_share": (round(float(1 - act_in.sum() / act.sum()), 3)
                         if act.any() else None),
         "severe_ha": ha[grade.SEVERE],
-        "value": zones._stat(v),
-        "hotspots": zones.hotspots(d, g, water_op),
+        "value": stat,
+        # 이 날의 등급 — **감시지점과 같은 규칙**이다 (`zones.sites`: p90 을 classify).
+        #
+        # 「면적이 있는 가장 높은 등급」으로 매기면 안 된다. 후처리가 심는 스컴 값은
+        # 상수 심각(0.40)이라 400 m² 한 조각만 있어도 그 날이 통째로 심각이 된다
+        # (20221021 이 그랬다 — 옅음 9.46 ha 인데 심각 0.04 ha 때문에 심각).
+        # 반대로 면적 중앙값으로 매기면 옅은 물이 넓은 날이 「없음」으로 끌려간다
+        # (20220812 는 심각이 4.32 ha 인데 없음이 8.70 ha 다).
+        #
+        # p90 은 **그 날 물이 짙은 쪽에서 어디까지 갔나**를 잰다. 극단값 한 점에
+        # 휘둘리지 않으면서 넓은 옅은 물에 눌리지도 않는다. 화면은 이 값 하나를 받아
+        # 쓴다 — 배지·이력표가 각자 세면 같은 날을 세 가지로 부른다.
+        "grade": int(grade.classify(stat["p90"], m)),
+        # 우선순위는 뽑자마자 매긴다 — 화면이 다시 세면 상황실 숫자가 흔들린다.
+        "hotspots": zones.prioritize(zones.hotspots(d, g, water_op), m),
         "sites": zones.sites(d, g, sites_rows),
         "png": {"0": os.path.basename(index_png(date, m)),
                 str(int(grade.SHORE_M)): os.path.basename(index_png(date, m + "_s%d" % grade.SHORE_M))},
@@ -164,6 +178,31 @@ def _compare(ds, gs, a, b):
     return out
 
 
+# ── 오탐 의심 ────────────────────────────────────────────────────────
+def _suspects(date, d0, ds):
+    """스컴 후처리가 채운 자리 중 다시 봐야 할 곳 (`zones.suspects`).
+
+    후처리를 안 돌린 날은 `scum.tif` 가 없다 — 그때는 빈 목록이다 (없는 것을 지어내지
+    않는다). 지수는 **규칙식 NDCI** 로 잰다: 후처리가 심은 값은 상수라 둘레와 견줄 수
+    없기 때문이다. 규칙식이 그 날 빠졌으면 주 판정 값으로 물러선다.
+    """
+    from v8.paths import scum_tif
+
+    p = scum_tif(date)
+    if not os.path.exists(p):
+        return []
+    try:
+        import rasterio
+        with rasterio.open(p) as s:
+            scum = s.read(1) > 0
+        if scum.shape != d0["shape"]:
+            return []
+        ndci = (ds.get("ndci") or d0)["val"]
+        return zones.suspects(d0, scum, ndci, raster.erode_water(d0, grade.SHORE_M))
+    except Exception:                       # 표시일 뿐이라 여기서 색인을 죽이지 않는다
+        return []
+
+
 # ── 한 날 ────────────────────────────────────────────────────────────
 def build_one(date, log=print):
     from v8.viewer.render import shore_bias
@@ -200,6 +239,7 @@ def build_one(date, log=print):
     d0 = ds[prim]
     idx = {
         "date": date,
+        "suspects": _suspects(date, d0, ds),
         "flight": flight_time(date),
         "scale": "fixed",                      # 앱이 "그날 기준" 과 헷갈리지 않게
         "res_m": round(d0["res"], 3),
@@ -222,11 +262,37 @@ def build_one(date, log=print):
         "compare": _compare(ds, gs, prim, others[0]) if others else None,
         "bounds": bounds,
     }
+    # 의심 덩어리와 겹치는 대응 대상에 표시를 남긴다. **순위에서 빼지 않는다** —
+    # 물가라도 넓으면 사람이 나가야 하고, 나가기 전에 「의심」인 것을 알면 된다.
+    _mark_suspect(idx)
     if idx["compare"]:
         c = idx["compare"]["act"]
         log("    대조 %s↔%s  짙음이상 IoU %.3f (겹침 %.2f ha)"
             % (idx["compare"]["a"], idx["compare"]["b"], c["iou"] or 0, c["both_ha"]))
     return idx
+
+
+def _mark_suspect(idx, near_m=40.0):
+    """의심 덩어리 가까이에 있는 핫스팟에 `suspect` 를 단다 (순위는 그대로).
+
+    가까움만 본다 — 의심은 작은 조각이고 핫스팟은 그것을 품은 큰 덩어리일 수 있어서,
+    포함 관계로 재면 대부분 놓친다. 40 m 는 화면에서 같은 자리로 읽히는 거리다.
+    """
+    sus = idx.get("suspects") or []
+    if not sus:
+        return
+    for blk in (idx.get("methods") or {}).values():
+        for h in blk.get("hotspots") or []:
+            hit = None
+            for u in sus:
+                # 위도 1도 ≈ 111 km · 이 위도에서 경도 1도 ≈ 89 km
+                dy = (u["lat"] - h["lat"]) * 111000.0
+                dx = (u["lon"] - h["lon"]) * 89000.0
+                if (dx * dx + dy * dy) ** 0.5 <= max(near_m, h.get("radius_m") or 0):
+                    hit = u["id"]
+                    break
+            if hit:
+                h["suspect"] = hit
 
 
 # ── 전체 ─────────────────────────────────────────────────────────────
