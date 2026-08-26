@@ -329,9 +329,9 @@
  * 날씨누리의 `.modal-pop` 자리. 원본은 지점 검색·환경설정에 쓰지만 우리가 띄울 것은
  * 「여기로 배를 보낼 것인가」다. 좌표는 핫스팟에서 그대로 가져오고 사람이 옮겨 적지
  * 않는다 — 옮겨 적는 순간 판정과 지시가 다른 곳을 가리킨다. */
-#modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; }
-#modal .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
-#modal .sheet {
+#modal, #dlg { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; }
+#modal .mask, #dlg .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+#modal .sheet, #dlg .sheet {
   position: relative; width: min(520px, 94vw); max-height: 86vh; overflow: auto;
   background: var(--page); border-radius: var(--r-box); box-shadow: var(--shadow);
 }
@@ -357,6 +357,35 @@
 }
 .mo-field textarea { height: 72px; padding: 8px 10px; resize: vertical; }
 .mo-msg { margin-top: 10px; font-size: 13px; font-weight: 600; }
+.mo-msg.err { color: var(--danger); }
+.mo-foot .go.danger { background: var(--danger); color: var(--on-danger); }
+
+/* 다이얼로그 속 — js/dialog.js. 본문은 개조식 줄, 목록은 줄로 나눈다 */
+.dl-text { margin: 12px 0 2px; font-size: 14.5px; line-height: 1.6; color: var(--ink); }
+.dl-lines { margin: 10px 0 2px; padding: 0; list-style: none; border-top: 1px solid var(--grid); }
+.dl-lines li { padding: 7px 2px; border-bottom: 1px solid var(--grid); font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.dl-lines li b { color: var(--ink); }
+.dl-list { margin-top: 10px; border-top: 2px solid var(--ink); max-height: 52vh; overflow: auto; }
+.dl-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 10px 6px; border-bottom: 1px solid var(--grid);
+}
+.dl-item:hover:not(:disabled) { background: var(--soft); }
+.dl-item:disabled { opacity: .5; cursor: not-allowed; }
+.dl-item.cur { background: var(--sky-dim); }
+.dl-item .dl-body { flex: 1; min-width: 0; }
+.dl-item .t { display: block; font-size: 14.5px; font-weight: 700; }
+.dl-item .s { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+.dl-form .mo-field.inline { display: flex; align-items: center; gap: 10px; }
+.dl-form .mo-field.inline label { margin: 0; }
+.dl-form .req { color: var(--danger); font-style: normal; }
+.dl-path { display: flex; gap: 6px; }
+.dl-path input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 13px; }
+.dl-path .btn { height: 40px; flex: none; }
+.dl-radio { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 6px; }
+.dl-form .chk { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }
+.dl-form .chk input { width: 16px; height: 16px; margin: 0; }
+.dl-hint { margin-top: 5px; font-size: 12px; color: var(--ink-3); line-height: 1.55; }
 
 /* 표는 좁은 화면에서 **통째로 가로 스크롤**한다 — 열을 접거나 줄바꿈하면 어느 지점의
  * 어느 값인지 못 읽는다. 기상청도 같은 처리를 한다(.over-scroll). */

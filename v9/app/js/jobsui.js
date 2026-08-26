@@ -101,10 +101,19 @@ function renderJobsPop() {
   });
   Array.prototype.forEach.call(pop.querySelectorAll('[data-cancel]'), function (b) {
     on(b, 'click', function () {
-      if (!confirm('작업을 중단합니다. 계속하시겠습니까?')) return;
-      post('api/jobs/cancel', { id: b.dataset.cancel }).then(function (r) {
-        if (r.error) showToast(r.error, null, true);
-        pollJobs();
+      var j = JOBS.list.filter(function (x) { return x.id === b.dataset.cancel; })[0] || {};
+      NURI.ask({
+        title: '작업 중단',
+        lines: [(j.label || '작업') + ' ' + (j.target || ''),
+                j.kind === 'train' ? '지금까지 저장된 epoch 는 남음 · 이어서 재개 불가'
+                                   : '진행 중인 단계에서 멈춤 · 다시 시작 가능'],
+        ok: '중단', danger: true,
+      }).then(function (yes) {
+        if (!yes) return;
+        post('api/jobs/cancel', { id: b.dataset.cancel }).then(function (r) {
+          if (r.error) showToast(r.error, null, true);
+          pollJobs();
+        });
       });
     });
   });

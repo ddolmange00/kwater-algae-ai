@@ -112,11 +112,20 @@ function renderDates() {
     on(b, 'click', function () {
       var kind = b.dataset.run, date = b.dataset.date;
       var name = { build: '산출', infer: 'AI 판정', index: '색인' }[kind];
-      if (!confirm(ymd(date) + ' ' + name + '을(를) 시작합니다. 계속하시겠습니까?')) return;
-      post('api/run', { kind: kind, date: date }).then(function (r) {
-        if (r.error) showToast(r.error, null, true);
-        loadPipeline().then(renderPipelinePage);
-        pollJobs();
+      var why = {
+        build: ['정사영상 · 물 마스크(NDWI) · 지수(NDCI) 산출', '수십 분 · GPU 권장 · python v8/build.py ' + date],
+        infer: ['AI 판정 · 1.5~3분 · GPU', '판정 모델: 설정 › 폴더·포트 「판정 모델」'],
+        index: ['색인 · 경보 재계산 · 수 초', '끝나면 현황·경보가 새로 읽힘'],
+      }[kind];
+      NURI.ask({ title: ymd(date) + ' ' + name, lines: why.concat(['한 번에 하나 · 진행은 산출 › 실행 로그 · 레일 「진행」']),
+                 ok: name + ' 시작' }).then(function (yes) {
+        if (!yes) return;
+        post('api/run', { kind: kind, date: date }).then(function (r) {
+          if (r.error) NURI.notify(r.error, { err: true });
+          else NURI.notify(ymd(date) + ' ' + name + ' 시작', { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+          loadPipeline().then(renderPipelinePage);
+          pollJobs();
+        });
       });
     });
   });

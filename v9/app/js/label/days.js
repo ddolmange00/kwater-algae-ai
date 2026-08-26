@@ -246,7 +246,7 @@ async function startPreDay(date) {
   markPending([date], false);   /* 방금 시작한 것은 아직 idle 일 수 있다 */
   renderDays();
   var r = await post('api/label/preprocess/' + date, { stride: L.S.stride });
-  if (r && r.state === 'busy') { alert(r.msg); L.boot(); return; }
+  if (r && r.state === 'busy') { NURI.notify(r.msg, { err: true }); L.boot(); return; }
   pollDays();
 }
 
@@ -254,7 +254,7 @@ async function startAIDay(date) {
   markPending([date], true);
   renderDays();
   var r = await post('api/label/ai/' + date, { model: L.S.aiModel || undefined, skip_done: true });
-  if (r && r.state === 'busy') { alert(r.msg); L.boot(); return; }
+  if (r && r.state === 'busy') { NURI.notify(r.msg, { err: true }); L.boot(); return; }
   pollDays();
 }
 
@@ -363,7 +363,7 @@ async function loadFolders() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-open]'), function (b) {
     on(b, 'click', async function () {
       var r = await post('api/label/reveal', { path: b.dataset.open });
-      if (r && !r.ok) alert(r.error || '열 수 없음');
+      if (r && !r.ok) NURI.notify(r.error || '열 수 없음', { err: true });
     });
   });
 }
@@ -382,27 +382,39 @@ function wireDays() {
         var r = DAYS.rows.filter(function (x) { return x.date === d; })[0];
         return r && r.raw_captures;
       });
-      if (!ds.length) { alert('선택한 촬영일에 원본 없음'); return; }
-      /* 서버가 한 번에 하나만 돌린다 — 순서대로 넣고 진행을 지켜본다 */
-      markPending(ds, false);
-      renderDays();
-      ds.reduce(function (p, d) {
-        return p.then(function () { return post('api/label/preprocess/' + d, { stride: L.S.stride }); });
-      }, Promise.resolve()).then(pollDays);
+      if (!ds.length) { NURI.notify('선택한 촬영일에 원본 없음', { err: true }); return; }
+      NURI.ask({ title: '전처리 · ' + ds.length + '일',
+                 lines: [ds.join(' · '), '간격 ' + L.S.stride + '장당 1장 · 순서대로 하나씩 (촬영일당 수 분)',
+                         '이미 전처리된 날은 다시 만듦 · 라벨은 유지', '진행은 카드와 레일 「진행」에 표시'],
+                 ok: '전처리 시작' }).then(function (yes) {
+        if (!yes) return;
+        /* 서버가 한 번에 하나만 돌린다 — 순서대로 넣고 진행을 지켜본다 */
+        markPending(ds, false);
+        renderDays();
+        ds.reduce(function (p, d) {
+          return p.then(function () { return post('api/label/preprocess/' + d, { stride: L.S.stride }); });
+        }, Promise.resolve()).then(pollDays);
+      });
     });
     on($('#bulkAI'), 'click', function () {
       var ds = pickedDays().filter(function (d) {
         var r = DAYS.rows.filter(function (x) { return x.date === d; })[0];
         return r && r.captures;
       });
-      if (!ds.length) { alert('선택한 촬영일에 전처리 캡처 없음'); return; }
-      markPending(ds, true);
-      renderDays();
-      ds.reduce(function (p, d) {
-        return p.then(function () {
-          return post('api/label/ai/' + d, { model: L.S.aiModel || undefined, skip_done: true });
-        });
-      }, Promise.resolve()).then(pollDays);
+      if (!ds.length) { NURI.notify('선택한 촬영일에 전처리 캡처 없음', { err: true }); return; }
+      NURI.ask({ title: 'AI 사전 라벨 · ' + ds.length + '일',
+                 lines: [ds.join(' · '), '모델 ' + (L.S.aiModel || '기본') + ' · 육지(없음)·테두리(제외)만 사전 라벨',
+                         '라벨 완료 캡처는 건너뜀 · 수동 라벨 유지', 'GPU 권장 · 촬영일당 수 분'],
+                 ok: 'AI 사전 라벨 시작' }).then(function (yes) {
+        if (!yes) return;
+        markPending(ds, true);
+        renderDays();
+        ds.reduce(function (p, d) {
+          return p.then(function () {
+            return post('api/label/ai/' + d, { model: L.S.aiModel || undefined, skip_done: true });
+          });
+        }, Promise.resolve()).then(pollDays);
+      });
     });
   }
 }

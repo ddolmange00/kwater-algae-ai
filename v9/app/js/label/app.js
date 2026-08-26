@@ -384,13 +384,16 @@ async function aiRun(scope) {
   const sel = $('#aiModel');
   if (!sel.value) return toast('선택 가능한 모델 없음 · runs/<이름>/best.pt 확인');
   const ov = $('#aiMode').value === 'overwrite';
-  if (ov && !confirm(
-      `덮어쓰기 · ${S.date} ${scope === 'cap' ? `IMG_${S.cap.cid} 1장` : `캡처 ${S.caps.length}장`} · ` +
-      `기존 라벨을 AI 결과로 교체\n\n` +
-      `· 기존 라벨(녹조 있음 / 없음 / 학습 제외) 삭제\n` +
-      `· 저장된 label.npy 재생성\n` +
-      `· 원본은 _edit.orig.npy / _label.orig.npy 로 1회 백업 (복구 가능)\n\n` +
-      `계속하시겠습니까?`)) return;
+  if (ov) {
+    const yes = await NURI.ask({
+      title: 'AI 결과로 덮어쓰기',
+      lines: [`${S.date} · ${scope === 'cap' ? `IMG_${S.cap.cid} 1장` : `캡처 ${S.caps.length}장`}`,
+              '기존 라벨(녹조 있음 · 없음 · 학습 제외) 삭제 · label.npy 재생성',
+              '원본은 _edit.orig.npy / _label.orig.npy 로 1회 백업 (복구 가능)'],
+      ok: '덮어쓰기', danger: true,
+    });
+    if (!yes) return;
+  }
 
   if (S.dirty) await save(true);          // 서버가 edit.npy 를 덮는다 → 먼저 내 것부터 저장
   const body = {
@@ -1034,6 +1037,9 @@ function show() {
   else boot();                                             // 그 사이 바뀐 진행을 다시 읽고 폴링을 다시 건다
 }
 function hide() {
+  if (S.dirty && S.cap) {                       /* 셸에서 다른 화면으로 — 뒤로 단추와 같이 저장 */
+    save(true).then(() => NURI.notify('라벨 저장됨 · ' + S.date + ' IMG_' + S.cap.cid));
+  }
   L.active = false;
   if (L.DAYS) clearTimeout(L.DAYS.timer);                  // 랜딩 폴링만 끊는다 — 칠한 것은 그대로 남는다
 }

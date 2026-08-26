@@ -299,9 +299,9 @@
 .nr .callout.warn { border-left-color: var(--warn); }
 
 
-.nr #modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; }
-.nr #modal .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
-.nr #modal .sheet {
+.nr #modal, .nr #dlg { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; }
+.nr #modal .mask, .nr #dlg .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+.nr #modal .sheet, .nr #dlg .sheet {
   position: relative; width: min(520px, 94vw); max-height: 86vh; overflow: auto;
   background: var(--page); border-radius: var(--r-box); box-shadow: var(--shadow);
 }
@@ -327,6 +327,35 @@
 }
 .nr .mo-field textarea { height: 72px; padding: 8px 10px; resize: vertical; }
 .nr .mo-msg { margin-top: 10px; font-size: 13px; font-weight: 600; }
+.nr .mo-msg.err { color: var(--danger); }
+.nr .mo-foot .go.danger { background: var(--danger); color: var(--on-danger); }
+
+
+.nr .dl-text { margin: 12px 0 2px; font-size: 14.5px; line-height: 1.6; color: var(--ink); }
+.nr .dl-lines { margin: 10px 0 2px; padding: 0; list-style: none; border-top: 1px solid var(--grid); }
+.nr .dl-lines li { padding: 7px 2px; border-bottom: 1px solid var(--grid); font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.nr .dl-lines li b { color: var(--ink); }
+.nr .dl-list { margin-top: 10px; border-top: 2px solid var(--ink); max-height: 52vh; overflow: auto; }
+.nr .dl-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 10px 6px; border-bottom: 1px solid var(--grid);
+}
+.nr .dl-item:hover:not(:disabled) { background: var(--soft); }
+.nr .dl-item:disabled { opacity: .5; cursor: not-allowed; }
+.nr .dl-item.cur { background: var(--sky-dim); }
+.nr .dl-item .dl-body { flex: 1; min-width: 0; }
+.nr .dl-item .t { display: block; font-size: 14.5px; font-weight: 700; }
+.nr .dl-item .s { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+.nr .dl-form .mo-field.inline { display: flex; align-items: center; gap: 10px; }
+.nr .dl-form .mo-field.inline label { margin: 0; }
+.nr .dl-form .req { color: var(--danger); font-style: normal; }
+.nr .dl-path { display: flex; gap: 6px; }
+.nr .dl-path input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 13px; }
+.nr .dl-path .btn { height: 40px; flex: none; }
+.nr .dl-radio { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 6px; }
+.nr .dl-form .chk { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }
+.nr .dl-form .chk input { width: 16px; height: 16px; margin: 0; }
+.nr .dl-hint { margin-top: 5px; font-size: 12px; color: var(--ink-3); line-height: 1.55; }
 
 
 .nr #site-tbl, .nr .tblwrap { overflow-x: auto; }

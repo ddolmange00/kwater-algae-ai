@@ -271,8 +271,14 @@ function renderScum() {
       on(b, 'click', function () {
         var undo = b.hasAttribute('data-undo');
         var date = undo ? b.dataset.undo : b.dataset.scum;
-        if (undo && !confirm(ymd(date) + ' 스컴 보정을 되돌립니다. 계속하시겠습니까?')) return;
-        startScum(date, undo);
+        var go = undo
+          ? NURI.ask({ title: ymd(date) + ' 스컴 보정 되돌리기',
+                       lines: ['보정 이전 판정(ai_orig.tif)으로 복귀', '색인 · 경보 재계산', '「재실행」으로 다시 보정 가능'],
+                       ok: '되돌리기', danger: true })
+          : NURI.ask({ title: ymd(date) + ' 스컴 보정',
+                       lines: ['가시광 흰색 ∩ 호수 − 도로 구역을 판정에 심음', '몇 번을 돌려도 결과 동일 · 되돌리기 가능', '수 초 ~ 1분'],
+                       ok: '보정 실행' });
+        go.then(function (yes) { if (yes) startScum(date, undo); });
       });
     });
 
@@ -301,7 +307,8 @@ function renderScum() {
 
 function startScum(date, restore) {
   post('api/scum', { date: date, restore: !!restore }).then(function (r) {
-    if (r.error) alert(r.error);
+    if (r.error) NURI.notify(r.error, { err: true });
     renderScum();
+    pollJobs();
   });
 }

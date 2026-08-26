@@ -185,6 +185,17 @@
   async function startRun() {
     const ds = (S.dates[S.root] || []).filter(d => d.ready);
     const pick = k => ds.filter(d => (S.roles[d.date] || 'train') === k).map(d => d.date);
+    const tr = pick('train'), va = pick('val'), te = pick('test');
+    const pre = (S.presets && S.presets[S.preset]) || {};
+    const yes = await NURI.ask({
+      title: '학습 시작',
+      lines: ['학습 ' + tr.length + '일 · 검증 ' + va.length + '일 · 시험 ' + te.length + '일 (촬영일 단위 분할)',
+              '구성 ' + (pre.label || S.preset) + ' · 최대 ' + (pre.epochs || '?') + ' epoch · ' + ($('#arch').value || 'unet'),
+              '결과 runs/' + ($('#runName').value.trim() || '(자동 이름)') + ' · 몇 시간 · 중지 가능 · 재개 불가',
+              '다른 화면으로 옮겨도 계속 진행 · 레일 「진행」에 표시'],
+      ok: '학습 시작',
+    });
+    if (!yes) return;
     $('#startBtn').disabled = true;
     const r = await api('api/train/start', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -376,12 +387,14 @@
       : '<div class="empty"><b>비교 대상 없음</b>판정에 적용된 모델 없음</div>';
     $('#applyBtn').disabled = !mine;
     $('#applyBtn').onclick = async () => {
+      if (!(await askApply(st.name))) return;
       const r = await api('api/train/apply', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: st.name })
       });
       $('#applyMsg').textContent = r.error ? r.error
         : '적용 완료 · 다음 AI 판정부터 반영';
+      NURI.notify(r.error || ('판정 모델 적용 · ' + st.name + ' · 다음 AI 판정부터 반영'), { err: !!r.error });
       loadRuns();
     };
     void activeCk;
@@ -407,18 +420,36 @@
         : `<button data-n="${esc2(r.name)}">적용</button>`}
       </div>`).join('');
     $$('.rrow button').forEach(b => b.onclick = async () => {
-      await api('api/train/apply', {
+      if (!(await askApply(b.dataset.n))) return;
+      const r = await api('api/train/apply', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: b.dataset.n })
       });
+      NURI.notify(r.error || ('판정 모델 적용 · ' + b.dataset.n + ' · 다음 AI 판정부터 반영'), { err: !!r.error });
       loadRuns();
+    });
+  }
+
+  /* 판정 모델을 바꾸는 일 — runs/active.txt 한 줄이지만 다음 판정부터 결과가 달라진다 */
+  function askApply(name) {
+    return NURI.ask({
+      title: '판정에 적용 · ' + name,
+      lines: ['runs/active.txt 한 줄 변경 · 다음 AI 판정부터 이 모델 사용',
+              '이미 산출된 판정은 그대로 · 산출 › 촬영일 「AI 판정」 재실행 시 반영',
+              '다른 모델로 언제든 되돌리기 가능'],
+      ok: '적용',
     });
   }
 
   /* ══════════ 배선 ══════════ */
   function wire() {
     $('#startBtn').onclick = startRun;
-    $('#stopBtn').onclick = () => api('api/train/stop', { method: 'POST' });
+    $('#stopBtn').onclick = async () => {
+      const yes = await NURI.ask({ title: '학습 중지',
+        lines: ['지금까지 저장된 epoch(best.pt)는 남음', '이어서 재개 불가 · 처음부터 다시 시작'],
+        ok: '중지', danger: true });
+      if (yes) api('api/train/stop', { method: 'POST' });
+    };
   }
 
   /* 판이 다시 보일 때 — 서버에 학습이 돌고 있으면 run 화면으로, 끝났는데 run 화면이면
