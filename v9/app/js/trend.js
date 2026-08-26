@@ -278,58 +278,132 @@ function adviceTiles(t, extra) {
   }).join('') + '</div>';
 }
 
-/* ── 현황 — 왼쪽(지도 아래) 「최근 비행 · 예상」 · 오른쪽(현황판 아래) 「예측」 요약 ─────
- * 둘 다 통계·예측 화면의 요약이다. 카드는 통계로, 판정 상자는 예측으로 이어진다. */
+/* ── 현황 — 왼쪽(지도 아래) 「최근 비행 · 예상」 표 · 오른쪽(현황판 아래) 「예측」 문장 ─────
+ * 둘 다 통계·예측 화면의 요약이다. 같은 표 부품(kg)을 쓴다. */
 function renderForecast() {
   var t = S.trend;
   if (!t) { loadTrend().then(renderForecast); return; }
   var legend = $('legend'), siteSec = $('site-tbl') && $('site-tbl').closest('section');
-  /* 왼쪽 — 최근 비행 셋 | 오늘 | 예상 하나 */
   var L = $('now-stats');
-  if (!L && legend) { L = el('section', 'sec fc'); L.id = 'now-stats'; legend.insertAdjacentElement('afterend', L); }
+  if (!L && legend) { L = el('section', 'sec'); L.id = 'now-stats'; legend.insertAdjacentElement('afterend', L); }
   if (L) {
-    L.innerHTML = '<div class="sec-head"><h2>최근 비행 · 예상</h2><span class="sub">오늘 선 오른쪽은 추세 연장</span>'
-      + '<div class="right"><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div></div>'
-      + (t.n ? timeline(t, 3, 1) : '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>')
-      + wxBlock(renderForecast);                              /* 기상청 실황 · 3일 · 촬영 창 · 녹조 신호 (weather.js) */
-    bindCards(L); bindWxSetup(L);
+    var head = '<div class="kg-sec"><h2>최근 비행 · 예상</h2><span class="sub">오늘 선 오른쪽은 추세 연장</span><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div>';
+    if (!t.n) { L.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; }
+    else {
+      var past = (t.series || []).slice(-3), fc = t.forecast, h0 = fc && fc.horizons[0], yr = t.latest.slice(0, 4);
+      var cols = past.map(function (r) { return { kind: 'real', r: r }; }); if (h0) cols.push({ kind: 'fore', h: h0 });
+      var n = cols.length, LBL = 86, wrap = el('div', 'kg-wrap'); L.innerHTML = head; L.appendChild(wrap);
+      var cw = kgCols(wrap, n, LBL), sty = ' style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)"';
+      var g = '<div class="kg kg-sm"' + sty + '>';
+      g += kgRow('구분', cols.map(function (c, i) { return c.kind === 'real' ? kgHead(c.r.date, weekday(c.r.date) + (i === past.length - 1 ? ' · 최신' : c.r.date.slice(0, 4) !== yr ? ' · ' + (yr - c.r.date.slice(0, 4)) + '년 전' : ''), i === past.length - 1)
+        : { html: '<b>+' + c.h.days + '일</b><small>예상</small>', cls: 'head fore' + (c.h.usable ? '' : ' weak') }; }), 'head');
+      g += '<div class="kg-l tall">짙음이상 <small>ha</small></div><div class="kg-c line" style="grid-column: 2 / span ' + n + '">'
+        + kgLine(cols.map(function (c) { return c.kind === 'real' ? { v: c.r.act } : c.h.usable ? { fore: true, lo: c.h.act.lo, mid: c.h.act.mid, hi: c.h.act.hi } : null; }), cw, '#005EB8', 96) + '</div>';
+      g += kgRow('심각 <small>ha</small>', cols.map(function (c) { return c.kind === 'real' ? '<b class="red">' + ha(c.r.severe) + '</b>' : { html: c.h.usable ? '<b class="red">' + ha(c.h.severe.lo) + '~' + ha(c.h.severe.hi) + '</b>' : '<span class="dim">—</span>', cls: 'fore' }; }));
+      g += kgRow('단계', cols.map(function (c) {
+        if (c.kind === 'real') return { html: '<i style="background:' + (c.r.alert ? 'var(--lv-' + esc(c.r.alert) + ')' : 'var(--soft)') + '"></i><span>' + esc(c.r.alert || '') + '</span>', cls: 'band' };
+        var lv = !c.h.usable ? null : c.h.severe.mid >= 3 ? '2단계' : c.h.act.mid >= 20 ? '1단계' : null;
+        return { html: '<i style="background:' + (lv ? 'var(--lv-' + lv + ')' : 'var(--soft)') + ';opacity:.55"></i><span>' + (lv ? lv + ' 예상' : '') + '</span>', cls: 'band fore' };
+      }), 'last');
+      g += '</div>';
+      wrap.innerHTML = g;
+      var tl = el('div', 'kg-today'); tl.style.left = (LBL + past.length * cw) + 'px'; tl.innerHTML = '<span>오늘</span>';
+      wrap.querySelector('.kg').appendChild(tl);
+    }
     on(L.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('stats'); });
   }
-  /* 오른쪽 — 판정 상자 + 할 일 셋 */
   var R = $('now-forecast');
   if (!R && siteSec) { R = el('section', 'sec nf'); R.id = 'now-forecast'; siteSec.insertAdjacentElement('afterend', R); }
   if (!R) return;
-  var v = t.verdict, fc = t.forecast, h0 = fc && fc.horizons[0], us = h0 && h0.usable;
-  var d = v ? (VD[v.level] || VD.unknown) : VD.unknown;
-  var html = '<div class="sec-head"><h2>예측</h2><div class="right"><a href="#forecast" class="fc-more">자세히 ' + ico('chev') + '</a></div></div>';
-  if (!t.n) {
-    html += '<div class="empty"><b>비행 없음</b>비행이 쌓이면 판단이 생깁니다</div>';
-  } else {
-    html += '<div class="nf-card ' + d[1] + '">'
-      + '<div class="nf-h"><b class="arrow">' + d[0] + '</b><div><span class="h">' + esc(v ? v.horizon : '다음 비행') + '은</span><strong>' + esc(v ? v.text : '판단 보류') + '</strong></div></div>'
-      + '<div class="nf-n"><span>짙음이상 <b class="num">' + (us ? ha(h0.act.lo) + '~' + ha(h0.act.hi) : '—') + '</b><small>ha</small></span>'
-      + '<span>심각 <b class="num red">' + (us ? ha(h0.severe.lo) + '~' + ha(h0.severe.hi) : '—') + '</b><small>ha</small></span>'
-      + '<span class="conf">' + confTxt(v && v.confidence) + '</span></div>'
-      + (v && v.why && v.why.length ? '<p class="nf-why">' + esc(v.why[0]) + '</p>' : '')
-      + '</div>';
-    html += '<div class="nf-todo">' + wxTile('fp-todo') + (t.advice || []).slice(0, 3).map(function (a) {
-      return '<div class="fp-todo' + (a.level ? ' hot' : '') + '"' + (a.level ? ' style="--c:var(--lv-' + esc(a.level) + ')"' : '') + '>'
-        + '<span class="ic">' + ico(ADV_ICON[a.kind] || 'flag') + '</span><div class="tx"><span class="k">' + esc(a.title) + '</span><b>' + esc(a.text) + '</b></div></div>';
-    }).join('') + '</div>';
+  var v = t.verdict, fc2 = t.forecast, h1 = fc2 && fc2.horizons[0], us = h1 && h1.usable, d = v ? (VD[v.level] || VD.unknown) : VD.unknown;
+  var html = '<div class="kg-sec"><h2>예측</h2><a href="#forecast" class="fc-more">자세히 ' + ico('chev') + '</a></div>';
+  if (!t.n) html += '<div class="empty"><b>비행 없음</b>비행이 쌓이면 판단이 생깁니다</div>';
+  else {
+    html += '<div class="nf-v ' + d[1] + '"><p><span class="k">예상 · ' + esc(fc2 && fc2.horizons[0] ? ymd(fc2.horizons[0].date) : '') + '</span><b>' + esc(v ? v.horizon : '다음 비행') + '</b>은 <strong>' + esc(v ? v.text : '판단 보류') + '</strong></p>'
+      + '<span class="conf">' + confTxt(v && v.confidence) + (v && v.conf_text ? ' · ' + esc(v.conf_text) : '') + '</span></div>'
+      + '<table class="tbl kg-tbl nf-t"><tbody>'
+      + '<tr><th class="l">짙음이상</th><td class="l"><b class="blue">' + (us ? ha(h1.act.lo) + '~' + ha(h1.act.hi) : '—') + '</b> <small>ha</small></td></tr>'
+      + '<tr><th class="l">심각</th><td class="l"><b class="red">' + (us ? ha(h1.severe.lo) + '~' + ha(h1.severe.hi) : '—') + '</b> <small>ha</small></td></tr>'
+      + (v && v.why && v.why.length ? '<tr><th class="l">근거</th><td class="l">' + esc(v.why[0]) + '</td></tr>' : '')
+      + (t.advice || []).slice(0, 2).map(function (a) { return '<tr><th class="l">' + esc(a.title) + '</th><td class="l">' + (a.level ? '<span class="kg-lv" style="background:var(--lv-' + esc(a.level) + ')">' + esc(a.level) + '</span> ' : '') + esc(a.text) + '</td></tr>'; }).join('')
+      + '</tbody></table>';
   }
   R.innerHTML = html;
   on(R.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('forecast'); });
 }
 hook(renderForecast);
 
-/* ── 통계 — 날짜가 열, 지표가 행 (날씨누리 시간별 예보의 열 정렬) ───────── */
+/* ── 통계 · 예측 — 날씨누리 예보 표 결 ────────────────────────────────
+ * 열은 비행(과거)·예상(미래), 행은 지표. 가운데 선 그래프 한 줄, 맨 아래 단계 색 띠.
+ * 카드도 그림도 없다 — 숫자는 표에서 정확히 읽힌다. */
+function kgCols(box, n, lbl) {
+  var avail = Math.max(300, (box.clientWidth || 1000) - lbl - 2);
+  return Math.max(104, Math.min(240, Math.floor(avail / n)));
+}
+/* 한 줄 — 라벨 + 셀들. cells[i] = {html, cls} 또는 문자열 */
+function kgRow(label, cells, cls, h) {
+  var s = '<div class="kg-l' + (cls ? ' ' + cls : '') + '"' + (h ? ' style="height:' + h + 'px"' : '') + '>' + label + '</div>';
+  cells.forEach(function (c) {
+    var o = typeof c === 'string' ? { html: c } : c;
+    s += '<div class="kg-c' + (o.cls ? ' ' + o.cls : '') + (cls ? ' ' + cls : '') + '"' + (h ? ' style="height:' + h + 'px"' : '') + '>' + o.html + '</div>';
+  });
+  return s;
+}
+/* 선 그래프 한 줄 — 점(실측) · 점선+띠(예상). vals[i] = {v} | {lo,mid,hi,fore:true} | null */
+function kgLine(vals, cw, color, H) {
+  var n = vals.length, W = n * cw; H = H || 120;
+  var top = 22, bot = H - 22;
+  var all = [];
+  vals.forEach(function (x) { if (!x) return; if (x.fore) { all.push(x.hi); } else all.push(x.v); });
+  var max = Math.max.apply(null, all.concat([0.1]));
+  var X = function (i) { return i * cw + cw / 2; }, Y = function (v) { return bot - (v / max) * (bot - top); };
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" class="kg-svg">';
+  var real = [], fore = [];
+  vals.forEach(function (x, i) { if (!x) return; (x.fore ? fore : real).push([i, x]); });
+  /* 예상 띠 */
+  if (fore.length) {
+    var last = real.length ? real[real.length - 1] : null;
+    var band = [];
+    if (last) band.push([X(last[0]), Y(last[1].v)]);
+    fore.forEach(function (f) { band.push([X(f[0]), Y(f[1].hi)]); });
+    for (var k = fore.length - 1; k >= 0; k--) band.push([X(fore[k][0]), Y(fore[k][1].lo)]);
+    if (last) band.push([X(last[0]), Y(last[1].v)]);
+    s += '<path d="M' + band.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + ' Z" fill="' + color + '" fill-opacity=".12"/>';
+    var dl = (last ? [[X(last[0]), Y(last[1].v)]] : []).concat(fore.map(function (f) { return [X(f[0]), Y(f[1].mid)]; }));
+    s += '<path d="M' + dl.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-dasharray="5 4"/>';
+    fore.forEach(function (f) {
+      s += '<circle cx="' + X(f[0]).toFixed(1) + '" cy="' + Y(f[1].mid).toFixed(1) + '" r="4" fill="#fff" stroke="' + color + '" stroke-width="2"/>'
+        + '<text x="' + X(f[0]).toFixed(1) + '" y="' + (Y(f[1].hi) - 8).toFixed(1) + '" text-anchor="middle" class="kg-v fore">' + ha(f[1].lo) + '~' + ha(f[1].hi) + '</text>';
+    });
+  }
+  if (real.length > 1) s += '<path d="M' + real.map(function (r) { return X(r[0]).toFixed(1) + ' ' + Y(r[1].v).toFixed(1); }).join(' L') + '" fill="none" stroke="' + color + '" stroke-width="2"/>';
+  real.forEach(function (r, k) {
+    var lastOne = k === real.length - 1;
+    s += '<circle cx="' + X(r[0]).toFixed(1) + '" cy="' + Y(r[1].v).toFixed(1) + '" r="' + (lastOne ? 5 : 4) + '" fill="' + color + '"/>'
+      + '<text x="' + X(r[0]).toFixed(1) + '" y="' + (Y(r[1].v) - 10).toFixed(1) + '" text-anchor="middle" class="kg-v' + (lastOne ? ' now' : '') + '">' + ha(r[1].v) + '</text>';
+  });
+  s += '</svg>';
+  return s;
+}
+function kgHead(date, sub, now) {
+  return { html: '<b>' + ymd(date) + '</b><small>' + sub + '</small>', cls: 'head' + (now ? ' now' : '') };
+}
+function lvCell(alert, n) {
+  return alert ? '<span class="kg-lv" style="background:var(--lv-' + esc(alert) + ')">' + esc(alert) + (n ? ' ' + n : '') + '</span>' : '<span class="dim">—</span>';
+}
+function gradeCell(g, sc) {
+  return '<i class="kg-dot" style="background:' + gradeHex(g || 0, sc, S.cfg.ramp) + '"></i>' + esc(S.cfg.grade_names[g || 0]);
+}
+
+/* ── 통계 ─────────────────────────────────────────────────────────── */
 function ensureStatsPane() {
   if ($('pane-stats')) return;
   var pane = el('div', 'tabpane nr'); pane.id = 'pane-stats'; pane.hidden = true;
-  pane.innerHTML = '<div class="sgt-head"><h1>통계</h1><span class="sub">비행마다 잰 값 그대로 · 날짜가 열</span>'
+  pane.innerHTML = '<div class="kg-head"><h1>통계</h1><span class="sub">비행마다 잰 값 그대로 · 왼쪽이 과거</span>'
     + '<div class="tbl-seg" id="sgt-range"><button data-v="all" class="on">전체</button><button data-v="year">올해</button><button data-v="30d">최근 30일</button></div></div>'
-    + '<section class="sec"><div class="sec-head"><h2>비행별 기록</h2><span class="sub" id="sgt-sub"></span></div><div class="sgt-wrap" id="sgt-grid"></div></section>'
-    + '<section class="sec"><div class="sec-head"><h2>자주 생기는 자리</h2><span class="sub">모든 비행의 구역을 300 m 자리로 묶음 · 감시구역이 없는 자리는 후보</span></div><div id="st-freq"></div></section>';
+    + '<section class="sec"><div class="kg-sec"><h2>비행별 요약</h2><span class="sub" id="sgt-sub"></span></div><div class="kg-wrap" id="kg-sum"></div></section>'
+    + '<section class="sec"><div class="kg-sec"><h2>비행별 상세</h2><span class="sub">판정 사진 · 면적 · 등급 구성 · 구역 · 판정 품질 · 경보</span></div><div class="kg-wrap" id="kg-detail"></div></section>'
+    + '<section class="sec"><div class="kg-sec"><h2>자주 생기는 자리</h2><span class="sub">모든 비행의 구역을 300 m 자리로 묶음 · 감시구역이 없는 자리는 후보</span></div><div id="st-freq"></div></section>';
   $('pane-hist').insertAdjacentElement('afterend', pane);
   Array.prototype.forEach.call($('sgt-range').children, function (b) {
     on(b, 'click', function () {
@@ -350,73 +424,57 @@ function daysBetween(a, b) {
   return Math.round((B - A) / 86400000);
 }
 function renderStatsGrid() {
-  var t = S.trend, box = $('sgt-grid');
-  if (!t || !box) return;
-  var rows = statsRows(t), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '';
-  $('sgt-sub').textContent = rows.length ? rows.length + '회 · 왼쪽이 과거' : '';
-  if (!rows.length) { box.innerHTML = '<div class="empty"><b>비행 없음</b>' + (t.n ? '기간을 넓히십시오' : '산출 › 촬영일에서 구우면 채워집니다') + '</div>'; return; }
-  var n = rows.length, LBL = 132, avail = Math.max(300, box.clientWidth - LBL - 2);
-  var cw = Math.max(150, Math.min(280, Math.floor(avail / n)));
-  var maxAct = Math.max.apply(null, rows.map(function (r) { return r.act; }).concat([0.1]));
+  var t = S.trend, sum = $('kg-sum'), det = $('kg-detail');
+  if (!t || !sum) return;
+  var rows = statsRows(t), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '', n = rows.length;
+  $('sgt-sub').textContent = n ? n + '회' : '';
+  if (!n) { sum.innerHTML = det.innerHTML = '<div class="empty"><b>비행 없음</b>' + (t.n ? '기간을 넓히십시오' : '산출 › 촬영일에서 구우면 채워집니다') + '</div>'; return; }
+  var LBL = 104, cw = kgCols(sum, n, LBL), sty = ' style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)"';
+  var subOf = function (r, i) { return weekday(r.date) + (i === n - 1 ? ' · 최신' : r.date.slice(0, 4) !== yr ? ' · ' + (yr - r.date.slice(0, 4)) + '년 전' : ''); };
   var maxJ = Math.max.apply(null, rows.map(function (r) { return r.judged; }).concat([0.1]));
-  var col = function (i, cls, html) { return '<div class="sgt-c' + (i === n - 1 ? ' now' : '') + (cls ? ' ' + cls : '') + '">' + html + '</div>'; };
-  var lbl = function (html, cls) { return '<div class="sgt-l' + (cls ? ' ' + cls : '') + '">' + html + '</div>'; };
-  var html = '<div class="sgt" style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)">';
-  /* 촬영일 */
-  html += lbl('촬영일', 'head') + rows.map(function (r, i) {
-    return col(i, 'head', '<b class="num">' + ymd(r.date) + '</b><small>' + weekday(r.date) + (i === n - 1 ? ' · 최신' : r.date.slice(0, 4) !== yr ? ' · ' + (yr - r.date.slice(0, 4)) + '년 전' : '') + '</small>');
-  }).join('');
-  /* 판정 사진 */
-  html += lbl('판정 사진') + rows.map(function (r, i) {
-    return col(i, 'pic', '<button class="sgt-pic" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=260&h=120" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></button>');
-  }).join('');
-  /* 짙음이상 — 선이 열 위에 얹힌다 */
-  var W = n * cw, H = 140, top = 26, bot = 118;
-  var Y = function (v) { return bot - (v / maxAct) * (bot - top); };
-  var pts = rows.map(function (r, i) { return [i * cw + cw / 2, Y(r.act)]; });
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" class="sgt-line">'
-    + '<line x1="0" y1="' + bot + '" x2="' + W + '" y2="' + bot + '" stroke="var(--line)"/>'
-    + (pts.length > 1 ? '<path d="M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + ' L' + pts[n - 1][0].toFixed(1) + ' ' + bot + ' L' + pts[0][0].toFixed(1) + ' ' + bot + ' Z" fill="var(--sky)" fill-opacity=".08"/>'
-      + '<path d="M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + '" fill="none" stroke="var(--sky)" stroke-width="2.5"/>' : '')
-    + pts.map(function (p, i) { return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (i === n - 1 ? 6 : 5) + '" fill="var(--sky)"/>'
-      + '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] - 12).toFixed(1) + '" text-anchor="middle" class="sgt-v' + (i === n - 1 ? ' now' : '') + '">' + ha(rows[i].act) + '</text>'; }).join('')
-    + '</svg>';
-  html += lbl('짙음이상 <small>ha</small>') + '<div class="sgt-c line" style="grid-column: 2 / span ' + n + '">' + svg + '</div>';
-  /* 심각 */
-  html += lbl('심각 <small>ha</small>') + rows.map(function (r, i) { return col(i, '', '<b class="num red">' + ha(r.severe) + '</b>'); }).join('');
-  /* 등급 구성 — 판정된 물을 등급으로 */
-  html += lbl('등급 구성') + rows.map(function (r, i) {
-    var g = r.grade_ha || [];
-    return col(i, 'bar', '<span class="sgt-bar" style="width:' + Math.round(100 * r.judged / maxJ) + '%">' + g.map(function (v, k) {
-      return v ? '<i style="width:' + (100 * v / (r.judged || 1)).toFixed(1) + '%;background:' + (k ? gradeHex(k, sc, S.cfg.ramp) : 'var(--line-2)') + '" title="' + esc(S.cfg.grade_names[k]) + ' ' + ha(v) + ' ha"></i>' : '';
-    }).join('') + '</span><small>판정 ' + ha(r.judged) + ' ha</small>');
-  }).join('');
-  /* 구역 */
-  html += lbl('구역 수 · 최대') + rows.map(function (r, i) { return col(i, '', '<b class="num">' + r.spots + '</b><small>곳 · </small><b class="num">' + ha(r.spot_max) + '</b><small>ha</small>'); }).join('');
-  /* 품질 */
-  html += lbl('겹침 · 범위') + rows.map(function (r, i) { return col(i, 'q', '<b class="num">' + (r.count_median != null ? r.count_median : '—') + '</b><small>장 · </small><b class="num">' + (r.cov_frac != null ? Math.round(r.cov_frac * 100) : '—') + '</b><small>%</small>'); }).join('');
-  /* 날씨 — 기상청 ASOS 그날 일자료 (weather.js) */
-  html += wxStatsRow(rows, lbl, col, renderStatsGrid);
-  /* 경보 */
-  html += lbl('경보', 'last') + rows.map(function (r, i) { return col(i, 'last', lvBadge(r.alert, r.alert_n)); }).join('');
-  html += '</div><div class="sgt-legend">' + S.cfg.grade_names.map(function (nm, k) { return '<span><i style="background:' + (k ? gradeHex(k, sc, S.cfg.ramp) : 'var(--line-2)') + '"></i>' + esc(nm) + '</span>'; }).join('') + '</div>';
-  box.innerHTML = html;
-  Array.prototype.forEach.call(box.querySelectorAll('.sgt-pic'), function (b) { on(b, 'click', function () { goDate(b.dataset.d); }); });
+
+  /* 요약 — 일별 예보 자리 */
+  var h = '<div class="kg"' + sty + '>';
+  h += kgRow('촬영일', rows.map(function (r, i) { return kgHead(r.date, subOf(r, i), i === n - 1); }), 'head');
+  h += kgRow('등급', rows.map(function (r) { return gradeCell(r.grade_max, sc); }));
+  h += kgRow('짙음이상 <small>ha</small>', rows.map(function (r) { return '<b class="blue">' + ha(r.act) + '</b>'; }));
+  h += kgRow('심각 <small>ha</small>', rows.map(function (r) { return '<b class="red">' + ha(r.severe) + '</b>'; }));
+  h += kgRow('직전 대비', rows.map(function (r) { return r.d_act == null ? '<span class="dim">—</span>' : '<b class="' + (r.d_act > 0 ? 'up' : r.d_act < 0 ? 'down' : '') + '">' + (r.d_act > 0 ? '+' : '') + ha(r.d_act) + '</b>' + (r.days ? '<small>/' + r.days + '일</small>' : ''); }));
+  h += kgRow('경보', rows.map(function (r) { return lvCell(r.alert, r.alert_n); }), 'last');
+  h += '</div>';
+  sum.innerHTML = h;
+
+  /* 상세 — 시간별 예보 자리 */
+  var g = '<div class="kg"' + sty + '>';
+  g += kgRow('촬영일', rows.map(function (r, i) { return kgHead(r.date, subOf(r, i), i === n - 1); }), 'head');
+  g += kgRow('판정 사진', rows.map(function (r) { return { html: '<button class="kg-pic" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=200&h=100" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></button>', cls: 'pic' }; }), '', 84);
+  g += '<div class="kg-l tall">짙음이상 <small>ha</small></div><div class="kg-c line" style="grid-column: 2 / span ' + n + '">' + kgLine(rows.map(function (r) { return { v: r.act }; }), cw, '#005EB8', 120) + '</div>';
+  g += kgRow('심각 <small>ha</small>', rows.map(function (r) { return '<b class="red">' + ha(r.severe) + '</b>'; }));
+  g += kgRow('등급 구성', rows.map(function (r) {
+    var gh = r.grade_ha || [];
+    return { html: '<span class="kg-bar" style="width:' + Math.round(100 * r.judged / maxJ) + '%">' + gh.map(function (v, k) { return v ? '<i style="width:' + (100 * v / (r.judged || 1)).toFixed(1) + '%;background:' + (k ? gradeHex(k, sc, S.cfg.ramp) : 'var(--line-2)') + '" title="' + esc(S.cfg.grade_names[k]) + ' ' + ha(v) + ' ha"></i>' : ''; }).join('') + '</span>', cls: 'bar' };
+  }));
+  g += kgRow('물 · 판정 <small>ha</small>', rows.map(function (r) { return ha(r.water) + ' <small>·</small> ' + ha(r.judged); }));
+  g += kgRow('구역 · 최대 <small>ha</small>', rows.map(function (r) { return r.spots + ' <small>·</small> ' + ha(r.spot_max); }));
+  g += kgRow('겹침 · 범위', rows.map(function (r) { return (r.count_median != null ? r.count_median : '—') + ' <small>·</small> ' + (r.cov_frac != null ? Math.round(r.cov_frac * 100) + '%' : '—'); }));
+  g += kgRow('경보', rows.map(function (r) { return lvCell(r.alert, r.alert_n); }));
+  g += kgRow('단계', rows.map(function (r) { return { html: r.alert ? '<span>' + esc(r.alert) + '</span>' : '', cls: 'band' + (r.alert ? ' on' : ''), }; }).map(function (c, i) { c.html = '<i style="background:' + (rows[i].alert ? 'var(--lv-' + esc(rows[i].alert) + ')' : 'var(--soft)') + '"></i>' + c.html; return c; }), 'last');
+  g += '</div><div class="kg-legend">' + S.cfg.grade_names.map(function (nm, k) { return '<span><i style="background:' + (k ? gradeHex(k, sc, S.cfg.ramp) : 'var(--line-2)') + '"></i>' + esc(nm) + '</span>'; }).join('') + '<span class="sp"></span>' + (S.cfg.levels || []).slice().reverse().map(function (l) { return '<span><i style="background:var(--lv-' + esc(l) + ')"></i>' + esc(l) + '</span>'; }).join('') + '</div>';
+  det.innerHTML = g;
+  Array.prototype.forEach.call(det.querySelectorAll('.kg-pic'), function (b) { on(b, 'click', function () { goDate(b.dataset.d); }); });
 }
-/* 자주 생기는 자리 — 어디인지가 먼저 (썸네일 · 방위·거리) */
+/* 자주 생기는 자리 — 표 */
 function freqList(t) {
   var rows = t.frequent || [];
   if (!rows.length) return '<div class="st-empty">' + ((t.n || 0) < 2 ? '비행 2회부터 · 지금 ' + (t.n || 0) + '회' : '두 비행 이상 겹친 자리 없음') + '</div>';
-  return '<div class="fq-list">' + rows.map(function (x, i) {
-    return '<div class="fq-row' + (x.covered ? '' : ' cand') + '">'
-      + '<span class="fq-pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(x.last) + '&w=200&h=120&lat=' + x.lat + '&lon=' + x.lon + '&r=300" onerror="this.parentNode.classList.add(\'none\')"><span class="no">' + (i + 1) + '</span></span>'
-      + '<div class="fq-where"><b>' + esc(x.where ? x.where.text : '') + '</b><small>' + x.lat.toFixed(4) + ', ' + x.lon.toFixed(4) + '</small></div>'
-      + '<div class="fq-stat"><div class="row"><span class="bar"><i style="width:' + Math.round(x.share * 100) + '%"></i></span><b class="num">' + x.total + '비행 중 ' + x.flights + '회</b></div>'
-      + '<small>평균 ' + ha(x.mean_ha) + ' ha · 최대 ' + ha(x.max_ha) + ' ha · 마지막 ' + ymd(x.last) + '</small></div>'
-      + '<div class="fq-site">' + (x.covered ? '감시구역 <b class="ok">「' + esc(x.covered) + '」 안</b>' : '감시구역 <b class="no">없음</b>') + '</div>'
-      + '<div class="fq-act">' + (x.covered ? '' : '<button class="btn btn-sm btn-go" data-reg="' + x.lat + ',' + x.lon + '">감시구역으로 등록</button>') + '<button class="btn btn-sm" data-go="' + x.lat + ',' + x.lon + '">지도</button></div>'
-      + '</div>';
-  }).join('') + '</div>';
+  return '<table class="tbl kg-tbl"><thead><tr><th></th><th class="l">위치</th><th class="l">좌표</th><th>비행 중 발생</th><th>평균 <small>ha</small></th><th>최대 <small>ha</small></th><th>마지막</th><th class="l">감시구역</th><th></th></tr></thead><tbody>'
+    + rows.map(function (x, i) {
+      return '<tr class="' + (x.covered ? '' : 'cand') + '"><td class="num"><b>' + (i + 1) + '</b></td><td class="l"><b>' + esc(x.where ? x.where.text : '') + '</b></td><td class="l mono">' + x.lat.toFixed(4) + ', ' + x.lon.toFixed(4) + '</td>'
+        + '<td class="num"><span class="kg-mini"><i style="width:' + Math.round(x.share * 100) + '%"></i></span><b>' + x.flights + '</b> / ' + x.total + '</td>'
+        + '<td class="num">' + ha(x.mean_ha) + '</td><td class="num">' + ha(x.max_ha) + '</td><td class="num">' + ymd(x.last) + '</td>'
+        + '<td class="l">' + (x.covered ? '<span class="ok">' + esc(x.covered) + '</span>' : '<span class="no">없음 · 후보</span>') + '</td>'
+        + '<td class="act">' + (x.covered ? '' : '<button class="btn btn-sm btn-go" data-reg="' + x.lat + ',' + x.lon + '">감시구역으로 등록</button>') + '<button class="btn btn-sm" data-go="' + x.lat + ',' + x.lon + '">지도</button></td></tr>';
+    }).join('') + '</tbody></table>';
 }
 function renderStats() {
   var t = S.trend;
@@ -430,64 +488,97 @@ function renderStats() {
 PAGES.stats.enter = function () {
   ensureStatsPane();
   $('pane-stats').hidden = false;
-  loadTrend().then(function () { setTimeout(renderStats, 30); });   /* 숨겨진 채로 잰 폭은 0 이다 */
+  loadTrend().then(function () { setTimeout(renderStats, 30); });
 };
 
-/* ── 예측 — 판정 · 실측 셋 | 오늘 | 예상 셋 · 왜 · 그래서 ────────────── */
+/* ── 예측 — 판정 문장 · 근거 표 · 실측+예상 표 · 모형 표 · 권고 표 ─────────── */
 function ensureForecastPane() {
   if ($('pane-forecast')) return;
   var pane = el('div', 'tabpane nr'); pane.id = 'pane-forecast'; pane.hidden = true;
-  pane.innerHTML = '<div class="sgt-head"><h1>예측</h1><span class="sub" id="fp-sub"></span></div>'
+  pane.innerHTML = '<div class="kg-head"><h1>예측</h1><span class="sub" id="fp-sub"></span></div>'
     + '<div id="fp-verdict"></div>'
-    + '<section class="sec"><div class="sec-head"><h2>비행 · 예상</h2><span class="sub">오늘 선 왼쪽은 잰 값, 오른쪽은 추세 연장 — 멀수록 폭이 넓어진다</span></div><div id="fp-timeline"></div></section>'
-    + '<div class="fp-two"><section class="sec"><div class="sec-head"><h2>왜 그렇게 보나</h2><span class="sub">통계 화면의 숫자 그대로</span></div><ul class="fp-why" id="fp-why"></ul></section>'
-    + '<section class="sec"><div class="sec-head"><h2>그래서 할 일</h2><span class="sub">권고 · 경보 규칙과 같은 자</span></div><div id="fp-todo"></div></section></div>'
-    + '<p class="st-note" id="fp-note"></p>';
+    + '<section class="sec"><div class="kg-sec"><h2>실측 · 예상</h2><span class="sub">오늘 선 왼쪽은 잰 값, 오른쪽은 추세 연장 — 띠는 예측구간, 멀수록 넓어진다</span></div><div class="kg-wrap" id="fp-grid"></div></section>'
+    + '<div class="fp-two"><section class="sec"><div class="kg-sec"><h2>근거</h2><span class="sub">통계 화면의 숫자 그대로</span></div><div id="fp-why"></div></section>'
+    + '<section class="sec"><div class="kg-sec"><h2>모형</h2><span class="sub">어떻게 냈나</span></div><div id="fp-model"></div></section></div>'
+    + '<section class="sec"><div class="kg-sec"><h2>권고</h2><span class="sub">경보 규칙과 같은 자</span></div><div id="fp-todo"></div></section>';
   ($('pane-stats') || $('pane-hist')).insertAdjacentElement('afterend', pane);
 }
 function renderForecastPage() {
   var t = S.trend;
   if (!t) return;
-  var wxOk = S.weather && S.weather.ok;
-  $('fp-sub').textContent = t.latest ? ymd(t.latest) + ' 비행 기준 · 통계에서 내린 판단 · ' + (wxOk ? '날씨는 방향만 · 값은 범위로' : '날씨를 모르니 범위로') : '';
-  var v = t.verdict, fc = t.forecast, box = $('fp-verdict');
-  if (!t.n) { box.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; $('fp-timeline').innerHTML = ''; $('fp-why').innerHTML = ''; $('fp-todo').innerHTML = ''; $('fp-note').textContent = ''; return; }
+  var v = t.verdict, fc = t.forecast, sc = scaleOf();
+  $('fp-sub').textContent = t.latest ? ymd(t.latest) + ' 비행 기준 · 통계로 내린 판단 · 값은 범위' : '';
+  var box = $('fp-verdict');
+  if (!t.n) { box.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; $('fp-grid').innerHTML = $('fp-why').innerHTML = $('fp-model').innerHTML = $('fp-todo').innerHTML = ''; return; }
   var d = v ? (VD[v.level] || VD.unknown) : VD.unknown, h0 = fc && fc.horizons[0], us = h0 && h0.usable;
   var rs = t.reach && t.reach.severe, sites = (t.reach && t.reach.sites) || [];
-  box.innerHTML = '<div class="fp-verdict ' + d[1] + '">'
-    + '<div class="fp-vh"><b class="arrow">' + d[0] + '</b><div><span class="h">' + esc(v ? v.horizon : '다음 비행') + '은</span><strong>' + esc(v ? v.text : '판단 보류') + '</strong>'
-      + '<span class="conf">' + confTxt(v && v.confidence) + (v && v.conf_text ? ' · ' + esc(v.conf_text) : '') + '</span></div></div>'
-    + '<div class="fp-vn">'
-      + '<div><span class="k">짙음이상 예상</span><b class="num">' + (us ? ha(h0.act.lo) + '~' + ha(h0.act.hi) : '—') + '</b><small>ha</small></div>'
-      + '<div><span class="k">심각 예상</span><b class="num red">' + (us ? ha(h0.severe.lo) + '~' + ha(h0.severe.hi) : '—') + '</b><small>ha</small></div>'
-      + '<div><span class="k">2단계 (심각 ' + (rs ? rs.thr : 3) + ' ha)</span><b>' + (rs ? (rs.state === 'already' ? '이미 넘음' : rs.state === 'days' ? rs.days + '일 뒤' : '줄어드는 중') : '—') + '</b></div>'
-      + '<div><span class="k">3단계 (감시구역 안 심각)</span><b class="' + (sites.length ? '' : 'dim') + '">' + (sites.length ? (sites.some(function (x) { return x.state === 'already'; }) ? '감시구역 안' : sites.some(function (x) { return x.state === 'days'; }) ? Math.min.apply(null, sites.filter(function (x) { return x.state === 'days'; }).map(function (x) { return x.days; })) + '일 뒤 접근' : '접근 없음') : '감시구역 미등록') + '</b></div>'
-    + '</div></div>';
-  $('fp-timeline').innerHTML = timeline(t, 3, 3) + wxBlock(renderForecastPage);
-  bindCards($('fp-timeline')); bindWxSetup($('fp-timeline'));
-  $('fp-why').innerHTML = ((v && v.why || []).map(function (w, i) {
-    return '<li><i style="background:' + (i === 0 ? 'var(--danger)' : i === 1 ? 'var(--lv-2단계)' : 'var(--ink-3)') + '"></i><span>' + esc(w) + '</span></li>';
-  }).join('') || '<li><span class="dim">근거 없음 — 비행이 더 필요하다</span></li>') + wxWhy();
+  box.innerHTML = '<div class="fp-v ' + d[1] + '"><div class="fp-vl"><span class="k">판정</span>'
+    + '<p><b>' + esc(v ? v.horizon : '다음 비행') + '</b>은 <strong>' + esc(v ? v.text : '판단 보류') + '</strong>'
+    + (v && v.sub ? ' <span class="dim">— ' + esc(v.sub) + '</span>' : '') + '</p>'
+    + '<span class="conf">' + confTxt(v && v.confidence) + (v && v.conf_text ? ' · ' + esc(v.conf_text) : '') + '</span></div>'
+    + '<dl class="fp-vn"><div><dt>짙음이상 예상</dt><dd class="blue">' + (us ? ha(h0.act.lo) + '~' + ha(h0.act.hi) : '—') + ' <small>ha</small></dd></div>'
+    + '<div><dt>심각 예상</dt><dd class="red">' + (us ? ha(h0.severe.lo) + '~' + ha(h0.severe.hi) : '—') + ' <small>ha</small></dd></div>'
+    + '<div><dt>2단계 <small>심각 ' + (rs ? rs.thr : 3) + ' ha</small></dt><dd>' + (rs ? (rs.state === 'already' ? '이미 넘음' : rs.state === 'days' ? rs.days + '일 뒤' : '줄어드는 중') : '—') + '</dd></div>'
+    + '<div><dt>3단계 <small>감시구역 안 심각</small></dt><dd class="' + (sites.length ? '' : 'dim') + '">' + (sites.length ? (sites.some(function (x) { return x.state === 'already'; }) ? '감시구역 안' : sites.some(function (x) { return x.state === 'days'; }) ? Math.min.apply(null, sites.filter(function (x) { return x.state === 'days'; }).map(function (x) { return x.days; })) + '일 뒤 접근' : '접근 없음') : '감시구역 미등록') + '</dd></div></dl></div>';
+
+  /* 실측 + 예상 표 */
+  var grid = $('fp-grid'), past = (t.series || []).slice(-4), hs = fc ? fc.horizons : [];
+  var cols = past.map(function (r) { return { kind: 'real', r: r }; }).concat(hs.map(function (h) { return { kind: 'fore', h: h }; }));
+  var n = cols.length, LBL = 104, cw = kgCols(grid, n, LBL), yr = t.latest ? t.latest.slice(0, 4) : '';
+  var sty = ' style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)"';
+  var todayAt = past.length;
+  var cell = function (c, fnReal, fnFore, cls) { return { html: c.kind === 'real' ? fnReal(c.r) : fnFore(c.h), cls: (cls || '') + (c.kind === 'fore' ? ' fore' : '') }; };
+  var g = '<div class="kg fp-kg"' + sty + ' data-today="' + todayAt + '">';
+  g += kgRow('구분', cols.map(function (c, i) {
+    return c.kind === 'real' ? kgHead(c.r.date, weekday(c.r.date) + (i === past.length - 1 ? ' · 최신' : c.r.date.slice(0, 4) !== yr ? ' · ' + (yr - c.r.date.slice(0, 4)) + '년 전' : ''), i === past.length - 1)
+      : { html: '<b>+' + c.h.days + '일</b><small>' + ymd(c.h.date) + ' · 예상</small>', cls: 'head fore' + (c.h.usable ? '' : ' weak') };
+  }), 'head');
+  g += '<div class="kg-l tall">짙음이상 <small>ha</small></div><div class="kg-c line" style="grid-column: 2 / span ' + n + '">'
+    + kgLine(cols.map(function (c) { return c.kind === 'real' ? { v: c.r.act } : c.h.usable ? { fore: true, lo: c.h.act.lo, mid: c.h.act.mid, hi: c.h.act.hi } : null; }), cw, '#005EB8', 130) + '</div>';
+  g += kgRow('짙음이상 <small>ha</small>', cols.map(function (c) { return cell(c, function (r) { return '<b class="blue">' + ha(r.act) + '</b>'; }, function (h) { return h.usable ? '<b class="blue">' + ha(h.act.lo) + '~' + ha(h.act.hi) + '</b>' : '<span class="dim">—</span>'; }); }));
+  g += kgRow('심각 <small>ha</small>', cols.map(function (c) { return cell(c, function (r) { return '<b class="red">' + ha(r.severe) + '</b>'; }, function (h) { return h.usable ? '<b class="red">' + ha(h.severe.lo) + '~' + ha(h.severe.hi) + '</b>' : '<span class="dim">—</span>'; }); }));
+  g += kgRow('등급', cols.map(function (c) { return cell(c, function (r) { return gradeCell(r.grade_max, sc); }, function (h) { return h.usable ? gradeCell(h.severe.mid >= 0.5 ? 4 : h.act.mid >= 0.5 ? 3 : 0, sc) : '<span class="dim">—</span>'; }); }));
+  g += kgRow('근거', cols.map(function (c) { return cell(c, function (r) { return '<small>실측</small>'; }, function (h) { return h.usable ? '<small>' + (fc.model === 'exp' ? fc.level + ' % 구간' : '단순 연장') + '</small>' : '<small>범위 너무 넓음<br>비행 1회 더</small>'; }); }));
+  g += kgRow('단계', cols.map(function (c) {
+    if (c.kind === 'real') return { html: '<i style="background:' + (c.r.alert ? 'var(--lv-' + esc(c.r.alert) + ')' : 'var(--soft)') + '"></i><span>' + esc(c.r.alert || '') + '</span>', cls: 'band' };
+    var lv = !c.h.usable ? null : c.h.severe.mid >= 3 ? '2단계' : c.h.act.mid >= 20 ? '1단계' : null;
+    return { html: '<i style="background:' + (lv ? 'var(--lv-' + lv + ')' : 'var(--soft)') + ';opacity:.55"></i><span>' + (lv ? lv + ' 예상' : '') + '</span>', cls: 'band fore' };
+  }), 'last');
+  g += '</div>';
+  grid.innerHTML = g;
+  /* 오늘 선 — 실측 마지막 열의 오른쪽 경계 */
+  var tl = el('div', 'kg-today'); tl.style.left = (LBL + todayAt * cw) + 'px'; tl.innerHTML = '<span>오늘</span>';
+  grid.querySelector('.kg').appendChild(tl);
+
+  /* 근거 표 */
+  var why = (v && v.why) || [];
+  $('fp-why').innerHTML = why.length ? '<table class="tbl kg-tbl"><tbody>' + why.map(function (w, i) {
+    return '<tr><th class="l">' + (i + 1) + '</th><td class="l">' + esc(w) + '</td></tr>';
+  }).join('') + '</tbody></table>' : '<div class="st-empty">근거 없음 — 비행이 더 필요하다</div>';
+  /* 모형 표 */
+  var mrows = fc ? [
+    ['모형', fc.model === 'exp' ? '지수 성장 — ln(면적 + 0.5) 에 최소제곱 직선' : '단순 연장 — 마지막 두 비행 기울기 (½ ~ 1½ 배로 벌림)'],
+    ['표본', '최근 ' + fc.n + '회 (' + fc.basis.map(ymd).join(' · ') + ') · ' + t.max_days + '일 안 이어진 비행만'],
+    ['구간', fc.model === 'exp' ? fc.level + ' % 예측구간 (t 분포, 자유도 ' + (fc.n - 2) + ')' : '변화량의 ½ ~ 1½ 배'],
+    ['성장률', fc.model === 'exp' ? '짙음이상 하루 ' + (fc.stats.act.growth_pct_day > 0 ? '+' : '') + fc.stats.act.growth_pct_day + ' % · 심각 ' + (fc.stats.severe.growth_pct_day > 0 ? '+' : '') + fc.stats.severe.growth_pct_day + ' %' : '—'],
+    ['적합도', fc.model === 'exp' ? 'R² ' + fc.stats.act.r2 + ' · 기울기 ' + (fc.stats.act.significant ? '유의' : '유의하지 않음') + ' (80 %)' : '—'],
+    ['한계', '바람·수온·유입량 미반영 · ' + fc.step + '일 걸음 · 3걸음까지'],
+  ] : [['모형', '없음 — ' + (t.forecast_why || '비행 2회부터')]];
+  $('fp-model').innerHTML = '<table class="tbl kg-tbl"><tbody>' + mrows.map(function (r) { return '<tr><th class="l">' + esc(r[0]) + '</th><td class="l">' + esc(r[1]) + '</td></tr>'; }).join('') + '</tbody></table>';
+  /* 권고 표 */
   var todo = $('fp-todo');
-  todo.innerHTML = wxTile('fp-todo') + (t.advice || []).map(function (a) {
+  todo.innerHTML = '<table class="tbl kg-tbl"><thead><tr><th class="l">항목</th><th class="l">내용</th><th></th></tr></thead><tbody>' + (t.advice || []).map(function (a) {
     var act = '';
     if ((a.kind === 'go' || a.kind === 'plan') && a.hot) act = '<button class="btn btn-sm btn-go" data-go="' + a.hot.lat + ',' + a.hot.lon + '">지도에서 보기</button>';
     else if (a.kind === 'zone') act = '<button class="btn btn-sm" data-stats="1">통계에서 등록</button>';
     else if (a.kind === 'crew' && a.lat != null) act = '<button class="btn btn-sm" data-go="' + a.lat + ',' + a.lon + '">지도</button>';
-    return '<div class="fp-todo' + (a.level ? ' hot' : '') + '"' + (a.level ? ' style="--c:var(--lv-' + esc(a.level) + ')"' : '') + '><span class="ic">' + ico(ADV_ICON[a.kind] || 'flag') + '</span>'
-      + '<div class="tx"><span class="k">' + esc(a.title) + '</span><b>' + esc(a.text) + '</b>' + (a.sub ? '<small>' + esc(a.sub) + '</small>' : '') + '</div>' + (act ? '<span class="act">' + act + '</span>' : '') + '</div>';
-  }).join('');
+    return '<tr><td class="l">' + (a.level ? '<span class="kg-lv" style="background:var(--lv-' + esc(a.level) + ')">' + esc(a.level) + '</span> ' : '') + '<b>' + esc(a.title) + '</b></td><td class="l">' + esc(a.text) + (a.sub ? '<small class="blk">' + esc(a.sub) + '</small>' : '') + '</td><td class="act">' + act + '</td></tr>';
+  }).join('') + '</tbody></table>';
   Array.prototype.forEach.call(todo.querySelectorAll('[data-go]'), function (b) { on(b, 'click', function () { var ll = b.dataset.go.split(',').map(Number); goMap(ll[0], ll[1]); }); });
   Array.prototype.forEach.call(todo.querySelectorAll('[data-stats]'), function (b) { on(b, 'click', function () { setPage('stats'); }); });
-  $('fp-note').textContent = fc
-    ? (fc.model === 'exp'
-        ? '모형: 지수 성장(로그 면적에 최소제곱 직선) · 최근 ' + fc.n + '회 · ' + fc.level + ' % 예측구간(t 분포) · R² ' + fc.stats.act.r2 + (fc.stats.act.significant ? ' · 기울기 유의' : ' · 기울기 유의하지 않음') + ' · 하루 ' + (fc.stats.act.growth_pct_day > 0 ? '+' : '') + fc.stats.act.growth_pct_day + ' %. '
-        : '비행 2회라 마지막 두 비행 기울기를 절반~1.5배로 벌려 범위로 냈다 — 3회부터 지수 모형과 80 % 예측구간. ')
-      + '추세는 ' + t.max_days + '일 안 비행만 잇는다 · ' + (wxOk ? '날씨는 기상청 3일 예보로 방향만 적는다 · 수온·유입량은 없어' : '바람·수온·유입량은 없어') + ' 그 이상은 하지 않는다.'
-    : '';
 }
 PAGES.forecast.enter = function () {
   ensureForecastPane();
   $('pane-forecast').hidden = false;
-  loadTrend().then(renderForecastPage);
+  loadTrend().then(function () { setTimeout(renderForecastPage, 30); });
 };
