@@ -1008,3 +1008,4 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .nf .fp-todo { padding: 10px 2px; gap: 10px; }
 .nf .fp-todo .ic { width: 32px; height: 32px; } .nf .fp-todo .ic svg { width: 18px; height: 18px; }
 .nf .fp-todo b { font-size: 15px; } .nf .fp-todo .k { font-size: 12.5px; }
+.wx-credit { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink-3); } .wx-credit b { color: var(--ink-2); }

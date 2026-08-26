@@ -290,8 +290,9 @@ function renderForecast() {
   if (L) {
     L.innerHTML = '<div class="sec-head"><h2>최근 비행 · 예상</h2><span class="sub">오늘 선 오른쪽은 추세 연장</span>'
       + '<div class="right"><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div></div>'
-      + (t.n ? timeline(t, 3, 1) : '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>');
-    bindCards(L);
+      + (t.n ? timeline(t, 3, 1) : '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>')
+      + wxBlock(renderForecast);                              /* 기상청 실황 · 3일 · 촬영 창 · 녹조 신호 (weather.js) */
+    bindCards(L); bindWxSetup(L);
     on(L.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('stats'); });
   }
   /* 오른쪽 — 판정 상자 + 할 일 셋 */
@@ -311,7 +312,7 @@ function renderForecast() {
       + '<span class="conf">' + confTxt(v && v.confidence) + '</span></div>'
       + (v && v.why && v.why.length ? '<p class="nf-why">' + esc(v.why[0]) + '</p>' : '')
       + '</div>';
-    html += '<div class="nf-todo">' + (t.advice || []).slice(0, 3).map(function (a) {
+    html += '<div class="nf-todo">' + wxTile('fp-todo') + (t.advice || []).slice(0, 3).map(function (a) {
       return '<div class="fp-todo' + (a.level ? ' hot' : '') + '"' + (a.level ? ' style="--c:var(--lv-' + esc(a.level) + ')"' : '') + '>'
         + '<span class="ic">' + ico(ADV_ICON[a.kind] || 'flag') + '</span><div class="tx"><span class="k">' + esc(a.title) + '</span><b>' + esc(a.text) + '</b></div></div>';
     }).join('') + '</div>';

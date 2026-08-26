@@ -173,6 +173,7 @@ function renderInfo() {
     + row('촬영 커버리지', pct(st.quality.cov_frac))
     + row('쓴 프레임', (st.quality.frames_used != null ? st.quality.frames_used + ' 장' : '—'))
     + row('자료원', 'v8/data/' + S.cfg.primary + '/index')
+    + row('기상', '기상청 단기예보 · 지상관측(ASOS) — 공공데이터포털 · 공공누리 제1유형(저작자표시)')
     + '</dl>';
 
   function row(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }

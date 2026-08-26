@@ -50,6 +50,8 @@ function wxDay(d) {
   var n = daysBetween(today, d);
   return n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : md(d);
 }
+/* 저작자표시 — 공공데이터포털 이용허락(공공누리 제1유형). 기상 자료가 보이는 곳마다 붙인다 */
+function wxCredit() { return '<div class="wx-credit">자료: <b>기상청</b> 단기예보 · 지상관측(ASOS) — 공공데이터포털 · 공공누리 제1유형(저작자표시)</div>'; }
 function wxSetup() { return '<a href="#weather" class="wx-setup">설정 › 기상청 API</a>'; }
 function bindWxSetup(box) {
   Array.prototype.forEach.call(box.querySelectorAll('.wx-setup'), function (a) { on(a, 'click', function (e) { e.preventDefault(); setPage('weather'); }); });
@@ -70,7 +72,7 @@ function wxBlock(cb) {
       + '<span class="wx-g">1시간 비 <b>' + (n.rn1 != null ? n.rn1 : 0) + '</b><small>mm</small></span>'
       + '<span class="wx-g">습도 <b>' + (n.reh != null ? Math.round(n.reh) : '—') + '</b><small>%</small></span>'
       + '<span class="wx-g">' + esc(skyTxt(n.sky, n.pty) || '') + '</span>'
-      + '<span class="wx-src">기상청 실황 ' + esc((n.base || '').slice(8, 10)) + ':00 · 격자 ' + w.grid.nx + ',' + w.grid.ny + (w.stale ? ' · ' + esc(w.stale) : '') + '</span></div>';
+      + '<span class="wx-src">실황 ' + esc((n.base || '').slice(8, 10)) + ':00 · 격자 ' + w.grid.nx + ',' + w.grid.ny + (w.stale ? ' · ' + esc(w.stale) : '') + '</span></div>';
   }
   /* 3일 */
   var byd = {}; (w.windows || []).forEach(function (x) { byd[x.date] = x; });
@@ -95,7 +97,7 @@ function wxBlock(cb) {
       + (s.why.length ? '<small>' + s.why.map(esc).join(' · ') + '</small>' : '<small>고온·무풍·강우·강풍 어느 것도 아님</small>')
       + '<small class="note">' + esc(s.note) + ' · 숫자는 안 바꾼다 — 방향만</small></div>';
   }
-  return html + '</div>';
+  return html + wxCredit() + '</div>';
 }
 
 /* 예측 「왜 그렇게 보나」 한 줄 — 날씨 신호 */
@@ -138,7 +140,7 @@ function wxStatsRow(rows, lbl, col, cb) {
   var w = S.wxFlights;
   if (!wxfEnsure(cb)) return lbl('날씨') + rows.map(function (r, i) { return col(i, 'wx', '<small>불러오는 중…</small>'); }).join('');
   var st = w.station || {};
-  var head = '날씨<small>' + (st.name ? 'ASOS ' + esc(st.name) + ' · ' + st.km + ' km' : '') + '</small>';
+  var head = '날씨<small>' + (st.name ? '기상청 ASOS ' + esc(st.name) + ' · ' + st.km + ' km' : '') + '</small>';
   if (w.error && !Object.keys(w.flights || {}).length) {
     return lbl(head) + rows.map(function (r, i) { return col(i, 'wx', '<small>' + (w.error === '서비스키 없음' ? '키 없음 · ' + wxSetup() : esc(w.error)) + '</small>'); }).join('');
   }
@@ -161,7 +163,7 @@ function wxFlightline(box) {
   if (!x) return;
   var s = el('span', 'g wx-fl');
   s.innerHTML = '<span aria-hidden="true">🌤</span>그날 <b>' + esc(x.summary || '') + '</b>' + wxFlagPills(x);
-  s.title = '기상청 ASOS ' + ((w.station || {}).name || '') + ' 일자료';
+  s.title = '자료: 기상청 ASOS ' + ((w.station || {}).name || '') + ' 일자료 — 공공데이터포털 · 공공누리 제1유형(저작자표시)';
   box.appendChild(s);
 }
 
@@ -197,6 +199,7 @@ function renderWeatherCfg() {
     + '<li><a href="https://www.data.go.kr/data/15059093/openapi.do" target="_blank" rel="noopener">기상청_지상(종관, ASOS) 일자료 조회서비스</a> → 활용신청 (비행일 기상)</li>'
     + '<li>마이페이지 › 인증키 → <b>일반 인증키 (Decoding)</b> 복사 → 위에 붙여넣기 → 저장</li>'
     + '<li>신청 직후 「등록되지 않은 서비스키」 → 1시간쯤 뒤 다시 · 개발계정 하루 10,000건 (이 화면은 실황 10분 · 예보 1시간 캐시)</li>'
+    + '<li>이용허락 <b>공공누리 제1유형 · 저작자표시</b> → 기상 자료가 보이는 곳마다 「자료: 기상청」 표기 (자동)</li>'
     + '</ol><p class="wx-alt">환경변수 <code>KMA_SERVICE_KEY</code> 가 있으면 그것이 먼저 · 파일은 <code>config/weather.json</code> (추적 안 함)</p></div>';
 
   html += '<div class="pt-group"><h3>쓰는 곳</h3><ul class="wx-ul">'
