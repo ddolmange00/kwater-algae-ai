@@ -12,6 +12,7 @@
 
 ## 무엇을 하는가 — 스크립트를 **하위 프로세스로 그대로** 부른다
 
+    sfm       v8/pose/sfm.py <날짜> --raw <원본> --out <sfm>   ⓪ 자세 (poses.npz · 10~30분 · CPU)
     build     v8/build.py <날짜>            ① 산출 (정사영상 · 지수 · 보기용 RGB)
     rgbview   v8/compose/rgbview.py <날짜>   ①' 보기용 RGB 만 다시 (옛 굽기에 없을 때 · 3~5분)
     infer     v8/detect/infer.py <날짜>     ② AI 판정
@@ -34,9 +35,11 @@ import subprocess
 import sys
 import threading
 
+from v8.paths import RAW_ROOT, SFM_DIR
 from v9.paths import ROOT
 
 KINDS = {
+    "sfm":     ("SfM 자세",      ("v8", "pose", "sfm.py")),
     "build":   ("합성",          ("v8", "build.py")),
     "rgbview": ("보기용 RGB",     ("v8", "compose", "rgbview.py")),
     "infer":   ("AI 판정",       ("v8", "detect", "infer.py")),
@@ -79,6 +82,9 @@ def start(kind, date):
     cmd = [python(), os.path.join(ROOT, *rel), date]
     if kind == "restore":
         cmd.append("--restore")
+    if kind == "sfm":
+        # sfm.py 의 기본 경로(./sfm · mosaic.DEFAULT_RAW)는 지역 프로필을 모른다 — 활성 지역 것을 준다
+        cmd += ["--raw", RAW_ROOT, "--out", SFM_DIR]
     return start_cmd(kind, label, date, cmd)
 
 

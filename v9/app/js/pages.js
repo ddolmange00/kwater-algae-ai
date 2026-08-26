@@ -99,7 +99,8 @@ function renderDates() {
     var next = '', why = '';
     if (!d.bake) {
       if (d.sfm) next = btnRun('build', d.date, '합성', busy);
-      else why = d.raw ? 'SfM 없음' : '원본 없음';
+      else if (d.raw) next = btnRun('sfm', d.date, 'SfM 자세', busy);
+      else why = '원본 없음';
     } else if (ai && !d.ai) {
       next = btnRun('infer', d.date, 'AI 판정', busy);
     } else if (!d.index) {
@@ -128,8 +129,9 @@ function renderDates() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-run]'), function (b) {
     on(b, 'click', function () {
       var kind = b.dataset.run, date = b.dataset.date;
-      var name = { build: '합성', infer: 'AI 판정', index: '색인', rgbview: '보기용 RGB' }[kind];
+      var name = { sfm: 'SfM 자세', build: '합성', infer: 'AI 판정', index: '색인', rgbview: '보기용 RGB' }[kind];
       var why = {
+        sfm: ['프레임 위치·자세 복원 (poses.npz) — 특징점 추적 → 번들조정 → 확인용 NDCI 지도', '10~30분 · CPU · 끝나면 「합성」'],
         build: ['프레임 → 정사영상 · 지수 · 보기용 RGB', '수십 분 · GPU 권장'],
         infer: ['AI 판정', '1.5~3분'],
         index: ['색인 · 경보 재계산', '수 초'],
