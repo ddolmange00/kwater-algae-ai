@@ -38,9 +38,15 @@ LEVELS = ("확인", "1단계", "2단계", "3단계")
 SITE_SEVERE_HA = 0.10      # 감시지점 반경 안 심각 면적
 SITE_NEAR_M = 500          # 심각구역이 이만큼까지 접근하면
 SEVERE_HA = 3.0            # 전체 심각 면적
+SEVERE_PCT = 3.0           # 또는 판정된 물의 이 % — 촬영 범위가 반이면 합도 반이라, 비율로도 본다
 ACT_HA = 20.0              # 전체 짙음+심각 면적
+ACT_PCT = 10.0             # 또는 판정된 물의 이 %
+HOT_SCORE_2 = 1.0          # 덩어리 하나의 점수(ha × 짙기 t · zones.py:prioritize) — 2단계
+HOT_SCORE_1 = 0.3          # 1단계. 합이 문턱을 못 넘어도 덩어리 하나가 짙고 크면 울린다
+HOT_MAX = 3                # 덩어리 카드는 큰 순 이만큼까지
 SURGE_PCT = 50.0           # 직전 비행 대비 증가율
 SURGE_HA = 1.0             # 다만 절대 증가가 이 미만이면 안 울린다 (작은 값의 큰 비율)
+PREV_MAX_DAYS = 30         # 직전 비행이 이보다 오래됐으면 증감을 견주지 않는다 (1년 전과 비교는 뜻이 없다)
 SHORE_RATIO = 3.0          # 상위 10% 판정의 물가 편중 배수
 COUNT_MIN = 3              # 화소당 겹친 프레임 수 중앙값
 COV_MIN = 0.30             # 격자 중 판정이 있는 비율
@@ -80,21 +86,44 @@ def evaluate(idx):
             out.append(_ev("1단계", "site_act", "짙음이상 %.2f ha · 감시지점 %d m 안" % (s["act_ha"], r_m),
                            "심각 없음", at, site=s["id"]))
 
-    # ── 면적 ────────────────────────────────────────────────────
-    if p.get("severe_ha", 0) >= SEVERE_HA:
-        out.append(_ev("2단계", "severe_area", "심각 %.1f ha" % p["severe_ha"],
-                       "수면의 %.1f %% · 기준 %.0f ha"
-                       % (p["severe_ha"] / max(idx["water_ha"], 1e-6) * 100, SEVERE_HA)))
-    if p.get("act_ha", 0) >= ACT_HA:
-        out.append(_ev("1단계", "act_area", "짙음이상 %.1f ha" % p["act_ha"],
-                       "기준 %.0f ha" % ACT_HA))
+    # ── 덩어리 — 합이 문턱을 못 넘어도 짙고 큰 덩어리 하나면 울린다 ──
+    # 점수는 zones.py:prioritize 의 ha × t (t = 덩어리 중앙값을 눈금 0~1 로). 팀원 우선순위와 한 자.
+    # 옛 색인(score 없음)은 건너뛴다 — 다시 구우면 생긴다.
+    hots = [h for h in (p.get("hotspots") or []) if h.get("score") is not None]
+    hots.sort(key=lambda h: -h["score"])
+    for h in [h for h in hots if h["score"] >= HOT_SCORE_1][:HOT_MAX]:
+        lv = "2단계" if h["score"] >= HOT_SCORE_2 else "1단계"
+        gname = "심각" if h.get("grade", 0) >= 4 else "짙음"
+        out.append(_ev(lv, "hot_score", "%s 덩어리 %.1f ha" % (gname, h["ha"]),
+                       "짙기 %.2f · 점수 %.1f · 기준 %.1f" % (h.get("intensity", 0), h["score"],
+                                                          HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1),
+                       {"lat": h["lat"], "lon": h["lon"], "id": h["id"]}, hotspot=h["id"]))
+
+    # ── 면적 — 절대값 또는 판정된 물의 비율 (촬영 범위 보정) ──────────
+    judged = float(p.get("judged_ha") or idx.get("water_ha") or 0) or 1e-6
+    sev, act = p.get("severe_ha", 0), p.get("act_ha", 0)
+    if sev >= SEVERE_HA or sev / judged * 100 >= SEVERE_PCT:
+        out.append(_ev("2단계", "severe_area", "심각 %.1f ha" % sev,
+                       "판정된 물의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
+                       % (sev / judged * 100, SEVERE_HA, SEVERE_PCT)))
+    if act >= ACT_HA or act / judged * 100 >= ACT_PCT:
+        out.append(_ev("1단계", "act_area", "짙음이상 %.1f ha" % act,
+                       "판정된 물의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
+                       % (act / judged * 100, ACT_HA, ACT_PCT)))
 
     # ── 증감 ────────────────────────────────────────────────────
     dl = idx.get("delta")
-    if dl and dl.get("act_pct") is not None and dl["act_pct"] >= SURGE_PCT \
-            and dl["act_ha"] >= SURGE_HA:
-        out.append(_ev("2단계", "surge", "%d일 만에 %+.0f %%" % (dl["days"], dl["act_pct"]),
-                       "짙음이상 %+.1f ha · 직전 비행 %s" % (dl["act_ha"], idx["prev"])))
+    if dl and dl.get("days") is not None and dl["days"] > PREV_MAX_DAYS:
+        out.append(_ev("확인", "old_prev", "직전 비행 %d일 전" % dl["days"],
+                       "%s · %d일 넘어 증감을 견주지 않음" % (idx.get("prev"), PREV_MAX_DAYS)))
+    elif dl and dl.get("act_ha") is not None and dl["act_ha"] >= SURGE_HA \
+            and (dl.get("act_pct") is None or dl["act_pct"] >= SURGE_PCT):
+        # act_pct 가 None 이면 직전이 사실상 0 — 0 에서 시작한 급증도 급증이다
+        out.append(_ev("2단계", "surge",
+                       ("%d일 만에 %+.0f %%" % (dl["days"], dl["act_pct"])) if dl.get("act_pct") is not None
+                       else "%d일 만에 0 → %.1f ha" % (dl["days"], p.get("act_ha", 0)),
+                       "짙음이상 %+.1f ha · 직전 비행 %s · 기준 +%.0f %% 및 +%.0f ha"
+                       % (dl["act_ha"], idx["prev"], SURGE_PCT, SURGE_HA)))
     elif not idx.get("prev"):
         out.append(_ev("확인", "no_prev", "이전 비행 없음",
                        "비교할 직전 비행 없음 · 추세 판단은 다음 비행부터"))
