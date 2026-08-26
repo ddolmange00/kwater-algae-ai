@@ -82,7 +82,7 @@
         <!-- 왼쪽: 검색 + 지도 -->
         <div class="col-map">
           <div class="searchbar">
-            <input id="q" type="text" placeholder="핫스팟·감시지점 이름으로 찾기" aria-label="지점 검색">
+            <input id="q" type="text" placeholder="핫스팟·감시구역 이름으로 찾기" aria-label="지점 검색">
             <button id="q-btn">검색</button>
             <button class="ghost" id="fit-btn">범위 맞추기</button>
           </div>
@@ -94,7 +94,7 @@
               <div class="chiprow" id="chips-hint"></div>
             </div>
             <div class="map-note" id="map-note" hidden></div>
-            <div class="map-add" id="site-add-bar" hidden><span>지도를 클릭 · 감시지점 위치</span><button class="btn btn-sm" id="site-add-cancel">취소</button></div>
+            <div class="map-add" id="site-add-bar" hidden><span>지도를 클릭 · 감시구역 위치</span><button class="btn btn-sm" id="site-add-cancel">취소</button></div>
             <div class="map-stamp" id="map-stamp">—</div>
             <div class="map-tools">
               <button id="zin"  title="확대" aria-label="확대">＋</button>
@@ -113,7 +113,7 @@
           </section>
         </div>
 
-        <!-- 오른쪽: 지점 · 히어로 · 품질 · 감시지점 -->
+        <!-- 오른쪽: 지점 · 히어로 · 품질 · 감시구역 -->
         <div class="col-info">
           <div class="place">
             <span class="pin" aria-hidden="true">
@@ -144,7 +144,7 @@
 
           <section class="sec" style="margin-top:18px">
             <div class="sec-head">
-              <h2>가까운 감시지점</h2>
+              <h2>가까운 감시구역</h2>
               <div class="right">
                 <div class="tbl-seg" id="site-seg">
                   <button data-v="now" class="on">실황</button>
@@ -282,7 +282,7 @@
     </div>
     <div class="tabpane nr st-page" id="pane-sites" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>감시지점</h2>
+        <div class="sec-head"><h2>감시구역</h2>
           <div class="right"><button class="btn btn-go btn-sm" id="site-add">지도에서 추가</button></div></div>
         <div class="tblwrap" id="sites-body"></div>
       </section>

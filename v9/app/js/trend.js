@@ -260,7 +260,7 @@ function forecastCards(t, count) {
   return '<div class="fc-row">' + html + '</div>';
 }
 
-var ADV_ICON = { go: 'flag', plan: 'flag', watch: 'flag', ok: 'check', flight: 'play', site: 'pin', spot: 'mark', yoy: 'calendar' };
+var ADV_ICON = { go: 'flag', plan: 'flag', watch: 'flag', ok: 'check', flight: 'play', site: 'pin', spot: 'mark', zone: 'pin', yoy: 'calendar' };
 function adviceTiles(t) {
   return '<div class="fc-adv">' + (t.advice || []).map(function (a) {
     return '<div class="fc-tile' + (a.level ? ' hot' : '') + '"' + (a.level ? ' style="--c:var(--lv-' + esc(a.level) + ')"' : '') + '>'
@@ -310,6 +310,23 @@ function gradeBars(t) {
   }).join('') + '<div class="st-legend">' + S.cfg.grade_names.map(function (n, i) {
     return '<span><i style="background:' + (i ? gradeHex(i, sc, S.cfg.ramp) : 'var(--line-2)') + '"></i>' + esc(n) + '</span>';
   }).join('') + '</div></div>';
+}
+
+/* 통계 — 자주 생기는 자리. 감시구역이 없으면 「감시구역으로 등록」 — 인원을 미리 둘 곳은 통계가 가리킨다 */
+function freqList(t) {
+  var rows = t.frequent || [];
+  if (!rows.length) return '<div class="st-empty">' + ((t.n || 0) < 2 ? '비행 2회부터 · 지금 ' + (t.n || 0) + '회' : '두 비행 이상 겹친 자리 없음') + '</div>';
+  return '<ul class="st-list">' + rows.map(function (x, i) {
+    var pctv = Math.round(x.share * 100);
+    return '<li class="st-row fq' + (x.covered ? '' : ' cand') + '">'
+      + '<span class="no" style="background:' + (x.covered ? 'var(--ink-3)' : 'var(--sky)') + '">' + (i + 1) + '</span>'
+      + '<span class="fq-bar" title="' + x.total + '비행 중 ' + x.flights + '회"><i style="width:' + pctv + '%"></i></span>'
+      + '<b>' + x.total + '비행 중 ' + x.flights + '회</b>'
+      + '<span class="sub">평균 ' + ha(x.mean_ha) + ' ha · 최대 ' + ha(x.max_ha) + ' ha · 마지막 ' + ymd(x.last) + '</span>'
+      + '<span class="act">' + (x.covered ? '<span class="fq-ok">' + ico('check') + '감시구역 「' + esc(x.covered) + '」</span>'
+                                          : '<button class="btn btn-sm btn-go" data-reg="' + x.lat + ',' + x.lon + '">감시구역으로 등록</button>')
+      + '<button class="btn btn-sm" data-go="' + x.lat + ',' + x.lon + '">지도</button></span></li>';
+  }).join('') + '</ul>';
 }
 
 /* 통계 — 비행별 표 */
@@ -366,6 +383,7 @@ function ensureStatsPane() {
     + '<div class="st-part" id="st-stat"><h2 class="st-h">통계 <small>비행마다 잰 값 그대로</small></h2>'
     + '<section class="sec"><div class="sec-head"><h2>등급별 면적</h2><span class="sub">판정된 물을 등급으로 나눔</span></div><div id="st-bars"></div></section>'
     + '<section class="sec"><div class="sec-head"><h2>비행별 표</h2><span class="sub">최신이 위 · 누르면 그 비행으로</span></div><div id="st-table"></div></section>'
+    + '<section class="sec"><div class="sec-head"><h2>자주 생기는 자리</h2><span class="sub">모든 비행의 구역을 자리로 묶음 · 감시구역이 없는 자리는 후보</span></div><div id="st-freq"></div></section>'
     + '<section class="sec"><div class="sec-head"><h2>같은 자리에 남은 녹조</h2><span class="sub">최신 비행의 구역이 이전 비행에도 있었나</span></div><div id="st-persist"></div></section>'
     + '<section class="sec"><div class="sec-head"><h2>작년 이맘때</h2><span class="sub">같은 시기 ±20일</span></div><div id="st-yoy"></div></section></div>';
   $('pane-hist').insertAdjacentElement('afterend', pane);
@@ -387,6 +405,20 @@ function renderStats() {
     bindCards(f);
   }
   $('st-bars').innerHTML = gradeBars(t) || '<div class="st-empty">비행 없음</div>';
+  $('st-freq').innerHTML = freqList(t);
+  Array.prototype.forEach.call($('st-freq').querySelectorAll('[data-go]'), function (b) {
+    on(b, 'click', function () {
+      var ll = b.dataset.go.split(',').map(Number);
+      setPage('now');
+      setTimeout(function () { if (window.map) map.setView(ll, 16); }, 120);
+    });
+  });
+  Array.prototype.forEach.call($('st-freq').querySelectorAll('[data-reg]'), function (b) {
+    on(b, 'click', function () {
+      var ll = b.dataset.reg.split(',').map(Number);
+      siteForm(null, { lat: ll[0], lng: ll[1] });      /* 설정 › 감시구역과 같은 창 · 좌표만 미리 채운다 */
+    });
+  });
   $('st-table').innerHTML = flightTable(t) || '<div class="st-empty">비행 없음</div>';
   Array.prototype.forEach.call($('st-table').querySelectorAll('tr[data-d]'), function (tr) { on(tr, 'click', function () { goDate(tr.dataset.d); }); });
 

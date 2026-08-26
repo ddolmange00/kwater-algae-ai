@@ -67,7 +67,7 @@ def _meta(date):
 
 # ── 판정 하나 ────────────────────────────────────────────────────────
 def _block(date, d, sites_rows, log):
-    """판정 한 방식이 그 날 낸 것 — 등급 면적·핫스팟·감시지점·화면 PNG."""
+    """판정 한 방식이 그 날 낸 것 — 등급 면적·핫스팟·감시구역·화면 PNG."""
     m = d["method"]
     spec = methods.get(m)
     g = grade.classify(d["val"], m)
@@ -93,7 +93,7 @@ def _block(date, d, sites_rows, log):
                         if act.any() else None),
         "severe_ha": ha[grade.SEVERE],
         "value": stat,
-        # 이 날의 등급 — **감시지점과 같은 규칙**이다 (`zones.sites`: p90 을 classify).
+        # 이 날의 등급 — **감시구역과 같은 규칙**이다 (`zones.sites`: p90 을 classify).
         #
         # 「면적이 있는 가장 높은 등급」으로 매기면 안 된다. 후처리가 심는 스컴 값은
         # 상수 심각(0.40)이라 400 m² 한 조각만 있어도 그 날이 통째로 심각이 된다

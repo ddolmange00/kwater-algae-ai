@@ -5,7 +5,7 @@ DB 를 두지 않은 이유는 규모다 — 한 저수지의 대응 인력·장
 동시에 쓰는 사람은 상황실 한둘이다. 자물쇠 하나로 충분하다. 규모가 커지면
 이 파일의 `load`/`save` 만 갈아끼우면 된다 (부르는 쪽은 형태를 모른다).
 
-    config/sites.json    감시지점 — 취수탑처럼 "여기에 오면 경보" 인 곳
+    config/sites.json    감시구역 — 취수탑처럼 "여기에 오면 경보" 인 곳
     ops/crew.json        대응 인력
     ops/assets.json      대응 장비
     ops/tickets.json     출동 지시
@@ -81,5 +81,5 @@ def next_id(name, prefix):
 
 
 def sites():
-    """감시지점 — 경보 규칙이 보는 곳. 없으면 빈 목록(경보 규칙이 조용히 빠진다)."""
+    """감시구역 — 경보 규칙이 보는 곳. 없으면 빈 목록(경보 규칙이 조용히 빠진다)."""
     return load("sites")

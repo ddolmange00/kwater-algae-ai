@@ -12,15 +12,15 @@
     GET  /api/ops               인력 · 장비 · 지시
     GET  /api/scum              스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황
     GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
-    GET  /api/settings          경로 · 임계값 · 감시지점 (읽기)
+    GET  /api/settings          경로 · 임계값 · 감시구역 (읽기)
     GET  /api/models            runs/<이름>/best.json
     GET  /api/jobs              돌고 있는 작업 전부 (전처리 · AI 사전 라벨 · 학습 · 산출)
     GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
     GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
     GET  /api/audit?n=          작업 기록 (누가 언제 무엇을) — 모든 POST 가 X-Nuri-User 와 함께 남는다
     POST /api/asset             장비 추가 · 변경 · 삭제 {id?, delete?}
-    GET  /api/sites             감시지점 (config/sites.json · 그룹 1~3)
-    POST /api/sites             감시지점 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
+    GET  /api/sites             감시구역 (config/sites.json · 그룹 1~3)
+    POST /api/sites             감시구역 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)

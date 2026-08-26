@@ -15,11 +15,11 @@ var S = {
   tab: 'now',         /* 화면 id — nav.js:PAGES */
   cat: 'field',       /* 갈래 — field · make · model · setup · about */
   pipe: null,         /* /api/pipeline — 촬영일별 산출 단계 */
-  settings: null,     /* /api/settings — 경로·임계값·감시지점 (읽기) */
+  settings: null,     /* /api/settings — 경로·임계값·감시구역 (읽기) */
   models: null,       /* /api/models */
   regions: null,      /* /api/regions — 지역 목록 · 통계 */
   setup: null,        /* /api/setup — 설치 상태 */
-  sitesCfg: null,     /* /api/sites — 감시지점 목록 (경보 통계는 색인 블록 sites) */
+  sitesCfg: null,     /* /api/sites — 감시구역 목록 (경보 통계는 색인 블록 sites) */
   siteAdd: false,     /* 지도 클릭으로 지점 추가 중 */
   setupPick: { profile: 'all', variant: null, open: {} },
   method: null,       /* 지금 보는 판정 — 화면 칩은 ai(후처리 후) · ai_raw(후처리 전) 둘 */
@@ -29,7 +29,7 @@ var S = {
   rgb: false,         /* 드론 원본 — 정사영상을 판정 아래 깔고, 지도 클릭 → 그 자리 원본 사진 한 장 */
   onModalClose: null, /* detail.js:closeModal 이 한 번 부르고 비운다 */
   spots: true,        /* 핫스팟 말풍선 */
-  sites: true,        /* 감시지점 말풍선 */
+  sites: true,        /* 감시구역 말풍선 */
   opacity: 0.85,
 
   trendKind: 'act',   /* act · severe · both */

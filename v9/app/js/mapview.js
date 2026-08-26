@@ -118,7 +118,7 @@ function renderChips() {
     S.noneOn = !S.noneOn; render();
   }));
 
-  /* 레이어 — 위성사진(배경 고르기) · 드론 원본 · 핫스팟. 감시지점은 늘 그린다 */
+  /* 레이어 — 위성사진(배경 고르기) · 드론 원본 · 핫스팟. 감시구역은 늘 그린다 */
   row2.appendChild(baseChip());
   row2.appendChild(chip('드론 원본', S.rgb, function () {
     S.rgb = !S.rgb; render();
@@ -392,7 +392,7 @@ function drawMarkers() {
   }
 }
 
-/* ── 감시지점 추가 — 지도를 한 번 클릭하면 폼이 뜬다 ─────────────────── */
+/* ── 감시구역 추가 — 지도를 한 번 클릭하면 폼이 뜬다 ─────────────────── */
 function startSiteAdd() {
   if (!map) return;
   S.siteAdd = true;

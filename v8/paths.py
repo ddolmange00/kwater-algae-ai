@@ -153,7 +153,7 @@ DATA = os.environ.get("ALGAE_OPS_DATA", os.path.join(_R["data"], PRIMARY))
 INDEX_DIR = os.path.join(DATA, "index")       # service/index/build.py 산출
 ALERT_DIR = os.path.join(DATA, "alerts")      # service/alert/rules.py 산출
 OPS_DIR = os.path.join(DATA, "ops")           # 인력·장비·티켓 (사람이 바꾼다)
-CONFIG_DIR = os.path.join(DATA, "config")     # 감시지점 등 현장 자료
+CONFIG_DIR = os.path.join(DATA, "config")     # 감시구역 등 현장 자료
 
 # 화면 폴더·포트는 **v9 가 자기 것을 갖는다** (v9/paths.py:APP_DIR · PORT).
 # 여기 있던 APP_DIR·PORT 는 옛 화면 것이라 같이 물러났다.

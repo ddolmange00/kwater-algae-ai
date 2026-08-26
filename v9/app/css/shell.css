@@ -261,7 +261,7 @@
 .pk-list code { font-family: var(--font-mono); font-size: 15px; }
 .st-run { color: var(--sky); font-weight: 700; }
 
-/* 감시지점 그룹 — 1 핵심 시설 · 2 상시 감시 · 3 관찰 */
+/* 감시구역 그룹 — 1 핵심 시설 · 2 상시 감시 · 3 관찰 */
 .sg { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 15px; font-weight: 700; color: #fff; }
 .sg-1 { background: var(--danger); } .sg-2 { background: var(--warn-deep); } .sg-3 { background: var(--sky); }
 .map-add {
@@ -717,7 +717,7 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .pt-row .tx code { display: block; font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-row .env { font-family: var(--font-mono); font-size: 14.5px; color: var(--ink-3); padding: 2px 7px; border: 1px dashed var(--line-2); border-radius: 4px; }
 
-/* 감시지점 — 작은 지도 + 목록 */
+/* 감시구역 — 작은 지도 + 목록 */
 .sm-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; margin-top: 14px; }
 .sm-map { height: 480px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); background: var(--tab-off); }
 .sm-tip { background: rgba(255,255,255,.92); border: 0; border-radius: 4px; padding: 2px 7px; font: 700 15px var(--font); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
@@ -902,3 +902,9 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .st-tbl td small { font-size: 12.5px; color: var(--ink-3); }
 .st-tbl .up { color: var(--up); font-weight: 700; } .st-tbl .down { color: var(--down); font-weight: 700; }
 .st-tbl tr.click { cursor: pointer; } .st-tbl tr.click:hover td { background: var(--sky-dim); }
+.st-row.fq .fq-bar { flex: none; width: 90px; height: 10px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.st-row.fq .fq-bar i { display: block; height: 100%; background: var(--sky); }
+.st-row.fq.cand { background: var(--sky-dim); box-shadow: inset 3px 0 0 var(--sky); }
+.st-row .fq-ok { display: inline-flex; align-items: center; gap: 4px; font-size: 14.5px; font-weight: 600; color: var(--ink-3); margin-right: 6px; }
+.st-row .fq-ok svg { width: 15px; height: 15px; color: var(--ok); }
+.st-row .act { display: flex; gap: 6px; align-items: center; }

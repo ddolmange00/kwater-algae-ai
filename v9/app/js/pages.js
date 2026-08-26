@@ -250,7 +250,7 @@ function renderMethods() {
     + '<li>NDCI 는 상대값 · 농도(mg/m³ · cells/mL) 아님 · 법정 조류경보와 무관</li></ul></section>';
 
   html += '<section class="th"><h3>경보 <small>단계 넷</small></h3><ul>'
-    + '<li><span class="lv" style="background:var(--lv-3단계)">3단계</span> 감시지점 반경 안 심각 ≥ ' + (T.SITE_SEVERE_HA != null ? T.SITE_SEVERE_HA : 0.1) + ' ha — 지금 출동</li>'
+    + '<li><span class="lv" style="background:var(--lv-3단계)">3단계</span> 감시구역 반경 안 심각 ≥ ' + (T.SITE_SEVERE_HA != null ? T.SITE_SEVERE_HA : 0.1) + ' ha — 지금 출동</li>'
     + '<li><span class="lv" style="background:var(--lv-2단계)">2단계</span> 심각 ≥ ' + (T.SEVERE_HA != null ? T.SEVERE_HA : 3) + ' ha · 직전 대비 +' + (T.SURGE_PCT != null ? T.SURGE_PCT : 50) + '% · 지점 접근 ' + (T.SITE_NEAR_M != null ? T.SITE_NEAR_M : 500) + ' m — 오늘 안에 계획</li>'
     + '<li><span class="lv" style="background:var(--lv-1단계)">1단계</span> 대응 대상 ≥ ' + (T.ACT_HA != null ? T.ACT_HA : 20) + ' ha · 지점 반경 안 짙음 — 지켜봄</li>'
     + '<li><span class="lv" style="background:var(--lv-확인)">확인</span> 물가 편중 · 겹침 부족 · 커버리지 · 판정 간 불일치 — 판정을 믿기 전에 볼 것</li></ul></section>';
@@ -748,7 +748,7 @@ function renderPaths() {
   if (!s) return;
   var miss = s.paths.filter(function (p) { return !p[2]; }).length;
   var GROUPS = [
-    ['자료', ['원본', 'SfM', '합성', '색인', '경보', '현장 (인력·장비·지시)', '감시지점']],
+    ['자료', ['원본', 'SfM', '합성', '색인', '경보', '현장 (인력·장비·지시)', '감시구역']],
     ['모델', ['모델', '판정 모델']],
     ['스컴', ['스컴 고정마스크']],
   ];
@@ -778,7 +778,7 @@ function renderPaths() {
   box.innerHTML = html;
 }
 
-/* ── 감시지점 — 그룹 셋(임시) · 지도에서 클릭해 추가 ───────────────── */
+/* ── 감시구역 — 그룹 셋(임시) · 지도에서 클릭해 추가 ───────────────── */
 var SITE_GROUPS = {
   1: { label: '핵심 시설', hex: '#E52B27', radius: 300 },   /* 취수탑 · 취수구 — 3단계 대상 */
   2: { label: '상시 감시', hex: '#B37700', radius: 300 },   /* 녹조 빈발 구역 */
@@ -801,7 +801,7 @@ function renderSitesCfg() {
         + '<span class="act"><button class="btn btn-sm" data-sed="' + esc(x.id) + '">편집</button><button class="btn btn-sm btn-danger" data-sdel="' + esc(x.id) + '">삭제</button></span></div>';
     }).join('') + '</div>';
   } else {
-    html += '<div class="sm-empty"><b>등록된 감시지점 없음</b><button class="btn btn-go btn-sm" id="site-add2">지도에서 추가</button></div>';
+    html += '<div class="sm-empty"><b>등록된 감시구역 없음</b><button class="btn btn-go btn-sm" id="site-add2">지도에서 추가</button></div>';
   }
   html += '</div></div>';
   box.innerHTML = html;
@@ -845,7 +845,7 @@ function renderSitesCfg() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-sdel]'), function (b) {
     on(b, 'click', function () {
       var x = byId(b.dataset.sdel);
-      NURI.ask({ title: '감시지점 삭제 · ' + x.name, lines: ['경보에는 다음 색인부터 반영'], ok: '삭제', danger: true })
+      NURI.ask({ title: '감시구역 삭제 · ' + x.name, lines: ['경보에는 다음 색인부터 반영'], ok: '삭제', danger: true })
         .then(function (yes) {
           if (!yes) return;
           post('api/sites', { id: x.id, delete: true }).then(function (r) {
@@ -861,7 +861,7 @@ function siteForm(site, latlng) {
   var isNew = !site, x = site || {};
   var lat = isNew ? latlng.lat : x.lat, lon = isNew ? latlng.lng : x.lon;
   NURI.form({
-    title: isNew ? '감시지점 추가' : '감시지점 편집 · ' + x.name,
+    title: isNew ? '감시구역 추가' : '감시구역 편집 · ' + x.name,
     lines: [lat.toFixed(5) + ', ' + lon.toFixed(5)],
     fields: [
       { key: 'name', label: '이름', type: 'text', value: x.name || '', placeholder: '회남 취수탑', req: true },
@@ -886,7 +886,7 @@ function afterSiteChange(what) {
   loadSites().then(function () {
     if (S.tab === 'sites') renderSitesCfg();
     if (window.map && S.st) drawMarkers();
-    NURI.notify('감시지점 ' + what, { action: { label: '색인 재실행', fn: function () {
+    NURI.notify('감시구역 ' + what, { action: { label: '색인 재실행', fn: function () {
       post('api/run', { kind: 'index', date: S.date }).then(function (r) {
         if (r.error) NURI.notify(r.error, { err: true }); else pollJobs();
       });

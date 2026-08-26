@@ -1,11 +1,11 @@
-/* 가까운 감시지점 표 · 경보 · 대응 · 정보.
+/* 가까운 감시구역 표 · 경보 · 대응 · 정보.
  *
  * 표는 기상청 basic.css 의 `.table-col` 을 그대로 옮겼다 —
  * border-top:3px solid #000 / th border-bottom:1px solid #000 / td 격자 #e0e6ef.
  * 그 3px 검은 윗선 하나가 「관공서 표」 느낌의 8할이다. */
 'use strict';
 
-/* ── 가까운 감시지점 (원본 「가까운 관측지점 [실황][극값]」) ─────────── */
+/* ── 가까운 감시구역 (원본 「가까운 관측지점 [실황][극값]」) ─────────── */
 function renderSites() {
   var b = blk(), sc = scaleOf(), box = $('site-tbl');
   /* 목록은 설정이 진실, 지수·등급은 색인 블록에서 (같은 id). 색인 뒤에 추가한 지점은 값이 「—」 */
@@ -13,7 +13,7 @@ function renderSites() {
   ((b && b.sites) || []).forEach(function (x) { stat[x.id] = x; });
   var rows = (S.sitesCfg || []).map(function (s) { return Object.assign({}, stat[s.id] || {}, s); });
   if (!rows.length) {
-    box.innerHTML = '<div class="empty"><b>감시지점 없음</b>설정 › 감시지점 · 지도 「+ 지점」</div>';
+    box.innerHTML = '<div class="empty"><b>감시구역 없음</b>설정 › 감시구역 · 지도 「+ 지점」</div>';
     return;
   }
   var isNow = S.siteView === 'now';

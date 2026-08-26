@@ -6,7 +6,7 @@
 
 ## 단계를 넷으로 나눈 이유
 
-    3단계  지금 사람이 움직여야 한다        감시지점 반경 안 심각
+    3단계  지금 사람이 움직여야 한다        감시구역 반경 안 심각
     2단계  오늘 안에 대응 계획이 필요하다   면적·증가율·지점 접근
     1단계  지켜본다                         넓게 퍼졌지만 옅다
     확인   판정을 믿기 전에 볼 것이 있다    물가 편중·겹침 부족·이전 비행 없음
@@ -35,7 +35,7 @@ from v8.paths import ALERT_DIR, ensure, index_json
 LEVELS = ("확인", "1단계", "2단계", "3단계")
 
 # ── 임계값 — 현직자 검토가 필요한 숫자들 ────────────────────────────
-SITE_SEVERE_HA = 0.10      # 감시지점 반경 안 심각 면적
+SITE_SEVERE_HA = 0.10      # 감시구역 반경 안 심각 면적
 SITE_NEAR_M = 500          # 심각구역이 이만큼까지 접근하면
 SEVERE_HA = 3.0            # 전체 심각 면적
 SEVERE_PCT = 3.0           # 또는 판정된 물의 이 % — 촬영 범위가 반이면 합도 반이라, 비율로도 본다
@@ -71,19 +71,19 @@ def evaluate(idx):
     q = idx.get("quality") or {}
     p = idx["methods"][idx["primary"]]
 
-    # ── 감시지점 ────────────────────────────────────────────────
+    # ── 감시구역 ────────────────────────────────────────────────
     for s in p.get("sites") or []:
         at = {"lat": s["lat"], "lon": s["lon"], "id": s["id"], "name": s["name"]}
         r_m = s.get("radius_m", 300)
         if (s.get("severe_ha") or 0) >= SITE_SEVERE_HA:
-            out.append(_ev("3단계", "site_severe", "심각 %.2f ha · 감시지점 %d m 안" % (s["severe_ha"], r_m),
+            out.append(_ev("3단계", "site_severe", "심각 %.2f ha · 감시구역 %d m 안" % (s["severe_ha"], r_m),
                            "짙음이상 %.2f ha · 기준 %.2f ha" % (s.get("act_ha") or 0, SITE_SEVERE_HA),
                            at, site=s["id"]))
         elif s.get("severe_m") is not None and s["severe_m"] <= SITE_NEAR_M:
-            out.append(_ev("2단계", "site_near", "심각 구역 · 감시지점까지 %d m" % s["severe_m"],
+            out.append(_ev("2단계", "site_near", "심각 구역 · 감시구역까지 %d m" % s["severe_m"],
                            "기준 %d m" % SITE_NEAR_M, at, site=s["id"]))
         elif (s.get("act_ha") or 0) > 0:
-            out.append(_ev("1단계", "site_act", "짙음이상 %.2f ha · 감시지점 %d m 안" % (s["act_ha"], r_m),
+            out.append(_ev("1단계", "site_act", "짙음이상 %.2f ha · 감시구역 %d m 안" % (s["act_ha"], r_m),
                            "심각 없음", at, site=s["id"]))
 
     # ── 덩어리 — 합이 문턱을 못 넘어도 짙고 큰 덩어리 하나면 울린다 ──

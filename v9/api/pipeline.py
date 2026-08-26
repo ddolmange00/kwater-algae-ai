@@ -132,8 +132,8 @@ def models():
 def settings():
     rel = lambda p: os.path.relpath(p, ROOT) if os.path.abspath(p).startswith(os.path.abspath(ROOT)) else p   # noqa: E731
     thresholds = [
-        ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시지점 반경 안 심각 면적 → 3단계"),
-        ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시지점에 접근 → 2단계"),
+        ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시구역 반경 안 심각 면적 → 3단계"),
+        ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시구역에 접근 → 2단계"),
         ("HOT_SCORE_2", rules.HOT_SCORE_2, "", "구역 점수(면적×짙기) → 2단계"),
         ("HOT_SCORE_1", rules.HOT_SCORE_1, "", "구역 점수(면적×짙기) → 1단계"),
         ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 2단계"),
@@ -158,7 +158,7 @@ def settings():
             ("색인", rel(paths.INDEX_DIR), os.path.isdir(paths.INDEX_DIR), "ALGAE_OPS_DATA"),
             ("경보", rel(paths.ALERT_DIR), os.path.isdir(paths.ALERT_DIR), ""),
             ("현장 (인력·장비·지시)", rel(paths.OPS_DIR), os.path.isdir(paths.OPS_DIR), ""),
-            ("감시지점", rel(os.path.join(paths.CONFIG_DIR, "sites.json")),
+            ("감시구역", rel(os.path.join(paths.CONFIG_DIR, "sites.json")),
              os.path.exists(os.path.join(paths.CONFIG_DIR, "sites.json")), ""),
             ("모델", "runs", os.path.isdir(os.path.join(ROOT, "runs")), "ALGAE_CKPT"),
             ("판정 모델", rel(active_ckpt()), os.path.exists(active_ckpt()), "runs/active.txt"),

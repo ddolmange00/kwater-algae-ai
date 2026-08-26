@@ -7,7 +7,7 @@
 
     변화율   직전 비행 대비 하루당 증감 (ha/일)
     예상     최근 3회 최소제곱 직선 · 마지막 2회 기울기 → 둘 사이를 범위로
-    도달     심각 SEVERE_HA · 감시지점 SITE_NEAR_M 까지 며칠
+    도달     심각 SEVERE_HA · 감시구역 SITE_NEAR_M 까지 며칠
     지속     같은 자리 구역이 몇 비행 연속인지 (좌표가 반경 안에 겹치면 같은 구역)
     작년     전년 같은 시기(±20일) 비행과 견줌
 """
@@ -188,6 +188,7 @@ def compute():
         out["yoy"] = {"date": r["date"], "act": r["act"], "severe": r["severe"],
                       "d_act": round(cur["act"] - r["act"], 1), "d_severe": round(cur["severe"] - r["severe"], 1)}
 
+    out["frequent"] = _frequent(rows, cur)
     out["advice"] = _advice(cur, out)
     out["verdict"] = _verdict(cur, out, chain)
     out["flights"] = [{"date": r["date"], "water": r["water"], "judged": r["judged"], "grade_ha": r["grade_ha"],
@@ -242,6 +243,41 @@ def _verdict(cur, t, chain):
             "conf_text": ("비행 %d회 · 간격 %d일" % (len(chain), r["days"])), "why": why}
 
 
+def _frequent(rows, cur, link_m=300.0):
+    """자주 생기는 자리 — 모든 비행의 구역을 자리(300 m)로 묶어 몇 비행에 나왔나 센다.
+    감시구역이 없는 자리는 감시구역 후보다 — 사람을 미리 둘 곳은 통계가 가리킨다."""
+    clusters = []
+    spots = [(r["date"], h) for r in rows for h in r["hotspots"]]
+    spots.sort(key=lambda x: -float(x[1].get("ha") or 0))
+    for d, h in spots:
+        c = next((c for c in clusters if _dist(h, c) <= link_m), None)
+        if c is None:
+            c = {"lat": h["lat"], "lon": h["lon"], "dates": {}, "ha": []}
+            clusters.append(c)
+        if d not in c["dates"] or float(h.get("ha") or 0) > c["dates"][d]:
+            c["dates"][d] = float(h.get("ha") or 0)
+    total = len(rows)
+    out = []
+    for c in clusters:
+        n = len(c["dates"])
+        if total >= 2 and n < 2:
+            continue
+        has = [v for v in c["dates"].values()]
+        site = next((s for s in cur["sites"] if _dist(c, s) <= float(s.get("radius_m") or 300)), None)
+        out.append({"lat": round(c["lat"], 6), "lon": round(c["lon"], 6), "flights": n, "total": total,
+                    "share": round(n / total, 2) if total else 0,
+                    "mean_ha": round(sum(has) / len(has), 2), "max_ha": round(max(has), 2),
+                    "last": max(c["dates"]), "covered": site.get("name") if site else None})
+    out.sort(key=lambda x: (-x["flights"], -x["mean_ha"]))
+    return out[:6]
+
+
+def _dist(a, b):
+    dy = (a["lat"] - b["lat"]) * 111000.0
+    dx = (a["lon"] - b["lon"]) * 111000.0 * math.cos(math.radians(a["lat"]))
+    return math.hypot(dx, dy)
+
+
 def _advice(cur, t):
     """권고 — 날씨누리 생활지수 자리. 판단은 경보 규칙과 추세가 이미 했고, 여기서는 말로 옮긴다."""
     adv = []
@@ -269,15 +305,15 @@ def _advice(cur, t):
 
     sites = (t.get("reach") or {}).get("sites") or []
     if not cur["sites"]:
-        adv.append({"kind": "site", "title": "감시지점", "text": "미등록 · 등록하면 접근을 미리 알린다"})
+        adv.append({"kind": "site", "title": "감시구역", "text": "미등록 · 등록하면 접근을 미리 알린다"})
     elif any(x["state"] == "already" for x in sites):
         x = next(x for x in sites if x["state"] == "already")
-        adv.append({"kind": "site", "title": "감시지점", "text": "%d m 안 · 취수 확인" % x["m"], "level": "3단계"})
+        adv.append({"kind": "site", "title": "감시구역", "text": "%d m 안 · 취수 확인" % x["m"], "level": "3단계"})
     elif any(x["state"] == "days" for x in sites):
         x = min((x for x in sites if x["state"] == "days"), key=lambda x: x["days"])
-        adv.append({"kind": "site", "title": "감시지점", "text": "%d일 뒤 %d m 안 접근 예상" % (x["days"], x["thr"])})
+        adv.append({"kind": "site", "title": "감시구역", "text": "%d일 뒤 %d m 안 접근 예상" % (x["days"], x["thr"])})
     else:
-        adv.append({"kind": "site", "title": "감시지점", "text": "접근 없음"})
+        adv.append({"kind": "site", "title": "감시구역", "text": "접근 없음"})
 
     ps = [x for x in t.get("persist") or [] if x["runs"] >= 2]
     if ps:
@@ -286,6 +322,12 @@ def _advice(cur, t):
         adv.append({"kind": "spot", "title": "같은 자리",
                     "text": "%s번 · %d비행째 · %s" % (x["id"].lstrip("H"), x["runs"],
                                                    ("커지는 중 +%.1f ha" % d) if d and d > 0 else ("줄어드는 중 %.1f ha" % d) if d and d < 0 else "그대로")})
+    fq = [x for x in t.get("frequent") or [] if not x["covered"] and x["flights"] >= 2]
+    if fq:
+        x = fq[0]
+        adv.append({"kind": "zone", "title": "감시구역 추천",
+                    "text": "%d곳 · 첫째는 %d비행 중 %d회 (평균 %.1f ha)" % (len(fq), x["total"], x["flights"], x["mean_ha"]),
+                    "lat": x["lat"], "lon": x["lon"]})
     y = t.get("yoy")
     if y:
         adv.append({"kind": "yoy", "title": "작년 이맘때",
