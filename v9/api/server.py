@@ -74,7 +74,7 @@ from v8.service.ops import store
 from v8.viewer import server as viewer
 from urllib.parse import unquote
 
-from v9.api import audit, jobs, payload, pipeline, registry, setup, preview
+from v9.api import audit, jobs, masks, payload, pipeline, registry, setup, preview
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -240,6 +240,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {
                     "dates": jobs.scummable(dates, payload.index_of),
                     "job": jobs.status()})
+            if u.path == "/api/mask":
+                _, dates = payload.source_of()
+                return self._json(200, masks.status(jobs.scummable(dates, payload.index_of)))
+            if u.path == "/api/mask/editor":
+                # 편집기 — 배경이 없으면 굽는다 (15초). 저장은 이 서버의 POST /api/mask 로 돌아온다.
+                html = masks.editor_html((q.get("mode") or ["current"])[0], d or None)
+                return self._send(200, html, "text/html; charset=utf-8")
             if u.path == "/api/pipeline":
                 return self._json(200, pipeline.dates())
             if u.path == "/api/settings":
@@ -310,6 +317,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not d:
                     return self._json(400, {"error": "촬영일 필요"})
                 return self._json(200, jobs.start("restore" if b.get("restore") else "scum", d))
+            if u.path == "/api/mask":
+                return self._json(200, masks.save(b))
+            if u.path == "/api/mask/restore":
+                return self._json(200, masks.restore(str(b.get("which") or "last")))
+            if u.path == "/api/mask/bake":
+                return self._json(200, masks.bake(bool(b.get("force"))))
+            if u.path == "/api/mask/apply":
+                return self._json(200, masks.apply_all())
             if u.path == "/api/run":
                 kind, d = b.get("kind"), b.get("date")
                 if kind not in ("build", "infer", "index") or not d:

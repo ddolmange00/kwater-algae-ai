@@ -76,6 +76,10 @@ var NAV = [
       { id: 'models', label: '모델 목록', icon: 'cube',
         count: function () { return S.models ? S.models.models.length : 0; } },
     ] },
+    { title: '후처리', items: [
+      { id: 'postproc', label: '스컴 후처리', icon: 'waves', job: 'pipe',
+        count: function () { return S.mask && S.mask.dates ? S.mask.dates.filter(function (d) { return d.done; }).length : 0; } },
+    ] },
     /* 진단 뷰어(viewer)는 2026-08-26 메뉴에서 뺐다 — 코드(js/viewer · css/viewer.css · /api/viewer)는 둔다.
        다시 넣으려면 아래 한 줄: { title: '검토', items: [{ id: 'viewer', label: '진단 뷰어', icon: 'eye', app: 'VIEWER' }] } */
   ] },
@@ -202,7 +206,7 @@ function renderSide() {
 function jobFor(kind) {
   var list = (window.JOBS && JOBS.list) || [];
   var mine = list.filter(function (j) {
-    if (kind === 'pipe') return ['build', 'infer', 'index', 'scum', 'restore'].indexOf(j.kind) >= 0;
+    if (kind === 'pipe') return ['build', 'infer', 'index', 'scum', 'restore', 'scum_all', 'mask_bake'].indexOf(j.kind) >= 0;
     if (kind === 'label') return j.kind === 'pre' || j.kind === 'ai';
     return j.kind === kind;   /* train · pip */
   });

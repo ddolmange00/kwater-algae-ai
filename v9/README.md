@@ -134,9 +134,15 @@ python v9/serve.py             # 색인이 없으면 빈 상태 — 산출 › �
 | `GET /api/overlay?date=&method=&shore=` | 판정 PNG (`kind=rgb` 면 원본) |
 | `GET /api/ops` | 인력 · 장비 · 지시 |
 | `GET /api/scum` | 스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황 |
+| `GET /api/mask` | 호수 마스크 · 위성 배경 · 초안 · 이력 · 최근 변경의 검출 델타 (모델 › 스컴 후처리) |
+| `GET /api/mask/editor?mode=current\|draft&date=` | 마스크 편집기 HTML (새 창 · 저장은 `POST /api/mask`) |
 | `POST /api/ticket` | 출동 지시 생성 · 변경 |
 | `POST /api/crew` | 인력 상태 보고 |
 | `POST /api/scum` | 스컴 후처리 시작 (`restore: true` 면 되돌리기) |
+| `POST /api/mask` | 편집기가 그린 PNG → 스냅숏 · 저장 · 검출 델타 |
+| `POST /api/mask/restore` | 마스크 스냅숏으로 되돌리기 (`which: last\|파일명`) |
+| `POST /api/mask/bake` | 위성 배경 굽기 (작업 러너) |
+| `POST /api/mask/apply` | 스컴 후처리 전체 재적용 (작업 러너 · 색인 재빌드) |
 
 사람이 쓸 수 있는 곳은 둘입니다 — **`ops/`**(인력·장비·지시)와 **스컴 후처리**입니다.
 두 번째는 판정 산출물(`v8/out/<날짜>/ai.tif`)을 고치지만, 사람이 값을 정하는 것이 아니라

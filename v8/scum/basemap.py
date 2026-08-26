@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """위성 배경 굽기 — 타일을 받아 **우리 격자 한 장**으로 박아 둔다.
 
-    python -m scum.basemap 20220831              배경을 굽는다 (그 날 굽기를 격자로)
-    python -m scum.basemap 20220831 --force      이미 있어도 다시 굽는다
+    python v8/scum/basemap.py 20220831           배경을 굽는다 (그 날 굽기를 격자로)
+    python v8/scum/basemap.py 20220831 --force   이미 있어도 다시 굽는다
+    python v8/scum/basemap.py --tif <기준.tif>    격자를 직접 준다 (지금 마스크 등)
 
 ## 왜 굽나 — 두 몫을 한다
 
-**① 초안 마스크의 재료.** `automask.py` 가 이 배경에서 호수를 뽑는다.
+**① 초안 마스크의 재료.** `automask.py` 가 이 배경에서 호수를 뽑고, `mask.py` 편집기가
+이 배경 위에 그 초안을 얹어 사람이 다듬게 한다.
 
 **② 폐쇄망 배경지도.** 지금 `v9/app/js/mapview.js` 가 Esri 를 실시간으로 물어오는데
 납품 환경에서는 안 열린다. Leaflet CDN 하나 때문에 지도가 통째로 안 뜨던 것과 같은
@@ -70,10 +72,7 @@ DEFAULT_PAD_M = 150.0        # 수역 경계 바깥 여유 — 물가선이 밖�
 # 경로 — 고정마스크와 같은 자리에 산다 (수역당 한 벌)
 # ══════════════════════════════════════════════════════════════════════
 def basemap_tif(region=None, source=DEFAULT_SOURCE):
-    """`<fixed>/<source>_base.tif`.
-
-    정식으로 옮길 때는 `v8/paths.py` 로 간다 — `mask_tif()` 옆이 제자리다.
-    """
+    """`<fixed>/<source>_base.tif` — 호수 마스크(`paths.mask_tif`) 옆에 산다."""
     base = os.path.dirname(paths.mask_tif("lake", region))
     return os.path.join(base, "%s_base.tif" % source)
 
@@ -227,22 +226,34 @@ def bake(date=None, tif=None, region=None, source=DEFAULT_SOURCE, z=None,
 
 
 def load(region=None, source=DEFAULT_SOURCE, ref=None):
-    """구워 둔 배경을 (H,W,3) uint8 로. 없으면 None (부르는 쪽이 없는 대로 돈다)."""
+    """구워 둔 배경을 (H,W,3) uint8 로. 없으면 None (부르는 쪽이 없는 대로 돈다).
+
+    `ref=(res, e0, n1, H, W)` 를 주면 그 격자 위로 — 같으면 그대로, 다르면 좌표 기준
+    **쌍선형** 재투영이다 (`raster.read_mask` 와 같은 규약. 배경은 연속값이라 섞어도 된다).
+    편집기가 그날 굽기 격자 위에서 열릴 때 이 길로 온다.
+    """
     import rasterio
+    from rasterio.transform import Affine
+    from rasterio.warp import Resampling, reproject
 
     p = basemap_tif(region, source)
     if not os.path.exists(p):
         return None
     with rasterio.open(p) as s:
-        a = s.read().transpose(1, 2, 0)
-        if ref is not None:
-            res, e0, n1, H, W = ref
-            if (s.height, s.width) != (H, W):
-                raise SystemExit(
-                    "배경 격자가 기준과 다릅니다: 배경 %dx%d ≠ 기준 %dx%d\n"
-                    "  → 같은 기준으로 다시 구우십시오 (--force)"
-                    % (s.width, s.height, W, H))
-    return a
+        if ref is None:
+            return s.read().transpose(1, 2, 0)
+        res, e0, n1, H, W = ref
+        same = ((s.height, s.width) == (H, W) and abs(s.transform.c - e0) < 1e-6
+                and abs(s.transform.f - n1) < 1e-6 and abs(abs(s.transform.a) - res) < 1e-9)
+        if same:
+            return s.read().transpose(1, 2, 0)
+        dst = np.zeros((3, H, W), np.uint8)
+        for i in range(3):
+            reproject(s.read(i + 1), dst[i],
+                      src_transform=s.transform, src_crs=s.crs,
+                      dst_transform=Affine(res, 0.0, e0, 0.0, -res, n1), dst_crs=paths.UTM,
+                      resampling=Resampling.bilinear)
+    return dst.transpose(1, 2, 0)
 
 
 def status(region=None, source=DEFAULT_SOURCE):

@@ -67,14 +67,15 @@ PROB_CACHE = os.path.join(HERE, "cache", "prob")  # 프레임별 모델 확률 (
 # ── 놓친 스컴 후처리 (scum/) ────────────────────────────────────────
 # 가장 짙은 스컴은 NIR 이 크게 튀어 NDWI 가 '육지'로 밀어내고, 순백이라 NDCI 도 0 으로
 # 무너진다 — 지수도 AI 도 **체계적으로** 빠뜨린다. 그래서 지수가 아니라 가시광 흰색과
-# 위치(호수·도로 고정마스크)로 찾아 판정에 채운다. 근거는 docs/SCUM.md.
-FIXED_DIR = os.path.join(HERE, "scum", "fixed")   # 지역 고정물 마스크 (사람이 그린다)
+# 위치(호수 마스크)로 찾아 판정에 채운다. 근거는 docs/SCUM.md.
+FIXED_DIR = os.path.join(HERE, "scum", "fixed")   # 수역별 호수 마스크 (위성 초안 → 사람이 다듬는다)
 
 # 고정마스크는 그 지역 것이다 — 활성 지역 프로필의 fixed (기본 fixed/<지역 id>/)
 
 
 def mask_tif(kind, region=None):
-    """`<fixed>/<kind>_mask.tif` — kind 는 road · lake. region 을 주면 fixed/<region>/ 을 본다."""
+    """`<fixed>/<kind>_mask.tif` — kind 는 lake (도로 마스크는 없앴다 — scum/detect.py).
+    region 을 주면 fixed/<region>/ 을 본다."""
     base = REGION_FIXED if region is None else os.path.join(FIXED_DIR, region)
     return os.path.join(base, kind + "_mask.tif")
 

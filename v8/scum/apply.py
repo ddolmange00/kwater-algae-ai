@@ -8,8 +8,8 @@
 한 명령이 하는 일:
 
     ① 그날 굽기 읽기      v8/out/<날짜>/{map_rgb, score, ai}.tif
-    ② 고정마스크 맞추기   도로·호수 — 격자가 다르면 좌표 기준 재투영
-    ③ 스컴 찾기           가시광 짙은흰색 ∩ 호수 − 도로   (scum/detect.py)
+    ② 호수마스크 맞추기   격자가 다르면 좌표 기준 재투영
+    ③ 스컴 찾기           흰 스컴 · 조류 매트 ∩ 호수 − 날짜별 제외   (scum/detect.py)
     ④ 판정에 심기         판정이 **비워 둔 흰 구멍만** 채운다 (히트맵은 그대로)
     ⑤ 색인·경보 재빌드    v8/index.py --primary ai
 
@@ -67,21 +67,18 @@ def restore(date, log=print):
     return True
 
 
-def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=print):
-    """한 촬영일. 되찾은 면적(ha)을 돌려준다."""
+def inputs(date):
+    """그날 굽기에서 검출이 먹는 것 — (rgb, valid, water, ref). 없으면 SystemExit.
+
+    `run_one` 과 `delta.py` 가 같은 것을 읽어야 한다 — 마스크를 바꿨을 때의 증감을 실제
+    후처리와 **같은 입력**으로 재야 안전장치가 된다.
+    """
     import tifffile
 
-    ai_path, orig = paths.ai_tif(date), paths.ai_orig_tif(date)
     rgb_path, score_path = (os.path.join(paths.out_dir(date), f)
                             for f in ("map_rgb.tif", "score.tif"))
-    _need(rgb_path, score_path, ai_path)
-
-    if not os.path.exists(orig):          # 최초 한 번만. 이후엔 늘 원본에서 다시 적용한다.
-        shutil.copy(ai_path, orig)
-        log("      원본 백업 → ai_orig.tif")
-
+    _need(rgb_path, score_path)
     ref = raster.grid(score_path)
-    res, e0, n1, H, W = ref
 
     # 유효영역 — 굽기가 실제로 값을 채운 곳. score 의 피복(alpha)과 RGB 피복을 같이 본다.
     sc = tifffile.imread(score_path)
@@ -90,36 +87,57 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
     rgb = tifffile.imread(rgb_path).astype(np.float32)
     if rgb.shape[-1] >= 4:
         valid &= rgb[..., 3] > 0
+    return rgb, valid, water, ref
 
-    road = mask.load("road", ref, region, log=log)
-    lake = mask.load("lake", ref, region, log=log)
-    if lake is None:
-        raise SystemExit(
-            "호수영역 마스크가 없습니다: %s\n"
-            "  → 이 수역 것을 한 번 그리십시오:  python v8/scum/mask.py %s lake"
-            % (paths.mask_tif("lake", region), date))
-    if road is None:
-        log("      [주의] 도로 마스크가 없습니다 — 도로·다리가 스컴으로 잡힐 수 있습니다.")
 
-    scum = detect.find(rgb, valid, lake=lake, road=road,
+def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True):
+    """흰 스컴 · 조류 매트 · 날짜별 제외 → {"scum", "mat", "ex", "all"} (전부 bool (H,W)).
+
+    `all = (scum ∪ mat) − ex` 가 판정에 심는 것이다. 나눠 돌려주는 것은 델타 표가
+    흰 스컴과 매트를 따로 보여야 해서다 — 마스크를 깎으면 먼저 죽는 쪽이 매트다.
+    """
+    scum = detect.find(rgb, valid, lake=lake,
                        white_t=paths.SCUM_WHITE if white is None else white)
-    px_ha = res * res / 1e4
-    log("      흰 스컴 %.2f ha" % (scum.sum() * px_ha))
-
     # 매트 — 흰 스컴과 같은 이유로 빠지지만 희지 않고 진한 초록이라 규칙이 다르다.
-    if mat:
-        m = detect.find_mat(rgb, valid, water, lake=lake, road=road,
-                            exg_t=paths.SCUM_EXG if exg is None else exg)
-        log("      조류 매트 %.2f ha" % (m.sum() * px_ha))
-        scum = scum | m
-
+    m = (detect.find_mat(rgb, valid, water, lake=lake,
+                         exg_t=paths.SCUM_EXG if exg is None else exg)
+         if mat else np.zeros_like(scum))
     # 날짜별 제외 — 물인데 그 날만 퇴적물·부유물이었던 자리. 마스크는 건드리지 않는다
     # (`v8/scum/excludes.py` 머리말). 원본 판정에서 늘 다시 적용하므로 지우면 돌아온다.
     ex = excludes.mask_for(date, ref)
-    if ex is not None:
-        got = (scum & ex).sum() * px_ha
-        scum = scum & ~ex
-        log("      날짜별 제외 %d건 — %.2f ha 뺐습니다" % (len(excludes.for_date(date)), got))
+    both = scum | m
+    return {"scum": scum, "mat": m, "ex": ex, "all": both if ex is None else both & ~ex}
+
+
+def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=print):
+    """한 촬영일. 되찾은 면적(ha)을 돌려준다."""
+    import tifffile
+
+    ai_path, orig = paths.ai_tif(date), paths.ai_orig_tif(date)
+    _need(ai_path)
+    rgb, valid, water, ref = inputs(date)
+    res, e0, n1, H, W = ref
+    px_ha = res * res / 1e4
+
+    if not os.path.exists(orig):          # 최초 한 번만. 이후엔 늘 원본에서 다시 적용한다.
+        shutil.copy(ai_path, orig)
+        log("      원본 백업 → ai_orig.tif")
+
+    lake = mask.load("lake", ref, region, log=log)
+    if lake is None:
+        raise SystemExit(
+            "호수 마스크가 없습니다: %s\n"
+            "  → 이 수역 것을 한 번 만드십시오:  python v8/scum/mask.py --draft"
+            % paths.mask_tif("lake", region))
+
+    f = find_all(date, rgb, valid, water, lake, ref, white, exg, mat)
+    log("      흰 스컴 %.2f ha" % (f["scum"].sum() * px_ha))
+    if mat:
+        log("      조류 매트 %.2f ha" % (f["mat"].sum() * px_ha))
+    if f["ex"] is not None:
+        log("      날짜별 제외 %d건 — %.2f ha 뺐습니다"
+            % (len(excludes.for_date(date)), ((f["scum"] | f["mat"]) & f["ex"]).sum() * px_ha))
+    scum = f["all"]
 
     # ── 심기 — 판정이 **비워 둔 곳만** 채운다 (규칙은 detect.overlay 한 곳) ──
     ai = tifffile.imread(orig).astype(np.float32)       # 항상 원본에서 (몇 번을 돌려도 같다)

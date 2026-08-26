@@ -135,6 +135,9 @@ function jobFinished(j) {
   } else if (ok && j.page === 'dates') {
     act = { label: j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? '현황 보기' : '촬영일 보기',
             fn: function () { setPage(j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? 'now' : 'dates'); } };
+  } else if (ok && j.page === 'postproc') {
+    act = { label: j.kind === 'scum_all' ? '현황 보기' : '후처리 보기',
+            fn: function () { setPage(j.kind === 'scum_all' ? 'now' : 'postproc'); } };
   } else if (ok && j.page === 'wizard') {
     act = { label: '설치 마법사', fn: function () { setPage('wizard'); } };
   } else if (!ok) {
@@ -144,9 +147,12 @@ function jobFinished(j) {
   showToast(what + (ok ? ' 완료' : j.state === 'stopped' ? ' 중지됨' : ' 실패' + (j.msg ? ' · ' + j.msg : '')), act, !ok && j.state !== 'stopped');
 
   /* 산출물이 바뀌었으면 보고 있던 화면도 새로 읽는다 */
-  if (['build', 'infer', 'index', 'scum', 'restore'].indexOf(j.kind) >= 0) {
+  if (['build', 'infer', 'index', 'scum', 'restore', 'scum_all'].indexOf(j.kind) >= 0) {
     reloadAfterJob();
     if (S.tab === 'dates' || S.tab === 'joblog') loadPipeline().then(renderPipelinePage);
+  }
+  if (['scum', 'restore', 'scum_all', 'mask_bake'].indexOf(j.kind) >= 0 && S.tab === 'postproc') {
+    loadMask().then(renderPostproc);
   }
   if (j.kind === 'train') {
     S.models = null;

@@ -165,7 +165,7 @@ python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --o
 |---|---|
 | `v8/` | **현행 파이프라인 한 벌** (위 표) · 진입점 `build` `detect/infer` `scum/apply` `index` `serve` `view` |
 | `v8/docs/` | 단계별 설계·실측 근거 |
-| `v8/scum/fixed/` | 사람이 그린 도로·호수 고정마스크 (수역별. 다시 만들 수 없어 추적한다) |
+| `v8/scum/fixed/` | 수역별 호수 마스크 — 위성 초안을 사람이 다듬어 승인한 것 (다시 만들 수 없어 추적한다) |
 | `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
 | `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습 ([`archive/README.md`](archive/README.md)) |
 | `data/` | 원본 raw · 사람 판단 라벨 (git 제외) |

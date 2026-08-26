@@ -4,7 +4,7 @@
 왜 지수를 안 쓰는지는 `scum/__init__.py`. 여기는 그 규칙 한 벌이다. 계산은 순수하다 —
 파일도 경로도 모르고 배열만 받는다 (부르는 쪽은 `apply.py` · `mask.py` · `formula.py`).
 
-    find()      찾기 — 가시광 흰색 ∩ 호수 − 도로
+    find()      찾기 — 가시광 흰색 ∩ 호수
     overlay()   심기 — 판정이 비워 둔 흰 구멍만 채운다
 """
 from __future__ import annotations
@@ -27,36 +27,38 @@ def whiteness(rgb, valid):
     return S, S.min(axis=2)
 
 
-def find(rgb, valid, lake=None, road=None, judged=None,
-         white_t=0.60, erode=3, road_buffer=2, min_px=60):
+def find(rgb, valid, lake=None, judged=None, white_t=0.60, erode=3, min_px=60):
     """RGB(H,W,3+) → 짙은 스컴 이진 마스크(H,W).
 
         ① 가시광 흰색      white ≥ white_t
-        ② 호수영역 안      ∩ lake            (주면. 육지·둑을 배제한다)
-        ③ 도로 빼기        − dilate(road)    (주면. 스컴과 같은 흰색이라 색으로 못 가른다)
-        ④ 얇은 것 정리     재구성 열기        (가는 선·작은 밝은 잡티)
-        ⑤ 이미 잡은 곳 빼기 − judged         (주면. 판정이 이미 그린 곳은 더할 게 없다)
-        ⑥ 잡티 제거        min_px 미만 덩어리
+        ② 호수영역 안      ∩ lake            (주면. 육지·둑·도로·다리를 배제한다)
+        ③ 얇은 것 정리     재구성 열기        (가는 선·작은 밝은 잡티)
+        ④ 이미 잡은 곳 빼기 − judged         (주면. 판정이 이미 그린 곳은 더할 게 없다)
+        ⑤ 잡티 제거        min_px 미만 덩어리
 
-    ④의 **재구성** 열기(침식 → 원본을 틀 삼아 되불림)를 쓰는 이유: 그냥 침식하면 스컴
+    도로 마스크는 없다. 예전엔 「도로·다리가 스컴과 같은 흰색」이라 따로 그렸는데, 실측
+    (회남)에서 도로 마스크 5.75 ha 중 호수 마스크 **안**에 남는 것이 0.05 ha, ③의 침식
+    3px 까지 치면 0.009 ha 였다 — 호수 마스크가 이미 다 하고 있었다. 육지는 호수 마스크
+    밖, 그 한 규칙이면 된다. 다리도 호수 마스크에서 지우면 된다 (수역이 두 조각 나도
+    검출은 화소 단위라 상관없다).
+
+    ③의 **재구성** 열기(침식 → 원본을 틀 삼아 되불림)를 쓰는 이유: 그냥 침식하면 스컴
     덩어리까지 깎여 면적이 줄어든다. 씨앗만 침식으로 고르고 원래 모양을 되살리면
     "얇은 것은 지우되 두꺼운 것은 온전히" 가 된다.
     """
-    from scipy.ndimage import (binary_dilation, binary_erosion, binary_opening,
-                               binary_propagation, find_objects, label)
+    from scipy.ndimage import (binary_erosion, binary_opening, binary_propagation,
+                               find_objects, label)
 
     _, white = whiteness(rgb, valid)
     wm = valid & (white >= white_t)                       # ①
     if lake is not None:                                  # ②
         wm &= lake
-    if road is not None:                                  # ③
-        wm &= ~binary_dilation(road, iterations=road_buffer)
-    wm = binary_propagation(binary_erosion(wm, iterations=erode), mask=wm)   # ④
-    if judged is not None:                                # ⑤
+    wm = binary_propagation(binary_erosion(wm, iterations=erode), mask=wm)   # ③
+    if judged is not None:                                # ④
         wm &= ~judged
     wm = binary_opening(wm, iterations=1)
 
-    lab, n = label(wm)                                    # ⑥
+    lab, n = label(wm)                                    # ⑤
     keep = np.zeros(n + 1, bool)
     for i, sl in enumerate(find_objects(lab), 1):
         if sl is not None and (lab[sl] == i).sum() >= min_px:
@@ -64,7 +66,7 @@ def find(rgb, valid, lake=None, road=None, judged=None,
     return keep[lab]
 
 
-def find_mat(rgb, valid, water, lake=None, road=None, exg_t=0.22, min_px=200):
+def find_mat(rgb, valid, water, lake=None, exg_t=0.22, min_px=200):
     """RGB(H,W,3+) → **조류 매트**(진한 초록 수면집적) 이진 마스크(H,W).
 
     흰 스컴과 매트는 판정에서 **같은 이유로, 반대쪽으로** 빠진다. 둘 다 NIR 이 튀어
@@ -74,12 +76,11 @@ def find_mat(rgb, valid, water, lake=None, road=None, exg_t=0.22, min_px=200):
 
         ① 물마스크가 뺀 곳   ∩ ¬water        ← 여기가 핵심. NIR 이 튄 수면 부유물이 모인다
         ② 호수영역 안        ∩ lake          (주면. 육지 배제)
-        ③ 도로 빼기          − dilate(road)  (주면)
-        ④ 진한 초록          ExG ≥ exg_t     ← 물가식생·얕은곳을 여기서 가른다
-        ⑤ 잡티 제거          열기 + min_px 미만 덩어리
+        ③ 진한 초록          ExG ≥ exg_t     ← 물가식생·얕은곳을 여기서 가른다
+        ④ 잡티 제거          열기 + min_px 미만 덩어리
 
     ①이 왜 되는가: 물마스크가 뺀 곳은 '호수 안인데 물이 아니라고 한 곳' 이다. 매트·
-    물가식생·얕은곳이 다 여기 있다. 셋을 가르는 것이 ④다 — 매트가 훨씬 진한 초록이다
+    물가식생·얕은곳이 다 여기 있다. 셋을 가르는 것이 ③다 — 매트가 훨씬 진한 초록이다
     (20220812 실측: 매트 ExG 0.29 · 물가 0.12).
 
     `min_px` 가 `find`(60)보다 큰 것은 매트가 덩어리로 뜨기 때문이다. 작게 두면 물가
@@ -88,17 +89,15 @@ def find_mat(rgb, valid, water, lake=None, road=None, exg_t=0.22, min_px=200):
     ExG(excess green)는 `2G − R − B`. 스트레치는 `whiteness` 와 같은 자를 쓴다 —
     촬영일마다 다시 잡는 이유도 같다(굽기가 상대반사율이다).
     """
-    from scipy.ndimage import binary_dilation, binary_opening, find_objects, label
+    from scipy.ndimage import binary_opening, find_objects, label
 
     S, _ = whiteness(rgb, valid)
-    exg = 2 * S[..., 1] - S[..., 0] - S[..., 2]           # ④ 초록 우세도
+    exg = 2 * S[..., 1] - S[..., 0] - S[..., 2]           # ③ 초록 우세도
     cand = valid & ~water                                  # ①
     if lake is not None:                                   # ②
         cand &= lake
-    if road is not None:                                   # ③
-        cand &= ~binary_dilation(road, iterations=2)
     cand &= exg >= exg_t
-    cand = binary_opening(cand, iterations=1)              # ⑤
+    cand = binary_opening(cand, iterations=1)              # ④
 
     lab, n = label(cand)
     keep = np.zeros(n + 1, bool)

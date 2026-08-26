@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 """초안을 기준 마스크와 견준다 — **마스크를 바꾸기 전에 반드시 통과할 자리.**
 
-    python evaluate.py                        초안을 만들어 지금 lake_mask.tif 와 견준다
-    python evaluate.py --ref <다른.tif>        기준을 직접 준다
-    python evaluate.py --png out.png          그림으로도 낸다
+    python v8/scum/evaluate.py                    초안을 만들어 지금 lake_mask.tif 와 견준다
+    python v8/scum/evaluate.py --ref <다른.tif>    기준을 직접 준다
+    python v8/scum/evaluate.py --png out.png      그림으로도 낸다
+
+여기는 **마스크 대 마스크**다. 마스크를 바꿨을 때 검출이 어떻게 변하나는 `delta.py` 가
+잰다 — 둘 다 안전장치이고 보는 것이 다르다.
 
 ## 왜 이 도구가 안전장치인가
 
@@ -39,12 +42,11 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from v8 import paths                                     # noqa: E402
 from v8.console import use_stdout_utf8                   # noqa: E402
-from scum import automask, basemap                       # noqa: E402
+from v8.scum import automask, basemap                    # noqa: E402
 
 
 def compare(auto, ref, res=1.0):

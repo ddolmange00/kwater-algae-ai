@@ -166,16 +166,12 @@ def _scum_variant(date, v1_dir, ai, nd, ref_prof, region, white, value, px_ha, l
     ref_grid = (abs(ref_prof["transform"].a), ref_prof["transform"].c,
                 ref_prof["transform"].f, ref_prof["height"], ref_prof["width"])
     lake = scum_mask.load("lake", ref_grid, region)
-    road = scum_mask.load("road", ref_grid, region)
     if lake is None:
-        info["skipped"] = ("호수마스크 없음 (%s) — python v8/scum/mask.py %s lake"
+        info["skipped"] = ("호수마스크 없음 (%s) — python v8/scum/mask.py --draft"
                            % (paths.mask_tif("lake", region), date))
         return None, None, info
-    if road is None:
-        log("    [주의] 도로 마스크가 없습니다 — 도로·다리가 스컴으로 잡힐 수 있습니다.")
-    info["road_mask"] = road is not None
 
-    scum = scum_detect.find(np.moveaxis(rgb1, 0, -1), valid, lake=lake, road=road,
+    scum = scum_detect.find(np.moveaxis(rgb1, 0, -1), valid, lake=lake,
                             white_t=info["white_t"])
     bands, fill = scum_detect.overlay([ai[i] for i in range(5)], scum, info["value"])
     info["found_ha"] = round(float(scum.sum()) * px_ha, 3)

@@ -144,17 +144,21 @@ function renderDates() {
       });
     });
   });
+  wireScum(box, function () { loadPipeline().then(renderPipelinePage); });
+}
+/* 촬영일 하나의 스컴 후처리 실행·되돌리기 — 촬영일 표와 후처리 화면이 같은 버튼을 쓴다 */
+function wireScum(box, after) {
   Array.prototype.forEach.call(box.querySelectorAll('[data-scum],[data-unscum]'), function (b) {
     on(b, 'click', function () {
       var undo = b.hasAttribute('data-unscum'), date = undo ? b.dataset.unscum : b.dataset.scum;
       NURI.ask(undo
         ? { title: ymd(date) + ' 스컴 후처리 되돌리기', lines: ['후처리 이전으로 복귀 · 색인 재계산'], ok: '되돌리기', danger: true }
-        : { title: ymd(date) + ' 스컴 후처리', lines: ['흰 스컴 구역 보정 · 되돌리기 가능', '수 초 ~ 1분'], ok: '실행' })
+        : { title: ymd(date) + ' 스컴 후처리', lines: ['흰 스컴 · 조류 매트 되찾기 · 되돌리기 가능', '수 초 ~ 1분'], ok: '실행' })
       .then(function (yes) {
         if (!yes) return;
         post('api/scum', { date: date, restore: undo }).then(function (r) {
           if (r.error) NURI.notify(r.error, { err: true });
-          loadPipeline().then(renderPipelinePage);
+          after();
           pollJobs();
         });
       });
@@ -373,6 +377,184 @@ function renderModels() {
       });
     });
   });
+}
+
+/* ── 모델 › 스컴 후처리 ──────────────────────────────────────────── */
+function loadMask() { return get('api/mask').then(function (m) { S.mask = m; return m; }); }
+var _ppTimer = null;
+
+/* 검출 델타 표 — 편집기·되돌리기 결과와 「최근 저장」이 같은 표를 그린다 */
+function deltaTable(d) {
+  if (!d) return '';
+  var f = function (v) { return (+v).toFixed(2); };
+  if (!d.rows || !d.rows.length) return '<div class="pp-note">검출 델타를 잴 굽기가 없었습니다 — 마스크 대 마스크만 바뀐 셈입니다.</div>';
+  var html = '<table class="tbl pp-delta"><thead><tr><th>촬영일</th><th>흰 스컴 (ha)</th><th>조류 매트 (ha)</th><th>합계 (ha)</th><th>증감</th></tr></thead><tbody>';
+  d.rows.forEach(function (x) {
+    var c = x.dropped ? 'down' : (x.all[1] > x.all[0] + 0.005 ? 'up' : '');
+    html += '<tr><td class="num"><b>' + esc(ymd(x.date)) + '</b></td>'
+      + '<td class="num">' + f(x.scum[0]) + ' → ' + f(x.scum[1]) + '</td>'
+      + '<td class="num">' + f(x.mat[0]) + ' → ' + f(x.mat[1]) + '</td>'
+      + '<td class="num ' + c + '">' + f(x.all[0]) + ' → ' + f(x.all[1]) + '</td>'
+      + '<td class="' + c + '">' + (x.dropped ? '▼ 줄었다' : c ? '▲ 늘었다' : '그대로') + '</td></tr>';
+  });
+  html += '</tbody></table>';
+  html += '<div class="pp-note">' + (d.ok
+    ? '<span class="pp-verdict ok">' + ico('check') + '통과</span> 줄어든 날 0일 · 매트 합계 ' + signed(d.mat_delta, 2) + ' ha'
+    : '<span class="pp-verdict warn">⚠ 확인</span> 검출이 줄어든 날: ' + esc((d.dropped || []).join(', ')) + ' — 물가 띠를 깎았다면 매트가 먼저 죽습니다. 아래 이력에서 되돌릴 수 있습니다.')
+    + '</div>';
+  return html;
+}
+
+function renderPostproc() {
+  var box = $('postproc-body'), m = S.mask;
+  clearTimeout(_ppTimer);
+  if (!m) return;
+  if (m.error) {
+    box.innerHTML = '<div class="roster-empty">' + esc(m.error) + '</div>';
+    return;
+  }
+  var job = m.job || {}, busy = job.state === 'running';
+  var dates = m.dates || [], done = dates.filter(function (d) { return d.done; }), can = dates.filter(function (d) { return d.can; });
+  $('postproc-sub').innerHTML = busy
+    ? '<b class="run">' + esc((job.date || '') + ' ' + (job.label || '')) + ' 진행 중…</b>'
+    : esc(m.region.name);
+  var bm = m.basemap || {}, lk = m.lake || {}, dr = m.draft;
+  var html = '';
+
+  // ── 호수 마스크 배너 — 모델 배너와 같은 틀 ──
+  html += '<div class="md-active">'
+    + '<div class="md-active-h">'
+      + '<span class="md-badge">' + ico('waves') + '호수 마스크</span>'
+      + '<b class="md-name">' + (lk.ok ? (+lk.ha).toFixed(2) + ' ha' : '없음') + '</b>'
+      + '<span class="md-meta">' + (lk.ok ? '수정 ' + esc(lk.at) : '위성 초안에서 시작합니다') + ' · 마스크 밖 = 육지 (둑·도로·다리)</span>'
+    + '</div>'
+    + '<div class="pp-acts">'
+      + '<button class="btn btn-go" data-editor="current"' + (busy ? ' disabled' : '') + '>' + (lk.ok ? '편집기 열기' : '위성 초안 만들어 열기') + '</button>'
+      + (lk.ok ? '<button class="btn" data-editor="draft"' + (busy ? ' disabled' : '') + '>위성 초안에서 다시</button>' : '')
+      + '<button class="btn" data-bake' + (busy ? ' disabled' : '') + '>' + (bm.ok ? '위성 배경 다시 굽기' : '위성 배경 굽기') + '</button>'
+      + '<button class="btn btn-go" data-apply-all' + (busy || !can.length || !lk.ok ? ' disabled' : '') + '>전체 후처리 적용</button>'
+    + '</div>'
+    + '<div class="md-active-f">'
+      + '<span><i>위성 배경</i>' + (bm.ok ? esc((bm.name || 'Esri') + ' · z' + (bm.zoom || '?') + ' · ' + (bm.mb || '?') + ' MB · ' + String(bm.at || '').slice(0, 16).replace('T', ' ')) : '없음 — 편집기를 열면 굽습니다 (네트워크 · 15초)') + '</span>'
+      + '<span><i>초안</i>' + (dr ? esc((+dr.area_ha).toFixed(2) + ' ha · ' + String(dr.at || '').slice(0, 16).replace('T', ' ')) : '—') + '</span>'
+      + '<span class="file"><i>파일</i><code title="' + esc(lk.path) + '">' + esc(shortPathN(lk.path, 48)) + '</code></span>'
+    + '</div></div>';
+
+  // ── KPI ──
+  var kpi2 = function (ic, k, v, sub) {
+    return '<div class="md-kpi2"><span class="ic">' + ico(ic) + '</span><div><span class="k">' + esc(k) + '</span>'
+      + '<span class="v">' + v + (sub ? ' <small>' + esc(sub) + '</small>' : '') + '</span></div></div>';
+  };
+  html += '<div class="md-kpis">'
+    + kpi2('grid', '후처리 적용', done.length + '<small> / ' + can.length + '일</small>', can.length < dates.length ? 'AI 판정 없는 날 ' + (dates.length - can.length) : '')
+    + kpi2('layers', '델타 잴 굽기', (m.delta_dates || []).length + '<small>일</small>')
+    + kpi2('calendar', '마스크 이력', (m.history || []).length + '<small>판</small>')
+    + '</div>';
+
+  // ── 최근 저장 · 되돌리기 — 델타 ──
+  var rec = (m.records || [])[0];
+  html += '<div class="md-h">' + ico('bars') + '<h3>최근 마스크 변경</h3></div>';
+  if (rec) {
+    html += '<div class="pp-note"><b>' + (rec.what === 'restore' ? '되돌리기 → ' + esc(rec.file) : '저장') + '</b> · ' + esc(String(rec.at || '').slice(0, 16).replace('T', ' ')) + ' · 호수 ' + (+rec.ha).toFixed(2) + ' ha</div>'
+      + (rec.delta ? deltaTable(rec.delta) : '<div class="pp-note">첫 마스크라 견줄 직전 판이 없었습니다.</div>');
+  } else {
+    html += '<div class="roster-empty">아직 화면에서 저장한 적 없음 · 마스크를 바꾸면 촬영일마다 검출이 얼마나 변했는지 여기에 남습니다</div>';
+  }
+
+  // ── 촬영일별 적용 ──
+  html += '<div class="md-h">' + ico('grid') + '<h3>촬영일별 적용</h3><span class="n">' + dates.length + '</span></div>';
+  if (!dates.length) {
+    html += '<div class="roster-empty">촬영일 없음 · 산출 › 촬영일</div>';
+  } else {
+    html += '<table class="tbl"><thead><tr><th>촬영일</th><th>AI 판정</th><th>스컴 후처리</th><th></th></tr></thead><tbody>';
+    dates.forEach(function (d) {
+      html += '<tr><td class="num"><b>' + esc(ymd(d.date)) + '</b></td>'
+        + '<td>' + mark(d.can, 'AI 판정') + '</td>'
+        + '<td>' + (d.done ? '<span class="st-ok">✓</span> 적용됨' : d.can ? '<span class="dim">미적용</span>' : '<span class="dim">' + esc(d.why || '') + '</span>') + '</td>'
+        + '<td class="act">' + (!d.can ? ''
+            : d.done ? '<button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>재실행</button> '
+                       + '<button class="btn btn-sm btn-danger" data-unscum="' + d.date + '"' + (busy ? ' disabled' : '') + '>되돌리기</button>'
+            : '<button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>적용</button>') + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    html += '<div class="pp-note">적용된 촬영일은 현황의 「AI + 스컴 후처리」 칩으로 본다. 원판은 <code>ai_orig.tif</code> 로 남아 언제든 되돌린다.</div>';
+  }
+
+  // ── 마스크 이력 ──
+  html += '<div class="md-h">' + ico('calendar') + '<h3>마스크 이력</h3><span class="n">' + (m.history || []).length + '</span></div>';
+  if (!(m.history || []).length) {
+    html += '<div class="roster-empty">이력 없음 · 편집기에서 저장하면 직전 판이 여기 남습니다</div>';
+  } else {
+    html += '<ul class="pp-hist">' + m.history.map(function (h) {
+      return '<li><code>' + esc(h.file) + '</code><span class="ha">' + (+h.ha).toFixed(2) + ' ha</span>'
+        + '<span class="at">' + esc(String(h.at || '').slice(0, 16).replace('T', ' ')) + (h.note ? ' · ' + esc(h.note) : '') + '</span><span class="sp"></span>'
+        + '<button class="btn btn-sm" data-restore="' + esc(h.file) + '"' + (busy ? ' disabled' : '') + '>이 판으로</button></li>';
+    }).join('') + '</ul>';
+  }
+
+  // ── 어떻게 도나 ──
+  html += '<div class="md-h">' + ico('book') + '<h3>어떻게 도나</h3></div>'
+    + '<ol class="pp-steps">'
+    + '<li><b>위성 배경</b> — Esri 타일을 이 수역 격자 한 장으로 굽는다 (수역당 한 번).</li>'
+    + '<li><b>초안</b> — 배경에서 색·질감으로 물을 가른다. 일부러 넉넉하다: 빡빡하면 물가 띠의 매트가 조용히 죽는다.</li>'
+    + '<li><b>사람 손질</b> — 같은 위성 그림 위에서 칠하기(물)·지우기(육지). 둑·도로·다리는 지운다.</li>'
+    + '<li><b>저장 = 시험</b> — 직전 판을 스냅숏으로 뜨고, 촬영일마다 이 마스크로 흰 스컴·매트를 다시 찾아 증감을 낸다.</li>'
+    + '<li><b>전체 후처리 적용</b> — 판정이 비워 둔 곳에 심각(' + esc(m.scum.value) + ')으로 심고 색인을 다시 굽는다 → 현황 「AI + 스컴 후처리」.</li>'
+    + '</ol>'
+    + '<div class="pp-note">흰 스컴 <code>min(R,G,B) ≥ ' + esc(m.scum.white) + '</code> · 조류 매트 <code>ExG ≥ ' + esc(m.scum.exg) + '</code> · 근거 <code>v8/docs/SCUM.md</code></div>';
+
+  box.innerHTML = html;
+
+  // ── 배선 ──
+  Array.prototype.forEach.call(box.querySelectorAll('[data-editor]'), function (b) {
+    on(b, 'click', function () {
+      var mode = b.dataset.editor;
+      var go = function () {
+        window.open('api/mask/editor?mode=' + mode, '_blank');
+        NURI.notify('편집기를 새 창에서 엽니다' + (bm.ok ? '' : ' · 위성 배경을 굽는 15초를 기다리십시오'));
+      };
+      if (mode === 'draft') {
+        NURI.ask({ title: '위성 초안에서 다시', lines: ['지금 마스크 대신 위성 초안을 얹어 엽니다', '저장하기 전까지는 아무것도 바뀌지 않습니다 · 저장하면 직전 판은 이력에 남습니다'], ok: '열기' }).then(function (yes) { if (yes) go(); });
+      } else go();
+    });
+  });
+  on(box.querySelector('[data-bake]'), 'click', function () {
+    NURI.ask({ title: (bm.ok ? '위성 배경 다시 굽기' : '위성 배경 굽기'), lines: ['Esri 타일을 받아 이 수역 격자로 굽습니다', '네트워크 필요 · 15초'], ok: '굽기' }).then(function (yes) {
+      if (!yes) return;
+      post('api/mask/bake', { force: !!bm.ok }).then(function (r) {
+        if (r.error) return NURI.notify(r.error, { err: true });
+        NURI.notify('위성 배경 굽기 시작');
+        loadMask().then(renderPostproc); pollJobs();
+      });
+    });
+  });
+  on(box.querySelector('[data-apply-all]'), 'click', function () {
+    NURI.ask({ title: '스컴 후처리 전체 적용', lines: ['AI 판정이 있는 촬영일 ' + can.length + '일에 지금 마스크로 다시 적용', '색인 재빌드 포함 · 촬영일당 수 초 · 되돌리기 가능'], ok: '적용' }).then(function (yes) {
+      if (!yes) return;
+      post('api/mask/apply', {}).then(function (r) {
+        if (r.error) return NURI.notify(r.error, { err: true });
+        NURI.notify('스컴 후처리 전체 적용 시작', { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+        loadMask().then(renderPostproc); pollJobs();
+      });
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-restore]'), function (b) {
+    on(b, 'click', function () {
+      var f = b.dataset.restore;
+      NURI.ask({ title: '마스크 되돌리기', lines: [f + ' 판으로 되돌립니다', '지금 판도 이력에 남습니다 · 검출 델타를 냅니다'], ok: '되돌리기', danger: true }).then(function (yes) {
+        if (!yes) return;
+        NURI.notify('되돌리는 중 · 검출 델타 재는 중…');
+        post('api/mask/restore', { which: f }).then(function (r) {
+          if (r.error) return NURI.notify(r.error, { err: true });
+          NURI.notify('되돌렸습니다 · 호수 ' + (+r.ha).toFixed(2) + ' ha' + (r.delta && r.delta.ok === false ? ' · ⚠ 검출이 줄어든 날 있음' : ''));
+          loadMask().then(renderPostproc);
+        });
+      });
+    });
+  });
+  wireScum(box, function () { loadMask().then(renderPostproc); });
+
+  if (busy) _ppTimer = setTimeout(function () { loadMask().then(renderPostproc); }, 3000);
 }
 
 /* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */
@@ -1227,6 +1409,10 @@ PAGES.methods.enter = function () {
   Promise.all([loadSettings(), S.models ? Promise.resolve() : loadModels().catch(function () {})]).then(renderMethods);
 };
 PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadModels()).then(renderModels); };
+/* 편집기는 새 창이다 — 거기서 저장하고 돌아오면(창 포커스) 이 화면을 새로 읽는다 */
+function _ppFocus() { if (S.tab === 'postproc') loadMask().then(renderPostproc); }
+PAGES.postproc.enter = function () { loadMask().then(renderPostproc); window.addEventListener('focus', _ppFocus); };
+PAGES.postproc.leave = function () { clearTimeout(_ppTimer); window.removeEventListener('focus', _ppFocus); };
 PAGES.rules.enter = function () { loadSettings().then(renderRules); };
 PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
 PAGES.regions.enter = function () { loadRegions().then(renderRegions); };

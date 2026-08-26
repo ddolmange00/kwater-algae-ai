@@ -353,6 +353,28 @@
 .gd-go { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; margin: 14px 6px 0 0; border: 1px solid var(--line-2); border-radius: var(--r-chip); font-size: 16.5px; font-weight: 600; color: var(--sky); }
 .gd-go:hover { border-color: var(--sky); }
 
+/* 모델 › 스컴 후처리 — 마스크 배너는 모델 배너(.md-active)를 그대로 쓴다 */
+.pp-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.pp-note { margin-top: 10px; font-size: 15px; color: var(--ink-3); }
+.pp-note code { font-family: var(--font-mono); font-size: 14.5px; color: var(--ink-2); }
+.pp-delta td.down, .pp-delta .down { color: var(--danger); font-weight: 700; }
+.pp-delta td.up, .pp-delta .up { color: var(--ok); }
+.pp-verdict { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 4px; font-size: 14px; font-weight: 700; white-space: nowrap; margin-right: 8px; }
+.pp-verdict svg { width: 15px; height: 15px; }
+.pp-delta { width: 100%; }
+.pp-delta th:last-child, .pp-delta td:last-child { width: 110px; }
+.pp-verdict.ok { background: color-mix(in srgb, var(--ok) 14%, #fff); color: var(--ok); }
+.pp-verdict.warn { background: color-mix(in srgb, var(--danger) 12%, #fff); color: var(--danger); }
+.pp-hist { list-style: none; margin: 0; padding: 0; }
+.pp-hist li { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 15.5px; }
+.pp-hist li code { font-family: var(--font-mono); font-size: 14px; color: var(--ink-2); }
+.pp-hist li .ha { font: 700 16px var(--font-num); min-width: 80px; text-align: right; }
+.pp-hist li .at { color: var(--ink-3); }
+.pp-hist li .sp { flex: 1; }
+.pp-steps { margin: 6px 0 0; padding-left: 20px; font-size: 15.5px; color: var(--ink-2); }
+.pp-steps li { margin: 3px 0; }
+.pp-steps b { color: var(--ink); }
+
 /* 모델 목록 — 적용 중 배너(파랑) + KPI 스트립 + 전체 목록(줄). 파랑 = 지금 쓰는 모델 */
 .md-active {
   background: var(--page); border: 1px solid var(--line); border-radius: 5px;
