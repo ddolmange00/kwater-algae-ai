@@ -247,7 +247,7 @@ def _pip_cmd(args):
     if _has_pip():
         return [py, "-m", "pip"] + args
     driver = ("import subprocess, sys; "
-              "print('  pip 없음 · ensurepip 로 넣습니다', flush=True); "
+              "print('  pip 없음 · ensurepip 설치', flush=True); "
               "r = subprocess.call([sys.executable, '-m', 'ensurepip', '--upgrade']); "
               "sys.exit(r or subprocess.call([sys.executable, '-m', 'pip'] + sys.argv[1:]))")
     return [py, "-c", driver] + args

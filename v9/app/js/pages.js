@@ -33,7 +33,7 @@ function ensureApp(name) {
     var id = { LABEL: 'label', TRAIN: 'train', VIEWER: 'viewer' }[name];
     APPS[name] = Promise.resolve(A.mount($('pane-' + id))).catch(function (e) {
       $('pane-' + id).innerHTML = '<div class="empty" style="margin:40px auto;max-width:560px">'
-        + '<b>화면을 불러오지 못했습니다</b>' + esc(String(e.message || e)) + '</div>';
+        + '<b>화면 불러오기 실패</b>' + esc(String(e.message || e)) + '</div>';
       throw e;
     });
   }
@@ -252,23 +252,60 @@ function renderModels() {
   var box = $('models-body'), m = S.models;
   if (!m) return;
   $('models-sub').textContent = '';
+  var f3 = function (v) { return v == null ? '—' : (+v).toFixed(3); };
+  var act = m.models.filter(function (r) { return r.active; })[0];
   if (!m.models.length) {
-    box.innerHTML = '<div class="empty"><b>학습된 모델 없음</b>' + esc(m.dir) + '</div>';
+    box.innerHTML = '<div class="roster-empty">학습된 모델 없음 · 모델 › 학습</div>';
     return;
   }
-  var f3 = function (v) { return v == null ? '—' : (+v).toFixed(3); };
-  box.innerHTML = '<table class="tbl"><thead><tr><th>모델</th><th>구조</th><th>epoch</th><th>τ</th><th>IoU</th><th>Dice</th>'
-    + '<th>정밀도</th><th>재현율</th><th>판정 적용</th></tr></thead><tbody>'
+  var html = '';
+  if (act) {
+    html += '<div class="md-hero"><div class="md-id"><span class="lv" style="background:var(--ok)">적용 중</span>'
+      + '<b>' + esc(act.name) + '</b><span class="ver">' + esc(act.version) + '</span>'
+      + '<span class="s">' + esc(act.trained) + ' · ' + esc(act.arch || '—') + (act.base ? ' · base ' + act.base : '') + '</span></div>'
+      + '<div class="md-big"><span class="k">IoU</span><b class="num">' + f3(act.iou) + '</b></div>'
+      + stTiles([
+          { k: 'Dice', v: f3(act.dice) }, { k: '정밀도', v: f3(act.precision) }, { k: '재현율', v: f3(act.recall) },
+          { k: 'τ', v: act.tau != null ? act.tau : '—' },
+          { k: 'epoch', v: (act.epoch != null ? act.epoch : '—') + (act.epochs ? ' / ' + act.epochs : '') },
+          { k: '학습셋', v: act.data_dates ? act.data_dates + '일' : '—', s: act.data_captures ? act.data_captures.toLocaleString() + '장' : '' },
+        ])
+      + '<div class="md-split"><span><i>검증</i>' + (act.val_dates.length ? act.val_dates.map(ymd).join(' · ') : '—') + '</span>'
+      + '<span><i>시험</i>' + (act.test_dates.length ? act.test_dates.map(ymd).join(' · ') : '—') + '</span>'
+      + '<span><i>파일</i><code>' + esc(act.ckpt) + '</code></span></div></div>';
+  } else {
+    html += '<div class="roster-empty">적용 중인 모델 없음 · 아래 표에서 「적용」</div>';
+  }
+  html += '<h3 class="md-h">전체 모델 <span class="n">' + m.models.length + '</span></h3>'
+    + '<table class="tbl md-t"><thead><tr><th>버전</th><th>모델</th><th>학습일</th><th>구조</th><th>epoch</th><th>IoU</th><th>Δ IoU</th><th>Dice</th><th>정밀도</th><th>재현율</th><th>τ</th><th>상태</th></tr></thead><tbody>'
     + m.models.map(function (r) {
-      return '<tr' + (r.active ? ' style="background:var(--sky-dim)"' : '') + '>'
-        + '<th scope="row" class="lbl" style="text-align:left">' + esc(r.name)
-        + (r.exists ? '' : ' <span class="sample">best.pt 없음</span>') + '</th>'
-        + '<td>' + esc(r.arch || '—') + '</td><td>' + (r.epoch == null ? '—' : r.epoch) + '</td>'
-        + '<td>' + (r.tau == null ? '—' : r.tau) + '</td>'
-        + '<td><b>' + f3(r.iou) + '</b></td><td>' + f3(r.dice) + '</td><td>' + f3(r.precision) + '</td><td>' + f3(r.recall) + '</td>'
-        + '<td>' + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>' : '<span class="dim">—</span>') + '</td></tr>';
-    }).join('')
-    + '</tbody></table>';
+      var d = act && r.iou != null && act.iou != null ? r.iou - act.iou : null;
+      return '<tr' + (r.active ? ' class="cur"' : '') + '>'
+        + '<td class="num"><b>' + esc(r.version) + '</b></td>'
+        + '<th scope="row" class="lbl" style="text-align:left">' + esc(r.name) + (r.exists ? '' : ' <span class="sample">best.pt 없음</span>') + '</th>'
+        + '<td class="num">' + esc(r.trained) + '</td><td>' + esc(r.arch || '—') + '</td>'
+        + '<td class="num">' + (r.epoch != null ? r.epoch : '—') + (r.epochs ? '<span class="dim"> / ' + r.epochs + '</span>' : '') + '</td>'
+        + '<td class="num"><b>' + f3(r.iou) + '</b></td>'
+        + '<td class="num ' + (d == null || Math.abs(d) < 5e-4 ? '' : d > 0 ? 'up' : 'down') + '">' + (d == null ? '—' : r.active ? '기준' : (d >= 0 ? '+' : '') + d.toFixed(3)) + '</td>'
+        + '<td class="num">' + f3(r.dice) + '</td><td class="num">' + f3(r.precision) + '</td><td class="num">' + f3(r.recall) + '</td>'
+        + '<td class="num">' + (r.tau != null ? r.tau : '—') + '</td>'
+        + '<td>' + (r.active ? '<span class="lv" style="background:var(--ok)">적용 중</span>'
+                    : r.exists ? '<button class="btn btn-sm" data-apply="' + esc(r.name) + '">적용</button>' : '<span class="dim">—</span>') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-apply]'), function (b) {
+    on(b, 'click', function () {
+      var name = b.dataset.apply;
+      NURI.ask({ title: '판정에 적용 · ' + name, lines: ['다음 AI 판정부터 이 모델 사용', '되돌리기 가능'], ok: '적용' }).then(function (yes) {
+        if (!yes) return;
+        post('api/train/apply', { name: name }).then(function (r) {
+          if (r.error) return NURI.notify(r.error, { err: true });
+          NURI.notify('판정 모델 적용 · ' + name);
+          loadModels().then(renderModels);
+        });
+      });
+    });
+  });
 }
 
 /* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */

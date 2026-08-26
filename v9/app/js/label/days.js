@@ -79,6 +79,8 @@ function mergeDays(dates, raws) {
     x.done = d.done || 0;
     x.ai = d.ai || 0;
     x.root = d.root;
+    x.last = d.last || null;              /* 마지막 라벨 작성자 · 시각 */
+    x.labelers = d.labelers || [];        /* [이름, 수] */
     if (d.algae != null) { x.algae = d.algae; x.algae_tag = d.algae_tag; }
   });
   (L.S.susp || []).forEach(function (s) {
@@ -120,6 +122,7 @@ function cardHTML(r) {
     ? '<span>라벨 <b>' + r.done + '</b> / ' + r.captures + '</span>'
     : '<span>원본 <b>' + (r.raw_captures || 0) + '</b>장 · 전처리 전</span>';
   if (r.susLeft) meta += '<em class="sus">의심 ' + r.susLeft + '</em>';
+  if (r.last && r.last.by) meta += '<span class="who" title="' + esc(r.last.at || '') + '">' + esc(r.last.by) + '</span>';
 
   return '<div class="kc st-' + st + (busy ? ' busy' : '') + '" data-d="' + esc(r.date) + '">'
     + '<div class="kc-h">'
@@ -212,6 +215,9 @@ function moreMenu(anchor, date) {
   if (r.raw_captures) items.push(['다시 전처리', function () { startPreDay(date); }]);
   if (r.captures) items.push(['AI 사전 라벨', function () { startAIDay(date); }]);
   if (r.captures) items.push(['라벨링 열기', function () { L.openDate(date); }]);
+  if (r && r.labelers && r.labelers.length) {
+    facts.push('라벨 ' + r.labelers.map(function (kv) { return kv[0] + ' ' + kv[1]; }).join(' · '));
+  }
   m.innerHTML = (facts.length ? '<div class="day-menu-f">' + esc(facts.join(' · ')) + '</div>' : '')
     + items.map(function (it, i) {
       return '<button data-i="' + i + '">' + esc(it[0]) + '</button>';

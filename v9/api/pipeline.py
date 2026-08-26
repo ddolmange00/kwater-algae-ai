@@ -27,6 +27,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import time
 
 from v8 import paths
 from v8.service import grade
@@ -103,12 +104,27 @@ def models():
         except (OSError, ValueError):
             pass
         ck = os.path.join(os.path.dirname(f), "best.pt")
-        rows.append({"name": name, "epoch": b.get("epoch"), "tau": b.get("tau"),
+        epochs = 0
+        try:
+            with open(os.path.join(os.path.dirname(f), "metrics.csv"), encoding="utf-8") as fp:
+                epochs = max(0, sum(1 for _ in fp) - 1)
+        except OSError:
+            pass
+        ds = cfg.get("dataset") or {}
+        mt = os.path.getmtime(ck) if os.path.exists(ck) else os.path.getmtime(f)
+        rows.append({"name": name, "epoch": b.get("epoch") or cfg.get("best_epoch"), "epochs": epochs,
+                     "tau": b.get("tau") if b.get("tau") is not None else cfg.get("decision_tau"),
                      "iou": b.get("iou"), "dice": b.get("dice"),
                      "precision": b.get("precision"), "recall": b.get("recall"),
-                     "arch": cfg.get("arch"), "ckpt": ck, "exists": os.path.exists(ck),
-                     "mtime": os.path.getmtime(f),
+                     "arch": cfg.get("arch"), "base": cfg.get("base"), "ckpt": ck, "exists": os.path.exists(ck),
+                     "mtime": mt, "trained": time.strftime("%Y-%m-%d", time.localtime(mt)),
+                     "val_dates": cfg.get("val_dates") or [], "test_dates": cfg.get("test_dates") or [],
+                     "data_dates": ds.get("dates"), "data_captures": ds.get("captures"),
+                     "note": cfg.get("note") or "",
                      "active": os.path.normpath(ck) == act})
+    rows.sort(key=lambda r: r["mtime"])
+    for i, r in enumerate(rows):
+        r["version"] = "v%d" % (i + 1)        # 학습 순서 = 버전
     rows.sort(key=lambda r: -r["mtime"])
     return {"models": rows, "active": act, "dir": os.path.join(ROOT, "runs")}
 

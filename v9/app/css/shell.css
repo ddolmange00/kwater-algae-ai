@@ -337,6 +337,25 @@
 .gd-go { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; margin: 14px 6px 0 0; border: 1px solid var(--line-2); border-radius: var(--r-chip); font-size: 13.5px; font-weight: 600; color: var(--sky); }
 .gd-go:hover { border-color: var(--sky); }
 
+/* 모델 목록 — 적용 중 모델 한 판 + 전체 표 */
+.md-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 28px; align-items: center; padding: 16px 0 14px; margin-top: 12px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--grid); }
+.md-id { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.md-id b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+.md-id .ver { padding: 2px 8px; border-radius: 3px; background: var(--soft); font: 700 12.5px var(--font-num); color: var(--ink-2); }
+.md-id .s { font-size: 13px; color: var(--ink-3); }
+.md-big { text-align: right; }
+.md-big .k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+.md-big b { display: block; font: 500 44px/1 var(--font-num); letter-spacing: -.03em; color: var(--brand); }
+.md-hero .st-tiles { grid-column: 1 / -1; margin: 6px 0 4px; }
+.md-split { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--ink-2); }
+.md-split i { font-style: normal; font-weight: 700; color: var(--ink-3); margin-right: 6px; }
+.md-split code { font-family: var(--font-mono); font-size: 12px; }
+.md-h { display: flex; align-items: center; gap: 8px; margin: 26px 0 8px; font-size: 16px; font-weight: 800; }
+.md-h .n { font: 600 12.5px var(--font-num); color: var(--ink-3); }
+.md-t td { font-size: 14.5px; padding: 11px 6px; }
+.md-t tr.cur { background: var(--sky-dim); }
+.md-t td.up { color: var(--ok); font-weight: 700; } .md-t td.down { color: var(--danger); font-weight: 700; }
+
 main { flex: 1; padding-bottom: 40px; }
 main > .container { max-width: 1320px; padding: 0 20px; }
 

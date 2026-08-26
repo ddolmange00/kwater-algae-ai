@@ -509,7 +509,9 @@ def date_dirs():
             done = sum(1 for c in caps if os.path.exists(os.path.join(p, f"IMG_{c}_label.npy")))
             ai = sum(1 for c in caps if os.path.exists(os.path.join(p, f"IMG_{c}_ai.npy")))
             pct, tag = ALGAE.get(d, (0.0, "?"))
+            lab = _labels_summary(d)
             out.append({"date": d, "captures": len(caps), "done": done, "ai": ai,
+                        "labelers": lab["labelers"], "last": lab["last"],
                         "algae": pct, "algae_tag": tag,
                         # 어느 폴더에서 왔는지 — 앱에서 학습셋/대기를 구분해 보여준다
                         "root": os.path.basename(os.path.normpath(root))})
@@ -523,6 +525,7 @@ def capture_list(date):
     caps = sorted(f[4:-6] for f in os.listdir(p)
                   if f.startswith("IMG_") and f.endswith("_x.npy"))
     out = []
+    meta = _labels_meta(date)
     for c in caps:
         st = os.path.join(p, f"IMG_{c}")
         done = os.path.exists(st + "_label.npy")
@@ -531,8 +534,10 @@ def capture_list(date):
             e = np.load(st + "_edit.npy", mmap_mode="r")
             n_edit = int((np.asarray(e) > 0).sum())
         # AI 사전 라벨이 깔린 캡처 — 목록에서 'AI' 배지로 구분한다
+        who = meta.get(c) or {}
         out.append({"cid": c, "done": done, "edited": n_edit,
-                    "ai": os.path.exists(st + "_ai.npy")})
+                    "ai": os.path.exists(st + "_ai.npy"),
+                    "by": who.get("by") or "", "at": who.get("at") or ""})
     return out
 
 
@@ -592,8 +597,34 @@ def load_capture(date, cid):
     return rec
 
 
-def save_capture(date, cid, edit, thresh):
-    """edit + NDCI 임계값 → label.npy (uint8 {0,1,255}) + edit.npy."""
+def _labels_path(date):
+    return os.path.join(date_root(date), date, "_labels.json")
+
+
+def _labels_meta(date):
+    """캡처별 누가 언제 라벨했나 — {cid: {"by": 이름, "at": 시각}}. 파일이 없으면 빈 dict."""
+    try:
+        with open(_labels_path(date), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _labels_summary(date):
+    """이름별 라벨 수 + 마지막 작성자 — 랜딩 카드 · ⋯ 메뉴가 쓴다."""
+    m = _labels_meta(date)
+    by = {}
+    last = None
+    for cid, v in m.items():
+        who = (v.get("by") or "").strip() or "(이름 없음)"
+        by[who] = by.get(who, 0) + 1
+        if v.get("at") and (last is None or v["at"] > last["at"]):
+            last = {"by": who, "at": v["at"]}
+    return {"labelers": sorted(by.items(), key=lambda kv: -kv[1]), "last": last}
+
+
+def save_capture(date, cid, edit, thresh, user=None):
+    """edit + NDCI 임계값 → label.npy (uint8 {0,1,255}) + edit.npy. 누가 했는지는 _labels.json 에."""
     st = os.path.join(date_root(date), date, f"IMG_{cid}")
     x = np.load(st + "_x.npy").astype(np.float32)
     valid = np.load(st + "_valid.npy").astype(bool)
@@ -608,6 +639,14 @@ def save_capture(date, cid, edit, thresh):
     np.save(st + "_label.npy", label.astype(np.uint8))
     np.save(st + "_edit.npy", edit.astype(np.uint8))
     _persist_threshold(date, thresh)
+    try:
+        import datetime as _dt
+        m = _labels_meta(date)
+        m[cid] = {"by": (user or "").strip(), "at": _dt.datetime.now().replace(microsecond=0).isoformat()}
+        with open(_labels_path(date), "w", encoding="utf-8") as f:
+            json.dump(m, f, ensure_ascii=False, indent=1)
+    except OSError:
+        pass
     with _lock:
         _cache.pop((date, cid), None)
     return {"ok": True, "counts": {
@@ -750,7 +789,7 @@ def dispatch(req, method, p, query, body=None):
         info = load_capture(date, cid)["info"]
         H_, W_ = info["h"], info["w"]
         edit = np.frombuffer(buf[:H_ * W_], np.uint8).reshape(H_, W_)
-        return J(save_capture(date, cid, edit.copy(), thresh))
+        return J(save_capture(date, cid, edit.copy(), thresh, user=req._user()))
     except Exception as ex:
         import traceback
         traceback.print_exc()

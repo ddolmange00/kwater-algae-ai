@@ -120,7 +120,7 @@ window.addEventListener('error', function (e) {
   if (!box) return;
   box.hidden = false;
   box.innerHTML = '<div class="empty" style="max-width:760px;margin:0 auto;'
-    + 'border-color:var(--warn);color:var(--warn)"><b>화면 스크립트가 멈췄습니다</b>'
+    + 'border-color:var(--warn);color:var(--warn)"><b>화면 스크립트 오류</b>'
     + esc((e.message || '') + ' — ' + (e.filename || '').split('/').pop()
           + ':' + (e.lineno || '?')) + '</div>';
 });
@@ -130,9 +130,8 @@ function boot() {
   loadConfig()
     .then(function (c) {
       if (!c.dates || !c.dates.length) {
-        fail('색인된 촬영일이 없습니다',
-          '표본조차 없습니다. python v9/demo/make.py 로 표본을 만들거나, '
-          + '산출 › 촬영일 화면(#dates)에서 산출 → 색인 실행');
+        fail('색인된 촬영일 없음',
+          '표본 없음 · python v9/demo/make.py 또는 산출 › 촬영일에서 합성 → 색인');
         throw new Error('no dates');
       }
       return Promise.all([loadSeries(), loadOps(), loadSites(), loadDate(c.dates[0])]);
@@ -153,7 +152,7 @@ function boot() {
     .catch(function (e) {
       if (String(e.message) !== 'no dates') {
         console.error(e);
-        fail('불러오지 못했습니다', String(e.message || e));
+        fail('불러오기 실패', String(e.message || e));
       }
     });
 }

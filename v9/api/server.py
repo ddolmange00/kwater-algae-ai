@@ -260,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
         if not idx:
             return self._json(404, {"error": "no such date"})
         if idx.get("demo"):
-            return self._json(404, {"error": "표본에는 판정 래스터가 없습니다"})
+            return self._json(404, {"error": "표본 · 판정 래스터 없음"})
 
         hdr = {"X-Bounds": json.dumps(idx["bounds"])}
         if q.get("kind", ["grade"])[0] == "rgb":

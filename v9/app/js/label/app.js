@@ -481,6 +481,7 @@ function buildCapList() {
       (su ? `<span class="kbadge ${su.kind === 'miss_label' ? 'miss' : 'over'}${
         su.fixed ? ' fixed' : ''}">${su.fixed ? '✓ ' : ''}${
         su.kind === 'miss_label' ? '누락' : '과다'}</span>` : '') +
+      (c.done && c.by ? `<span class="by" title="${c.at || ''}">${c.by}</span>` : '') +
       (c.edited ? `<span class="n">${Math.round(c.edited / 1000)}k</span>` : '');
     d.onclick = () => loadCap(i);
     el.appendChild(d);

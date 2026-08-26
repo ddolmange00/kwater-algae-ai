@@ -195,7 +195,7 @@ function openTicket(t) {
     }).then(function (r) { return r.json(); }).then(function (r) {
       if (r.error) throw new Error(r.error);
       $('tk-msg2').style.color = 'var(--q2)';
-      $('tk-msg2').textContent = r.status + ' 으로 바꿨습니다.';
+      $('tk-msg2').textContent = r.status + ' 으로 변경';
       return loadOps().then(function () {
         renderOps();
         setTimeout(closeModal, 700);
@@ -203,7 +203,7 @@ function openTicket(t) {
     }).catch(function (e) {
       btn.disabled = false;
       $('tk-msg2').style.color = 'var(--warn)';
-      $('tk-msg2').textContent = '바꾸지 못했습니다 — ' + (e.message || e);
+      $('tk-msg2').textContent = '변경 실패 · ' + (e.message || e);
     });
   });
 

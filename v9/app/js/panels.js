@@ -81,35 +81,6 @@ function renderAlerts() {
       });
     });
   }
-
-  /* 「판정을 믿기 전에 볼 것」 — 품질 도넛 셋을 글로 다시 푼다 */
-  var b = blk(), q = (st && st.quality) || {}, out = [];
-  if (b && b.shore_share >= 0.25) {
-    out.push(['물가 편중 ' + pct(b.shore_share),
-      '대응 대상 ' + ha(b.act_ha) + ' ha 중 ' + ha(b.act_ha - (b.act_inner_ha || 0))
-      + ' ha 가 물가 ' + S.cfg.shore_m + ' m 이내 · 실제 연안 녹조 여부를 원본 RGB '
-      + '(지도 칩 「드론 원본」)로 확인']);
-  }
-  if (q.count_median != null && q.count_median < 12) {
-    out.push(['겹침 ' + q.count_median + '장',
-      '수면 화소당 프레임 수 부족 · 태양반사·물결 미제거로 값 불안정']);
-  }
-  if (q.cov_frac != null && q.cov_frac < 0.9) {
-    out.push(['촬영 커버리지 ' + pct(q.cov_frac),
-      '계획 범위의 ' + pct(1 - q.cov_frac) + ' 합성 미포함 · 미촬영 구역은 「녹조 없음」이 아니라 「미관측」']);
-  }
-  Object.keys((st && st.skipped) || {}).forEach(function (k) {
-    var m = methodSpec(k);
-    out.push([(m ? m.short : k) + ' 판정 제외', st.skipped[k]]);
-  });
-
-  $('alert-caveat').innerHTML = out.length
-    ? '<div class="cards">' + out.map(function (r) {
-        return '<div class="card"><span class="rank" style="background:var(--lv-확인)">!</span>'
-          + '<span class="body"><span class="t">' + esc(r[0]) + '</span>'
-          + '<span class="d">' + esc(r[1]) + '</span></span></div>';
-      }).join('') + '</div>'
-    : '<div class="empty">확인 사항 없음</div>';
 }
 
 /* ── 대응 ────────────────────────────────────────────────────────── */

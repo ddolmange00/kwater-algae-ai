@@ -164,10 +164,10 @@ def _probe_env():
                 torch.cuda.get_device_properties(0).total_memory / 1024 ** 3, 1)
             info["bf16"] = bool(torch.cuda.is_bf16_supported())
         else:
-            info["note"] = "GPU 를 못 찾았습니다 — CPU 로도 돌지만 촬영일 하나에 몇 시간 걸립니다."
+            info["note"] = "GPU 없음 · CPU 실행 가능 · 촬영일당 수 시간"
     except Exception as ex:
         info["state"] = "error"
-        info["note"] = "torch 가 없습니다 — 설치.bat 을 먼저 실행하십시오. (%s)" % ex
+        info["note"] = "torch 없음 · 정보 › 설치 마법사 (%s)" % ex
     with _ENV_LOCK:
         _ENV.clear()
         _ENV.update(info)
@@ -289,19 +289,19 @@ def status():
 
 def start(body):
     if JOB["cur"] is not None and JOB["cur"].running:
-        raise RuntimeError("이미 학습이 돌고 있습니다.")
+        raise RuntimeError("학습 진행 중 · 끝난 뒤 시작")
     root = body.get("root") or (_roots() or ["./dataset"])[0]
     val = list(body.get("val_dates") or [])
     test = list(body.get("test_dates") or [])
     if not val:
-        raise RuntimeError("검증 날짜를 하나 이상 고르십시오.")
+        raise RuntimeError("검증 촬영일 1일 이상 필요")
     if not test:
-        raise RuntimeError("시험 날짜를 하나 이상 고르십시오 — 학습 중에는 열지 않습니다.")
+        raise RuntimeError("시험 촬영일 1일 이상 필요")
     if set(val) & set(test):
-        raise RuntimeError("검증과 시험에 같은 날짜를 둘 수 없습니다.")
+        raise RuntimeError("검증 · 시험에 같은 촬영일 불가")
     avail = {d["date"] for d in dates_in(root) if d["ready"]}
     if not (avail - set(val) - set(test)):
-        raise RuntimeError("학습에 쓸 날짜가 남지 않습니다 — 검증·시험을 줄이십시오.")
+        raise RuntimeError("학습 촬영일 없음 · 검증 · 시험 축소 필요")
 
     pre = PRESETS.get(body.get("preset") or "normal", PRESETS["normal"])
     name = (body.get("name") or time.strftime("run_%m%d_%H%M")).strip()
@@ -323,7 +323,7 @@ def apply_model(name):
     """이 모델을 판정에 쓴다 — `runs/active.txt` 한 줄. 되돌리기도 한 줄이다."""
     ck = os.path.join(RUNS, name, "best.pt")
     if not os.path.exists(ck):
-        raise RuntimeError("best.pt 가 없습니다: %s" % ck)
+        raise RuntimeError("best.pt 없음: %s" % ck)
     os.makedirs(RUNS, exist_ok=True)
     with open(ACTIVE, "w", encoding="utf-8") as f:
         f.write(os.path.abspath(ck))

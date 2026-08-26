@@ -220,6 +220,9 @@
 .pg-label .kc-m b { color: var(--ink); font: 700 13px var(--font-num); }
 .pg-label .kc-m .sus { font-style: normal; color: var(--warn); font-weight: 700; }
 .pg-label .kc-m .pct { margin-left: auto; font: 700 13px var(--font-num); color: var(--ink); }
+.pg-label .kc-m .who { color: var(--ink-3); font-size: 11.5px; }
+.pg-label .cap-item .by { margin-left: auto; font-size: 10.5px; color: var(--txt-3); white-space: nowrap; }
+.pg-label .cap-item .by + .n { margin-left: 6px; }
 .pg-label .kc .bar { margin-top: 7px; height: 6px; border-radius: 3px; background: var(--tab-off); overflow: hidden; }
 .pg-label .kc .bar i { display: block; height: 100%; background: var(--sky); }
 .pg-label .kc.st-done .bar i { background: var(--st-done); }
