@@ -25,16 +25,19 @@
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 10px 0 12px; background: var(--brand); color: #fff;
 }
+/* 마크 = 2차 사이드바 접기/펴기 단추. 접힌 동안은 마크를 살짝 흐리게 */
 .sh-rail-mark {
   width: 40px; height: 40px; margin-bottom: 10px; border-radius: 8px;
   background: rgba(255, 255, 255, .14); display: grid; place-items: center; color: #fff;
 }
+.sh-rail-mark:hover { background: rgba(255, 255, 255, .24); }
+.shell.side-off .sh-rail-mark { background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .6); }
 .sh-rail-i {
-  position: relative; width: 54px; height: 52px; border-radius: 6px;
+  position: relative; width: 56px; height: 56px; border-radius: 6px;
   display: grid; place-items: center; align-content: center; gap: 3px;
-  color: rgba(255, 255, 255, .68); font-size: 10.5px; font-weight: 600; letter-spacing: -.01em;
+  color: rgba(255, 255, 255, .68); font-size: 11.5px; font-weight: 600; letter-spacing: -.01em;
 }
-.sh-rail-i svg { width: 21px; height: 21px; }
+.sh-rail-i svg { width: 23px; height: 23px; }
 .sh-rail-i:hover { color: #fff; }
 .sh-rail-i.on { background: rgba(255, 255, 255, .16); color: #fff; }
 .sh-rail-i .dot {
@@ -72,27 +75,32 @@
 .side {
   position: sticky; top: 0; height: 100vh; width: var(--w-side); flex: none; z-index: 50;
   display: flex; flex-direction: column; background: var(--page);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--line); overflow: hidden;
+  transition: width .18s ease;
 }
+.side > * { min-width: var(--w-side); }
+/* 접힘 — 레일 마크(맨 위)로 접고, 레일 아이콘 아무거나 누르면 펴진다.
+ * 라벨링 작업 화면이 열리면 알아서 접힌다 (nav.js · nuri:work). */
+.shell.side-off .side { width: 0; border-right-width: 0; }
 .side-h { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
-.side-h b { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
-.side-h span { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+.side-h b { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.02em; color: var(--brand); }
+.side-h span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); }
 .side-b { flex: 1; overflow-y: auto; padding: 6px 10px 10px; }
 .side-g { margin-top: 12px; }
 .side-g:first-child { margin-top: 6px; }
 .side-gh {
   display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px 5px;
-  font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--ink-3); text-align: left;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .1em; color: var(--ink-3); text-align: left;
 }
 .side-gh svg { margin-left: auto; width: 14px; height: 14px; transition: transform .15s; }
 .side-g.closed .side-gh svg { transform: rotate(-90deg); }
 .side-g.closed .side-i { display: none; }
 .side-i {
-  position: relative; display: flex; align-items: center; gap: 10px; width: 100%;
-  height: 36px; padding: 0 10px 0 12px; border-radius: 5px; text-align: left;
-  font-size: 14px; font-weight: 500; color: var(--ink-2);
+  position: relative; display: flex; align-items: center; gap: 11px; width: 100%;
+  height: 39px; padding: 0 10px 0 12px; border-radius: 5px; text-align: left;
+  font-size: 15px; font-weight: 500; color: var(--ink-2);
 }
-.side-i svg { width: 17px; height: 17px; flex: none; color: var(--ink-3); }
+.side-i svg { width: 19px; height: 19px; flex: none; color: var(--ink-3); }
 .side-i:hover { background: var(--soft); color: var(--ink); }
 .side-i.on { background: var(--sky-dim); color: var(--sky); font-weight: 700; }
 .side-i.on svg { color: var(--sky); }
@@ -102,7 +110,7 @@
 }
 .side-i .cnt {
   margin-left: auto; padding: 0 6px; border-radius: 3px; background: var(--soft);
-  font: 600 11.5px/18px var(--font-num); color: var(--ink-3);
+  font: 600 12px/19px var(--font-num); color: var(--ink-3);
 }
 .side-i.on .cnt { background: rgba(255, 255, 255, .6); color: var(--sky); }
 .side-i .cnt.hot { background: var(--danger); color: var(--on-danger); }
@@ -219,6 +227,10 @@ main > .container { max-width: 1320px; padding: 0 20px; }
   }
   main { padding-top: 45px; }
   .side-h, .side-f { display: none; }
+  .side > * { min-width: 0; }
+  .shell.side-off .side { display: none; }
+  .shell.side-off main { padding-top: 0; }
+  .shell.side-off .pg-tool { height: calc(100vh - var(--h-top) - 58px); }
   .side-b { display: flex; gap: 4px; padding: 6px 10px; overflow: visible; }
   .side-g { display: contents; }
   .side-gh { display: none; }

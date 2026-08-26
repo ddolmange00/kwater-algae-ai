@@ -199,6 +199,8 @@ async function openDate(date, cid) {
   if (!S.caps.length) return toast('캡처 없음 · 전처리 후 라벨링');
   $('#picker').classList.add('hidden');
   $('#work').classList.remove('hidden');
+  /* 셸에 알린다 — 작업 화면이 열리면 2차 사이드바를 접어 캔버스를 넓힌다 (nav.js) */
+  if (root) root.dispatchEvent(new CustomEvent('nuri:work', { bubbles: true }));
   $('#dateName').textContent = date;
   const n = S.susp.filter(s => s.date === date).length;
   $('#segCap').classList.toggle('hidden', !n);

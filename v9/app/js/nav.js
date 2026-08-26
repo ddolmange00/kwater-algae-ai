@@ -108,17 +108,30 @@ var ALIAS = { field: 'now', make: 'dates', model: 'label', setup: 'rules', about
 
 function catFirst(cid) { return CATS[cid].groups[0].items[0].id; }
 
+/* ── 2차 사이드바 접기 ──────────────────────────────────────────────
+ * 마크(레일 맨 위)가 접고 편다. 접힌 채로 레일 아이콘을 누르면 펴진다 — 갈래를 골랐다는
+ * 것은 그 안의 화면 목록을 보겠다는 뜻이다. 라벨링 작업 화면이 열리면 알아서 접힌다
+ * (캔버스가 넓어야 한다 · 라벨링 app.js 가 nuri:work 를 쏜다). */
+function sideOpen(open) {
+  document.querySelector('.shell').classList.toggle('side-off', !open);
+  if (open && window.map && S.tab === 'now') setTimeout(function () { map.invalidateSize(); }, 200);
+}
+function sideIsOpen() { return !document.querySelector('.shell').classList.contains('side-off'); }
+
 /* ── 레일 ────────────────────────────────────────────────────────── */
 function renderRail() {
   var box = $('rail');
   if (!box.dataset.done) {
     box.dataset.done = '1';
+    on($('rail-mark'), 'click', function () { sideOpen(!sideIsOpen()); });
+    on($('pane-label'), 'nuri:work', function () { sideOpen(false); });
     NAV.forEach(function (c) {
       var b = el('button', 'sh-rail-i' + (c.bottom ? ' bottom' : ''));
       b.dataset.cat = c.id;
       b.title = c.label;
       b.innerHTML = ico(c.icon) + '<span>' + esc(c.label) + '</span><i class="dot" hidden></i>';
       on(b, 'click', function () {
+        sideOpen(true);
         setPage(S.cat === c.id && PAGES[S.tab].cat === c.id ? S.tab : catFirst(c.id));
       });
       (c.bottom ? $('rail-bottom') : $('rail-top')).appendChild(b);
