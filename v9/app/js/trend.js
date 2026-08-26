@@ -207,105 +207,118 @@ function renderTrend() {
   }
 }
 
-/* ── 통계·예측 ─────────────────────────────────────────────────────
+/* ── 전망 · 통계·예측 ───────────────────────────────────────────────
  * 자료는 /api/trend (v9/api/trend.py) 하나. 날씨를 모르니 「예측」이 아니라 「예상」이고
- * 범위로만 낸다. 30일 안 비행 3회부터. 현황판 아래 띠와 「통계·예측」 화면이 같은 값을 읽는다. */
+ * 범위로만 낸다. 현황 아래 「전망」(비행 카드 줄 + 예상 카드 + 권고)과 「통계·예측」 화면이
+ * 같은 값을 읽는다. 날씨누리 「일별 예보」 자리 — 왼쪽이 과거, 오른쪽 끝이 예상. */
 function loadTrend() { return get('api/trend').then(function (t) { S.trend = t; return t; }); }
 
-function rateTxt(v) { return (v > 0 ? '+' : '') + v.toFixed(1) + ' <small>ha/일</small>'; }
-function reachTxt(r) {
-  if (!r) return '<span class="dim">—</span>';
-  if (r.state === 'already') return '이미 넘음';
-  if (r.state === 'days') return r.days + ' <small>일</small>';
-  return '<span class="dim">줄어드는 중</span>';
-}
-function spark(rows) {
-  if (!rows || rows.length < 2) return '';
-  var W = 300, H = 40, n = rows.length, peak = Math.max.apply(null, rows.map(function (r) { return r.act; }).concat([0.1]));
-  var pts = rows.map(function (r, i) { return [(i / (n - 1)) * (W - 8) + 4, H - 4 - (r.act / peak) * (H - 12)]; });
-  var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
-  return '<svg class="tr-spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-label="최근 비행 짙음이상 면적">'
-    + '<path d="' + d + '" fill="none" stroke="var(--sky)" stroke-width="2"/>'
-    + pts.map(function (p, i) { return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (i === n - 1 ? 3.5 : 2.5) + '" fill="' + (i === n - 1 ? 'var(--sky)' : '#fff') + '" stroke="var(--sky)" stroke-width="1.5"/>'; }).join('')
+/* 덩어리 표식 — 넓이가 곧 크기. 바깥 원 = 짙음이상, 속 원 = 심각. 색은 그날 최고 등급 */
+function blobGlyph(act, severe, maxAct, color, dashed) {
+  var R = 44, r1 = Math.max(9, Math.sqrt((act || 0) / (maxAct || 1)) * R), r2 = Math.max(0, Math.sqrt((severe || 0) / (maxAct || 1)) * R);
+  return '<svg class="fc-glyph" viewBox="0 0 100 100" aria-hidden="true">'
+    + '<circle cx="50" cy="50" r="' + r1.toFixed(1) + '" fill="' + color + '" fill-opacity="' + (dashed ? '.18' : '.28') + '" stroke="' + color + '" stroke-width="2"' + (dashed ? ' stroke-dasharray="5 4"' : '') + '/>'
+    + (r2 > 1 ? '<circle cx="50" cy="50" r="' + r2.toFixed(1) + '" fill="var(--danger)" fill-opacity="' + (dashed ? '.35' : '.8') + '"' + (dashed ? ' stroke="var(--danger)" stroke-dasharray="4 3"' : '') + '/>' : '')
     + '</svg>';
 }
 
-/* 현황판 아래 띠 — 마크업은 여기서 만든다 (.col-info 의 flightline 뒤). */
-function renderTrendStrip() {
-  var fl = $('flightline');
-  if (!fl) return;
-  var box = $('trend-strip');
-  if (!box) { box = el('section', 'tr-strip'); box.id = 'trend-strip'; fl.insertAdjacentElement('afterend', box); }
-  var t = S.trend;
-  if (!t) { loadTrend().then(renderTrendStrip); return; }
-  var h = '<div class="tr-h"><h2>추세</h2><a href="#stats" class="tr-more">통계·예측 ›</a></div>';
-  if (!t.n || t.n < 2) { box.innerHTML = h + '<div class="tr-empty">비행 2회부터 표시</div>'; return; }
-  var rate = t.rate ? rateTxt(t.rate.act) + ' <small>짙음이상</small>'
-                    : '<span class="dim">' + esc(t.rate_why || '—') + '</span>';
-  var fc = t.forecast ? ha(t.forecast.severe.lo) + '~' + ha(t.forecast.severe.hi) + ' <small>ha 심각 · ' + t.forecast.days + '일 뒤</small>'
-                      : '<span class="dim">' + t.max_days + '일 안 비행 3회부터</span>';
-  var rs = t.reach && t.reach.severe;
-  box.innerHTML = h + '<ul class="tr-tiles">'
-    + '<li><span class="k">변화율</span><b>' + rate + '</b></li>'
-    + '<li><span class="k">다음 비행 예상</span><b>' + fc + '</b></li>'
-    + '<li><span class="k">2단계 도달 <small>(심각 ' + (rs ? rs.thr : 3) + ' ha)</small></span><b>' + reachTxt(rs) + '</b></li></ul>'
-    + spark(t.series);
-  on(box.querySelector('.tr-more'), 'click', function (e) { e.preventDefault(); setPage('stats'); });
+function forecastCards(t, count) {
+  var rows = (t.series || []).slice(-count), sc = scaleOf();
+  var fc = t.forecast, yr = t.latest ? t.latest.slice(0, 4) : '';
+  var dlabel = function (d) { return d.slice(0, 4) === yr ? md(d) : d.slice(2, 4) + '.' + md(d); };   /* 해가 다르면 22.8.31 */
+  var maxAct = Math.max.apply(null, rows.map(function (r) { return r.act; }).concat([fc ? fc.act.hi : 0, 0.1]));
+  var html = rows.map(function (r, i) {
+    var last = i === rows.length - 1;
+    var c = gradeHex(r.grade_max || 0, sc, S.cfg.ramp);
+    return '<button class="fc-card' + (last ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황">'
+      + '<span class="fc-d"><b>' + dlabel(r.date) + '</b><small>' + weekday(r.date) + (last ? ' · 최신' : '') + '</small></span>'
+      + blobGlyph(r.act, r.severe, maxAct, c)
+      + '<span class="fc-g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[r.grade_max || 0]) + '</span>'
+      + '<span class="fc-n"><b>' + ha(r.act) + '</b><small>ha</small></span>'
+      + '<span class="fc-s">심각 <b>' + ha(r.severe) + '</b></span>'
+      + '<span class="fc-a">' + (r.alert ? '<span class="lv" style="background:var(--lv-' + esc(r.alert) + ')">' + esc(r.alert) + (r.alert_n ? ' ' + r.alert_n : '') + '</span>' : '<span class="dim">경보 없음</span>') + '</span>'
+      + '</button>';
+  }).join('');
+  html += '<span class="fc-arrow" aria-hidden="true">' + ico('chev') + '</span>';
+  if (fc) {
+    var mid = (fc.act.lo + fc.act.hi) / 2, mids = (fc.severe.lo + fc.severe.hi) / 2;
+    var g = mids >= 0.5 ? 4 : mid >= 0.5 ? 3 : 0;
+    var c2 = gradeHex(g, sc, S.cfg.ramp);
+    var DIR = { up: ['↗', '확산 중'], down: ['↘', '줄어드는 중'], flat: ['→', '비슷'] }[fc.dir || 'flat'];
+    html += '<div class="fc-card fc-fore ' + (fc.dir || 'flat') + '">'
+      + '<span class="fc-d"><b>+' + fc.days + '일</b><small>예상</small></span>'
+      + blobGlyph(mid, mids, maxAct, c2, true)
+      + '<span class="fc-g dir"><b>' + DIR[0] + '</b>' + DIR[1] + '</span>'
+      + '<span class="fc-n"><b>' + ha(fc.act.lo) + '~' + ha(fc.act.hi) + '</b><small>ha</small></span>'
+      + '<span class="fc-s">심각 <b>' + ha(fc.severe.lo) + '~' + ha(fc.severe.hi) + '</b></span>'
+      + '<span class="fc-a"><span class="dim">' + (fc.confidence === 'mid' ? '비행 3회 추세' : '비행 2회 · 단순 연장') + '</span></span>'
+      + '</div>';
+  } else {
+    html += '<div class="fc-card fc-fore none"><span class="fc-d"><b>예상</b><small>없음</small></span>'
+      + '<span class="fc-why">' + esc(t.forecast_why || (t.max_days || 30) + '일 안 비행 2회부터') + '</span></div>';
+  }
+  return '<div class="fc-row">' + html + '</div>';
 }
-hook(renderTrendStrip);
 
-/* 화면 — 판은 여기서 만들고, 면적 추이 차트는 이력에서 이리로 옮긴다 (이력은 기록만 남는다).
+var ADV_ICON = { go: 'flag', plan: 'flag', watch: 'flag', ok: 'check', flight: 'play', site: 'pin', spot: 'mark', yoy: 'calendar' };
+function adviceTiles(t) {
+  return '<div class="fc-adv">' + (t.advice || []).map(function (a) {
+    return '<div class="fc-tile' + (a.level ? ' hot' : '') + '"' + (a.level ? ' style="--c:var(--lv-' + esc(a.level) + ')"' : '') + '>'
+      + '<span class="ic">' + ico(ADV_ICON[a.kind] || 'flag') + '</span>'
+      + '<span class="tx"><span class="k">' + esc(a.title) + '</span><b>' + esc(a.text) + '</b></span></div>';
+  }).join('') + '</div>';
+}
+
+function bindCards(box) {
+  Array.prototype.forEach.call(box.querySelectorAll('.fc-card[data-d]'), function (b) {
+    on(b, 'click', function () { goDate(b.dataset.d); });
+  });
+}
+
+/* 현황 아래 「전망」 — 지도·현황판 아래 가로 전체. 마크업은 여기서 만든다 (.top2 뒤) */
+function renderForecast() {
+  var after = $('legend');                                   /* 지도 · 범례 바로 아래, 대응 대상 위 */
+  if (!after) return;
+  var box = $('forecast');
+  if (!box) { box = el('section', 'sec fc'); box.id = 'forecast'; after.insertAdjacentElement('afterend', box); }
+  var t = S.trend;
+  if (!t) { loadTrend().then(renderForecast); return; }
+  var head = '<div class="sec-head"><h2>전망</h2><span class="sub">최근 비행을 잇는다 · 예상은 범위</span>'
+    + '<div class="right"><a href="#stats" class="fc-more">통계·예측 ' + ico('chev') + '</a></div></div>';
+  if (!t.n) { box.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; return; }
+  box.innerHTML = head + forecastCards(t, 4) + adviceTiles(t);
+  bindCards(box);
+  on(box.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('stats'); });
+}
+hook(renderForecast);
+
+/* 통계·예측 화면 — 판은 여기서 만들고, 면적 추이 차트는 이력에서 이리로 옮긴다 (이력은 기록만 남는다).
  * 마크업은 index.html 이 갖는 것이 맞지만 지금은 다른 손이 그 파일을 고치고 있어 자리만 옮긴다. */
 function ensureStatsPane() {
   if ($('pane-stats')) return;
   var pane = el('div', 'tabpane nr'); pane.id = 'pane-stats'; pane.hidden = true;
-  pane.innerHTML = '<section class="sec" style="margin-top:18px"><div class="sec-head"><h2>다음 비행 예상</h2><span class="sub">추세 연장 · 날씨를 모르니 범위로만</span></div><div id="st-forecast"></div></section>'
-    + '<section class="sec"><div class="sec-head"><h2>덩어리 지속</h2><span class="sub">같은 자리 · 몇 비행 연속</span></div><div id="st-persist"></div></section>'
+  pane.innerHTML = '<section class="sec fc" style="margin-top:18px"><div class="sec-head"><h2>전망</h2><span class="sub">모든 비행 · 예상은 범위</span></div><div id="st-forecast"></div></section>'
+    + '<section class="sec"><div class="sec-head"><h2>같은 자리에 남은 녹조</h2><span class="sub">최신 비행의 덩어리가 이전 비행에도 있었나</span></div><div id="st-persist"></div></section>'
     + '<section class="sec"><div class="sec-head"><h2>작년 이맘때</h2><span class="sub">같은 시기 ±20일</span></div><div id="st-yoy"></div></section>';
   $('pane-hist').insertAdjacentElement('afterend', pane);
   var chart = $('trend-chart') && $('trend-chart').closest('section');
-  if (chart) pane.insertAdjacentElement('afterbegin', chart);
+  if (chart) pane.insertAdjacentElement('beforeend', chart);
 }
 
 function renderStats() {
   var t = S.trend;
   if (!t) return;
-  var tile = function (k, v, sub) {
-    return '<div class="st-tile"><span class="k">' + k + '</span><span class="v">' + v + (sub ? ' <small>' + sub + '</small>' : '') + '</span></div>';
-  };
-
-  /* 예상 */
-  var f = $('st-forecast'), html = '';
-  if (!t.n || t.n < 2) {
-    html = '<div class="st-empty">비행 2회부터 표시 · 지금 ' + (t.n || 0) + '회</div>';
+  var f = $('st-forecast');
+  if (!t.n) {
+    f.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>';
   } else {
-    html += '<div class="st-tiles">';
-    if (t.rate) {
-      html += tile('변화율 · 짙음이상', rateTxt(t.rate.act), t.rate.days + '일간 · ' + ymd(t.rate.from) + ' 대비')
-            + tile('변화율 · 심각', rateTxt(t.rate.severe));
-    } else {
-      html += tile('변화율', '<span class="dim">' + esc(t.rate_why || '—') + '</span>');
-    }
-    if (t.forecast) {
-      html += tile(t.forecast.days + '일 뒤 예상 · 짙음이상', ha(t.forecast.act.lo) + '~' + ha(t.forecast.act.hi), 'ha')
-            + tile(t.forecast.days + '일 뒤 예상 · 심각', ha(t.forecast.severe.lo) + '~' + ha(t.forecast.severe.hi), 'ha');
-    } else {
-      html += tile('다음 비행 예상', '<span class="dim">' + esc(t.forecast_why || '비행 3회부터') + '</span>');
-    }
-    var rs = t.reach && t.reach.severe;
-    html += tile('2단계 도달', reachTxt(rs), '심각 ' + (rs ? rs.thr : 3) + ' ha');
-    (t.reach && t.reach.sites || []).forEach(function (s) {
-      html += tile('감시지점 접근', reachTxt(s), s.m + ' m → ' + s.thr + ' m');
-    });
-    html += '</div>';
-    html += '<p class="st-note">'
-      + (t.forecast ? '근거 비행 ' + t.forecast.basis.map(ymd).join(' · ') + ' — 직선 연장과 마지막 두 비행 기울기, 둘 사이를 범위로. '
-                    : '')
-      + '추세는 ' + t.max_days + '일 안 비행만 잇는다.</p>';
+    f.innerHTML = forecastCards(t, 8) + adviceTiles(t)
+      + '<p class="st-note">' + (t.forecast ? '근거 비행 ' + t.forecast.basis.map(ymd).join(' · ') + ' — '
+        + (t.forecast.confidence === 'mid' ? '직선 연장과 마지막 두 비행 기울기 사이를 범위로.' : '마지막 두 비행 기울기를 절반~1.5배로 벌려 범위로.') + ' ' : '')
+        + '추세는 ' + t.max_days + '일 안 비행만 잇는다 · 날씨·수온이 없어 그 이상은 하지 않는다.</p>';
+    bindCards(f);
   }
-  f.innerHTML = html;
 
-  /* 덩어리 지속 */
   var pbox = $('st-persist'), sc = scaleOf();
   if (!t.persist || !t.persist.length) {
     pbox.innerHTML = '<div class="st-empty">최신 비행에 덩어리 없음</div>';
@@ -315,8 +328,8 @@ function renderStats() {
       var d = h.delta;
       return '<li class="st-row"><span class="no" style="background:' + gradeHex(h.grade || 3, sc, S.cfg.ramp) + '">' + esc(hotNo(h.id)) + '</span>'
         + '<b>' + esc(S.cfg.grade_names[h.grade] || '') + ' · ' + ha(h.ha) + ' ha</b>'
-        + '<span class="runs">' + h.runs + '비행 연속</span>'
-        + '<span class="sub">' + (d == null ? '직전 비행에 없던 자리' : (d > 0 ? '커지는 중 +' : d < 0 ? '줄어드는 중 ' : '그대로 ') + (d ? ha(d) + ' ha' : '')) + '</span>'
+        + '<span class="runs">' + (h.runs >= 2 ? h.runs + '비행째' : '이번 비행에 새로') + '</span>'
+        + '<span class="sub">' + (d == null ? '' : (d > 0 ? '커지는 중 +' : d < 0 ? '줄어드는 중 ' : '그대로 ') + (d ? ha(d) + ' ha' : '')) + '</span>'
         + '<span class="act"><button class="btn btn-sm" data-go="' + h.lat + ',' + h.lon + '">지도</button></span></li>';
     }).join('') + '</ul>';
     Array.prototype.forEach.call(pbox.querySelectorAll('[data-go]'), function (b) {
@@ -328,11 +341,11 @@ function renderStats() {
     });
   }
 
-  /* 작년 이맘때 */
   var y = $('st-yoy');
   if (!t.yoy) {
     y.innerHTML = '<div class="st-empty">같은 시기 전년 비행 없음</div>';
   } else {
+    var tile = function (k, v, sub) { return '<div class="st-tile"><span class="k">' + k + '</span><span class="v">' + v + (sub ? ' <small>' + sub + '</small>' : '') + '</span></div>'; };
     var sgn = function (v) { return (v > 0 ? '+' : '') + ha(v); };
     y.innerHTML = '<div class="st-tiles">'
       + tile(ymd(t.yoy.date) + ' 짙음이상', ha(t.yoy.act), 'ha')
@@ -346,5 +359,5 @@ function renderStats() {
 PAGES.stats.enter = function () {
   ensureStatsPane();
   $('pane-stats').hidden = false;           /* 판이 방금 생겼으면 setPage 의 토글을 놓쳤다 */
-  loadTrend().then(function () { renderStats(); renderTrendStrip(); setTimeout(renderTrend, 30); });
+  loadTrend().then(function () { renderStats(); renderForecast(); setTimeout(renderTrend, 30); });
 };

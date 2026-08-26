@@ -29,15 +29,19 @@ def _days(a, b):
 
 
 def _rows():
+    """비행마다 한 줄 — 화면 카드가 쓰는 등급·경보는 payload.series 와 같은 값이다."""
+    meta = {r["date"]: r for r in payload.series()["series"]}
     rows = []
     for d in sorted(payload.source_of()[1]):
         idx = payload.index_of(d)
         if not idx:
             continue
         p = idx["methods"][idx["primary"]]
+        m = meta.get(d) or {}
         rows.append({"date": d,
                      "act": float(p.get("act_ha") or 0), "severe": float(p.get("severe_ha") or 0),
                      "judged": float(p.get("judged_ha") or idx.get("water_ha") or 0),
+                     "grade_max": m.get("grade_max", 0), "alert": m.get("alert"), "alert_n": m.get("alert_n", 0),
                      "hotspots": p.get("hotspots") or [], "sites": p.get("sites") or []})
     return rows
 
@@ -67,7 +71,8 @@ def compute():
         return out
     cur = rows[-1]
     out["cur"] = {"date": cur["date"], "act": cur["act"], "severe": cur["severe"]}
-    out["series"] = [{"date": r["date"], "act": r["act"], "severe": r["severe"]} for r in rows[-8:]]
+    out["series"] = [{"date": r["date"], "act": r["act"], "severe": r["severe"], "grade_max": r["grade_max"],
+                      "alert": r["alert"], "alert_n": r["alert_n"]} for r in rows[-8:]]
 
     # 최근 연속 비행 — 뒤에서부터 간격이 max_days 이하인 것만
     chain = [cur]
@@ -87,23 +92,31 @@ def compute():
     else:
         out["rate_why"] = "%d일 안 직전 비행 없음" % rules.PREV_MAX_DAYS if len(rows) >= 2 else "비행 1회"
 
-    # ── 예상 — 30일 안 3회부터 ─────────────────────────────────
-    if len(chain) >= 3:
+    # ── 예상 — 30일 안 2회면 단순 연장(폭 넓게), 3회부터 추세 ─────────
+    if len(chain) >= 2:
         pts = chain[-3:]
         ts = [_days(pts[0]["date"], r["date"]) for r in pts]
         gaps = [ts[i + 1] - ts[i] for i in range(len(ts) - 1)]
         horizon = max(3, min(14, int(round(sorted(gaps)[len(gaps) // 2]))))
-        fc = {"days": horizon, "basis": [r["date"] for r in pts]}
+        fc = {"days": horizon, "basis": [r["date"] for r in pts],
+              "confidence": "mid" if len(pts) >= 3 else "low"}
         for k in ("act", "severe"):
             ys = [r[k] for r in pts]
-            b, a = _fit(ts, ys)
-            lin = a + b * (ts[-1] + horizon)
-            last = ys[-1] + (ys[-1] - ys[-2]) / max(gaps[-1], 1) * horizon
-            lo, hi = sorted([max(0.0, lin), max(0.0, last)])
+            if len(pts) >= 3:
+                b, a = _fit(ts, ys)
+                lin = a + b * (ts[-1] + horizon)
+                last = ys[-1] + (ys[-1] - ys[-2]) / max(gaps[-1], 1) * horizon
+                lo, hi = sorted([max(0.0, lin), max(0.0, last)])
+            else:
+                b = (ys[-1] - ys[-2]) / max(gaps[-1], 1)
+                d = b * horizon
+                lo, hi = sorted([max(0.0, ys[-1] + d * 0.5), max(0.0, ys[-1] + d * 1.5)])
             fc[k] = {"lo": round(lo, 1), "hi": round(hi, 1), "slope": round(b, 2)}
+        mid = (fc["act"]["lo"] + fc["act"]["hi"]) / 2 - cur["act"]
+        fc["dir"] = "up" if mid > max(0.5, cur["act"] * 0.05) else "down" if mid < -max(0.5, cur["act"] * 0.05) else "flat"
         out["forecast"] = fc
     else:
-        out["forecast_why"] = "%d일 안 비행 %d회 · 3회부터" % (rules.PREV_MAX_DAYS, len(chain))
+        out["forecast_why"] = "%d일 안 비행 %d회 · 2회부터" % (rules.PREV_MAX_DAYS, len(chain))
 
     # ── 도달 ────────────────────────────────────────────────────
     slope = (out["forecast"]["severe"]["slope"] if out["forecast"]
@@ -170,4 +183,57 @@ def compute():
         r = best[1]
         out["yoy"] = {"date": r["date"], "act": r["act"], "severe": r["severe"],
                       "d_act": round(cur["act"] - r["act"], 1), "d_severe": round(cur["severe"] - r["severe"], 1)}
+
+    out["advice"] = _advice(cur, out)
     return out
+
+
+def _advice(cur, t):
+    """권고 — 날씨누리 생활지수 자리. 판단은 경보 규칙과 추세가 이미 했고, 여기서는 말로 옮긴다."""
+    adv = []
+    ev = payload.alerts_of(cur["date"])
+    rank = {l: i for i, l in enumerate(rules.LEVELS)}
+    top = max(ev, key=lambda e: rank.get(e["level"], -1)) if ev else None
+    if top and top["level"] == "3단계":
+        adv.append({"kind": "go", "title": "지금 출동", "text": top["title"], "level": "3단계"})
+    elif top and top["level"] == "2단계":
+        adv.append({"kind": "plan", "title": "오늘 안에 계획", "text": top["title"], "level": "2단계"})
+    elif top and top["level"] == "1단계":
+        adv.append({"kind": "watch", "title": "지켜봄", "text": top["title"], "level": "1단계"})
+    else:
+        adv.append({"kind": "ok", "title": "대응 없음", "text": "경보 기준 아래"})
+
+    r = t.get("rate")
+    if r and r["act"] > 0:
+        days = int(math.ceil(0.5 * cur["act"] / r["act"])) if cur["act"] > 0 else 3
+        days = max(2, min(7, days))
+        adv.append({"kind": "flight", "title": "다음 비행", "text": "%d일 안 권고 · 이 속도면 그 사이 +50 %%" % days})
+    elif r:
+        adv.append({"kind": "flight", "title": "다음 비행", "text": "7일 뒤 · 줄어드는 중"})
+    else:
+        adv.append({"kind": "flight", "title": "다음 비행", "text": "7일 뒤 · 기본 주기"})
+
+    sites = (t.get("reach") or {}).get("sites") or []
+    if not cur["sites"]:
+        adv.append({"kind": "site", "title": "감시지점", "text": "미등록 · 등록하면 접근을 미리 알린다"})
+    elif any(x["state"] == "already" for x in sites):
+        x = next(x for x in sites if x["state"] == "already")
+        adv.append({"kind": "site", "title": "감시지점", "text": "%d m 안 · 취수 확인" % x["m"], "level": "3단계"})
+    elif any(x["state"] == "days" for x in sites):
+        x = min((x for x in sites if x["state"] == "days"), key=lambda x: x["days"])
+        adv.append({"kind": "site", "title": "감시지점", "text": "%d일 뒤 %d m 안 접근 예상" % (x["days"], x["thr"])})
+    else:
+        adv.append({"kind": "site", "title": "감시지점", "text": "접근 없음"})
+
+    ps = [x for x in t.get("persist") or [] if x["runs"] >= 2]
+    if ps:
+        x = max(ps, key=lambda x: (x["runs"], x["ha"]))
+        d = x["delta"]
+        adv.append({"kind": "spot", "title": "같은 자리",
+                    "text": "%s번 · %d비행째 · %s" % (x["id"].lstrip("H"), x["runs"],
+                                                   ("커지는 중 +%.1f ha" % d) if d and d > 0 else ("줄어드는 중 %.1f ha" % d) if d and d < 0 else "그대로")})
+    y = t.get("yoy")
+    if y:
+        adv.append({"kind": "yoy", "title": "작년 이맘때",
+                    "text": ("%+.1f ha " % y["d_act"]) + ("많음" if y["d_act"] > 0 else "적음") + " · " + y["date"][:4] + "." + y["date"][4:6] + "." + y["date"][6:]})
+    return adv
