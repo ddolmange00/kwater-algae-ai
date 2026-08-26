@@ -94,7 +94,7 @@
     S.dates = r.dates;
     if (!S.root || !r.roots.includes(S.root)) S.root = r.roots[0];
     $('#rootPick').innerHTML = r.roots.map(x =>
-      `<button data-r="${esc2(x)}" title="${esc2(x)}" class="${x === S.root ? 'on' : ''}">${esc2(x.split(/[\/]/).filter(Boolean).pop() || x)}</button>`).join('');
+      `<button data-r="${esc2(x)}" title="${esc2(x)}" class="${x === S.root ? 'on' : ''}">${esc2(x.split(/[\\/]/).filter(Boolean).pop() || x)}</button>`).join('');
     $$('#rootPick button').forEach(b => b.onclick = () => { S.root = b.dataset.r; S.roles = {}; loadDates(); });
     renderDates();
   }
