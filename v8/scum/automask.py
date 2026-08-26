@@ -51,6 +51,7 @@ CORE_HA = 0.10      # 속살로 인정할 최소 덩어리
 MIN_HA = 0.05       # 최종 마스크에 남길 최소 덩어리
 CLOSE_PX = 5        # 닫기 구조요소 (다리·좁은 목을 잇는다)
 SMOOTH_PX = 2.0     # 절단선을 매끈하게 — 가우시안 σ(화소). 나무 그늘이 만드는 1~3 px 잔물결을 편다
+SHADOW_LUM = 0.75   # 본체에서 떨어진 덩어리는 밝기 중앙값이 본체의 이 배 미만이면 그늘이다
 
 
 def otsu(v):
@@ -109,7 +110,7 @@ def roughness(rgb, k=TEXTURE_K):
 
 def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
           regrow=REGROW_PX, core_ha=CORE_HA, min_ha=MIN_HA, close_px=CLOSE_PX,
-          smooth_px=SMOOTH_PX, log=None):
+          smooth_px=SMOOTH_PX, shadow_lum=SHADOW_LUM, log=None):
     """위성 RGB(H,W,3) → 호수 초안 마스크(H,W) 와 그 경위(dict).
 
         ① 색      idx = (B−R)/(B+R) ≥ Otsu                  넓게 잡는다
@@ -118,6 +119,7 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
         ④ 되불림  dilate(③, regrow) ∩ ①                     물가 띠를 살린다
         ⑤ 정리    닫기 → 구멍 채우기 → min_ha 이상만         잔조각·다리
         ⑥ 매끈    가우시안(σ=smooth_px) 뒤 0.5 절단              절단선의 잔물결을 편다
+        ⑦ 그늘    본체가 아닌 덩어리 중 어두운 것을 버린다         숲 속 그늘 웅덩이
 
     ⑤의 **닫기**가 다리를 잇는다. 다리는 물 위를 가로지르는 고정물이라 색으로 물과
     갈리는데, 그러면 다리 아래 하류 수역이 별개 덩어리로 떨어져 나간다. 실제로 회남에서
@@ -130,11 +132,22 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
     아니면서 「엉성하다」는 인상을 준다. σ=2 가우시안 뒤 0.5 로 자르면 곡률 반경 몇 px
     아래의 굴곡만 펴지고 물가선 위치는 그대로다 (면적 변화 0.1 % 안팎).
 
+    ⑦이 있는 이유 — 짙은 나무 그늘은 위성에서 **물보다 어둡고 더 푸르다.** 회남 실측:
+    밝기 0.07~0.10 (물 0.15) · (B−R)/(B+R) 0.30~0.45 (물 0.28). ①색은 통과하고, 어두우면
+    질감 표준편차도 같이 작아져 ②도 통과한다 — 밝기에 비례해 줄어드는 값이라서다.
+    질감을 밝기로 나눠 봐도(변동계수) 거의 안 갈렸다 (군더더기 10.0 → 9.0 ha).
+
+    가르는 것은 **본체와 떨어져 있고 어둡다**는 두 가지다. 숲 속 그늘 웅덩이는 호수와
+    안 이어지고(이어지면 물이다), 본체 밝기의 0.75 배 미만이다. 회남에서 떨어진 덩어리
+    10개 중 9개(5.1 ha)가 이 둘에 걸렸고 진짜 물인 하나(0.99 ha · 밝기 0.14)는 남았다.
+    덮음은 그대로(99.0 %)였다. 본체에 붙은 그늘 혀는 밝은 물에서 되불려도 안 떨어져서
+    사람 몫으로 둔다 — 물가라 매트 자리이기도 하다.
+
     `log` 를 주면 단계마다 면적을 흘린다 — 사람이 화면에서 「왜 이렇게 나왔나」를
     되짚을 수 있어야 한다.
     """
     from scipy.ndimage import (binary_closing, binary_dilation, binary_fill_holes,
-                               gaussian_filter, label, sum as ndsum)
+                               gaussian_filter, label, sum as ndsum, uniform_filter)
 
     say = log or (lambda *_: None)
     px2ha = res * res / 1e4
@@ -169,12 +182,31 @@ def draft(rgb, res=1.0, *, color_t=None, texture_k=TEXTURE_K, texture_t=None,
         m = _keep(binary_fill_holes(m), min_ha, px2ha)
         say("  ⑥ 매끈 σ=%.1f → %.2f ha" % (smooth_px, ha(m)))
 
+    shadow_ha = 0.0
+    if shadow_lum and m.any():
+        R, G, B = _rgb01(rgb)
+        mu = uniform_filter(0.299 * R + 0.587 * G + 0.114 * B, texture_k)
+        lab, n = label(m, np.ones((3, 3), bool))
+        sizes = ndsum(m, lab, range(1, n + 1))
+        main = int(np.argmax(sizes)) + 1
+        thr = float(np.median(mu[lab == main])) * float(shadow_lum)
+        for i in range(1, n + 1):
+            if i == main:
+                continue
+            sel = lab == i
+            if float(np.median(mu[sel])) < thr:
+                m[sel] = False
+                shadow_ha += float(sel.sum()) * px2ha
+        say("  ⑦ 그늘 — 본체 밝기 %.3f 의 %.2f 배 미만인 떨어진 덩어리 %.2f ha 뺌 → %.2f ha"
+            % (thr / shadow_lum, shadow_lum, shadow_ha, ha(m)))
+
     lab, n = label(m, np.ones((3, 3), bool))
     sizes = ndsum(m, lab, range(1, n + 1)) * px2ha if n else np.array([])
     report = {
         "color_t": color_t, "texture_t": texture_t,
         "texture_k": int(texture_k), "regrow": int(regrow),
         "core_ha": float(core_ha), "min_ha": float(min_ha), "smooth_px": float(smooth_px or 0),
+        "shadow_lum": float(shadow_lum or 0), "shadow_dropped_ha": round(shadow_ha, 3),
         "area_color_ha": ha(color), "area_core_ha": ha(core), "area_ha": ha(m),
         "parts": int(n),
         "largest_ha": float(sizes.max()) if n else 0.0,
