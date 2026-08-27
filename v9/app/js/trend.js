@@ -158,8 +158,50 @@ function trendGrid(rows, cw) {
   });
 }
 
+/* 면적 추이의 구간 — **자료에 있는 연도**로 만든다.
+ *
+ * 통계 화면의 「올해 · 최근 30일」을 그대로 쓸 수는 없었다. 여기 자료는 2022 년
+ * 11 일자에 2023 년 1 일자라, 「올해」를 누르면 점이 하나만 남는다.
+ *
+ * 그리고 연도를 나눌 실익이 크다 — 20230904 하나가 48 ha 라 눈금이 60 까지 늘어나
+ * 2022 년 값(0.17~8.30)이 전부 바닥에 깔린다. 해를 갈라 봐야 그 해의 오르내림이
+ * 보인다. 촬영일이 한 해뿐이면 버튼을 아예 안 그린다. */
+function trendYears(rows) {
+  var ys = [];
+  rows.forEach(function (r) {
+    var y = String(r.date).slice(0, 4);
+    if (ys.indexOf(y) < 0) ys.push(y);
+  });
+  return ys.sort().reverse();
+}
+
+function renderTrendRange(rows) {
+  var box = $('trend-range');
+  if (!box) return;
+  var ys = trendYears(rows);
+  if (ys.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  var cur = S.trendRange || 'all';
+  if (cur !== 'all' && ys.indexOf(cur) < 0) { cur = S.trendRange = 'all'; }
+  box.innerHTML = ['all'].concat(ys).map(function (v) {
+    return '<button data-v="' + v + '"' + (v === cur ? ' class="on"' : '') + '>'
+      + (v === 'all' ? '전체' : v + '년') + '</button>';
+  }).join('');
+  Array.prototype.forEach.call(box.children, function (b) {
+    on(b, 'click', function () { S.trendRange = b.dataset.v; renderTrend(); });
+  });
+}
+
+function trendRows(rows) {
+  var v = S.trendRange || 'all';
+  return v === 'all' ? rows
+    : rows.filter(function (r) { return String(r.date).slice(0, 4) === v; });
+}
+
 function renderTrend() {
-  var rows = (S.series && S.series.series) || [];
+  var all = (S.series && S.series.series) || [];
+  renderTrendRange(all);
+  var rows = trendRows(all);
   var chartBox = $('trend-chart'), gridWrap = $('trend-grid-wrap');
 
   if (!rows.length) {
