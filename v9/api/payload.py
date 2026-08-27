@@ -105,6 +105,11 @@ def series():
             "cov_frac": idx["quality"]["cov_frac"],
             "alert": (top or {}).get("level"),
             "alert_n": len(ev),
+            # 단계별로 몇 건인가 — 이력표가 상단 배지와 같은 모양으로 그린다.
+            # 최고 단계 하나만 주면 「2단계 6건」이 그 6건 전부 2단계인지
+            # 2단계 하나에 나머지가 확인인지 구별되지 않는다.
+            "alert_lv": {l: sum(1 for e in ev if e["level"] == l)
+                         for l in rules.LEVELS if any(e["level"] == l for e in ev)},
             "delta": idx.get("delta"),
         })
     return {"source": src, "series": rows}

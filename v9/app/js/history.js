@@ -55,15 +55,33 @@ function renderHistory() {
     html += '<div class="hl-row' + (r.date === S.date ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황">'
       + '<div class="pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=240&h=136" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></div>'
       + '<div class="d"><b>' + ymd(r.date) + '</b><small>' + weekday(r.date) + '</small></div>'
-      + '<div class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[g]) + (r.suspects ? ' <small class="dim" title="오탐 가능성">?' + r.suspects + '</small>' : '') + '</div>'
+      + '<div class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[g]) + (r.suspects ? ' <small class="susp" title="후처리가 채운 자리 중 다시 볼 곳 '
+        + r.suspects + '곳 — 판정이 아니라 표시입니다">오탐 ' + r.suspects + '</small>' : '') + '</div>'
       + '<div class="n"><b class="num">' + ha(r.act_ha) + '</b><span class="bar"><i style="width:' + Math.round(100 * (r.act_ha || 0) / maxAct) + '%;background:var(--warn-deep)"></i></span></div>'
       + '<div class="n"><b class="num">' + ha(r.severe_ha) + '</b><span class="bar"><i style="width:' + Math.round(100 * (r.severe_ha || 0) / maxAct) + '%;background:var(--danger)"></i></span></div>'
       + '<div class="dl">' + dl + '</div>'
-      + '<div class="al">' + (r.alert ? '<span class="lv" style="background:var(--lv-' + esc(r.alert) + ')">' + esc(r.alert) + (r.alert_n ? ' ' + r.alert_n : '') + '</span>' : '<span class="dim">—</span>') + '</div>'
+      + '<div class="al">' + alertPips(r) + '</div>'
       + '<div class="go">' + ico('chev') + '</div></div>';
   }
   box.innerHTML = html;
   Array.prototype.forEach.call(box.querySelectorAll('.hl-row'), function (row) {
     on(row, 'click', function () { goDate(row.dataset.d); });
   });
+}
+
+
+/* 이력표의 경보 — **상단 배지와 같은 모양**으로 단계마다 하나씩.
+ *
+ * 전에는 최고 단계 하나에 전체 건수를 붙였다 (「2단계 6」). 그 6건이 전부
+ * 2단계인지 2단계 하나에 나머지가 확인인지 구별되지 않는다. 같은 날을 두 화면이
+ * 다르게 부르지 않도록 배지와 같은 순서·같은 색을 쓴다 (app.js:LV_ORDER). */
+function alertPips(r) {
+  var n = r.alert_lv || (r.alert ? { [r.alert]: r.alert_n || 1 } : {});
+  var on = (typeof LV_ORDER !== 'undefined' ? LV_ORDER : ['3단계', '2단계', '1단계', '확인'])
+    .filter(function (lv) { return n[lv]; });
+  if (!on.length) return '<span class="dim">—</span>';
+  return on.map(function (lv) {
+    return '<span class="lvpip sm" style="--pip:var(--lv-' + lv + ')" title="'
+      + esc(lv + ' ' + n[lv] + '건') + '"><i></i><b>' + esc(lv) + ' ' + n[lv] + '</b></span>';
+  }).join('');
 }
