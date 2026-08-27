@@ -149,11 +149,27 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
     raster.write(ai_path, [aiv, std, cnt, wat, alp],
                  ["ai", "score_std", "count", "water", "alpha"],
                  e0, n1, res, nodata=float("nan"))
-    raster.write_mask(paths.scum_tif(date), scum, e0, n1, res)
+    _write_kind(paths.scum_tif(date), scum, f["mat"], e0, n1, res)
     got = fill.sum() * px_ha
     log("      되찾음 %.1f ha → 판정값 %.2f (심각) · 기존 히트맵 %.1f ha 는 그대로"
         % (got, v, judged.sum() * px_ha))
     return got
+
+
+def _write_kind(path, scum, mat, e0, n1, res):
+    """scum.tif — 0 없음 · 1 흰 스컴 · 2 조류 매트 (심은 화소만). `read_mask` 는 >0 으로 읽으니 예전과 같다.
+
+    스컴 화면(v9/api/scumview.py)이 종류를 갈라 보여야 해서 bool 대신 종류를 남긴다.
+    """
+    import rasterio
+    from rasterio.transform import Affine
+
+    kind = np.where(scum & mat, 2, np.where(scum, 1, 0)).astype(np.uint8)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with rasterio.open(path, "w", driver="GTiff", height=kind.shape[0], width=kind.shape[1], count=1,
+                       dtype="uint8", crs=paths.UTM, transform=Affine(res, 0.0, e0, 0.0, -res, n1),
+                       compress="deflate", nodata=0) as d:
+        d.write(kind, 1)
 
 
 def rebuild(log=print):

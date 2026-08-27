@@ -50,6 +50,7 @@ var NAV = [
   { id: 'field', label: '현장', icon: 'waves', groups: [
     { title: '대응', items: [
       { id: 'now',   label: '현황', icon: 'map' },
+      { id: 'scum',  label: '스컴', icon: 'waves' },
       { id: 'alert', label: '경보', icon: 'bell', hot: true,
         count: function () { return (S.st && S.st.alerts) ? S.st.alerts.length : 0; } },
       { id: 'ops',   label: '대응', icon: 'flag',

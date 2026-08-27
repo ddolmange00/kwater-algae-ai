@@ -353,6 +353,34 @@
 .gd-go { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; margin: 14px 6px 0 0; border: 1px solid var(--line-2); border-radius: var(--r-chip); font-size: 16.5px; font-weight: 600; color: var(--sky); }
 .gd-go:hover { border-color: var(--sky); }
 
+/* 현장 › 스컴 — 지도 + 덩어리 목록 */
+.sc-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; margin-top: 14px; align-items: start; }
+@media (max-width: 1100px) { .sc-main { grid-template-columns: 1fr; } }
+.sc-map-wrap { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #0b1016; }
+#scum-map { height: 640px; }
+.sc-legend { position: absolute; left: 12px; bottom: 12px; z-index: 500; display: flex; gap: 14px; align-items: center; padding: 7px 12px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; font-size: 14px; }
+.sc-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.sc-legend .dim { color: #cfd6de; }
+.sc-side { display: flex; flex-direction: column; gap: 12px; }
+.sc-sum { border: 1px solid var(--line); border-top: 4px solid var(--sky); border-radius: 6px; background: var(--page); padding: 16px 18px; }
+.sc-sum .big { display: flex; align-items: baseline; gap: 8px; }
+.sc-sum .big b { font: 500 40px/1 var(--font-num); letter-spacing: -.03em; color: var(--brand); }
+.sc-sum .big span { font-size: 15px; font-weight: 700; color: var(--ink-3); }
+.sc-sum .row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: 15px; color: var(--ink-3); }
+.sc-sum .row span { white-space: nowrap; }
+.sc-sum .row b { color: var(--ink); font-family: var(--font-num); }
+.sc-sum .row i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.sc-sum .note { margin-top: 10px; font-size: 14px; color: var(--ink-3); line-height: 1.55; }
+.sc-list { border: 1px solid var(--line); border-radius: 6px; background: var(--page); max-height: 520px; overflow: auto; }
+.sc-list .h { padding: 10px 14px; font-size: 14px; font-weight: 700; color: var(--ink-3); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--page); }
+.sc-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 14px; border: 0; border-bottom: 1px solid var(--grid); background: transparent; cursor: pointer; font-size: 15px; }
+.sc-row:hover, .sc-row.on { background: var(--soft); }
+.sc-row .k { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.sc-row .id { flex: none; min-width: 34px; font: 700 14px var(--font-num); color: var(--ink-3); }
+.sc-row .t { flex: 1; min-width: 0; }
+.sc-row .ha { font: 700 15px var(--font-num); }
+.sc-empty { padding: 26px 14px; color: var(--ink-3); text-align: center; font-size: 15px; line-height: 1.6; }
+
 /* 현황 › 대응 대상 — 순위 태그 · 오탐 가능성 */
 .card .tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 3px; font-size: 13px; font-weight: 700; vertical-align: 2px; }
 .card .tag.warn { background: color-mix(in srgb, var(--warn-deep, #E6A100) 16%, #fff); color: var(--warn-deep, #B37400); }

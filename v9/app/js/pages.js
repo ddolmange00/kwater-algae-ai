@@ -417,6 +417,70 @@ function renderModels() {
   });
 }
 
+/* ── 현장 › 스컴 — 후처리가 되찾은 자리만 ─────────────────────────────
+ * 현황 지도는 판정 전체(옅음~심각)를 색으로 깔지만, 여기는 스컴 후처리가 「판정이 비워 둔 곳」에
+ * 심은 화소만 — 흰 스컴(노랑) · 조류 매트(초록). 숫자는 scum.tif 그대로 (v9/api/scumview.py). */
+var _sc = { map: null, img: null, circles: null, date: null, data: null };
+function loadScum(d) { return get('api/scum/patches?date=' + encodeURIComponent(d)); }
+
+function renderScum() {
+  var sel = $('scum-date'), dates = (S.cfg && S.cfg.dates) || [];
+  if (!_sc.date || dates.indexOf(_sc.date) < 0) _sc.date = S.date || dates[0] || null;
+  sel.innerHTML = dates.map(function (d) { return '<option value="' + d + '"' + (d === _sc.date ? ' selected' : '') + '>' + ymd(d) + '</option>'; }).join('');
+  sel.onchange = function () { _sc.date = sel.value; renderScum(); };
+  if (!_sc.date) { $('scum-sum').innerHTML = '<div class="sc-empty">촬영일 없음</div>'; $('scum-list').innerHTML = ''; return; }
+  initScumMap();
+  loadScum(_sc.date).then(function (r) { _sc.data = r; paintScum(r); }).catch(function () { paintScum(null); });
+}
+
+function initScumMap() {
+  if (_sc.map) { setTimeout(function () { _sc.map.invalidateSize(); }, 30); return; }
+  var ESRI_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  _sc.map = L.map('scum-map', { zoomControl: true });
+  L.tileLayer(ESRI_URL, { maxZoom: 21, maxNativeZoom: 18, attribution: '© Esri, Maxar, Earthstar Geographics' }).addTo(_sc.map);
+  _sc.circles = L.layerGroup().addTo(_sc.map);
+  var reg = (S.cfg && S.cfg.region) || {};
+  _sc.map.setView(reg.center || [36.436, 127.579], reg.zoom || 14);
+  setTimeout(function () { _sc.map.invalidateSize(); }, 30);
+}
+
+function paintScum(r) {
+  var sum = $('scum-sum'), list = $('scum-list'), cap = $('scum-cap');
+  _sc.circles.clearLayers();
+  if (_sc.img) { _sc.map.removeLayer(_sc.img); _sc.img = null; }
+  if (!r || r.error) {
+    sum.innerHTML = '<div class="sc-empty"><b>' + ymd(_sc.date) + '</b> 스컴 후처리 없음<br>모델 › 호수 마스킹 → 「후처리에 적용」</div>';
+    list.innerHTML = ''; cap.textContent = '';
+    return;
+  }
+  var b = r.bounds, bb = L.latLngBounds([b[1], b[0]], [b[3], b[2]]);
+  _sc.img = L.imageOverlay('api/scum/overlay?date=' + encodeURIComponent(r.date) + '&v=' + encodeURIComponent(String(r.total_ha)), bb, { opacity: 0.95 }).addTo(_sc.map);
+  _sc.map.fitBounds(bb.pad(0.05));
+  cap.textContent = ymd(r.date) + ' · 덩어리 ' + r.n + '개';
+  sum.innerHTML = '<div class="big"><b>' + (+r.total_ha).toFixed(2) + '</b><span>ha · 스컴 합계</span></div>'
+    + '<div class="row"><span><i style="background:#FFE600"></i>흰 스컴 <b>' + (+r.scum_ha).toFixed(2) + '</b> ha</span>'
+    + '<span><i style="background:#33FF66"></i>조류 매트 <b>' + (+r.mat_ha).toFixed(2) + '</b> ha</span><span>덩어리 <b>' + r.n + '</b></span></div>'
+    + '<div class="note">판정이 「물 아님」으로 비워 둔 자리 중 가시광 흰색 ∩ 호수 마스크(스컴) · 진한 초록(매트) · 날짜별 제외 뒤 · 현황 「AI + 스컴 후처리」에 심각(0.40)으로 심긴 화소와 같음</div>';
+  var rows = r.patches || [];
+  list.innerHTML = '<div class="h">큰 것부터 ' + rows.length + (r.n > rows.length ? ' / ' + r.n : '') + '</div>'
+    + (rows.length ? rows.map(function (p) {
+      return '<button class="sc-row" data-p="' + p.id + '"><span class="k" style="background:' + (p.kind === 2 ? '#33FF66' : '#FFE600') + '"></span>'
+        + '<span class="id">' + p.id + '</span><span class="t">' + esc(p.name) + ' · 반경 약 ' + p.radius_m + ' m</span><span class="ha">' + (+p.ha).toFixed(3) + ' ha</span></button>';
+    }).join('') : '<div class="sc-empty">이 날 스컴 없음</div>');
+  rows.forEach(function (p) {
+    var c = p.kind === 2 ? '#33FF66' : '#FFE600';
+    L.circle([p.lat, p.lon], { radius: Math.max(p.radius_m, 10), color: c, weight: 1.5, fill: false, dashArray: '3 3' }).addTo(_sc.circles)
+      .bindTooltip(p.id + ' · ' + p.name + ' · ' + (+p.ha).toFixed(3) + ' ha', { direction: 'top' });
+  });
+  Array.prototype.forEach.call(list.querySelectorAll('[data-p]'), function (btn) {
+    on(btn, 'click', function () {
+      var p = rows.filter(function (x) { return x.id === btn.dataset.p; })[0]; if (!p) return;
+      Array.prototype.forEach.call(list.querySelectorAll('.sc-row'), function (x) { x.classList.toggle('on', x === btn); });
+      _sc.map.setView([p.lat, p.lon], Math.max(_sc.map.getZoom(), 17));
+    });
+  });
+}
+
 /* ── 모델 › 호수 마스킹 ──────────────────────────────────────────── */
 /* 위성사진에서 호수를 자동으로 자르고, 사람은 그 위에서 2차 수정만 한다. 그 둘이 이 화면의
  * 전부다. 스컴 후처리는 이 마스크 안(물)만 보므로, 마스크가 곧 「어디서 스컴을 찾나」다. */
@@ -1546,7 +1610,8 @@ PAGES.now.enter = function () {
     if (!fitted) { fitBounds(); fitted = true; }   /* 숨겨진 채 못 맞춘 첫 줌 */
   }, 30);
 };
-PAGES.hist.enter = function () { setTimeout(renderTrend, 30); };   /* 숨겨진 채로 잰 폭은 0 이다 */
+PAGES.hist.enter = function () { setTimeout(renderTrend, 30); };
+PAGES.scum.enter = function () { renderScum(); };   /* 숨겨진 채로 잰 폭은 0 이다 */
 PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); };
 PAGES.dates.leave = function () { clearTimeout(_pipeTimer); };
 PAGES.joblog.enter = PAGES.dates.enter;

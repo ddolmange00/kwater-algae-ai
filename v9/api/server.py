@@ -82,7 +82,7 @@ from v8.service.ops import store
 from v8.viewer import server as viewer
 from urllib.parse import unquote
 
-from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, setup, preview, trend, weather
+from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, scumview, setup, preview, trend, weather
 from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
@@ -284,6 +284,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {
                     "dates": jobs.scummable(dates, payload.index_of),
                     "job": jobs.status()})
+            if u.path == "/api/scum/overlay":
+                r = scumview.overlay(d)
+                if not r:
+                    return self._json(404, {"error": "스컴 후처리 없음"})
+                return self._send(200, r[0], "image/png", {"X-Bounds": json.dumps(r[1])})
+            if u.path == "/api/scum/patches":
+                r = scumview.patches(d)
+                return self._json(200, r) if r else self._json(404, {"error": "스컴 후처리 없음 — 호수 마스킹에서 「후처리에 적용」"})
             if u.path == "/api/mask":
                 _, dates = payload.source_of()
                 return self._json(200, masks.status(jobs.scummable(dates, payload.index_of)))
