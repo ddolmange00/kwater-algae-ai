@@ -1,29 +1,38 @@
 # 데이터셋 — 지금 로컬에 뭐가 있고, 지운 건 어떻게 되받나
 
-2026-08-12 정리 결과. **HF 저장소가 원본이고 로컬은 사본**입니다.
+2026-08-12 정리 · 2026-08-27 재정리. **HF 저장소가 원본이고 로컬은 사본**입니다.
 
     Haejyn/kwater-drone-multispectral-chla-mapping   (private · dataset)
     22 촬영일 · 4,670 캡처 × {x, valid, edit, label}
 
 ---
 
-## 지금 로컬 상태
+## 지금 로컬 상태 (2026-08-27 정리)
 
 | 폴더 | 촬영일 | 상태 | 용량 |
 |---|---|---|---|
-| ~~`dataset/`~~ | 12일 | **재검수 완료 — 지웠음** (HF main) | ~~45G~~ |
-| `dataset_archive/` | 10일 | 라벨링은 됐고 **재검수만 안 됨** | 29G |
-| `dataset_pending/` | 2일 | **라벨링이 덜 됨** | 8.1G |
-| `dataset_legacy_labels/` | 12일 | 재라벨링 **전** 라벨 (HF `legacy-v1` 태그) | 2.2G |
+| `dataset/` | 12일 | **재검수 완료 = 학습셋.** 8/27 raw 에서 v1 방식으로 다시 전처리(x·valid·draft)하고 `data/labels_reviewed/` 의 edit·label 을 붙였다 | ~45G |
+| `data/labels_reviewed/` | 12일 | 재검수 라벨 **원본** (edit·label·valid, x 없음). HF main 과 같다. `dataset/` 을 다시 만들 때 여기서 붙인다 | 소량 |
+| `dataset_archive/` | 10일 | 라벨은 있고 **재검수만 안 됨** — 학습 제외 | 29G |
+| `dataset_pending/` | 2일 | **라벨링이 덜 됨** (20231009 40% · 20231012 0%) | 8.1G |
+| `_edit_before_20260805relabel/` | 6일 | 그림자 재라벨 **전** edit 백업. HF 에 있는지 확인 안 됨 — 그래서 남겼다 | 1.2G |
+
+### 8/27 에 지운 것
+
+| | 용량 | 왜 지웠나 |
+|---|---|---|
+| `dataset_legacy_labels/` | 2.2G | 재라벨 전 라벨. HF `legacy-v1` 과 sha256 대조 완료라 사본이 있다 |
+| `data/dataset_v3/` | 35G | v3(map-tool) 반사율 눈금이라 현행 모델(v1 눈금)과 못 섞는다. 8/24 여기로 학습해 보니 loss nan. `v8/learn/trainapp.py` 의 학습 루트에서도 뺐다 |
+| `data/unlabeled_captures/` · `dataset_archive/.cache/` · `v9/regions.json` | 소량 | 잔해 |
 
 ### `dataset_archive/` 10일 — 두 갈래다
 
 | 그룹 | 촬영일 | 뜻 |
 |---|---|---|
-| `new_unreviewed` (6일) | 20220812 · 20220819 · 20221015 · 20230814 · 20230816 · 20230831 | 팀원이 **처음** 라벨링해 보낸 것. 사람이 칠했지만 재검수 없음 |
-| `not_reviewed` (4일) | 20221011 · 20221013 · 20221021 · 20231006 | 초기 라벨 이후 재검수가 **없었던** 것 |
+| `shadow_relabeled` (6일) | 20220812 · 20220819 · 20221015 · 20230814 · 20230816 · 20230831 | 팀원이 처음 라벨링해 보낸 뒤 그림자 재라벨(2026-08-05 인계)까지 반영. 전 캡처 재검수는 아님 (옛 이름 `new_unreviewed`) |
+| `not_reviewed` (4일) | 20221011 · 20221013 · 20221021 · 20231006 | 초기 라벨(edit·label 있음) 이후 재검수가 **없었던** 것 |
 
-전 캡처가 `x · valid · edit · label` 4종을 다 갖고 있습니다 (1,997 캡처).
+전 캡처가 `x · valid · edit · label · draft` 를 다 갖고 있습니다 (1,997 캡처).
 
 ### `dataset_pending/` 2일 — 정말 덜 됐다
 
@@ -33,9 +42,25 @@
 ```
 
 `_label_provenance.json` 의 어느 그룹에도 없습니다. **HF 에도 없습니다.**
-raw 는 `data/raw_kwater/daecheong_hoenam_2022/` 에 있어 전처리는 다시 돌릴 수 있지만,
-그 전처리(v1 방사보정)는 물러난 방식이라 **다시 만들면 값이 달라집니다**
-(경위는 [README.md](README.md) §1). 지우기 전에 그 점을 감안하십시오.
+raw 는 `data/raw_kwater/daecheong_hoenam_2022/` 에 있어 x 는 다시 만들 수 있지만
+20231009 의 106장 라벨은 여기뿐입니다.
+
+### `dataset/` 을 다시 만드는 법 (8/27 에 한 것)
+
+```bash
+python v8/learn/preprocess.py 20220831 20220916 ... 20230922 --out ./dataset   # stride 1 = 라벨과 캡처 수 일치
+# labels_reviewed 의 edit·label 을 옆에 붙인다 (valid 는 동일함을 확인했다)
+python - <<'PY'
+import glob, os, shutil
+for d in sorted(os.listdir("data/labels_reviewed")):
+    if not d.isdigit(): continue
+    for f in glob.glob(f"data/labels_reviewed/{d}/IMG_*_[el]*.npy"):   # edit · label
+        shutil.copy2(f, f"dataset/{d}/")
+PY
+```
+
+전처리가 라벨과 같은 값을 내는지는 `dataset/<날>/_meta.json` 의 `ndci_water` 분위수가
+`data/labels_reviewed/<날>/_meta.json` 과 일치하는 것으로 확인합니다.
 
 ---
 
@@ -82,7 +107,7 @@ HF 에 없음 0 · 크기 불일치 0
 
 | | 용량 | 왜 남겼나 |
 |---|---|---|
-| `data/incoming_labels/` | 7.9G | 팀원(팀원A·팀원B) **원본 인계자료**. HF 에 없다. 병합 결과(`dataset/`)만 올라가 있어 병합 과정을 다시 검증하려면 이게 유일하다 |
+| `data/incoming_labels/` | 7.9G | 팀원(팀원A·팀원B) **원본 인계자료**. HF 에 없다. 병합 결과(`data/labels_reviewed/`)만 올라가 있어 병합 과정을 다시 검증하려면 이게 유일하다 |
 | `data/raw_kwater/` | 107G | **원본 사진.** 이게 없으면 아무것도 재생성 못 한다 |
 
 ### raw 는 24 촬영일 전부 있다 (2026-08-13)

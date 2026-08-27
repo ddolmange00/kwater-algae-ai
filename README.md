@@ -169,7 +169,7 @@ python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --o
 | `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
 | `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습 ([`archive/README.md`](archive/README.md)) |
 | `data/` | 원본 raw · 사람 판단 라벨 (git 제외) |
-| `dataset/` `dataset_*/` | 전처리 출력 · 재검수 전/미완 촬영일 ([`archive/DATASETS.md`](archive/DATASETS.md)) |
+| `dataset/` `dataset_*/` | 학습셋(재검수 12일) · 재검수 전(`_archive`) · 미완(`_pending`) 촬영일 ([`archive/DATASETS.md`](archive/DATASETS.md)) |
 | `runs/` | 학습된 체크포인트 (`unet2` · `attunet2`) |
 | `sfm/` | 자세(`poses.npz`)와 자체 모자이크 — 합성이 읽는 **입력** |
 | `manifests/` | 캡처 매니페스트 CSV |
