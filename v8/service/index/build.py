@@ -29,6 +29,30 @@ MIN_SPREAD = 0.02  # 물 화소 p1~p99 가 눈금 폭의 이만큼도 안 되면
 
 
 # ── 촬영 시각 ────────────────────────────────────────────────────────
+# ── 그 날 등급 ──────────────────────────────────────────────────────
+DAY_GRADE_FRAC = 0.01          # 수면의 이만큼을 덮어야 그 등급으로 부른다
+
+
+def _day_grade(grade_ha, water_ha):
+    """등급별 면적 → 그 날 등급 하나.
+
+    **그 등급 이상이 수면의 1% 이상을 덮는 가장 높은 등급**을 고른다.
+    아무것도 문턱을 못 넘으면 0(없음)이다.
+
+    문턱이 있어야 후처리가 심는 상수 심각 한 조각(400 m²)이 하루를 심각으로
+    만들지 못하고, 비율이라 넓은 맑은 물이 짙은 데를 눌러 버리지도 않는다.
+    """
+    if not water_ha:
+        return 0
+    need = water_ha * DAY_GRADE_FRAC
+    cum = 0.0
+    for i in range(len(grade_ha) - 1, 0, -1):     # 심각 → 옅음
+        cum += grade_ha[i]
+        if cum >= need:
+            return i
+    return 0
+
+
 def flight_time(date):
     """비행 시간대 (첫~마지막 프레임 EXIF). 원본이 없으면 None — 날짜만 쓴다.
 
@@ -80,10 +104,11 @@ def _block(date, d, sites_rows, log):
     ha = [round(raster.px_area_ha(d, ((g == i) & water).sum()), 2)
           for i in range(len(grade.NAMES))]
     stat = zones._stat(v)
+    wha = round(raster.px_area_ha(d, d["wet"].sum()), 2)
     block = {
         "id": m, "label": spec["label"], "short": spec["short"],
         "unit": spec["unit"], "kind": spec["kind"], "note": spec["note"],
-        "water_ha": round(raster.px_area_ha(d, d["wet"].sum()), 2),
+        "water_ha": wha,
         # 판정이 실제로 값을 준 물 면적. 규칙식은 수면과 같고, AI 는 게이트만큼 작다.
         "judged_ha": round(raster.px_area_ha(d, water.sum()), 2),
         "grade_ha": ha,
@@ -101,10 +126,22 @@ def _block(date, d, sites_rows, log):
         # 반대로 면적 중앙값으로 매기면 옅은 물이 넓은 날이 「없음」으로 끌려간다
         # (20220812 는 심각이 4.32 ha 인데 없음이 8.70 ha 다).
         #
-        # p90 은 **그 날 물이 짙은 쪽에서 어디까지 갔나**를 잰다. 극단값 한 점에
-        # 휘둘리지 않으면서 넓은 옅은 물에 눌리지도 않는다. 화면은 이 값 하나를 받아
-        # 쓴다 — 배지·이력표가 각자 세면 같은 날을 세 가지로 부른다.
-        "grade": int(grade.classify(stat["p90"], m)),
+        # p90 도 안 된다. p90 은 **수면 전체**에서 재는데 회남은 물이 79~113 ha 라
+        # 대부분이 맑으면 짙은 쪽이 희석된다 — 20220831 이 그랬다: 심각이 4.43 ha
+        # (수면의 5.6%)나 되는데 p90 이 0.177 에 그쳐 「짙음」으로 떨어졌다.
+        # 지도는 새빨간데 등급은 짙음이면 상황실이 화면을 안 믿는다.
+        #
+        # 그래서 **면적으로 잰다** — 그 등급 이상이 수면의 1% 이상을 덮는 가장 높은
+        # 등급. 「한 조각이 하루를 심각으로 만드는」 문제는 문턱이 막고, 「넓은 맑은
+        # 물이 짙은 데를 눌러 버리는」 문제는 비율이라 안 생긴다.
+        #
+        #   20221021  심각 0.04 ha(0.05%)  → 문턱 미달 → 보통 (1.77 ha · 2.0%)
+        #   20220831  심각 4.43 ha(5.6%)   → 심각
+        #   20230904  심각 24.3 ha(21%)    → 심각
+        #
+        # 비율이라 수역 크기가 달라져도 그대로 쓴다. 화면은 이 값 하나를 받아 쓴다 —
+        # 배지·이력표가 각자 세면 같은 날을 세 가지로 부른다.
+        "grade": _day_grade(ha, wha),
         # 우선순위는 뽑자마자 매긴다 — 화면이 다시 세면 상황실 숫자가 흔들린다.
         "hotspots": zones.prioritize(zones.hotspots(d, g, water_op), m),
         "sites": zones.sites(d, g, sites_rows),
