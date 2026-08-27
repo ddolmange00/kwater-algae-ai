@@ -5,20 +5,37 @@
  * 도는지에 결과가 달라진다. */
 'use strict';
 
+/* 상단 배지 — **발효된 단계마다 알약 하나**.
+ *
+ * 최고 단계 하나로 「2단계 · 6건」이면 그 6건이 전부 2단계인지 2단계 하나에
+ * 나머지가 확인인지 구별되지 않는다. 단계마다 제 색으로 따로 세운다.
+ * 발효되지 않은 단계는 아예 안 띄운다 — 0 을 늘어놓으면 눈금만 길어진다.
+ *
+ * 「확인」만 '경보' 를 안 붙인다. 녹조가 얼마나 심한가가 아니라 **판정을 얼마나
+ * 믿을지**를 말하는 다른 축이라, 「확인 경보」는 없는 등급을 만드는 말이 된다.
+ *
+ * CSS 는 **shell.css 에 있다** — `.sh-top` 은 `.nr` 스코프 바깥이라
+ * components.css 에 넣으면 `.nr .lvpip` 로 갇혀 영영 안 먹는다. */
+var LV_ORDER = ['3단계', '2단계', '1단계', '확인'];
+
 function renderBadge() {
   var evs = (S.st && S.st.alerts) || [];
-  var top = S.st && S.st.alert_top;
   var b = $('alert-badge');
-  if (!evs.length) {
-    b.className = 'alert-badge quiet';
-    b.innerHTML = '<i></i><span>경보 없음</span>';
-  } else {
-    b.className = 'alert-badge';
-    b.style.borderColor = 'var(--lv-' + top.level + ')';
-    b.style.color = 'var(--lv-' + top.level + ')';
-    b.innerHTML = '<i style="background:var(--lv-' + top.level + ')"></i><span>'
-      + esc(top.level) + ' · ' + evs.length + '건</span>';
-  }
+  var n = {};
+  evs.forEach(function (e) { n[e.level] = (n[e.level] || 0) + 1; });
+  var on = LV_ORDER.filter(function (lv) { return n[lv]; });
+
+  b.className = 'alert-badge lvset';
+  b.removeAttribute('style');
+  b.innerHTML = on.length
+    ? on.map(function (lv) {
+      var what = lv === '확인' ? '확인 ' + n[lv] + '건'
+                               : lv + ' 경보 ' + n[lv] + '개 발효 중';
+      return '<span class="lvpip" style="--pip:var(--lv-' + lv + ')" title="'
+        + esc(what) + '"><i></i><b>' + esc(what) + '</b></span>';
+    }).join('')
+    : '<span class="lvnone">발효 중인 경보 없음</span>';
+  b.title = on.length ? '발효 ' + evs.length + '건 — 누르면 경보 화면' : '발효 중인 경보 없음';
   b.onclick = function () { setPage('alert'); };
 }
 

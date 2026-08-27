@@ -190,6 +190,43 @@
 .sh-top .util-tabs { margin-left: auto; }
 .sh-top .util-tabs button { height: 28px; padding: 0 12px; font-size: 16px; }
 .sh-top .alert-badge { height: 30px; }
+
+/* 단계별 알약 — 바깥 껍데기를 지운다. base.css 의 `.alert-badge` 는 날씨누리
+ * 「전국특보」 알약이라 빨간 테두리·빨간 글씨여서, 회색이어야 할 「확인」이
+ * 위험처럼 보인다. 여기(스코프 바깥)에 둬야 실제로 먹는다 — app.js:renderBadge */
+.alert-badge.lvset,
+.sh-top .alert-badge.lvset {
+  height: auto; padding: 0; border: 0; background: none;
+  display: flex; align-items: center; gap: 8px;
+}
+.alert-badge.lvset i { animation: none; }
+.lvpip {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 14px; border-radius: 999px;
+  border: 1.5px solid var(--pip); color: var(--pip);
+  background: var(--page); font-size: 14.5px; font-weight: 700; white-space: nowrap;
+}
+.lvpip i { width: 8px; height: 8px; border-radius: 50%; background: var(--pip); flex: none; }
+.lvnone { color: var(--ink-3); font-size: 14.5px; font-weight: 600; }
+
+/* 이력표 안의 작은 판 — 같은 알약을 줄에 맞게 줄인 것 */
+.lvpip.sm { padding: 3px 9px; font-size: 12.5px; gap: 5px; border-width: 1.5px; }
+.lvpip.sm i { width: 6px; height: 6px; }
+.al .lvpip.sm + .lvpip.sm { margin-left: 5px; }
+
+/* 이력표 등급 옆 오탐 표시 — 「?3」이 무슨 뜻인지 읽히지 않아 말로 바꿨다.
+ * 판정이 아니라 「다시 볼 곳」이라 등급과 같은 무게로 보이면 안 된다. */
+.susp {
+  margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--grid); color: var(--ink-3);
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+
+/* 히어로 앞머리 — 「전체 8.30 ha 중 (심각 4.43 ha)」의 '전체'.
+ * 스코프(.nr) 안 요소지만 새 클래스라 충돌이 없어 여기 둔다 — components.css 를
+ * 고치면 cssscope.py --build 를 돌려야 하고, 그러면 손으로 고친 kit.scoped.css 가
+ * 조용히 되돌아간다 (docs 에 적어 둔 함정). */
+.hero-pre { font: 500 24px/68px var(--font-num); color: var(--ink-2); margin-right: 8px; }
 .sh-top .theme-btn { margin-left: 0; width: 30px; height: 30px; }
 
 .sh-sp { flex: 1; }
