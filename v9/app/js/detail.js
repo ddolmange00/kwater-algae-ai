@@ -25,19 +25,23 @@ function renderHotList() {
     return;
   }
 
-  box.innerHTML = '<div class="cards">' + rows.map(function (h, i) {
+  /* 번호 대신 그 자리 사진 — 어디인지는 그림이 말한다. 다섯 뒤는 접는다 */
+  var SHOW = 5, more = rows.length > SHOW && !S.hotAll;
+  var html = '<div class="cards hot">' + rows.slice(0, more ? SHOW : rows.length).map(function (h, i) {
     var c = gradeHex(h.grade, sc, S.cfg.ramp), pr = h.priority || (i + 1);
     var tags = (h.shore_only ? '<span class="tag warn">물가 걸침</span>' : '')
       + (h.suspect ? '<span class="tag sus">오탐 가능성 ' + esc(h.suspect) + '</span>' : '');
-    return '<button class="card' + (pr <= 3 ? ' top' : '') + '" data-h="' + esc(h.id) + '">'
-      + '<span class="rank" style="background:' + c + '">' + esc(hotNo(h.id)) + '</span>'
-      + '<span class="body"><span class="t">' + esc(S.cfg.grade_names[h.grade])
-      + ' · ' + ha(h.ha) + ' ha' + tags + '</span>'
+    var r = Math.max(120, Math.min(600, Math.round((h.radius_m || 150) * 1.8)));
+    return '<button class="card' + (pr <= 3 ? ' top' : '') + '" data-h="' + esc(h.id) + '" style="--c:' + c + '">'
+      + '<span class="pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(S.date) + '&w=136&h=76&lat=' + h.lat + '&lon=' + h.lon + '&r=' + r + '" onerror="this.parentNode.classList.add(\'none\')"><i class="ph">—</i></span>'
+      + '<span class="body"><span class="t">' + esc(S.cfg.grade_names[h.grade]) + ' · ' + ha(h.ha) + ' ha' + tags + '</span>'
       + '<span class="d">짙기 <b>' + Math.round((h.intensity || 0) * 100) + '%</b> · 반경 약 ' + (h.radius_m || '—') + ' m · 지수 중앙 '
-      + fixVal(h.value && h.value.p50, sc) + ' · 최고 '
-      + fixVal(h.value && h.value.max, sc) + ' · 겹침 ' + (h.count_median || '—') + '장</span></span>'
+      + fixVal(h.value && h.value.p50, sc) + ' · 최고 ' + fixVal(h.value && h.value.max, sc) + ' · 겹침 ' + (h.count_median || '—') + '장</span></span>'
       + '<span class="n">' + pr + '<small>순위</small></span></button>';
-  }).join('') + '</div>';
+  }).join('') + '</div>'
+    + (rows.length > SHOW ? '<button class="btn btn-sm hot-more" id="hot-more">' + (more ? rows.length - SHOW + '곳 더 보기' : '접기') + '</button>' : '');
+  box.innerHTML = html;
+  on($('hot-more'), 'click', function () { S.hotAll = !S.hotAll; renderHotList(); });
 
   Array.prototype.forEach.call(box.querySelectorAll('[data-h]'), function (btn) {
     on(btn, 'click', function () {

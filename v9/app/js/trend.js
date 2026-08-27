@@ -283,9 +283,9 @@ function adviceTiles(t, extra) {
 function renderForecast() {
   var t = S.trend;
   if (!t) { loadTrend().then(renderForecast); return; }
-  var legend = $('legend'), siteSec = $('site-tbl') && $('site-tbl').closest('section');
+  var hotSec = $('hot-list') && $('hot-list').closest('section'), siteSec = $('site-tbl') && $('site-tbl').closest('section');
   var L = $('now-stats');
-  if (!L && legend) { L = el('section', 'sec'); L.id = 'now-stats'; legend.insertAdjacentElement('afterend', L); }
+  if (!L && hotSec) { L = el('section', 'sec'); L.id = 'now-stats'; hotSec.insertAdjacentElement('afterend', L); }
   if (L) {
     var head = '<div class="kg-sec"><h2>최근 비행 · 예상</h2><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div>';
     if (!t.n) { L.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; }
@@ -320,15 +320,13 @@ function renderForecast() {
   var html = '<div class="kg-sec"><h2>예측</h2><a href="#forecast" class="fc-more">자세히 ' + ico('chev') + '</a></div>';
   if (!t.n) html += '<div class="empty"><b>비행 없음</b>비행이 쌓이면 판단이 생깁니다</div>';
   else {
-    html += '<div class="nf-v ' + d[1] + '"><p><span class="k">예상 · ' + esc(fc2 && fc2.horizons[0] ? ymd(fc2.horizons[0].date) : '') + '</span><b>' + esc(v ? v.horizon : '다음 비행') + '</b>은 <strong>' + esc(v ? v.text : '판단 보류') + '</strong></p>'
-      + '<span class="conf">' + confTxt(v && v.confidence) + (v && v.conf_text ? ' · ' + esc(v.conf_text) : '') + '</span></div>'
-      + '<table class="tbl kg-tbl nf-t"><tbody>'
-      + '<tr><th class="l">짙음이상</th><td class="l"><b class="blue">' + (us ? ha(h1.act.lo) + '~' + ha(h1.act.hi) : '—') + '</b> <small>ha</small></td></tr>'
-      + '<tr><th class="l">심각</th><td class="l"><b class="red">' + (us ? ha(h1.severe.lo) + '~' + ha(h1.severe.hi) : '—') + '</b> <small>ha</small></td></tr>'
-      + (v && v.why && v.why.length ? '<tr><th class="l">근거</th><td class="l">' + esc(v.why[0]) + '</td></tr>' : '')
-      + (t.advice || []).slice(0, 2).map(function (a) { return '<tr><th class="l">' + esc(a.title) + '</th><td class="l">' + (a.level ? '<span class="kg-lv" style="background:var(--lv-' + esc(a.level) + ')">' + esc(a.level) + '</span> ' : '') + esc(a.text) + '</td></tr>'; }).join('')
-      + wxTile('tr')                                                            /* 촬영 적기 (weather.js) */
-      + '</tbody></table>';
+    var a0 = (t.advice || [])[0];
+    html += '<div class="nf-v ' + d[1] + '"><p><b>' + esc(v ? v.horizon : '다음 비행') + '</b>은 <strong>' + esc(v ? v.text : '판단 보류') + '</strong></p>'
+      + '<div class="nf-n"><span>짙음이상 <b class="blue">' + (us ? ha(h1.act.lo) + '~' + ha(h1.act.hi) : '—') + '</b><small>ha</small></span>'
+      + '<span>심각 <b class="red">' + (us ? ha(h1.severe.lo) + '~' + ha(h1.severe.hi) : '—') + '</b><small>ha</small></span>'
+      + '<span class="conf">' + confTxt(v && v.confidence) + '</span></div>'
+      + (a0 ? '<div class="nf-a">' + (a0.level ? '<span class="kg-lv" style="background:var(--lv-' + esc(a0.level) + ')">' + esc(a0.level) + '</span>' : '') + '<b>' + esc(a0.title) + '</b><span>' + esc(a0.text) + '</span></div>' : '')
+      + '</div>';
   }
   R.innerHTML = html;
   on(R.querySelector('.fc-more'), 'click', function (e) { e.preventDefault(); setPage('forecast'); });
