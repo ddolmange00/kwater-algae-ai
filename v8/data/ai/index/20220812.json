@@ -1,0 +1,305 @@
+{
+ "date": "20220812",
+ "suspects": [
+  {
+   "id": "S1",
+   "lat": 36.442379,
+   "lon": 127.580151,
+   "ha": 0.027,
+   "shore_frac": 1.0,
+   "jump": 0.6752,
+   "inside": 0.6031,
+   "around": -0.072,
+   "radius_m": 9
+  },
+  {
+   "id": "S4",
+   "lat": 36.440843,
+   "lon": 127.580751,
+   "ha": 0.042,
+   "shore_frac": 1.0,
+   "jump": 0.6415,
+   "inside": 0.5899,
+   "around": -0.0517,
+   "radius_m": 12
+  },
+  {
+   "id": "S3",
+   "lat": 36.441028,
+   "lon": 127.578789,
+   "ha": 0.009,
+   "shore_frac": 1.0,
+   "jump": 0.4585,
+   "inside": 0.3107,
+   "around": -0.1478,
+   "radius_m": 8
+  },
+  {
+   "id": "S5",
+   "lat": 36.440689,
+   "lon": 127.57773,
+   "ha": 0.041,
+   "shore_frac": 1.0,
+   "jump": 0.3921,
+   "inside": 0.4862,
+   "around": 0.0941,
+   "radius_m": 11
+  },
+  {
+   "id": "S8",
+   "lat": 36.434436,
+   "lon": 127.585636,
+   "ha": 0.014,
+   "shore_frac": 1.0,
+   "jump": 0.3449,
+   "inside": 0.2794,
+   "around": -0.0655,
+   "radius_m": 8
+  },
+  {
+   "id": "S6",
+   "lat": 36.440444,
+   "lon": 127.576558,
+   "ha": 0.03,
+   "shore_frac": 1.0,
+   "jump": 0.1093,
+   "inside": 0.0521,
+   "around": -0.0572,
+   "radius_m": 10
+  },
+  {
+   "id": "S9",
+   "lat": 36.434258,
+   "lon": 127.585866,
+   "ha": 0.001,
+   "shore_frac": 1.0,
+   "jump": 0.0996,
+   "inside": 0.0587,
+   "around": -0.0409,
+   "radius_m": 8
+  },
+  {
+   "id": "S7",
+   "lat": 36.437507,
+   "lon": 127.573194,
+   "ha": 0.043,
+   "shore_frac": 1.0,
+   "jump": 0.076,
+   "inside": 0.1607,
+   "around": 0.0846,
+   "radius_m": 12
+  },
+  {
+   "id": "S2",
+   "lat": 36.441753,
+   "lon": 127.583493,
+   "ha": 0.045,
+   "shore_frac": 1.0,
+   "jump": 0.0736,
+   "inside": 0.011,
+   "around": -0.0626,
+   "radius_m": 12
+  }
+ ],
+ "flight": null,
+ "scale": "fixed",
+ "res_m": 1.0,
+ "water_ha": 68.19,
+ "quality": {
+  "count_median": 9,
+  "std_median": 0.0524,
+  "shore_ratio": 1.0,
+  "cov_frac": 0.4800004780620382,
+  "frames_used": 139
+ },
+ "source": "v1",
+ "rgb_png": "20220812_rgb.png",
+ "rgb_bounds": [
+  127.56881367,
+  36.42677331,
+  127.5897799,
+  36.44619614
+ ],
+ "rgb_src": "v1",
+ "rgb_tiles": false,
+ "skipped": {
+  "chla": "물 화소 p1~p99 가 9.36e-14~7.71e-05 로 눈금 폭의 0.0000% 뿐입니다 — 이 반사율에서는 식이 성립하지 않습니다"
+ },
+ "shore_m": 10.0,
+ "primary": "ai",
+ "methods": {
+  "ndci": {
+   "id": "ndci",
+   "label": "규칙식 (NDWI+NDCI)",
+   "short": "규칙식",
+   "unit": "",
+   "kind": "1단계 NDWI · 2단계 NDCI",
+   "note": "① 물 추출: NDWI=(Green−NIR)/(Green+NIR) > 0 · ② 녹조 지수: NDCI=(RedEdge−Red)/(RedEdge+Red) · 밴드 비율 기반이므로 반사율 절대 눈금 오차에 강건 · 취약 구역: 물가(물·육지 혼합 화소에서 값 상승)",
+   "water_ha": 64.38,
+   "judged_ha": 64.38,
+   "grade_ha": [
+    59.25,
+    2.6,
+    1.55,
+    0.59,
+    0.39
+   ],
+   "act_ha": 0.98,
+   "act_inner_ha": 0.04,
+   "shore_share": 0.964,
+   "severe_ha": 0.39,
+   "value": {
+    "p50": -0.2034,
+    "p90": -0.0675,
+    "max": 0.6158
+   },
+   "grade": 3,
+   "hotspots": [],
+   "sites": [],
+   "png": {
+    "0": "20220812_ndci.png",
+    "10": "20220812_ndci_s10.png"
+   }
+  },
+  "ai": {
+   "id": "ai",
+   "label": "AI 모델 (v1 1차)",
+   "short": "AI",
+   "unit": "",
+   "kind": "U-Net 게이트 × NDCI",
+   "note": "v1 1차 학습모델(U-Net, 5밴드 → 녹조 유/무)이 녹조로 판정한 물 화소에만 NDCI 값 유지 · 값은 NDCI, 모델은 위치 판정(docs/DESIGN.md §6). 규칙식과 단위·눈금이 같으므로 차이는 '같은 물에서 어디를 녹조로 보나' 뿐이다. 모델이 v1 반사율로 학습돼 지금 굽기(v1 반사율)에서만 성립한다. 구우려면 v8/detect/infer.py.",
+   "water_ha": 68.19,
+   "judged_ha": 13.64,
+   "grade_ha": [
+    8.56,
+    0.58,
+    0.27,
+    0.16,
+    4.07
+   ],
+   "act_ha": 4.23,
+   "act_inner_ha": 0.12,
+   "shore_share": 0.971,
+   "severe_ha": 4.07,
+   "value": {
+    "p50": -0.1135,
+    "p90": 0.4,
+    "max": 0.4755
+   },
+   "grade": 4,
+   "hotspots": [
+    {
+     "id": "H1",
+     "lat": 36.436135,
+     "lon": 127.582153,
+     "ha": 1.45,
+     "inner_ha": 0.05,
+     "shore_only": true,
+     "radius_m": 68,
+     "grade": 4,
+     "value": {
+      "p50": 0.4,
+      "p90": 0.4,
+      "max": 0.4439
+     },
+     "count_median": 18,
+     "std_median": 0.0349,
+     "utm": [
+      372916.2,
+      4033258.0
+     ],
+     "intensity": 1.0,
+     "score": 1.45,
+     "priority": 1
+    },
+    {
+     "id": "H2",
+     "lat": 36.432713,
+     "lon": 127.587012,
+     "ha": 1.39,
+     "inner_ha": 0.02,
+     "shore_only": true,
+     "radius_m": 67,
+     "grade": 4,
+     "value": {
+      "p50": 0.4,
+      "p90": 0.4,
+      "max": 0.4287
+     },
+     "count_median": 4,
+     "std_median": 0.0205,
+     "utm": [
+      373346.2,
+      4032872.0
+     ],
+     "intensity": 1.0,
+     "score": 1.39,
+     "priority": 2
+    }
+   ],
+   "sites": [],
+   "png": {
+    "0": "20220812_ai.png",
+    "10": "20220812_ai_s10.png"
+   }
+  },
+  "ai_raw": {
+   "id": "ai_raw",
+   "label": "AI (스컴 후처리 전)",
+   "short": "AI 원판",
+   "unit": "",
+   "kind": "스컴 후처리 전 AI 판정",
+   "note": "스컴 후처리 전 판정 · 후처리를 돌린 촬영일에만 존재 (ai_orig.tif)",
+   "water_ha": 64.38,
+   "judged_ha": 9.68,
+   "grade_ha": [
+    8.56,
+    0.58,
+    0.27,
+    0.16,
+    0.11
+   ],
+   "act_ha": 0.27,
+   "act_inner_ha": 0.02,
+   "shore_share": 0.932,
+   "severe_ha": 0.11,
+   "value": {
+    "p50": -0.1405,
+    "p90": -0.0157,
+    "max": 0.4755
+   },
+   "grade": 1,
+   "hotspots": [],
+   "sites": [],
+   "png": {
+    "0": "20220812_ai_raw.png",
+    "10": "20220812_ai_raw_s10.png"
+   }
+  }
+ },
+ "compare": {
+  "a": "ai",
+  "b": "ndci",
+  "common_ha": 64.38,
+  "act": {
+   "iou": 0.255,
+   "a_ha": 0.42,
+   "b_ha": 0.97,
+   "both_ha": 0.28
+  },
+  "severe": {
+   "iou": 0.202,
+   "a_ha": 0.26,
+   "b_ha": 0.39,
+   "both_ha": 0.11
+  }
+ },
+ "bounds": [
+  127.56881367,
+  36.42677331,
+  127.5897799,
+  36.44619614
+ ],
+ "prev": null,
+ "delta": null
+}
