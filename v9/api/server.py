@@ -387,6 +387,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, masks.bake(bool(b.get("force"))))
             if u.path == "/api/mask/apply":
                 return self._json(200, masks.apply_all())
+            if u.path == "/api/scum/exclude":
+                # 오탐 가능성 → 「그 날만 제외」. 마스크는 안 건드리고 그 촬영일 후처리만 다시 (색인 포함)
+                from v8.scum import excludes
+                d = b.get("date")
+                if not d:
+                    return self._json(400, {"error": "촬영일 필요"})
+                if b.get("remove"):
+                    ok = excludes.remove(d, str(b["remove"]))
+                    if not ok:
+                        return self._json(404, {"error": "그런 제외 없음"})
+                else:
+                    try:
+                        excludes.add(d, float(b["lat"]), float(b["lon"]), float(b.get("radius_m") or 12),
+                                     reason=str(b.get("reason") or "sediment"), note=str(b.get("note") or ""),
+                                     src=b.get("src"))
+                    except (KeyError, TypeError, ValueError):
+                        return self._json(400, {"error": "lat · lon · radius_m 필요"})
+                return self._json(200, dict(jobs.start("scum", d), excludes=excludes.for_date(d)))
             if u.path == "/api/run":
                 kind, d = b.get("kind"), b.get("date")
                 if (kind not in jobs.KINDS and kind != "auto") or not d:

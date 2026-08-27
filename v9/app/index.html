@@ -107,10 +107,20 @@
           <section class="sec" style="margin-top:20px">
             <div class="sec-head">
               <h2>대응 대상</h2>
-              <span class="sub">면적 순</span>
+              <span class="sub">우선순위 = 면적 × 짙기</span>
               <div class="right"><span class="sub" id="hot-count"></span></div>
             </div>
             <div id="hot-list"></div>
+          </section>
+
+          <!-- 오탐 가능성 — 스컴 후처리가 채운 자리 중 물가·좁음·둘레 불연속이 겹친 것. 판정이 아니라 표시 -->
+          <section class="sec" id="sus-sec" style="margin-top:20px" hidden>
+            <div class="sec-head">
+              <h2>오탐 가능성</h2>
+              <span class="sub">후처리가 채운 자리 · 물가 ∧ 좁음 ∧ 둘레 지수 불연속</span>
+              <div class="right"><span class="sub" id="sus-count"></span></div>
+            </div>
+            <div id="sus-list"></div>
           </section>
         </div>
 

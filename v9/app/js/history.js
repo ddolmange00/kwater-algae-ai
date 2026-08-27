@@ -46,7 +46,8 @@ function renderHistory() {
     var r = rows[i], prev = rows[i - 1];
     var yr = r.date.slice(0, 4);
     if (yr !== year) { html += '<div class="hl-year">' + yr + '년</div>'; year = yr; }
-    var c = gradeHex(r.grade_max, sc, S.cfg.ramp);
+    var g = r.grade != null ? r.grade : r.grade_max;            /* 색인이 정한 등급 — 현황 알약과 같은 값 */
+    var c = gradeHex(g, sc, S.cfg.ramp);
     var d = prev ? r.act_ha - prev.act_ha : null;
     var dl = d == null ? '<span class="dim">첫 비행</span>'
       : Math.abs(d) < 0.005 ? '<span class="dim">같음</span>'
@@ -54,7 +55,7 @@ function renderHistory() {
     html += '<div class="hl-row' + (r.date === S.date ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황">'
       + '<div class="pic"><img alt="" loading="lazy" src="api/preview?date=' + esc(r.date) + '&w=240&h=136" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></div>'
       + '<div class="d"><b>' + ymd(r.date) + '</b><small>' + weekday(r.date) + '</small></div>'
-      + '<div class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[r.grade_max]) + '</div>'
+      + '<div class="g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[g]) + (r.suspects ? ' <small class="dim" title="오탐 가능성">?' + r.suspects + '</small>' : '') + '</div>'
       + '<div class="n"><b class="num">' + ha(r.act_ha) + '</b><span class="bar"><i style="width:' + Math.round(100 * (r.act_ha || 0) / maxAct) + '%;background:var(--warn-deep)"></i></span></div>'
       + '<div class="n"><b class="num">' + ha(r.severe_ha) + '</b><span class="bar"><i style="width:' + Math.round(100 * (r.severe_ha || 0) / maxAct) + '%;background:var(--danger)"></i></span></div>'
       + '<div class="dl">' + dl + '</div>'

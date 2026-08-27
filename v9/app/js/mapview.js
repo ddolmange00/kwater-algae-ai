@@ -365,12 +365,24 @@ function drawMarkers() {
         radius: Math.max(h.radius_m || 30, 25), color: c, weight: 2,
         fillColor: c, fillOpacity: 0.28,
       }).addTo(gHot);
+      var pr = h.priority;
       L.marker([h.lat, h.lon], {
-        icon: bubble(h.grade >= S.cfg.severe ? 'severe' : '',
-                     hotNo(h.id) + ' · ' + ha(h.ha) + 'ha',
-                     fixVal(h.value && h.value.p50, sc)),
+        icon: bubble((h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
+                     (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ') + ha(h.ha) + 'ha',
+                     fixVal(h.value && h.value.p50, sc) + (h.shore_only ? ' · 물가' : '')),
       }).addTo(gHot).on('click', function () { openHotspot(h); });
     });
+    /* 오탐 가능성 — AI 판정일 때만 (후처리가 채운 자리) · 제외된 원은 회색 */
+    if (S.method === 'ai' && S.st) {
+      (S.st.suspects || []).forEach(function (u) {
+        L.circle([u.lat, u.lon], { radius: Math.max(u.radius_m || 8, 10), color: '#8E44AD', weight: 2, dashArray: '4 3', fillColor: '#8E44AD', fillOpacity: 0.15 }).addTo(gHot)
+          .bindTooltip('오탐 가능성 ' + u.id + ' · ' + (+u.ha).toFixed(3) + ' ha · 둘레 차 ' + (+u.jump).toFixed(2), { direction: 'top' });
+      });
+      (S.st.excludes || []).forEach(function (e) {
+        L.circle([e.lat, e.lon], { radius: e.radius_m || 12, color: '#7C8794', weight: 2, dashArray: '2 4', fillColor: '#7C8794', fillOpacity: 0.25 }).addTo(gHot)
+          .bindTooltip('그 날만 제외 ' + e.id, { direction: 'top' });
+      });
+    }
   }
   if (S.sites) {
     /* 목록은 설정(sites.json) 이 진실, 반경 안 등급은 색인 블록에서 (같은 id) */

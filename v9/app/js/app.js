@@ -92,6 +92,7 @@ function initUI() {
   hook(renderHero);
   hook(renderMap);
   hook(renderHotList);
+  hook(renderSuspects);
   hook(renderSites);
   hook(renderHistory);
   hook(renderTrend);

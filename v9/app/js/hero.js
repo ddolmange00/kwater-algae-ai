@@ -61,9 +61,10 @@ function renderHero() {
       + '직전 비행 없음</span>';
   }
 
-  /* 최고 등급 알약 */
+  /* 등급 알약 — 색인이 정한 그 날 등급(p90 · v8/service/index/build.py). 화면이 다시 세지 않는다 */
   var gmax = 0;
-  b.grade_ha.forEach(function (v, i) { if (v >= 0.005) gmax = i; });
+  if (b.grade != null) gmax = b.grade;
+  else b.grade_ha.forEach(function (v, i) { if (v >= 0.005) gmax = i; });
   var pill = $('hero-grade');
   pill.hidden = false;
   pill.textContent = S.cfg.grade_names[gmax];   /* 등급 이름 그대로 — 「최고」「가장」 같은 말을 붙이면 없는 단계처럼 읽힌다 */

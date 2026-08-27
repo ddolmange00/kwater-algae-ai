@@ -70,7 +70,9 @@ def status(date):
     ev = alerts_of(date)
     rank = {l: i for i, l in enumerate(rules.LEVELS)}
     top = max(ev, key=lambda e: rank.get(e["level"], -1)) if ev else None
+    from v8.scum import excludes
     return dict(idx, alerts=ev, alert_top=top,
+                excludes=excludes.for_date(date),          # 그 날만 뺀 자리 (v8/scum/excludes.py)
                 region=idx.get("region", REGION_LABEL))
 
 
@@ -95,6 +97,8 @@ def series():
             "act_ha": b["act_ha"],
             "severe_ha": b["severe_ha"],
             "grade_max": max((i for i, v in enumerate(gh) if v >= 0.5), default=0),
+            "grade": b.get("grade"),                     # 그 날 등급 — 색인이 정한 값 (p90) · 화면은 이것 하나
+            "suspects": len(idx.get("suspects") or []),
             "value": b["value"],
             "shore_share": b["shore_share"],
             "count_median": idx["quality"]["count_median"],

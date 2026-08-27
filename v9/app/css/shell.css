@@ -353,6 +353,29 @@
 .gd-go { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; margin: 14px 6px 0 0; border: 1px solid var(--line-2); border-radius: var(--r-chip); font-size: 16.5px; font-weight: 600; color: var(--sky); }
 .gd-go:hover { border-color: var(--sky); }
 
+/* 현황 › 대응 대상 — 순위 태그 · 오탐 가능성 */
+.card .tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 3px; font-size: 13px; font-weight: 700; vertical-align: 2px; }
+.card .tag.warn { background: color-mix(in srgb, var(--warn-deep, #E6A100) 16%, #fff); color: var(--warn-deep, #B37400); }
+.card .tag.sus { background: color-mix(in srgb, #8E44AD 14%, #fff); color: #8E44AD; }
+.card .d b { color: var(--ink); font-family: var(--font-num); }
+.card.top .n { color: var(--brand); }
+.sus-rows { display: flex; flex-direction: column; }
+.sus-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-bottom: 1px solid var(--grid); font-size: 15.5px; }
+.sus-row .id { flex: none; min-width: 34px; text-align: center; padding: 3px 6px; border-radius: 4px; background: color-mix(in srgb, #8E44AD 14%, #fff); color: #8E44AD; font: 700 14px var(--font-num); }
+.sus-row .body { flex: 1; min-width: 0; color: var(--ink-2); }
+.sus-row .body b { color: var(--ink); font-family: var(--font-num); }
+.sus-row .acts { display: flex; gap: 6px; flex: none; }
+.sus-ex { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 14.5px; }
+.sus-ex .h { color: var(--ink-3); font-weight: 700; }
+.sus-ex .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 4px; background: var(--soft); font-family: var(--font-num); }
+.sus-ex .chip .x { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; padding: 0 2px; }
+.sus-note { margin-top: 10px; font-size: 14.5px; color: var(--ink-3); line-height: 1.6; }
+.sus-note b { color: var(--ink-2); }
+.bubble.prio { border-width: 2px; }
+.bubble.p1 { background: rgba(229, 43, 39, .20); border-color: rgba(229, 43, 39, .75); }
+.bubble.p2 { background: rgba(230, 161, 0, .22); border-color: rgba(230, 161, 0, .8); }
+.bubble.p3 { background: rgba(230, 161, 0, .16); border-color: rgba(230, 161, 0, .6); }
+
 /* 모델 › 호수 마스킹 — 한 화면에 한 단계. 단계 표시줄 → 그 단계의 것만 */
 .mk-steps { display: flex; align-items: center; gap: 0; margin: 14px 0 20px; }
 .mk-steps .st { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 20px; font-size: 15px; font-weight: 600; color: var(--ink-3); }

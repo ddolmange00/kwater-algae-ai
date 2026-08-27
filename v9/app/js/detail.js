@@ -12,7 +12,8 @@
 /* ── 대응 대상 목록 ─────────────────────────────────────────────── */
 function renderHotList() {
   var b = blk(), sc = scaleOf(), box = $('hot-list');
-  var rows = (b && b.hotspots) || [];
+  /* 순위는 색인이 매긴다 (v8/service/index/zones.py:prioritize — ha × 짙기(p50)). 화면은 그 순서로만 */
+  var rows = ((b && b.hotspots) || []).slice().sort(function (x, y) { return (x.priority || 99) - (y.priority || 99); });
   $('hot-count').textContent = rows.length ? rows.length + '곳' : '';
 
   if (!rows.length) {
@@ -25,21 +26,89 @@ function renderHotList() {
   }
 
   box.innerHTML = '<div class="cards">' + rows.map(function (h, i) {
-    var c = gradeHex(h.grade, sc, S.cfg.ramp);
-    return '<button class="card" data-h="' + esc(h.id) + '">'
+    var c = gradeHex(h.grade, sc, S.cfg.ramp), pr = h.priority || (i + 1);
+    var tags = (h.shore_only ? '<span class="tag warn">물가 걸침</span>' : '')
+      + (h.suspect ? '<span class="tag sus">오탐 가능성 ' + esc(h.suspect) + '</span>' : '');
+    return '<button class="card' + (pr <= 3 ? ' top' : '') + '" data-h="' + esc(h.id) + '">'
       + '<span class="rank" style="background:' + c + '">' + esc(hotNo(h.id)) + '</span>'
       + '<span class="body"><span class="t">' + esc(S.cfg.grade_names[h.grade])
-      + ' · ' + ha(h.ha) + ' ha</span>'
-      + '<span class="d">반경 약 ' + (h.radius_m || '—') + ' m · 지수 중앙 '
+      + ' · ' + ha(h.ha) + ' ha' + tags + '</span>'
+      + '<span class="d">짙기 <b>' + Math.round((h.intensity || 0) * 100) + '%</b> · 반경 약 ' + (h.radius_m || '—') + ' m · 지수 중앙 '
       + fixVal(h.value && h.value.p50, sc) + ' · 최고 '
       + fixVal(h.value && h.value.max, sc) + ' · 겹침 ' + (h.count_median || '—') + '장</span></span>'
-      + '<span class="n">' + (i + 1) + '<small>순위</small></span></button>';
+      + '<span class="n">' + pr + '<small>순위</small></span></button>';
   }).join('') + '</div>';
 
   Array.prototype.forEach.call(box.querySelectorAll('[data-h]'), function (btn) {
     on(btn, 'click', function () {
       var h = rows.filter(function (x) { return x.id === btn.dataset.h; })[0];
       if (h) openHotspot(h);
+    });
+  });
+}
+
+/* ── 오탐 가능성 — 판정이 아니라 표시 ───────────────────────────────
+ * 후처리가 채운 덩어리 중 물가 ∧ 좁음 ∧ 둘레 지수 불연속이 겹친 것 (zones.suspects).
+ * 고치는 자리가 둘: 마스크가 육지를 문 것이면 「2차 수정」(모든 날), 물인데 그 날만 퇴적물이면
+ * 「그 날만 제외」(excludes.json). 둘째를 마스크로 빼면 다음 촬영일의 진짜 스컴이 영영 안 잡힌다. */
+function renderSuspects() {
+  var sec = $('sus-sec'), box = $('sus-list'), st = S.st;
+  if (!sec) return;
+  var rows = (st && st.suspects) || [], ex = (st && st.excludes) || [];
+  var show = (rows.length || ex.length) && S.method === 'ai';
+  sec.hidden = !show;
+  if (!show) return;
+  $('sus-count').textContent = rows.length + '건' + (ex.length ? ' · 제외 ' + ex.length : '');
+  var busy = false;
+  var html = '';
+  if (rows.length) {
+    html += '<div class="sus-rows">' + rows.map(function (u) {
+      return '<div class="sus-row" data-s="' + esc(u.id) + '">'
+        + '<span class="id">' + esc(u.id) + '</span>'
+        + '<span class="body"><b>' + (+u.ha).toFixed(3) + ' ha</b> · 물가 ' + Math.round((u.shore_frac || 0) * 100) + '% · 둘레와 지수 차 ' + (+u.jump).toFixed(2)
+        + ' <span class="dim">(안 ' + (+u.inside).toFixed(2) + ' · 밖 ' + (+u.around).toFixed(2) + ')</span></span>'
+        + '<span class="acts"><button class="btn btn-sm" data-look="' + esc(u.id) + '">지도</button>'
+        + '<button class="btn btn-sm" data-excl="' + esc(u.id) + '">그 날만 제외</button>'
+        + '<button class="btn btn-sm" data-mask>마스크에서 빼기</button></span></div>';
+    }).join('') + '</div>';
+  }
+  if (ex.length) {
+    html += '<div class="sus-ex"><span class="h">이 날 제외 중</span>' + ex.map(function (e) {
+      return '<span class="chip">' + esc(e.id) + ' · ' + (+e.radius_m).toFixed(0) + ' m' + (e.src ? ' · ' + esc(e.src) : '')
+        + ' <button class="x" data-unex="' + esc(e.id) + '" title="해제">×</button></span>';
+    }).join('') + '</div>';
+  }
+  html += '<div class="sus-note">육지를 문 것 → <b>마스크에서 빼기</b>(모든 촬영일) · 물인데 그 날만 퇴적물 → <b>그 날만 제외</b>(다음 촬영일 진짜 스컴은 그대로) · 제외/해제 시 그 날 후처리·색인 자동 재실행</div>';
+  box.innerHTML = html;
+
+  var find = function (id) { return rows.filter(function (u) { return u.id === id; })[0]; };
+  Array.prototype.forEach.call(box.querySelectorAll('[data-look]'), function (b) {
+    on(b, 'click', function () { var u = find(b.dataset.look); if (u && window.map) { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 17)); } });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-excl]'), function (b) {
+    on(b, 'click', function () {
+      var u = find(b.dataset.excl); if (!u) return;
+      NURI.ask({ title: ymd(S.date) + ' · ' + u.id + ' 그 날만 제외', lines: ['반경 ' + Math.max(u.radius_m || 12, 12) + ' m 원 · 이 촬영일 후처리에서만 제외', '마스크 유지 · 그 날 후처리 + 색인 재실행 (수 초)'], ok: '제외' }).then(function (yes) {
+        if (!yes) return;
+        post('api/scum/exclude', { date: S.date, lat: u.lat, lon: u.lon, radius_m: Math.max(u.radius_m || 12, 12), src: u.id }).then(function (r) {
+          if (r.error) return NURI.notify(r.error, { err: true });
+          NURI.notify(u.id + ' 제외 · 후처리 재실행 중'); pollJobs();
+        });
+      });
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-unex]'), function (b) {
+    on(b, 'click', function () {
+      post('api/scum/exclude', { date: S.date, remove: b.dataset.unex }).then(function (r) {
+        if (r.error) return NURI.notify(r.error, { err: true });
+        NURI.notify(b.dataset.unex + ' 해제 · 후처리 재실행 중'); pollJobs();
+      });
+    });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-mask]'), function (b) {
+    on(b, 'click', function () {
+      window.open('api/mask/editor?mode=current', '_blank');
+      NURI.notify('2차 수정 창 열림 · 그 자리를 육지로 지우고 저장 → 호수 마스킹에서 「후처리에 적용」');
     });
   });
 }
@@ -68,6 +137,9 @@ function openHotspot(h) {
     + '<h3>' + esc(hotNo(h.id)) + '번 · ' + ha(h.ha) + ' ha</h3>'
     + '<button class="x" aria-label="닫기">✕</button></div>'
     + '<div class="mo-body"><dl class="kv">'
+    + kv('투입 우선순위', (h.priority || '—') + '순위 · 점수 ' + (h.score != null ? (+h.score).toFixed(2) : '—') + ' (면적 × 짙기)'
+         + (h.shore_only ? ' · 물가에 걸친 덩어리' : '') + (h.suspect ? ' · 오탐 가능성 ' + h.suspect + ' 겹침' : ''))
+    + kv('짙기 (눈금 안 위치)', Math.round((h.intensity || 0) * 100) + '%')
     + kv('좌표', h.lat.toFixed(6) + ', ' + h.lon.toFixed(6))
     + kv('넓이', ha(h.ha) + ' ha (반경 약 ' + (h.radius_m || '—') + ' m)')
     + kv('지수 중앙', fixVal(h.value && h.value.p50, sc))
