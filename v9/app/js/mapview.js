@@ -100,20 +100,21 @@ function chip(label, isOn, onClick, disabledWhy, small) {
 function renderChips() {
   var row1 = clear($('chips-method')), row2 = clear($('chips-layer'));
   var M = S.st.methods || {};
-  var scum = !!M.ai_raw;                       /* ai_orig.tif 가 있으면 후처리를 돌린 촬영일 */
-  var aiId = scum ? 'ai_raw' : 'ai';
-  var aiWhy = M[aiId] ? null : (skipReason('ai') || 'AI 판정 없음');
-
-  /* 판정 — AI(후처리 전) · AI + 스컴 후처리 · 원본. 규칙식·Chl-a 는 색인에만 남고 칩에서는 뺐다 */
-  row1.appendChild(chip('AI', !S.noneOn && S.method === aiId, function () {
-    S.method = aiId; S.noneOn = false; render();
-  }, aiWhy));
-  row1.appendChild(chip('AI + 스컴 후처리', !S.noneOn && scum && S.method === 'ai', function () {
-    S.method = 'ai'; S.noneOn = false; render();
-  }, scum ? null : (M.ai ? '스컴 후처리 미실행' : aiWhy)));
-  row1.appendChild(chip('원본', !!S.noneOn, function () {
-    S.noneOn = !S.noneOn; render();
-  }));
+  /* 판정 칩은 **하나**다 — 「AI」를 켜고 끈다.
+   *
+   * 셋이었다 (AI 원판 · AI + 스컴 후처리 · 원본). 후처리는 **끌 이유가 없다** —
+   * 판정이 비워 둔 흰 구멍만 채우고 기존 히트맵은 손대지 않는다. 전후를 견주는
+   * 것은 만든 사람의 관심이지 상황실의 관심이 아니다. 「원본」도 결국 「AI 를 끈
+   * 상태」라 따로 둘 필요가 없었다.
+   *
+   * 후처리를 안 돌린 촬영일이면 그 날의 AI 는 원판 그대로라 같은 칩이 그것을 켠다.
+   * 후처리 전후를 견주어야 하면 현장 › 스컴 화면이 그 일을 한다. */
+  var aiId = M.ai ? 'ai' : (M.ai_raw ? 'ai_raw' : 'ai');
+  var aiOn = !S.noneOn && String(S.method || '').indexOf('ai') === 0;
+  row1.appendChild(chip('AI', aiOn, function () {
+    if (aiOn) { S.noneOn = true; } else { S.method = aiId; S.noneOn = false; }
+    render();
+  }, M[aiId] ? null : (skipReason('ai') || 'AI 판정 없음')));
 
   /* 레이어 — 위성사진(배경 고르기) · 드론 원본 · 핫스팟. 감시구역은 늘 그린다 */
   row2.appendChild(baseChip());
