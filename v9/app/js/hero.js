@@ -42,8 +42,11 @@ function renderHero() {
   var b = blk(), sc = scaleOf(), st = S.st;
   if (!b) return;
 
+  /* 「전체 8.30 ha 중 (심각 4.43 ha)」 — 두 숫자의 관계를 말로 잇는다.
+   * 「8.30 ha 심각(4.43 ha)」는 8.30 이 심각 면적인지 전체인지 읽히지 않았다. */
+  $('hero-pre').textContent = '전체';
   $('hero-val').innerHTML = '<span>' + ha(b.act_ha) + '</span><small>ha</small>';
-  $('hero-side').innerHTML = '심각(<b>' + ha(b.severe_ha) + ' ha</b>)';
+  $('hero-side').innerHTML = '중 심각 <b>' + ha(b.severe_ha) + ' ha</b>';
 
   /* "어제보다 1℃ 높아요" 자리 — 우리는 이전 **비행**이 기준이다.
      하루 전이 아니라 며칠 전일 수 있으므로 간격을 같이 적는다. */
@@ -52,7 +55,10 @@ function renderHero() {
     var up = d.act_ha > 0, same = Math.abs(d.act_ha) < 0.05;
     cmp.innerHTML = same
       ? '직전 비행과 <b>동등</b>'
-      : '직전 비행 대비 <b class="' + (up ? 'up' : 'down') + '">' + ha(Math.abs(d.act_ha))
+      /* 숫자에 색을 안 입힌다 — 바로 위 히어로의 「심각 24.3 ha」가 빨강이라,
+       * 증감까지 빨갛게 하면 둘 중 어느 것이 위험을 뜻하는지 읽히지 않는다.
+       * 방향은 「증가/감소」라는 말이 이미 말해 준다. */
+      : '직전 비행 대비 <b>' + ha(Math.abs(d.act_ha))
         + ' ha</b> ' + (up ? '증가' : '감소')
         + (d.days ? ' <span style="color:var(--ink-3);font-size:.72em">('
                     + d.days + '일 만)</span>' : '');
