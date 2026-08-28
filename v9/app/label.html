@@ -101,7 +101,8 @@
           <div class="pk-sech"><h2>라벨 규칙</h2></div>
           <ul class="pk-rule">
             <li><i class="sw yes"></i><b>녹조 있음</b><span>자동 판정이 놓친 녹조 · 스컴</span></li>
-            <li><i class="sw no"></i><b>녹조 없음</b><span>육지 · 정반사 · 오탐</span></li>
+            <li><i class="sw no"></i><b>물 (녹조 없음)</b><span>정반사 · 그림자 오탐</span></li>
+            <li><i class="sw land"></i><b>육지</b><span>뭍 · 숲 · 농지 · 도로</span></li>
             <li><i class="sw ig"></i><b>학습 제외</b><span>물·육지 경계 등 판단 곤란 구역</span></li>
           </ul>
         </section>
@@ -230,7 +231,8 @@
             <span class="tag lab">녹조 라벨</span>
             <span class="chips">
               <span class="ck"><i class="d yes"></i>녹조</span>
-              <span class="ck"><i class="d no"></i>없음</span>
+              <span class="ck"><i class="d no"></i>물</span>
+              <span class="ck"><i class="d land"></i>육지</span>
               <span class="ck"><i class="d ig"></i>제외</span>
             </span>
             <span class="spacer"></span>
@@ -300,8 +302,11 @@
             <div><b>녹조 있음</b> <span id="cntYes">0</span>
               <em>label <b>1</b> · 임계값 이상(자동) + 수동 라벨</em></div></div>
           <div class="lg"><i class="sw noalgae"></i>
-            <div><b>녹조 없음</b> <span id="cntNo">0</span>
-              <em>label <b>0</b> · 임계값 미만(자동) + 육지·오탐</em></div></div>
+            <div><b>물 (녹조 없음)</b> <span id="cntNo">0</span>
+              <em>label <b>0</b> · 임계값 미만(자동) + 정반사·그림자 오탐</em></div></div>
+          <div class="lg"><i class="sw land"></i>
+            <div><b>육지</b> <span id="cntLand">0</span>
+              <em>label <b>2</b> · 뭍 · 숲 · 농지 · 도로 (사람이 칠한다)</em></div></div>
           <div class="lg"><i class="sw exclude"></i>
             <div><b>학습 제외</b> <span id="cntIg">0</span>
               <em>label <b>255</b> · 경계·무효 · 학습·평가 제외</em></div></div>
@@ -349,7 +354,7 @@
       <div class="card green">
         <b>작업 순서 ①②</b>
         <p>① <b>학습 제외</b>로 물·육지 경계, 스컴·육지 경계를 두껍게 표시<br>
-          ② <b>채우기</b>로 육지 내부를 <b>녹조 없음</b> 처리</p>
+          ② <b>채우기</b>로 육지 내부를 <b>육지</b> 처리</p>
       </div>
       <div class="card red">
         <b>작업 순서 ③④</b>

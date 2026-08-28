@@ -9,13 +9,14 @@ r"""라벨링 웹앱 — 서버 (docs/DESIGN.md §2·§3).
 NDCI 임계값이 자동으로 정한다.
 
     edit 0 = 자동      → NDCI > 임계 ? 녹조(1) : 없음(0)
-         1 = 녹조 없음  → 0   (육지·나무·정반사·오탐)
+         1 = 물 (녹조 없음) → 0   (정반사·그림자 오탐)
          2 = 녹조 있음  → 1   (놓친 녹조·스컴)
          3 = 학습 제외  → 255 (땅↔물·스컴↔땅 경계)
+         4 = 육지       → 2   (2026-08-27 신설 · codes.py 참고)
 
 저장 (label.npy, uint8):
     label = (NDCI > 임계) ? 1 : 0        # NDCI = (RedEdge−Red)/(RedEdge+Red), NDWI 안 씀
-    label[edit==1] = 0 · label[edit==2] = 1 · label[edit==3] = 255 · label[~valid] = 255
+    codes.apply_edit 이 덮는다 (물 0 · 녹조 1 · 육지 2 · 제외 255) · label[~valid] = 255
 
 [AI 사전 라벨] (docs/DESIGN.md §2.1) — 학습된 모델로 **육지(edit 1)** 와 그 **테두리
 (edit 3)** 만 미리 깔아 수작업을 줄인다. 녹조 유무는 여기서도 NDCI 임계값이 정한다.
@@ -31,6 +32,8 @@ import sys
 import threading
 
 import numpy as np
+
+from v8.learn import codes
 
 # 한국어 Windows 콘솔(cp949)에서 시작 안내의 '—' 등 출력 시 UnicodeEncodeError 로
 # 서버가 시작도 못 하고 죽는 것을 막는다 (make_algae_labels.py 와 동일 가드).
@@ -624,21 +627,25 @@ def _labels_summary(date):
 
 
 def save_capture(date, cid, edit, thresh, user=None):
-    """edit + NDCI 임계값 → label.npy (uint8 {0,1,255}) + edit.npy. 누가 했는지는 _labels.json 에."""
+    """edit + NDCI 임계값 → label.npy (uint8 {0,1,2,255}) + edit.npy.
+
+    코드 매핑은 `v8/learn/codes.py` 한 곳에만 있다 — 맨숫자를 여기 적지 않는다.
+    누가 했는지는 `_labels.json` 에.
+    """
     st = os.path.join(date_root(date), date, f"IMG_{cid}")
     x = np.load(st + "_x.npy").astype(np.float32)
     valid = np.load(st + "_valid.npy").astype(bool)
     ndci = _ndci(x)
 
     label = (ndci > thresh).astype(np.uint8)     # 자동: 임계 위 = 녹조
-    label[edit == 1] = 0                          # 녹조 없음
-    label[edit == 2] = 1                          # 녹조 있음
-    label[edit == 3] = IGNORE                     # 학습 제외
-    label[~valid] = IGNORE                        # 무효 → 제외
+    codes.apply_edit(label, edit)                 # 사람이 칠한 것을 덮는다 (물·녹조·육지·제외)
+    label[~valid] = codes.IGNORE                  # 무효 → 제외
+    codes.check(label, edit)                      # 조용히 깨진 라벨을 학습까지 보내지 않는다
 
     np.save(st + "_label.npy", label.astype(np.uint8))
     np.save(st + "_edit.npy", edit.astype(np.uint8))
     _persist_threshold(date, thresh)
+    codes.stamp_schema(os.path.join(date_root(date), date))
     try:
         import datetime as _dt
         m = _labels_meta(date)
@@ -650,8 +657,10 @@ def save_capture(date, cid, edit, thresh, user=None):
     with _lock:
         _cache.pop((date, cid), None)
     return {"ok": True, "counts": {
-        "yes": int((label == 1).sum()), "no": int((label == 0).sum()),
-        "ig": int((label == IGNORE).sum())}}
+        "yes": int((label == codes.LABEL_ALGAE).sum()),
+        "no": int((label == codes.LABEL_WATER).sum()),
+        "land": int((label == codes.LABEL_LAND).sum()),
+        "ig": int((label == codes.IGNORE).sum())}}
 
 
 def _persist_threshold(date, thresh):

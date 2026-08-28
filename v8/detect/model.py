@@ -6,7 +6,9 @@
       ▼
      인코더-디코더 (U-Net 계열)                   ← 공간 문맥 + 5밴드 관계
       │
-      └──▶ head (1, H, W)  녹조 로짓 → sigmoid → 0/1
+      └──▶ head (out_ch, H, W)
+             out_ch 1 : 녹조 로짓 → sigmoid → 0/1              (기본 · 예전 그대로)
+             out_ch 3 : 0 물 · 1 녹조 · 2 육지 → softmax        (2026-08-27 · codes.py)
 
 ★ 원본 입력 x 를 헤드에 concat하지 않는다. 헤드가 RedEdge·Red를 직접 보고 NDCI를
   '나눗셈 지름길'로 재현하면 백본이 아무것도 안 배운다. x 를 끊어야 5밴드 전체로
@@ -69,9 +71,13 @@ class ConvBlock(nn.Module):
 class UNet(nn.Module):
     """바닐라 U-Net (se=False = v1) / 채널 어텐션 U-Net (se=True = v2)."""
 
-    def __init__(self, in_ch: int = 5, base: int = 32, se: bool = False):
+    def __init__(self, in_ch: int = 5, base: int = 32, se: bool = False,
+                 out_ch: int = 1):
+        # out_ch — 1 이면 예전 그대로(녹조 로짓 하나 · sigmoid).
+        #          3 이면 0 물 · 1 녹조 · 2 육지 (softmax · v8/learn/codes.py).
+        # 기본이 1 이라 기존 체크포인트(runs/unet2 …)가 그대로 로드된다.
         super().__init__()
-        self.in_ch, self.base, self.se_on = in_ch, base, se
+        self.in_ch, self.base, self.se_on, self.out_ch = in_ch, base, se, out_ch
         cb = lambda a, b: ConvBlock(a, b, se)
         self.e1 = cb(in_ch, base)
         self.e2 = cb(base, base * 2)
@@ -83,7 +89,7 @@ class UNet(nn.Module):
         self.u3 = nn.ConvTranspose2d(base * 8, base * 4, 2, stride=2);  self.d3 = cb(base * 8, base * 4)
         self.u2 = nn.ConvTranspose2d(base * 4, base * 2, 2, stride=2);  self.d2 = cb(base * 4, base * 2)
         self.u1 = nn.ConvTranspose2d(base * 2, base, 2, stride=2);      self.d1 = cb(base * 2, base)
-        self.head = nn.Conv2d(base, 1, 1)
+        self.head = nn.Conv2d(base, out_ch, 1)
 
     def forward(self, x):
         e1 = self.e1(x); e2 = self.e2(self.pool(e1)); e3 = self.e3(self.pool(e2)); e4 = self.e4(self.pool(e3))
@@ -111,7 +117,7 @@ class AttentionGate(nn.Module):
 
 
 class AttentionUNet(nn.Module):
-    def __init__(self, in_ch: int = 5, base: int = 32):
+    def __init__(self, in_ch: int = 5, base: int = 32, out_ch: int = 1):
         super().__init__()
         self.in_ch, self.base = in_ch, base
         self.e1 = ConvBlock(in_ch, base)
@@ -128,7 +134,7 @@ class AttentionUNet(nn.Module):
         self.a2 = AttentionGate(base * 2, base * 2, base);     self.d2 = ConvBlock(base * 4, base * 2)
         self.u1 = nn.ConvTranspose2d(base * 2, base, 2, stride=2)
         self.a1 = AttentionGate(base, base, max(1, base // 2)); self.d1 = ConvBlock(base * 2, base)
-        self.head = nn.Conv2d(base, 1, 1)
+        self.head = nn.Conv2d(base, out_ch, 1)
 
     def forward(self, x):
         e1 = self.e1(x); e2 = self.e2(self.pool(e1)); e3 = self.e3(self.pool(e2)); e4 = self.e4(self.pool(e3))
@@ -141,12 +147,14 @@ class AttentionUNet(nn.Module):
 
 
 # ────────────────────────────── factory ──────────────────────────────
-def get_model(name: str, in_ch: int = 5, base: int = 32) -> nn.Module:
+def get_model(name: str, in_ch: int = 5, base: int = 32,
+              out_ch: int = 1) -> nn.Module:
+    """out_ch 1 = 녹조 이진(기본) · 3 = 0 물 · 1 녹조 · 2 육지 (v8/learn/codes.py)."""
     name = name.lower()
     if name == "unet":
-        return UNet(in_ch, base, se=False)      # v1
+        return UNet(in_ch, base, se=False, out_ch=out_ch)      # v1
     if name == "unet_se":
-        return UNet(in_ch, base, se=True)       # v2
+        return UNet(in_ch, base, se=True, out_ch=out_ch)       # v2
     if name == "attunet":
-        return AttentionUNet(in_ch, base)       # v3
+        return AttentionUNet(in_ch, base, out_ch=out_ch)       # v3
     raise ValueError(f"unknown model '{name}'. 선택: unet, unet_se, attunet")

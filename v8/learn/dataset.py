@@ -5,10 +5,12 @@
 
     IMG_XXXX_x.npy       float16/32 (5, H, W)  반사율 [Blue, Green, Red, RedEdge, NIR]
     IMG_XXXX_valid.npy   bool       (H, W)     False = 신뢰 불가 (정합 가장자리 등)
-    IMG_XXXX_label.npy   uint8      (H, W)     0=녹조없음 · 1=녹조있음 · 255=학습제외(ignore)
+    IMG_XXXX_label.npy   uint8      (H, W)     0=물 · 1=녹조 · 2=육지 · 255=학습제외
+                                              (2 는 2026-08-27 신설 — 옛 라벨엔 없다)
 
 학습 타깃:
-    y    = (label == 1)               녹조 이진
+    y    = (label == 1)               녹조 이진 (2-클래스 학습)
+    cls  = label (255=제외)           0 물 · 1 녹조 · 2 육지 (3-클래스 학습 · codes.py)
     mask = valid & (label != 255)     여기서만 손실·평가 (§5)
 """
 import glob
@@ -149,8 +151,11 @@ class GreenAlgaeSet(Dataset):
         label = np.asarray(label_m[sl], np.uint8)
         valid = np.asarray(valid_m[sl], bool)
 
-        y = (label == 1).astype(np.float32)              # 녹조 이진
+        y = (label == 1).astype(np.float32)              # 녹조 이진 (이진 학습용)
         mask = valid & (label != IGNORE)                 # 손실·평가 영역 (§5)
+        # 3-클래스(0 물 · 1 녹조 · 2 육지)용 정답. 2-클래스 라벨에는 2 가 없으므로
+        # 그대로 넣어도 옛 라벨은 「물·녹조」 둘로만 나온다 (v8/learn/codes.py).
+        cls = np.where(mask, label, IGNORE).astype(np.uint8)
 
         # 입력에 섞인 NaN 을 **여기서** 지운다. 전처리 산출물에 정합 가장자리 등으로
         # 비유한값이 캡처당 100여 화소 남아 있는데(20230904 실측 113px/캡처), 합성곱은
@@ -164,7 +169,7 @@ class GreenAlgaeSet(Dataset):
 
         x = (x - self.mean) / self.std                   # 학습 날짜 통계로 표준화
 
-        planes = [y, mask.astype(np.uint8)]
+        planes = [y, mask.astype(np.uint8), cls]
         if self.train:
             # ★ 뒤집기·90° 회전만. 밝기·대비·색 지터 금지 — 분광 정보가 곧 신호다 (§11).
             if self.rng.rand() < 0.5:
@@ -174,7 +179,7 @@ class GreenAlgaeSet(Dataset):
             r = self.rng.randint(4)
             if r:
                 x = np.rot90(x, r, (1, 2)); planes = [np.rot90(a, r) for a in planes]
-        y, mask = planes
+        y, mask, cls = planes
 
         def T(a, dtype):
             return torch.from_numpy(np.ascontiguousarray(a)).to(dtype)[None]
@@ -183,5 +188,6 @@ class GreenAlgaeSet(Dataset):
             "x": torch.from_numpy(np.ascontiguousarray(x)).float(),
             "y": T(y, torch.float32),
             "mask": T(mask.astype(bool), torch.bool),
+            "cls": T(cls, torch.long)[0],   # (1,H,W) long — CE 용 (255 = 무시)
             "idx": i,
         }
