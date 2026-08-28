@@ -640,7 +640,9 @@ def save_capture(date, cid, edit, thresh, user=None):
     label = (ndci > thresh).astype(np.uint8)     # 자동: 임계 위 = 녹조
     codes.apply_edit(label, edit)                 # 사람이 칠한 것을 덮는다 (물·녹조·육지·제외)
     label[~valid] = codes.IGNORE                  # 무효 → 제외
-    codes.check(label, edit)                      # 조용히 깨진 라벨을 학습까지 보내지 않는다
+    # 검사에 valid 를 같이 준다 — 무효 화소는 칠했어도 제외로 덮이는 것이 정상이다.
+    # (안 주면 가장자리에 육지를 칠할 때마다 터진다. codes.check 머리말)
+    codes.check(label, edit, valid)               # 조용히 깨진 라벨을 학습까지 보내지 않는다
 
     np.save(st + "_label.npy", label.astype(np.uint8))
     np.save(st + "_edit.npy", edit.astype(np.uint8))

@@ -71,8 +71,17 @@ def apply_edit(label, edit):
     return label
 
 
-def check(label, edit=None):
-    """저장 직전 검증. 조용히 깨진 라벨이 학습까지 흘러가는 것을 막는다."""
+def check(label, edit=None, valid=None):
+    """저장 직전 검증. 조용히 깨진 라벨이 학습까지 흘러가는 것을 막는다.
+
+    `valid` 를 주면 **무효 화소는 검사에서 뺀다.** 무효 화소는 칠했든 안 칠했든
+    저장 직전에 제외(255)로 덮이므로, 붓 자리와 라벨이 어긋나는 것이 정상이다.
+
+    2026-08-27 실측 — 이걸 안 빼서 터졌다. 화면 가장자리(정합 crop 40px)는 무효인데
+    육지는 하필 그 가장자리에 있어서, 육지를 칠하면 거의 반드시 걸렸다. 옛 라벨은
+    check 가 생기기 전에 저장된 것이라 물·녹조 붓도 무효 자리에 남아 있어,
+    **다시 열어 저장만 해도** 터졌다. 전부 지우고 새로 칠하면 되던 이유가 이것이다.
+    """
     vals = set(np.unique(label).tolist())
     bad = vals - set(CLASSES) - {IGNORE}
     if bad:
@@ -80,6 +89,8 @@ def check(label, edit=None):
     if edit is not None:
         for e in (EDIT_WATER, EDIT_ALGAE, EDIT_LAND):
             m = edit == e
+            if valid is not None:
+                m = m & valid
             if m.any() and (label[m] != EDIT2LABEL[e]).any():
                 raise ValueError("붓 %d 자리가 라벨 %d 로 안 갔다" % (e, EDIT2LABEL[e]))
     return label
