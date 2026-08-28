@@ -91,6 +91,7 @@
 .pg-label .pk-rule .sw.ig { background: var(--lb-skip); }
 /* 육지 — 2026-08-27 신설. 물(파랑)·녹조(초록)와 안 헷갈리게 황토색 */
 .pg-label .pk-rule .sw.land { background: #c9a227; }
+.pg-label .pk-rule .sw.shadow { background: #8b9099; }
 
 .pg-label #picker .hidden { display: none !important; }
 .pg-label #picker .empty {
@@ -862,4 +863,5 @@
 
 /* 육지 — 2026-08-27 신설. 물(파랑)·녹조(초록)와 안 헷갈리게 황토색 */
 .pg-label .sw.land { background: #c9a227; }
+.pg-label .sw.shadow { background: #8b9099; }
 .pg-label .d.land { background: #c9a227; }
