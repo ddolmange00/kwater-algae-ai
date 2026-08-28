@@ -10,7 +10,7 @@
 
 학습 타깃:
     y    = (label == 1)               녹조 이진 (2-클래스 학습)
-    cls  = label (255=제외)           0 물 · 1 녹조 · 2 육지 (3-클래스 학습 · codes.py)
+    cls  = label (255=제외)           0 물 · 1 녹조 · 2 육지 · 3 그림자 (다클래스 학습 · codes.py)
     mask = valid & (label != 255)     여기서만 손실·평가 (§5)
 """
 import glob

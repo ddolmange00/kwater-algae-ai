@@ -13,6 +13,11 @@ import torch
 
 TAUS = np.round(np.arange(0.05, 0.96, 0.05), 3)
 
+# 다클래스(softmax) 로짓이 들어오면 **녹조 채널**만 뽑아 이진으로 채점한다.
+# 값은 v8/learn/codes.py 의 LABEL_ALGAE 와 같아야 한다 (여기서 import 하면
+# 학습 스크립트의 sys.path 얹기 방식마다 달라져 깨진다 — 숫자 하나만 둔다).
+ALGAE_CH = 1
+
 
 def _safe_div(a: float, b: float) -> float:
     return float(a / b) if b > 0 else float("nan")
@@ -29,12 +34,24 @@ class Evaluator:
     @torch.no_grad()
     def update(self, logit: torch.Tensor, batch: Dict[str, torch.Tensor],
                is_prob: bool = False) -> None:
-        """logit: (B,1,H,W) 로짓(기본) 또는 확률(is_prob=True, TTA 평균낸 경우)."""
+        """logit: (B,1,H,W) 로짓(기본) 또는 확률(is_prob=True, TTA 평균낸 경우).
+
+        채널이 여럿이면 다클래스 학습(0 물 · 1 녹조 · 2 육지 · 3 그림자)이다.
+        그때는 softmax 의 **녹조 채널**을 확률로 삼는다 — 지표(IoU·P·R)의 뜻이
+        이진 학습과 같아야 두 판을 나란히 견줄 수 있다.
+
+        2026-08-28 — 이 갈래가 없어서 다클래스 학습이 첫 검증에서 죽었다.
+        (B,C,H,W) 를 그대로 펴면 mask(B,1,H,W) 와 길이가 안 맞는다.
+        """
         m = batch["mask"].bool().reshape(-1)
         if not bool(m.any()):
             return
-        v = logit.reshape(-1)[m]
-        prob = v if is_prob else torch.sigmoid(v)
+        if logit.shape[1] > 1:
+            prob_map = logit if is_prob else torch.softmax(logit, 1)
+            prob = prob_map[:, ALGAE_CH].reshape(-1)[m]
+        else:
+            v = logit.reshape(-1)[m]
+            prob = v if is_prob else torch.sigmoid(v)
         y = batch["y"].bool().reshape(-1)[m]
 
         taus = torch.as_tensor(self.taus, dtype=prob.dtype, device=prob.device)

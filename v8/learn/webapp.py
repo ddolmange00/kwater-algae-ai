@@ -16,7 +16,7 @@ NDCI 임계값이 자동으로 정한다.
 
 저장 (label.npy, uint8):
     label = (NDCI > 임계) ? 1 : 0        # NDCI = (RedEdge−Red)/(RedEdge+Red), NDWI 안 씀
-    codes.apply_edit 이 덮는다 (물 0 · 녹조 1 · 육지 2 · 제외 255) · label[~valid] = 255
+    codes.apply_edit 이 덮는다 (물 0 · 녹조 1 · 육지 2 · 그림자 3 · 제외 255) · label[~valid] = 255
 
 [AI 사전 라벨] (docs/DESIGN.md §2.1) — 학습된 모델로 **육지(edit 1)** 와 그 **테두리
 (edit 3)** 만 미리 깔아 수작업을 줄인다. 녹조 유무는 여기서도 NDCI 임계값이 정한다.
@@ -627,7 +627,7 @@ def _labels_summary(date):
 
 
 def save_capture(date, cid, edit, thresh, user=None):
-    """edit + NDCI 임계값 → label.npy (uint8 {0,1,2,255}) + edit.npy.
+    """edit + NDCI 임계값 → label.npy (uint8 {0,1,2,3,255}) + edit.npy.
 
     코드 매핑은 `v8/learn/codes.py` 한 곳에만 있다 — 맨숫자를 여기 적지 않는다.
     누가 했는지는 `_labels.json` 에.
@@ -638,7 +638,7 @@ def save_capture(date, cid, edit, thresh, user=None):
     ndci = _ndci(x)
 
     label = (ndci > thresh).astype(np.uint8)     # 자동: 임계 위 = 녹조
-    codes.apply_edit(label, edit)                 # 사람이 칠한 것을 덮는다 (물·녹조·육지·제외)
+    codes.apply_edit(label, edit)                 # 사람이 칠한 것을 덮는다 (물·녹조·육지·그림자·제외)
     label[~valid] = codes.IGNORE                  # 무효 → 제외
     # 검사에 valid 를 같이 준다 — 무효 화소는 칠했어도 제외로 덮이는 것이 정상이다.
     # (안 주면 가장자리에 육지를 칠할 때마다 터진다. codes.check 머리말)
@@ -662,6 +662,7 @@ def save_capture(date, cid, edit, thresh, user=None):
         "yes": int((label == codes.LABEL_ALGAE).sum()),
         "no": int((label == codes.LABEL_WATER).sum()),
         "land": int((label == codes.LABEL_LAND).sum()),
+        "shadow": int((label == codes.LABEL_SHADOW).sum()),
         "ig": int((label == codes.IGNORE).sum())}}
 
 
