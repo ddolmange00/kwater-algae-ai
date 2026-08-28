@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 r"""AI 사전 라벨 — 학습된 모델로 '육지'와 '육지 테두리'만 미리 칠한다.
 
+⚠ 2026-08-27 — 육지가 독립 클래스(edit 4)가 됐지만 **이 도구는 그대로 edit 1
+  (물·녹조 없음)로 적는다.** 육지는 사람이 직접 칠한다 (사용자 결정).
+
 수작업을 줄이려고 어느 정도 학습된 모델을 앞에 세우는 것이지, 정답을 모델에게
 맡기는 게 아니다. 그래서 **모델 값은 두 군데에만 쓴다**:
 
     edit 1 (녹조 없음)  ← NDCI 는 "녹조"라는데 모델은 "아니다" 라는 곳
                           = 육지·나무·정반사. 사람이 제일 많이 칠하던 부분이다.
+                          (육지 확정은 사람 몫 — edit 4 는 여기서 안 쓴다)
     edit 3 (학습 제외)  ← 위 육지 영역의 **테두리**를 반지름 r 원으로 두른 띠.
                           모델도 사람도 경계는 몇 픽셀씩 틀린다 → 아예 빼 버린다.
     edit 0              ← 나머지 전부. 물은 건드리지 않는다.
@@ -48,8 +52,14 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-E_NO = 1          # 녹조 없음 (육지)
-E_IGNORE = 3      # 학습 제외 (테두리)
+# 2026-08-27 — 여기서 찾는 것이 사실상 **육지**이지만, 당분간 예전처럼
+# 「물(녹조 없음)」(edit 1) 로 적는다. 육지(edit 4)는 사람이 직접 칠하기로 했다
+# (사용자 결정). 자동 제안이 육지 라벨에 섞이면 「사람이 확정한 육지」라는
+# 정답의 성격이 흐려진다. 넘기려면 E_NO 를 codes.EDIT_LAND 로 바꾸면 된다.
+from v8.learn import codes                                  # noqa: E402
+
+E_NO = codes.EDIT_WATER       # 물 (녹조 없음) — 육지로 넘기지 않는다
+E_IGNORE = codes.EDIT_IGNORE  # 학습 제외 (테두리)
 
 ARCHS = ("unet", "unet_se", "attunet")   # greenalgae.model.get_model 이 아는 이름
 

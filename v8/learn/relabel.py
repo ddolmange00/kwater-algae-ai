@@ -5,8 +5,8 @@
     python v8/learn/relabel.py --all --thresh -0.03
 
 라벨은 (x, edit, 임계값)만으로 결정되므로 raw TIFF 없이 언제든 재생성 가능하다.
-edit 인코딩: 0=자동(NDCI>임계 ? 1 : 0) · 1=녹조없음 · 2=녹조있음 · 3=학습제외.
-저장: label.npy uint8 {0=없음, 1=있음, 255=학습제외}. valid=False는 무조건 255.
+edit·label 코드는 `v8/learn/codes.py` 한 곳에 있다 (0 물 · 1 녹조 · 2 육지 · 255 제외).
+valid=False 는 무조건 255. 사람이 칠한 육지(edit 4)는 임계값을 바꿔도 그대로 남는다.
 """
 import argparse
 import glob
@@ -14,7 +14,9 @@ import os
 
 import numpy as np
 
-IGNORE = 255
+from v8.learn import codes
+
+IGNORE = codes.IGNORE
 
 
 def ndci(x):
@@ -35,9 +37,7 @@ def relabel_capture(x_path, thresh):
     edit = np.load(ep).astype(np.uint8) if os.path.exists(ep) else np.zeros(valid.shape, np.uint8)
 
     label = (ndci(x) > thresh).astype(np.uint8)
-    label[edit == 1] = 0
-    label[edit == 2] = 1
-    label[edit == 3] = IGNORE
+    codes.apply_edit(label, edit)
     label[~valid] = IGNORE
     np.save(st + "_label.npy", label)
     return label, os.path.exists(ep)

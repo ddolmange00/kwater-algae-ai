@@ -15,6 +15,7 @@ var L = (window.LABEL = window.LABEL || {})._ || (window.LABEL._ = {});
        label 1  = 녹조 있음 → 초록 (#32d74b)   ← edit 2(칠함) · 또는 NDCI>임계(자동)
        label 0  = 녹조 없음 → 파랑 (#0a84ff)   ← edit 1(칠함) · 또는 NDCI≤임계(자동)
        label 255= 학습 제외 → 하양(무늬 없음)   ← edit 3(칠함)
+       label 2  = 육지      → 황토 (#c9a227)      ← edit 4(칠함) · 2026-08-27 신설
    셋 다 uAlpha(진하기)에 연동 → \ 키로 꾹 누르면(alpha 0) 원본 RGB 가 그대로 드러난다.
 
    5밴드를 텍스처로 한 번만 올리고 그 뒤는 셰이더에서 처리 → 60fps.
@@ -71,14 +72,17 @@ void main(){
     float ndci = (b.w - b.z) / max(b.w + b.z, 1e-6);      // (RedEdge−Red)/(RedEdge+Red)
     int lab;                                              // 0 없음 · 1 녹조 · 2 제외(255)
     if      (e == 3)      lab = 2;                        // 학습 제외
-    else if (e == 1)      lab = 0;                        // 칠한 '없음'
-    else if (e == 2)      lab = 1;                        // 칠한 '있음'
+    else if (e == 1)      lab = 0;                        // 칠한 '물'
+    else if (e == 2)      lab = 1;                        // 칠한 '녹조'
+    else if (e == 4)      lab = 3;                        // 칠한 '육지' (2026-08-27)
     else                  lab = (ndci > uThresh) ? 1 : 0; // 자동(임계값)
 
     if (lab == 1){                                        // 녹조(1) → 밝은 초록
       col = mix(col, vec3(0.235, 0.945, 0.360), uAlpha);
-    } else if (lab == 0){                                 // 없음(0) → 밝은 파랑
+    } else if (lab == 0){                                 // 물(0) → 밝은 파랑
       col = mix(col, vec3(0.235, 0.640, 1.000), uAlpha);
+    } else if (lab == 3){                                 // 육지(2) → 황토 #c9a227
+      col = mix(col, vec3(0.788, 0.635, 0.153), uAlpha);
     } else {                                              // 제외(255) → 하양 단색 (무늬 없음)
       col = mix(col, vec3(1.0), min(1.0, uAlpha + 0.15));  // 제외는 살짝 더 불투명 → 기본값에서 또렷한 흰색
     }

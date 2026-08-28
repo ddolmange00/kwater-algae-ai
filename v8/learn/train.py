@@ -78,6 +78,8 @@ def main():
     ap.add_argument("--test-dates", nargs="+", required=True)
     ap.add_argument("--arch", default="unet", choices=["unet", "unet_se", "attunet"])
     ap.add_argument("--base", type=int, default=32)
+    ap.add_argument("--classes", type=int, default=2, choices=[2, 3],
+                    help="2 = 녹조 이진 (기본) · 3 = 0 물 · 1 녹조 · 2 육지 (codes.py)")
     ap.add_argument("--patch", type=int, default=512)
     ap.add_argument("--ppi", type=int, default=8)
     ap.add_argument("--bs", type=int, default=8)
@@ -126,9 +128,13 @@ def main():
     va = DataLoader(va_ds, batch_size=1, shuffle=False, num_workers=max(1, a.workers // 2),
                     pin_memory=(dev == "cuda"))
 
-    model = get_model(a.arch, 5, a.base).to(dev)
+    out_ch = 1 if a.classes == 2 else a.classes
+    model = get_model(a.arch, 5, a.base, out_ch=out_ch).to(dev)
     nparam = sum(p.numel() for p in model.parameters())
-    print(f"model: {a.arch} base={a.base}  파라미터 {nparam:,} (~{nparam/1e6:.1f}M)")
+    print(f"model: {a.arch} base={a.base} out_ch={out_ch}  "
+          f"파라미터 {nparam:,} (~{nparam/1e6:.1f}M)")
+    if a.classes == 3:
+        print("클래스 3 — 0 물 · 1 녹조 · 2 육지 (v8/learn/codes.py)")
 
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, mode="max", factor=0.5, patience=4)
