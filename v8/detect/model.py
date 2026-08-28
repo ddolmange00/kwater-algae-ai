@@ -9,6 +9,7 @@
       └──▶ head (out_ch, H, W)
              out_ch 1 : 녹조 로짓 → sigmoid → 0/1              (기본 · 예전 그대로)
              out_ch 3 : 0 물 · 1 녹조 · 2 육지 → softmax        (2026-08-27 · codes.py)
+             out_ch 4 : + 3 그림자                              (2026-08-28 · codes.py)
 
 ★ 원본 입력 x 를 헤드에 concat하지 않는다. 헤드가 RedEdge·Red를 직접 보고 NDCI를
   '나눗셈 지름길'로 재현하면 백본이 아무것도 안 배운다. x 를 끊어야 5밴드 전체로
@@ -149,7 +150,7 @@ class AttentionUNet(nn.Module):
 # ────────────────────────────── factory ──────────────────────────────
 def get_model(name: str, in_ch: int = 5, base: int = 32,
               out_ch: int = 1) -> nn.Module:
-    """out_ch 1 = 녹조 이진(기본) · 3 = 0 물 · 1 녹조 · 2 육지 (v8/learn/codes.py)."""
+    """out_ch 1 = 녹조 이진(기본) · 3 = +육지 · 4 = +그림자 (v8/learn/codes.py)."""
     name = name.lower()
     if name == "unet":
         return UNet(in_ch, base, se=False, out_ch=out_ch)      # v1
