@@ -67,11 +67,12 @@ archive/ 로 간 것과는 무관하게, **원래 어긋나 있던** 것들입�
 | `preprocess.py` · `mosaic*.py` · `make_rgb_batch.py` | raw 기본 경로가 `ROOT/data` 라 `data/<촬영일>` 을 찾았다. raw 이사가 끝나 실제로는 `data/raw_kwater/daecheong_hoenam_2022/<촬영일>` 이다 | 새 위치를 후보 맨 앞에 두었다 (옛 위치도 그대로 본다) — 24 촬영일이 다 잡힌다 |
 | `v1/tools/mosaic.py` | 한국어 콘솔(cp949)에서 `--help` 조차 `UnicodeEncodeError` 로 죽었다 (도움말의 `—`) | 다른 파일과 같은 `sys.stdout.reconfigure` 가드를 넣었다 |
 
-> `dataset/` (재검수 12일)만은 **로컬에 없습니다.** 2026-08-12 에 HF 와 대조하고 지웠습니다.
-> `python archive/v1/tools/fetch_dataset.py` 로 받으십시오 — 소재와 절차는 [DATASETS.md](DATASETS.md).
+> `dataset/` (재검수 12일)은 2026-08-12 에 지웠다가 2026-08-27 에 raw 에서 다시 만들었습니다
+> (`v8/learn/preprocess.py` + `data/labels_reviewed/`). 절차는 [DATASETS.md](DATASETS.md).
 
 **되살렸다고 v3 가 물러난 것은 아닙니다.** 두 방사보정은 값이 다르고(아래 §1),
-섞으면 안 됩니다. v1 산출은 `dataset*/`, v3 산출은 `data/dataset_v3/` 로 갈려 있습니다.
+섞으면 안 됩니다. v3 산출(`data/dataset_v3/`)은 2026-08-27 에 지웠습니다 — 필요하면
+`archive/v3/algae_ortho/reflect.py` 로 다시 만듭니다.
 
 ---
 
@@ -116,7 +117,7 @@ python v3/learn/build.py --relabel --threshold 0.0921   # 12일 2,673캡처를 �
 증상입니다 (위 §되돌린 것). **코드는 옮기기만 하고 한 줄도 안 고쳤습니다.**
 제자리(`v3/label/`)로 되돌리면 그대로 맞습니다.
 
-`ROOT = data/dataset_v3` 는 cwd 기준이라 저장소 루트에서 실행하는 한 그대로입니다.
+`ROOT = data/dataset_v3` 는 cwd 기준이라 저장소 루트에서 실행하는 한 그대로입니다 (그 폴더는 2026-08-27 에 지웠으므로 먼저 다시 만들어야 합니다).
 
 ---
 

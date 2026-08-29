@@ -74,7 +74,7 @@ PRESETS = {
              "note": "라벨 기준 변경 시 · 처음부터 재학습"},
 }
 
-DATA_ROOTS = _regions.active()["dataset"] + [os.path.join(ROOT, "data", "dataset_v3")]
+DATA_ROOTS = _regions.active()["dataset"]   # 지역 프로필의 학습셋 폴더들 (config/regions.json)
 
 
 # ── 데이터셋 훑기 ────────────────────────────────────────────────────

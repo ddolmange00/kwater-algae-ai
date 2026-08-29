@@ -30,9 +30,42 @@ if hasattr(_sys.stdout, "reconfigure"):
 
 import time
 
+import os
+
 import numpy as np
 
 UTM = "EPSG:32652"
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 연산 장치 — 워프 커널만 GPU 로 (2026-08-27)
+# ══════════════════════════════════════════════════════════════════════
+# 합성 한 촬영일 552초의 거의 전부가 아래 커널 셋을 지난다.
+#     수면평면 NCC 130s · 판정 합성 93s · 정제 64s · 보기용 RGB 256s
+# 셋 다 화소별 사칙연산과 gather 라 GPU 가 잘 하는 모양이고, 실측 2.6~21.8배다
+# (타일이 클수록 이득이 크다 — 0.5 m 격자에서 21.8배).
+#
+# 규약은 그대로 둔다 — **넘파이를 받아 넘파이를 돌려준다.** 부르는 쪽
+# (mosaic · rgbview · find_water_plane)은 한 줄도 안 고쳤다. 호출마다 올리고
+# 내리는 비용을 포함해서 잰 값이 위 배수다.
+#
+#     ALGAE_GPU=0  으로 끄면 예전 넘파이 경로 그대로 돈다.
+_DEV = None
+
+
+def device():
+    """쓸 수 있으면 cuda 를, 아니면 None (넘파이 경로)."""
+    global _DEV
+    if _DEV is None:
+        if os.environ.get("ALGAE_GPU", "1") == "0":
+            _DEV = False
+        else:
+            try:
+                import torch
+                _DEV = torch.device("cuda") if torch.cuda.is_available() else False
+            except Exception:
+                _DEV = False
+    return _DEV or None
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -73,6 +106,9 @@ def affine_of(M, e0, n1, res):
 # ══════════════════════════════════════════════════════════════════════
 def project(Xe, Yn, z, R, C, cam):
     """ENU 지상점 → 화소 (u, v) · 유효 · 시선 천정각 코사인."""
+    dev = device()
+    if dev is not None:
+        return _project_gpu(Xe, Yn, z, R, C, cam, dev)
     P = np.stack([Xe - C[0], Yn - C[1], np.full_like(Xe, z - C[2])], -1)
     pc = P @ R.T
     zc = pc[..., 2]
@@ -89,6 +125,9 @@ def project(Xe, Yn, z, R, C, cam):
 
 
 def bilinear(img, u, v):
+    dev = device()
+    if dev is not None:
+        return _bilinear_gpu(img, u, v, dev)
     h, w = img.shape
     u0 = np.floor(u).astype(np.int32); v0 = np.floor(v).astype(np.int32)
     ok = (u0 >= 0) & (v0 >= 0) & (u0 < w - 1) & (v0 < h - 1)
@@ -100,9 +139,72 @@ def bilinear(img, u, v):
 
 def weight(u, v, w, h, cosang, frac=0.12, npow=4):
     """가장자리 페더 × cos^n(시선각). 가장자리와 비스듬한 뷰를 죽인다."""
+    dev = device()
+    if dev is not None:
+        return _weight_gpu(u, v, w, h, cosang, frac, npow, dev)
     fx = np.clip(np.minimum(u, w - 1 - u) / max(w * frac, 1e-6), 0, 1)
     fy = np.clip(np.minimum(v, h - 1 - v) / max(h * frac, 1e-6), 0, 1)
     return (fx * fy * np.clip(cosang, 0, 1) ** npow).astype(np.float32)
+
+
+# ── GPU 구현 — 위 셋과 **같은 식**이다. 식을 고칠 일이 있으면 양쪽을 같이 고칠 것.
+def _t(x, dev, dtype=None):
+    import torch
+    return torch.as_tensor(np.ascontiguousarray(x), dtype=dtype, device=dev)
+
+
+def _project_gpu(Xe, Yn, z, R, C, cam, dev):
+    # 좌표는 **float64** 로 간다. float32 로 하면 u·v 가 5e-4 화소쯤 밀리고,
+    # 그 작은 밀림이 겹침 평균을 지나면 물 화소 절반이 1e-3 NDCI 만큼 흔들린다
+    # (2026-08-27 실측). FP64 가 이 GPU 에서 느리긴 해도 여기는 화소당 30여 번의
+    # 사칙연산뿐이라 전체 시간에 안 잡힌다.
+    import torch
+    f32 = torch.float64
+    xe, yn = _t(Xe, dev, f32), _t(Yn, dev, f32)
+    P = torch.stack([xe - float(C[0]), yn - float(C[1]),
+                     torch.full_like(xe, float(z - C[2]))], -1)
+    pc = P @ _t(np.asarray(R).T, dev, f32)
+    zc = pc[..., 2]
+    ok = zc > 1e-6
+    zs = torch.where(ok, zc, torch.ones_like(zc))
+    xn, yn2 = pc[..., 0] / zs, pc[..., 1] / zs
+    r2 = xn * xn + yn2 * yn2
+    d = 1.0 + float(cam["k1"]) * r2 + float(cam["k2"]) * r2 * r2
+    sc = float(cam["focal"]) * max(cam["width"], cam["height"])
+    u = xn * d * sc + (cam["width"] - 1) * 0.5
+    v = yn2 * d * sc + (cam["height"] - 1) * 0.5
+    cosang = torch.where(ok, zc / pc.norm(dim=-1).clamp_min(1e-9),
+                         torch.zeros_like(zc))
+    return (u.cpu().numpy(), v.cpu().numpy(), ok.cpu().numpy(),
+            cosang.cpu().numpy())
+
+
+def _bilinear_gpu(img, u, v, dev):
+    import torch
+    h, w = img.shape
+    im = _t(img, dev, torch.float32).reshape(-1)
+    # 좌표는 넘파이 경로와 같은 float64 (윗 주석 참고)
+    tu, tv = _t(u, dev, torch.float64), _t(v, dev, torch.float64)
+    u0, v0 = tu.floor(), tv.floor()
+    ok = (u0 >= 0) & (v0 >= 0) & (u0 < w - 1) & (v0 < h - 1)
+    uc = u0.clamp(0, w - 2).to(torch.long)
+    vc = v0.clamp(0, h - 2).to(torch.long)
+    fu = (tu - uc).to(torch.float32)      # 넘파이 쪽도 여기서 float32 로 떨어뜨린다
+    fv = (tv - vc).to(torch.float32)
+    base = vc * w + uc
+    a, b = im[base], im[base + 1]
+    c, d = im[base + w], im[base + w + 1]
+    out = (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv
+    return out.cpu().numpy(), ok.cpu().numpy()
+
+
+def _weight_gpu(u, v, w, h, cosang, frac, npow, dev):
+    import torch
+    tu, tv = _t(u, dev, torch.float64), _t(v, dev, torch.float64)
+    tc = _t(cosang, dev, torch.float64)
+    fx = (torch.minimum(tu, (w - 1) - tu) / max(w * frac, 1e-6)).clamp(0, 1)
+    fy = (torch.minimum(tv, (h - 1) - tv) / max(h * frac, 1e-6)).clamp(0, 1)
+    return (fx * fy * tc.clamp(0, 1) ** npow).cpu().numpy().astype(np.float32)
 
 
 def footprint(shot, cam, z):
