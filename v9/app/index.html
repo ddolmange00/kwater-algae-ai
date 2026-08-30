@@ -6,6 +6,7 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#004094">
 <title>녹조누리</title>
+<link rel="icon" type="image/png" href="img/nokjonuri-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <!-- 색·글꼴은 한 벌이다 (v8/webkit) — 여기가 먼저다 -->
 <link rel="stylesheet" href="/_kit/tokens.css">
@@ -26,6 +27,15 @@
 
 <div class="shell">
 
+<!-- 공동 연구기관 배너 — 참고본의 기관 로고 구성을 복원 -->
+<div class="nr-brand" id="nr-brand" aria-label="공동 연구기관">
+  <a href="https://www.uos.ac.kr/" target="_blank" rel="noopener" title="서울시립대학교">
+    <img src="img/uos.png" alt="서울시립대학교"></a>
+  <span class="bar" aria-hidden="true"></span>
+  <a href="https://www.kwater.or.kr/" target="_blank" rel="noopener" title="한국수자원공사">
+    <img src="img/kwater.png" alt="한국수자원공사"></a>
+</div>
+
 <!-- ══ 레일 — 큰 갈래 ═══════════════════════════════════════════════ -->
 <!-- 진행 중인 작업 — 오른쪽 아래에 늘 떠 있다 (jobsui.js).
      레일의 고리는 「몇 개」만 알려 주는데, 무엇이 얼마나 됐는지는 바로 보여야
@@ -42,12 +52,7 @@
 
 <nav class="sh-rail" id="rail" aria-label="갈래">
   <button class="sh-rail-mark" id="rail-mark" title="메뉴 접기 / 펴기" aria-label="메뉴 접기 / 펴기">
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-      <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-      <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-    </svg>
+    <img class="app-icon" src="img/nokjonuri-icon.png" alt="">
   </button>
   <div id="rail-top" style="display:contents"></div>
   <span class="sh-rail-sp"></span>
@@ -375,11 +380,16 @@
 <footer>
   <div class="container">
     <div class="foot-links">
-      <a href="https://water.nier.go.kr/" target="_blank" rel="noopener">물환경정보시스템</a>
-      <a href="https://www.kwater.or.kr/" target="_blank" rel="noopener">한국수자원공사</a>
-      <a href="https://www.uos.ac.kr/" target="_blank" rel="noopener">서울시립대학교</a>
-      <a href="https://www.me.go.kr/" target="_blank" rel="noopener">환경부</a>
-      <a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>
+      <a href="https://water.nier.go.kr/" target="_blank" rel="noopener" title="물환경정보시스템">
+        <img src="img/nier.png" alt="물환경정보시스템"></a>
+      <a href="https://www.kwater.or.kr/" target="_blank" rel="noopener" title="한국수자원공사">
+        <img src="img/kwater.png" alt="한국수자원공사"></a>
+      <a href="https://www.uos.ac.kr/" target="_blank" rel="noopener" title="서울시립대학교">
+        <img src="img/uos.png" alt="서울시립대학교"></a>
+      <a class="tall" href="https://www.me.go.kr/" target="_blank" rel="noopener" title="환경부">
+        <img src="img/me.png" alt="환경부"></a>
+      <a class="tall" href="https://www.weather.go.kr/" target="_blank" rel="noopener" title="기상청 날씨누리">
+        <img src="img/kma.png" alt="기상청 날씨누리"></a>
     </div>
     <p class="foot-info">
       <b>녹조누리</b> · 드론 5밴드 다중분광 영상 기반 녹조 분포도<br>
@@ -396,11 +406,7 @@
 <div class="splash nr" id="splash" hidden>
   <div class="splash-card">
     <div class="splash-mark">
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 15c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M3 19.5c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6"/>
-        <path d="M12 3.5c2.3 2.4 3.5 4.4 3.5 6a3.5 3.5 0 1 1-7 0c0-1.6 1.2-3.6 3.5-6z"/>
-      </svg>
+      <img src="img/nokjonuri-icon.png" alt="녹조누리">
     </div>
     <h1>녹조누리</h1>
     <p>드론 다중분광 녹조 대응</p>
