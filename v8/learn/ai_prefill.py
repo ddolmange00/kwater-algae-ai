@@ -142,7 +142,7 @@ def list_models(models_dir):
 def load_model(path, device=None):
     """체크포인트 → (model, mean, std, tau, arch, out_ch). 같은 파일은 한 번만 올린다."""
     import torch
-    from v8.detect.model import get_model
+    from v8.detect.model import get_model, out_ch_of
 
     key = (os.path.abspath(path), os.path.getmtime(path))
     if key in _models:
@@ -151,7 +151,8 @@ def load_model(path, device=None):
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(path, map_location=dev, weights_only=False)
     arch = str(ck.get("arch", "unet"))
-    model = get_model(arch, 5, int(ck.get("base", 32))).to(dev).eval()
+    out_ch = out_ch_of(ck)               # 모델을 만들기 전에 클래스 수를 알아야 한다
+    model = get_model(arch, 5, int(ck.get("base", 32)), out_ch=out_ch).to(dev).eval()
     model.load_state_dict(ck["model"])
     mean = np.asarray(ck["mean"], np.float32).reshape(5, 1, 1)
     std = np.maximum(np.asarray(ck["std"], np.float32), 1e-6).reshape(5, 1, 1)
@@ -159,7 +160,6 @@ def load_model(path, device=None):
     # 모델이 몇 클래스를 말할 수 있나 — 출력층 채널이 곧 답이다.
     #   1 = 레거시(녹조 이진). 육지·그림자를 배운 적이 없다.
     #   3·4 = 0 물 · 1 녹조 · 2 육지 (· 3 그림자)   ← v8/learn/codes.py
-    out_ch = int(model.head.weight.shape[0])
     _models.clear()               # 90MB×N 을 들고 있을 이유가 없다 — 한 개만 유지
     _models[key] = (model, mean, std, tau, arch, out_ch)
     return _models[key]
@@ -418,6 +418,48 @@ def restore_capture(dirpath, cid):
     return n
 
 
+def clear_capture(dirpath, cid, thresh=None):
+    """AI 가 깐 자국만 걷어낸다. 사람이 칠한 것은 그대로 둔다. (2026-08-30)
+
+    `_ai.npy` 는 「이번에 AI 가 깐 것만」 이라, 그 자리 중 **사람이 손대지 않은 화소**
+    (edit 이 아직 AI 값 그대로인 곳)만 0 으로 되돌리면 된다. merge_edit 이 다시 깔 때
+    쓰는 규칙과 같다 — 사람 손질은 몇 번을 지우고 다시 깔아도 남는다.
+
+    label.npy 가 있으면 새 edit 으로 다시 만든다 (thresh 를 줘야 한다). 사람이 저장한
+    적이 없어 label 이 없으면 건드리지 않는다.
+
+    반환 {edit, label, ai} — 바뀐 파일 수.
+    """
+    st = os.path.join(dirpath, f"IMG_{cid}")
+    ap_path, ep = st + "_ai.npy", st + "_edit.npy"
+    out = {"edit": 0, "label": 0, "ai": 0}
+    if not os.path.exists(ap_path):
+        return out
+    ai = np.load(ap_path).astype(np.uint8)
+    if os.path.exists(ep):
+        edit = np.load(ep).astype(np.uint8)
+        edit[(ai > 0) & (edit == ai)] = codes.EDIT_AUTO     # 사람이 안 만진 AI 자국만
+        np.save(ep, edit)
+        out["edit"] = 1
+        lp = st + "_label.npy"
+        if os.path.exists(lp) and thresh is not None:
+            x = np.load(st + "_x.npy").astype(np.float32)
+            valid = np.load(st + "_valid.npy").astype(bool)
+            R_, RE = x[2], x[3]
+            den = RE + R_
+            nd = np.zeros_like(den, np.float32)
+            m = np.abs(den) > 1e-9
+            nd[m] = (RE[m] - R_[m]) / den[m]
+            label = (np.clip(nd, -1, 1) > thresh).astype(np.uint8)
+            codes.apply_edit(label, edit)
+            label[~valid] = codes.IGNORE
+            np.save(lp, label)
+            out["label"] = 1
+    os.remove(ap_path)
+    out["ai"] = 1
+    return out
+
+
 def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
                     overwrite=False, ai_first=False):
     """캡처 한 장에 AI 제안을 깐다. 반환: {no, ignore, edit, backed_up}.
@@ -479,7 +521,7 @@ def main():
     ap.add_argument("--ckpt", help="체크포인트 (runs/unet2/best.pt 등)")
     ap.add_argument("--data", required=True, help="촬영일 폴더 (IMG_*_x.npy 가 있는 곳)")
     ap.add_argument("--thresh", type=float, default=-0.03, help="NDCI 임계값")
-    ap.add_argument("--radius", type=int, default=5, help="테두리 제외 반경 (px)")
+    ap.add_argument("--radius", type=int, default=16, help="테두리 제외 반경 (px · 기본 16)")
     ap.add_argument("--tau", type=float, default=None, help="기본값 = 체크포인트의 τ")
     ap.add_argument("--ai-first", action="store_true",
                     help="AI 우선 — 사람이 칠한 「학습 제외」만 지키고 나머지는 AI 결과로")

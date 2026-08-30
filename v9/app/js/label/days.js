@@ -61,8 +61,8 @@ function mergeDays(dates, raws) {
   function slot(d) {
     if (!by[d]) {
       by[d] = { date: d, raw_captures: 0, preprocessed: 0, captures: 0,
-                done: 0, ai: 0, algae: 0, algae_tag: '?', root: null,
-                preJob: 'idle', aiJob: 'idle', sus: 0, susLeft: 0 };
+                done: 0, ai: 0, aiWait: 0, algae: 0, algae_tag: '?', root: null,
+                preJob: 'idle', aiJob: 'idle' };
     }
     return by[d];
   }
@@ -78,22 +78,16 @@ function mergeDays(dates, raws) {
     x.captures = d.captures || 0;
     x.done = d.done || 0;
     x.ai = d.ai || 0;
+    x.aiWait = d.ai_wait || 0;
     x.root = d.root;
     x.last = d.last || null;              /* 마지막 라벨 작성자 · 시각 */
     x.labelers = d.labelers || [];        /* [이름, 수] */
     if (d.algae != null) { x.algae = d.algae; x.algae_tag = d.algae_tag; }
   });
-  (L.S.susp || []).forEach(function (s) {
-    var x = by[s.date]; if (!x) return;
-    x.sus++; if (!s.fixed) x.susLeft++;
-  });
-
   var rows = Object.keys(by).map(function (k) { return by[k]; });
-  /* 할 일이 남은 날을 위로. 그 안에서는 녹조가 짙은 날부터 — 급한 것이 위다. */
-  rows.sort(function (a, b) {
-    var pa = dayStage(a) === 'done' ? 1 : 0, pb = dayStage(b) === 'done' ? 1 : 0;
-    return pa - pb || (b.algae || 0) - (a.algae || 0) || (a.date < b.date ? 1 : -1);
-  });
+  /* 촬영일 순(오래된 것부터). 칸이 이미 단계를 갈라 주므로 여기서 또 완료를 뒤로
+     밀 필요가 없다 — 칠하는 사람은 날짜 순서로 훑는 것이 편하다. */
+  rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   return rows;
 }
 
@@ -121,7 +115,12 @@ function cardHTML(r) {
   var meta = r.captures
     ? '<span>라벨 <b>' + r.done + '</b> / ' + r.captures + '</span>'
     : '<span>원본 <b>' + (r.raw_captures || 0) + '</b>장 · 전처리 전</span>';
-  if (r.susLeft) meta += '<em class="sus">의심 ' + r.susLeft + '</em>';
+  /* AI 가 깔았나 · 사람 손이 얼마나 남았나 — 다음 할 일이 한눈에 보여야 한다.
+     「의심」(label_suspects.csv)은 뺐다. 라벨을 새로 칠하는 지금은 쓰지 않는다. */
+  if (r.ai) {
+    meta += '<em class="aidone" title="AI 사전 라벨 ' + r.ai + '장">AI 사전 ' + r.ai + '</em>';
+    if (r.aiWait) meta += '<em class="aiwait" title="AI 는 깔았고 사람 검토가 남은 캡처">검토 대기 ' + r.aiWait + '</em>';
+  }
   if (r.last && r.last.by) meta += '<span class="who" title="' + esc(r.last.at || '') + '">' + esc(r.last.by) + '</span>';
 
   return '<div class="kc st-' + st + (busy ? ' busy' : '') + '" data-d="' + esc(r.date) + '">'
@@ -211,19 +210,46 @@ function moreMenu(anchor, date) {
   if (r.raw_captures) facts.push('원본 ' + r.raw_captures + '장');
   if (r.captures) facts.push('캡처 ' + r.captures + '장');
   if (r.ai) facts.push('AI 사전 ' + r.ai + '장');
+  /* 서버는 한 번에 하나만 돌린다. 다른 날이 도는 중이면 눌러도 거절당하므로
+     메뉴에서 아예 잠그고 어느 날이 도는지 적는다 — 눌러도 아무 일 없던 것이 이 때문이다. */
+  var aiOn = DAYS.rows.filter(function (x) {
+    return x.date !== date && (x.aiJob === 'running' || x.pendingAI);
+  })[0];
+  var preOn = DAYS.rows.filter(function (x) {
+    return x.date !== date && (x.preJob === 'running' || x.pending);
+  })[0];
+  if (r.ai) facts.push(r.aiWait ? '검토 대기 ' + r.aiWait + '장' : '검토 완료');
+
   var items = [];
-  if (r.raw_captures) items.push(['다시 전처리', function () { startPreDay(date); }]);
-  if (r.captures) items.push(['AI 사전 라벨', function () { startAIDay(date); }]);
+  if (r.raw_captures) {
+    items.push(preOn ? [preOn.date + ' 전처리 중 — 잠김', null]
+                     : ['다시 전처리', function () { startPreDay(date); }]);
+  }
+  if (r.captures) {
+    items.push(aiOn ? [aiOn.date + ' AI 사전 라벨 중 — 잠김', null]
+                    : ['AI 사전 라벨', function () { startAIDay(date); }]);
+  }
   if (r.captures) items.push(['라벨링 열기', function () { L.openDate(date); }]);
+  /* AI 자국만 걷어낸다 — 사람이 칠한 것은 남는다. 반경·모델을 바꿔 다시 깔 때 쓴다. */
+  if (r.ai) {
+    items.push(aiOn ? [aiOn.date + ' AI 사전 라벨 중 — 잠김', null]
+                    : ['AI 사전 라벨 제거 (' + r.ai + '장)', function () { clearAIDay(date, r); }]);
+  }
   if (r && r.labelers && r.labelers.length) {
     facts.push('라벨 ' + r.labelers.map(function (kv) { return kv[0] + ' ' + kv[1]; }).join(' · '));
   }
   m.innerHTML = (facts.length ? '<div class="day-menu-f">' + esc(facts.join(' · ')) + '</div>' : '')
     + items.map(function (it, i) {
-      return '<button data-i="' + i + '">' + esc(it[0]) + '</button>';
+      return '<button data-i="' + i + '"' + (it[1] ? '' : ' disabled class="off"') + '>'
+        + esc(it[0]) + '</button>';
     }).join('');
   Array.prototype.forEach.call(m.querySelectorAll('button'), function (b) {
-    on(b, 'click', function (e) { e.stopPropagation(); m.remove(); items[+b.dataset.i][1](); });
+    on(b, 'click', function (e) {
+      e.stopPropagation();
+      var fn = items[+b.dataset.i][1];
+      if (!fn) return;                       /* 잠긴 항목 — 닫지도 않는다 (왜 잠겼는지 읽게) */
+      m.remove(); fn();
+    });
   });
   anchor.parentNode.appendChild(m);
 }
@@ -257,11 +283,45 @@ async function startPreDay(date) {
 }
 
 async function startAIDay(date) {
+  /* 서버는 한 번에 하나만 돌린다 (webapp.py — 동시에 여럿이면 디스크·CPU 가 엉킨다).
+     예전에는 눌러도 아무 일이 없는 것처럼 보였다 — busy 응답을 토스트 하나로만 알려서
+     놓치기 쉬웠고, 카드도 그대로였다. 이제 눌리자마자 어느 날이 돌고 있는지 말하고,
+     그 사이 다른 날의 [AI 사전 라벨] 은 눌리지 않게 한다. */
+  var busyOn = DAYS.rows.filter(function (x) {
+    return x.date !== date && (x.aiJob === 'running' || x.pendingAI);
+  })[0];
+  if (busyOn) {
+    NURI.notify(busyOn.date + ' AI 사전 라벨이 진행 중입니다. 끝난 뒤 다시 눌러 주세요.',
+                { err: true });
+    return;
+  }
   markPending([date], true);
   renderDays();
-  var r = await post('api/label/ai/' + date, { model: L.S.aiModel || undefined, skip_done: true });
-  if (r && r.state === 'busy') { NURI.notify(r.msg, { err: true }); L.boot(); return; }
+  var res = await post('api/label/ai/' + date, { model: L.S.aiModel || undefined, skip_done: true });
+  if (res && res.state === 'busy') {
+    markPending([date], true, false);       /* 낙관적으로 잠근 것을 되돌린다 */
+    renderDays();
+    NURI.notify(res.msg || '다른 작업이 진행 중입니다. 끝난 뒤 다시 시도하세요.', { err: true });
+    L.boot();
+    return;
+  }
   pollDays();
+}
+
+async function clearAIDay(date, r) {
+  var yes = await NURI.ask({
+    title: 'AI 사전 라벨 제거',
+    lines: [date + ' · AI 가 깐 ' + r.ai + '장',
+            '사람이 칠한 것은 그대로 둡니다 — AI 자국만 걷어냅니다.',
+            r.done ? '이미 저장한 라벨 ' + r.done + '장은 새 편집 상태로 다시 만듭니다.' : ''],
+    ok: '제거', danger: true,
+  });
+  if (!yes) return;
+  var res = await post('api/label/ai/' + date + '/clear', {});
+  if (res && res.error) { NURI.notify(res.error, { err: true }); return; }
+  if (res && res.state === 'busy') { NURI.notify(res.msg, { err: true }); return; }
+  NURI.notify(res && res.msg ? res.msg : 'AI 사전 라벨 제거');
+  L.boot();
 }
 
 /* ── 진행 지켜보기 — 한 번에 하나만 도니까 가볍게 ────────────────── */
@@ -299,11 +359,14 @@ async function pollDays() {
 }
 
 /* 방금 시작한 것은 아직 상태가 idle 일 수 있다 — 한 번은 물어보게 표시해 둔다 */
-function markPending(dates, ai) {
+/* 눌린 즉시 카드를 잠근다 — 서버 답을 기다리는 사이에 또 눌리는 것을 막는다.
+   서버가 「다른 것이 도는 중」이라고 하면 `on=false` 로 되돌린다. */
+function markPending(dates, ai, on) {
+  if (on === undefined) on = true;
   DAYS.rows.forEach(function (r) {
     if (dates.indexOf(r.date) < 0) return;
-    if (ai) { r.pendingAI = true; r.aiJob = 'running'; }
-    else { r.pending = true; r.preJob = 'running'; }
+    if (ai) { r.pendingAI = on; r.aiJob = on ? 'running' : 'idle'; }
+    else { r.pending = on; r.preJob = on ? 'running' : 'idle'; }
   });
 }
 

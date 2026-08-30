@@ -221,7 +221,18 @@
 .pg-label .kc-h .btn { height: 30px; }
 .pg-label .kc-m { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 9px; font-size: 16px; color: var(--ink-2); }
 .pg-label .kc-m b { color: var(--ink); font: 700 17px var(--font-num); }
-.pg-label .kc-m .sus { font-style: normal; color: var(--warn); font-weight: 700; }
+/* AI 사전 라벨 배지 — 「AI 가 깔았나」와 「사람 손이 얼마나 남았나」.
+   다음 할 일이 카드에서 바로 보여야 촬영일을 열어 보고 되돌아오지 않는다.
+   (「의심」 배지는 뺐다 — 라벨을 새로 칠하는 지금은 쓰지 않는다.) */
+.pg-label .kc-m em.aidone, .pg-label .kc-m em.aiwait {
+  font-style: normal; font-size: 15px; font-weight: 700; line-height: 1.5;
+  padding: 0 8px; border-radius: 999px;
+}
+/* 칠은 반투명 — 밝은 화면·어두운 화면 어느 쪽에서도 글씨가 읽힌다 */
+.pg-label .kc-m em.aidone { background: rgba(61,159,224,.16); color: var(--sky); }
+.pg-label .kc-m em.aiwait { background: rgba(179,119,0,.15); color: var(--warn-deep); }
+/* 다른 촬영일이 도는 중이라 지금은 못 누르는 항목 — 사라지지 않고 흐려진다 */
+.pg-label .day-menu button.off { opacity: .55; cursor: default; }
 .pg-label .kc-m .pct { margin-left: auto; font: 700 17px var(--font-num); color: var(--ink); }
 .pg-label .kc-m .who { color: var(--ink-3); font-size: 15px; }
 .pg-label .cap-item .by { margin-left: auto; font-size: 14.5px; color: var(--txt-3); white-space: nowrap; }

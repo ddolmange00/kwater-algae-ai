@@ -363,6 +363,33 @@ def ai_status(date):
         return {k: v for k, v in j.items() if k != "cancel"}
 
 
+def clear_ai(date):
+    """그 촬영일의 AI 사전 라벨 자국을 걷어낸다. 사람이 칠한 것은 남는다.
+
+    다시 깔 때 반경·모델을 바꿔 보려면 먼저 이걸로 비우는 편이 결과가 깨끗하다.
+    """
+    import v8.learn.ai_prefill as ap
+    with _ai_lock:
+        j = _aijobs.get(date)
+        if j and j.get("state") == "running":
+            return {"state": "busy", "msg": f"{date} AI 사전 라벨이 진행 중이다."}
+    p = os.path.join(date_root(date), date)
+    if not os.path.isdir(p):
+        return {"error": f"촬영일 폴더가 없다: {date}"}
+    thresh = _date_thresh(date)
+    n = {"edit": 0, "label": 0, "ai": 0}
+    for cid in _caps_in(p):
+        r = ap.clear_capture(p, cid, thresh)
+        for k in n:
+            n[k] += r[k]
+    with _lock:
+        for k in list(_cache):
+            if k[0] == date:
+                _cache.pop(k, None)
+    return {"ok": True, "cleared": n["ai"], "edit": n["edit"], "label": n["label"],
+            "msg": f"AI 사전 라벨 {n['ai']}장 제거"}
+
+
 def ai_cancel(date):
     with _ai_lock:
         j = _aijobs.get(date)
@@ -386,7 +413,9 @@ def start_ai(date, opts):
 
     ckpt = str(opts.get("model") or "")
     thresh = float(opts.get("thresh", NDCI_THRESH))
-    radius = max(0, int(opts.get("radius", 5)))
+    # 테두리 제외 폭 — 기본 16px. 경계는 모델도 사람도 몇 화소씩 틀리는 자리라
+    # 넉넉히 빼는 편이 낫다 (2026-08-30 사용자 결정 · 예전 기본 5px).
+    radius = max(0, int(opts.get("radius", 16)))
     only_cid = opts.get("cid") or None
     save_label = bool(opts.get("save_label", False))
     tau_ov = opts.get("tau", None)
@@ -514,17 +543,26 @@ def date_dirs():
             if not caps:
                 continue
             seen.add(d)
-            done = sum(1 for c in caps if os.path.exists(os.path.join(p, f"IMG_{c}_label.npy")))
-            ai = sum(1 for c in caps if os.path.exists(os.path.join(p, f"IMG_{c}_ai.npy")))
+            done = ai = wait = 0
+            for c in caps:
+                has_lab = os.path.exists(os.path.join(p, f"IMG_{c}_label.npy"))
+                has_ai = os.path.exists(os.path.join(p, f"IMG_{c}_ai.npy"))
+                done += has_lab
+                ai += has_ai
+                # AI 가 깔아 놨는데 사람이 아직 저장하지 않은 것 = 검토 대기.
+                # 화면이 「AI 는 했고 사람 손이 남았다」를 숫자로 보여줘야 다음 할 일이 보인다.
+                wait += has_ai and not has_lab
             pct, tag = ALGAE.get(d, (0.0, "?"))
             lab = _labels_summary(d)
             out.append({"date": d, "captures": len(caps), "done": done, "ai": ai,
+                        "ai_wait": wait,
                         "labelers": lab["labelers"], "last": lab["last"],
                         "algae": pct, "algae_tag": tag,
                         # 어느 폴더에서 왔는지 — 앱에서 학습셋/대기를 구분해 보여준다
                         "root": os.path.basename(os.path.normpath(root))})
-    # 라벨이 덜 된 날을 위로. 그 안에서는 녹조가 진한 순.
-    out.sort(key=lambda r: (r["done"] >= r["captures"], -r["algae"], r["date"]))
+    # 날짜순(오래된 것부터). 칸 나누기(원본·진행·완료)는 화면이 done/captures 로 하므로
+    # 여기서 굳이 완료를 뒤로 밀 필요가 없다 — 칠하는 사람은 촬영일 순서로 훑는 것이 편하다.
+    out.sort(key=lambda r: r["date"])
     return out
 
 
@@ -671,6 +709,16 @@ def save_capture(date, cid, edit, thresh, user=None):
         "ig": int((label == codes.IGNORE).sum())}}
 
 
+def _date_thresh(date, default=NDCI_THRESH):
+    """그 촬영일 _meta.json 에 저장된 NDCI 임계값 (없으면 기본)."""
+    mp = os.path.join(date_root(date), date, "_meta.json")
+    try:
+        return float(json.load(open(mp, encoding="utf-8"))
+                     .get("brush", {}).get("threshold", default))
+    except Exception:
+        return float(default)
+
+
 def _persist_threshold(date, thresh):
     """조절한 임계값을 그 촬영일 _meta.json 에 저장 → 다음에 열 때 그대로 (촬영일별)."""
     mp = os.path.join(date_root(date), date, "_meta.json")
@@ -778,6 +826,10 @@ def dispatch(req, method, p, query, body=None):
     ma = re.fullmatch(r"/api/ai/(\d+)", p)     # AI 사전 라벨 시작
     if ma:
         return J(start_ai(ma.group(1), obj()))
+
+    mx = re.fullmatch(r"/api/ai/(\d+)/clear", p)   # AI 사전 라벨 제거
+    if mx:
+        return J(clear_ai(mx.group(1)))
 
     mc = re.fullmatch(r"/api/aijob/(\d+)/cancel", p)
     if mc:

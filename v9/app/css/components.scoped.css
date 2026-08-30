@@ -436,3 +436,4 @@
 .nr .btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
 .nr .btn-sm { height: 28px; padding: 0 10px; font-size: 15.5px; }
 
+

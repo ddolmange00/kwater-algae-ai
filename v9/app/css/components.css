@@ -472,3 +472,4 @@
 .btn-danger { border-color: var(--danger); color: var(--danger); }
 .btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 15.5px; }
+
