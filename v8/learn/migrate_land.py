@@ -86,7 +86,7 @@ def one(x_path, thresh, apply_it):
     label = (ndci(np.load(x_path).astype(np.float32)) > thresh).astype(np.uint8)
     codes.apply_edit(label, edit)
     label[~valid] = codes.IGNORE
-    codes.check(label, edit)
+    codes.check(label, edit, valid)      # 무효 화소는 검사에서 뺀다 (codes.check 머리말)
     np.save(st + "_label.npy", label)
     return n, n1
 

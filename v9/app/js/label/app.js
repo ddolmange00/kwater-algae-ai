@@ -26,15 +26,17 @@ const mergeDays = (a, b) => L.mergeDays(a, b), wireDays = () => L.wireDays(),
       renderDays = () => L.renderDays(), pollDays = () => L.pollDays(),
       loadAIModels = () => L.loadAIModels(), loadFolders = () => L.loadFolders();
 // 값은 v8/learn/codes.py 와 짝이다 — 한쪽만 고치면 라벨이 조용히 어긋난다.
-const ST = { AUTO: 0, WATER: 1, YES: 2, IGNORE: 3, LAND: 4 };
+const ST = { AUTO: 0, WATER: 1, YES: 2, IGNORE: 3, LAND: 4, SHADOW: 5 };
 
 const BRUSH = {
   yes:    { st: ST.YES, key: 'a', name: '녹조 있음', col: '#3cf15c',
     ex: '<b>녹조(1)</b> 고정 · 임계값 무관<br>자동 판정이 놓친 녹조·스컴' },
   no:     { st: ST.WATER, key: 'n', name: '물', col: '#3ca3ff',
-    ex: '<b>물 · 녹조 없음(0)</b> 고정<br>정반사 · 그림자 오탐 — <b>육지는 「육지」 붓</b>' },
+    ex: '<b>물 · 녹조 없음(0)</b> 고정<br>정반사 오탐 — <b>육지·그림자는 제 붓으로</b>' },
   land:   { st: ST.LAND, key: 'g', name: '육지', col: '#c9a227',
     ex: '<b>육지(2)</b> 고정<br>뭍 · 숲 · 농지 · 도로 — 물이 아닌 곳' },
+  shadow: { st: ST.SHADOW, key: 's', name: '그림자', col: '#8b9099',
+    ex: '<b>그림자(3)</b> 고정<br>산·구름 그늘이 진 <b>수면</b> — 물이지만 어둡다<br>물로 칠하면 「어두운 물 = 녹조 아님」을 배워 짙은 스컴을 놓친다' },
   ignore: { st: ST.IGNORE, key: 'x', name: '학습 제외', col: '#ffffff',
     ex: '<b>학습·평가 제외(255)</b><br>물·육지 경계, 스컴·육지 경계를 두껍게' },
   auto:   { st: ST.AUTO, key: 'r', name: '자동', col: '#5e5e63',
@@ -810,6 +812,8 @@ function showCursor(p) {
   else if (e === ST.IGNORE) lab = '제외';
   else if (e === ST.WATER) lab = '없음 (수동)';
   else if (e === ST.YES) lab = '녹조 (수동)';
+  else if (e === ST.LAND) lab = '육지 (수동)';
+  else if (e === ST.SHADOW) lab = '그림자 (수동)';
   else lab = nd > S.thresh ? '녹조 (자동)' : '없음 (자동)';
   $('#cursor').textContent = `(${p.x}, ${p.y})   NDCI ${(nd >= 0 ? '+' : '') + nd.toFixed(3)}  →  ${lab}`;
 }
@@ -824,17 +828,19 @@ function markDirty(v) {
 function counts() {
   const c = S.cap; if (!c) return;
   const e = c.edit, v = c.valid, nd = c.ndci, th = S.thresh;
-  let y = 0, n = 0, g = 0, d = 0;
+  let y = 0, n = 0, g = 0, d = 0, sh = 0;
   for (let i = 0; i < e.length; i++) {
     if (!v[i]) { g++; continue; }
     const s = e[i];
     const lab = s === ST.IGNORE ? 255 : s === ST.WATER ? 0 : s === ST.YES ? 1
-      : s === ST.LAND ? 2 : (nd[i] > th ? 1 : 0);
-    if (lab === 1) y++; else if (lab === 0) n++; else if (lab === 2) d++; else g++;
+      : s === ST.LAND ? 2 : s === ST.SHADOW ? 3 : (nd[i] > th ? 1 : 0);
+    if (lab === 1) y++; else if (lab === 0) n++; else if (lab === 2) d++;
+    else if (lab === 3) sh++; else g++;
   }
   $('#cntYes').textContent = y.toLocaleString();
   $('#cntNo').textContent = n.toLocaleString();
   const el = $('#cntLand'); if (el) el.textContent = d.toLocaleString();
+  const es = $('#cntShadow'); if (es) es.textContent = sh.toLocaleString();
   $('#cntIg').textContent = g.toLocaleString();
   fillPanelHero(y, n, g);
 }
