@@ -376,6 +376,21 @@ def run(dates, log=print):
     return [r["date"] for r in keep]
 
 
+def relink():
+    """굽지 않고 색인끼리 직전 비행만 다시 잇는다 — 촬영일을 빼서 색인 파일을 지웠을 때.
+    바뀐 날짜만 다시 쓰고 그 목록을 돌려준다 (경보는 그 날들만 다시 판정하면 된다)."""
+    changed = []
+    for r in link_prev([_read(d) for d in _existing()]):
+        s = json.dumps(r, ensure_ascii=False, indent=1)
+        with open(index_json(r["date"]), encoding="utf-8") as f:
+            if f.read() == s:
+                continue
+        with open(index_json(r["date"]), "w", encoding="utf-8") as f:
+            f.write(s)
+        changed.append(r["date"])
+    return changed
+
+
 def _existing():
     if not os.path.isdir(INDEX_DIR):
         return []

@@ -5,6 +5,7 @@
     python v8/index.py --all              전부 다시 (눈금·경보 규칙을 바꿨을 때)
     python v8/index.py 20230831
     python v8/index.py --primary ai       AI 를 주 판정으로 (v8/data/ai/)
+    python v8/index.py --relink           촬영일을 뺀 뒤 — 굽지 않고 직전 비행만 다시 잇고 바뀐 날의 경보만 다시
 
 주 판정은 **경보와 출동 지시가 따르는 판정 하나**다. 둘 다 울리면 상황실이 어느 쪽을
 따를지 정할 수 없어서 하나로 못 박는다. 나머지 판정은 대조용으로 화면에만 뜬다.
@@ -32,6 +33,8 @@ def main():
     ap.add_argument("--primary", default=None, choices=("ndci", "ai"),
                     help="경보·지시가 따르는 판정 (기본 ai)")
     ap.add_argument("--seed", action="store_true", help="샘플 현장자료를 덮어쓴다")
+    ap.add_argument("--relink", action="store_true",
+                    help="굽지 않고 색인끼리 직전 비행만 다시 잇고 바뀐 날의 경보를 다시 판정한다 (촬영일을 뺐을 때)")
     a = ap.parse_args()
 
     # ★ paths·methods 는 임포트 시점에 환경변수를 한 번 읽는다. 그래서 **임포트보다 먼저** 정한다.
@@ -45,6 +48,14 @@ def main():
     from v8.service.ops import seed
 
     print("  주 판정 — %s" % methods.get(methods.PRIMARY)["label"])
+
+    if a.relink:
+        changed = index_build.relink()
+        print("  직전 비행 다시 이음 — 바뀐 날 %d%s" % (len(changed), (": " + " ".join(changed)) if changed else ""))
+        if changed:
+            print("  경보 판정")
+            rules.run(changed)
+        return
 
     seed.run(force=a.seed)
 
