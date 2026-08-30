@@ -27,6 +27,19 @@
 <div class="shell">
 
 <!-- ══ 레일 — 큰 갈래 ═══════════════════════════════════════════════ -->
+<!-- 진행 중인 작업 — 오른쪽 아래에 늘 떠 있다 (jobsui.js).
+     레일의 고리는 「몇 개」만 알려 주는데, 무엇이 얼마나 됐는지는 바로 보여야
+     사람이 「멈췄나」 하고 다시 누르지 않는다. 접으면 머리줄만 남는다. -->
+<aside class="jobdock" id="jobdock" hidden>
+  <div class="jobdock-h" id="jobdock-h">
+    <span class="dot" id="jobdock-dot"></span>
+    <b id="jobdock-t">진행 중</b>
+    <span class="grow"></span>
+    <button class="jobdock-b" id="jobdock-fold" title="접기 / 펴기" aria-label="접기 / 펴기">▾</button>
+  </div>
+  <div class="jobdock-b-wrap" id="jobdock-body"></div>
+</aside>
+
 <nav class="sh-rail" id="rail" aria-label="갈래">
   <button class="sh-rail-mark" id="rail-mark" title="메뉴 접기 / 펴기" aria-label="메뉴 접기 / 펴기">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -281,10 +294,10 @@
       </section>
     </div>
 
-    <!-- ══ 모델 › 호수 마스킹 — 위성에서 자르고, 사람이 2차 수정한다 ═══════ -->
+    <!-- ══ 모델 › 물 마스킹 — 위성에서 자르고, 사람이 2차 수정한다 ═══════ -->
     <div class="tabpane nr st-page" id="pane-mask" hidden>
       <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>호수 마스킹</h2><span class="sub" id="mask-sub"></span></div>
+        <div class="sec-head"><h2>물 마스킹</h2><span class="sub" id="mask-sub"></span></div>
         <div class="tblwrap" id="mask-body"></div>
       </section>
     </div>

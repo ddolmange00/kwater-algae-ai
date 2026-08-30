@@ -72,7 +72,7 @@ DEFAULT_PAD_M = 150.0        # 수역 경계 바깥 여유 — 물가선이 밖�
 # 경로 — 고정마스크와 같은 자리에 산다 (수역당 한 벌)
 # ══════════════════════════════════════════════════════════════════════
 def basemap_tif(region=None, source=DEFAULT_SOURCE):
-    """`<fixed>/<source>_base.tif` — 호수 마스크(`paths.mask_tif`) 옆에 산다."""
+    """`<fixed>/<source>_base.tif` — 물 마스크(`paths.mask_tif`) 옆에 산다."""
     base = os.path.dirname(paths.mask_tif("lake", region))
     return os.path.join(base, "%s_base.tif" % source)
 

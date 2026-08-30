@@ -112,7 +112,7 @@ function renderSuspects() {
   Array.prototype.forEach.call(box.querySelectorAll('[data-mask]'), function (b) {
     on(b, 'click', function () {
       window.open('api/mask/editor?mode=current', '_blank');
-      NURI.notify('2차 수정 창 열림 · 그 자리를 육지로 지우고 저장 → 호수 마스킹에서 「후처리에 적용」');
+      NURI.notify('2차 수정 창 열림 · 그 자리를 육지로 지우고 저장 → 물 마스킹에서 「후처리에 적용」');
     });
   });
 }

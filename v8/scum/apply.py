@@ -8,7 +8,7 @@
 한 명령이 하는 일:
 
     ① 그날 굽기 읽기      v8/out/<날짜>/{map_rgb, score, ai}.tif
-    ② 호수마스크 맞추기   격자가 다르면 좌표 기준 재투영
+    ② 물 마스크 맞추기   격자가 다르면 좌표 기준 재투영
     ③ 스컴 찾기           흰 스컴 · 조류 매트 ∩ 호수 − 날짜별 제외   (scum/detect.py)
     ④ 판정에 심기         판정이 **비워 둔 흰 구멍만** 채운다 (히트맵은 그대로)
     ⑤ 색인·경보 재빌드    v8/index.py --primary ai
@@ -126,7 +126,7 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
     lake = mask.load("lake", ref, region, log=log)
     if lake is None:
         raise SystemExit(
-            "호수 마스크가 없습니다: %s\n"
+            "물 마스크가 없습니다: %s\n"
             "  → 이 수역 것을 한 번 만드십시오:  python v8/scum/mask.py --draft"
             % paths.mask_tif("lake", region))
 

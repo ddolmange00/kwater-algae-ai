@@ -8,7 +8,8 @@
  * 어느 끝난 작업을 사람이 지웠는지. 서버가 진실이고 화면은 그것을 그린다. */
 'use strict';
 
-var JOBS = { list: [], running: 0, seen: {}, dismissed: {}, timer: null, open: false, err: false };
+var JOBS = { list: [], running: 0, seen: {}, dismissed: {}, timer: null, open: false, err: false,
+             fold: localStorage.getItem('jobdock.fold') === '1' };
 
 var JOB_STATE = { running: '진행 중', done: '끝남', error: '실패', stopped: '중지', busy: '대기', idle: '' };
 
@@ -22,7 +23,7 @@ function pollJobs() {
       JOBS.seen[j.id] = j.state;
     });
     JOBS.list = list; JOBS.running = r.running || 0; JOBS.err = false;
-    renderJobsRail(); renderJobsPop(); renderSide();
+    renderJobsRail(); renderJobsPop(); renderDock(); renderSide();
     JOBS.timer = setTimeout(pollJobs, JOBS.running ? 2500 : 8000);
   }).catch(function () {
     JOBS.err = true;
@@ -59,22 +60,16 @@ function renderJobsRail() {
     : '끝난 작업 ' + vis.length;
 }
 
-/* ── 팝오버 ──────────────────────────────────────────────────────── */
-function renderJobsPop() {
-  var pop = $('jobs-pop');
-  pop.hidden = !JOBS.open;
-  if (!JOBS.open) return;
-  var vis = visibleJobs();
-  var html = '<h4>작업 <span class="dim" style="font-weight:500;color:var(--ink-3)">'
-    + (JOBS.running ? '진행 ' + JOBS.running : '진행 중 없음') + '</span>'
-    + '<button class="x" id="jobs-x" aria-label="닫기">×</button></h4>';
-  if (!vis.length) {
-    html += '<div class="jobs-none">작업 없음</div>';
-  }
-  vis.forEach(function (j) {
+/* ── 작업 줄 ─────────────────────────────────────────────────────────
+ * 팝오버와 오른쪽 아래 진행 창이 **같은 줄**을 그린다. 한쪽에만 「중단」이
+ * 있거나 진행률이 다르면 사람은 어느 쪽이 맞는지 따지게 된다. 둘은 자리만
+ * 다른 같은 창이다. */
+function jobRowsHTML(vis) {
+  if (!vis.length) return '<div class="jobs-none">작업 없음</div>';
+  return vis.map(function (j) {
     var st = j.state === 'running' ? 'run' : j.state === 'error' ? 'err' : 'ok';
     var pct = j.pct != null ? j.pct : null;
-    html += '<div class="job" data-j="' + esc(j.id) + '">'
+    return '<div class="job" data-j="' + esc(j.id) + '">'
       + '<span class="t">' + esc(j.label) + '<small>' + esc(j.target || '') + '</small></span>'
       + '<span class="st ' + st + '">' + (j.state === 'running' && pct != null ? pct.toFixed(0) + '%'
           : esc(JOB_STATE[j.state] || j.state)) + '</span>'
@@ -87,10 +82,12 @@ function renderJobsPop() {
       + (j.cancel ? '<button class="btn btn-sm btn-danger" data-cancel="' + esc(j.id) + '">중단</button>' : '')
       + (j.state !== 'running' ? '<button class="btn btn-sm" data-dismiss="' + esc(j.id) + '">지우기</button>' : '')
       + '</span></div>';
-  });
-  pop.innerHTML = html;
-  on($('jobs-x'), 'click', function () { JOBS.open = false; renderJobsPop(); renderJobsRail(); });
-  Array.prototype.forEach.call(pop.querySelectorAll('[data-go]'), function (b) {
+  }).join('');
+}
+
+/* 줄 안의 단추 — 보기 · 중단 · 지우기. 팝오버든 진행 창이든 같게 붙인다. */
+function wireJobActions(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('[data-go]'), function (b) {
     on(b, 'click', function () {
       JOBS.open = false; renderJobsPop(); renderJobsRail();
       var pg = b.dataset.go, arg = b.dataset.arg;
@@ -98,7 +95,7 @@ function renderJobsPop() {
       setPage(pg, pg === 'label' && /^\d{8}$/.test(arg) ? arg : null);
     });
   });
-  Array.prototype.forEach.call(pop.querySelectorAll('[data-cancel]'), function (b) {
+  Array.prototype.forEach.call(root.querySelectorAll('[data-cancel]'), function (b) {
     on(b, 'click', function () {
       var j = JOBS.list.filter(function (x) { return x.id === b.dataset.cancel; })[0] || {};
       NURI.ask({
@@ -115,13 +112,53 @@ function renderJobsPop() {
       });
     });
   });
-  Array.prototype.forEach.call(pop.querySelectorAll('[data-dismiss]'), function (b) {
+  Array.prototype.forEach.call(root.querySelectorAll('[data-dismiss]'), function (b) {
     on(b, 'click', function () {
       JOBS.dismissed[b.dataset.dismiss] = true;
-      renderJobsPop(); renderJobsRail(); renderSide();
+      renderJobsPop(); renderJobsRail(); renderDock(); renderSide();
     });
   });
 }
+
+/* ── 팝오버 ──────────────────────────────────────────────────────── */
+function renderJobsPop() {
+  var pop = $('jobs-pop');
+  pop.hidden = !JOBS.open;
+  if (!JOBS.open) return;
+  pop.innerHTML = '<h4>작업 <span class="dim" style="font-weight:500;color:var(--ink-3)">'
+    + (JOBS.running ? '진행 ' + JOBS.running : '진행 중 없음') + '</span>'
+    + '<button class="x" id="jobs-x" aria-label="닫기">×</button></h4>'
+    + jobRowsHTML(visibleJobs());
+  on($('jobs-x'), 'click', function () { JOBS.open = false; renderJobsPop(); renderJobsRail(); });
+  wireJobActions(pop);
+}
+
+/* ── 오른쪽 아래 진행 창 ─────────────────────────────────────────────
+ * 레일 고리는 「몇 개」만 말한다. 레일 팝오버는 눌러야 열린다. 무엇이 얼마나
+ * 됐는지가 **누르지 않아도** 보여야 사람이 「멈췄나」 하고 같은 것을 다시
+ * 누르지 않는다. 그래서 팝오버와 같은 줄을 오른쪽 아래에 늘 띄운다 —
+ * 작업이 생기면 저절로 뜨고, 다 지우면 저절로 사라진다. 접은 상태는 기억한다. */
+function renderDock() {
+  var box = $('jobdock');
+  if (!box) return;
+  var vis = visibleJobs();
+  box.hidden = !vis.length;
+  if (!vis.length) return;
+  var run = vis.filter(function (j) { return j.state === 'running'; });
+  var bad = vis.filter(function (j) { return j.state === 'error'; });
+
+  box.classList.toggle('fold', JOBS.fold);
+  box.classList.toggle('err', !run.length && !!bad.length);
+  box.classList.toggle('idle', !run.length);
+  $('jobdock-t').textContent = run.length
+    ? '진행 중 ' + run.length + (bad.length ? ' · 실패 ' + bad.length : '')
+    : bad.length ? '실패 ' + bad.length : '끝남 ' + vis.length;
+  $('jobdock-fold').textContent = JOBS.fold ? '▴' : '▾';
+
+  $('jobdock-body').innerHTML = jobRowsHTML(vis);
+  wireJobActions($('jobdock-body'));
+}
+
 
 /* ── 끝났을 때 ───────────────────────────────────────────────────── */
 function jobFinished(j) {
@@ -136,7 +173,7 @@ function jobFinished(j) {
     act = { label: j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? '현황 보기' : '촬영일 보기',
             fn: function () { setPage(j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? 'now' : 'dates'); } };
   } else if (ok && j.page === 'mask') {
-    act = { label: j.kind === 'scum_all' ? '현황 보기' : '호수 마스킹',
+    act = { label: j.kind === 'scum_all' ? '현황 보기' : '물 마스킹',
             fn: function () { setPage(j.kind === 'scum_all' ? 'now' : 'mask'); } };
   } else if (ok && j.page === 'wizard') {
     act = { label: '설치 마법사', fn: function () { setPage('wizard'); } };
@@ -190,6 +227,11 @@ function initJobsUI() {
     renderJobsPop(); renderJobsRail();
   });
   on($('jobs-pop'), 'click', function (e) { e.stopPropagation(); });
+  on($('jobdock-h'), 'click', function () {
+    JOBS.fold = !JOBS.fold;
+    localStorage.setItem('jobdock.fold', JOBS.fold ? '1' : '0');
+    renderDock();
+  });
   document.addEventListener('click', function () {
     if (JOBS.open) { JOBS.open = false; renderJobsPop(); renderJobsRail(); }
   });

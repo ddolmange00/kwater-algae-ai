@@ -240,7 +240,7 @@ def suspects(d, scum, ndci, water_op, max_ha=SUSPECT_MAX_HA,
              jump_t=SUSPECT_JUMP, shore_t=SUSPECT_SHORE):
     """후처리가 채운 자리 중 **오탐이 의심되는 덩어리**.
 
-    스컴 후처리는 판정이 비워 둔 곳을 채우는 일이라, 호수마스크가 육지를 조금이라도
+    스컴 후처리는 판정이 비워 둔 곳을 채우는 일이라, 물 마스크가 육지를 조금이라도
     물고 있으면 그 육지가 그대로 심각으로 들어온다. 마스크는 사람이 그린 고정물이라
     자동으로 고칠 수 없다 — 대신 **어디를 다시 봐야 하는지**를 짚어 준다.
 
@@ -257,7 +257,7 @@ def suspects(d, scum, ndci, water_op, max_ha=SUSPECT_MAX_HA,
     상수라 안팎을 견줄 수가 없다.
 
     이 목록은 **판정이 아니라 표시**다. 화면이 여기를 짚어 주고, 육지가 맞으면 사람이
-    호수 마스크에서 지운다 (`v8/scum/mask.py` 편집기 · 녹조누리 모델 › 스컴 후처리).
+    물 마스크에서 지운다 (`v8/scum/mask.py` 편집기 · 녹조누리 모델 › 스컴 후처리).
     물인데 그 날만 퇴적물이었다면 날짜별 제외(`v8/scum/excludes.py`)로 뺀다.
     """
     from scipy import ndimage

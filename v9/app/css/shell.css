@@ -441,7 +441,7 @@
 .bubble.p2 { background: rgba(230, 161, 0, .22); border-color: rgba(230, 161, 0, .8); }
 .bubble.p3 { background: rgba(230, 161, 0, .16); border-color: rgba(230, 161, 0, .6); }
 
-/* 모델 › 호수 마스킹 — 한 화면에 한 단계. 단계 표시줄 → 그 단계의 것만 */
+/* 모델 › 물 마스킹 — 한 화면에 한 단계. 단계 표시줄 → 그 단계의 것만 */
 .mk-steps { display: flex; align-items: center; gap: 0; margin: 14px 0 20px; }
 .mk-steps .st { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 20px; font-size: 15px; font-weight: 600; color: var(--ink-3); }
 .mk-steps .st .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); font: 700 13px var(--font-num); }
@@ -632,6 +632,28 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .job .acts { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 2px; }
 .job .acts .btn { height: 26px; font-size: 15px; padding: 0 9px; }
 .jobs-none { padding: 14px; font-size: 16px; color: var(--ink-3); text-align: center; }
+
+/* ── 진행 창 — 오른쪽 아래 (jobsui.js:renderDock) ─────────────────
+   레일 팝오버(.jobs-pop)와 **같은 창**이다 — 자리만 오른쪽 아래로 옮기고
+   누르지 않아도 떠 있게 했다. 줄(.job)은 팝오버 것을 그대로 쓴다. */
+.jobdock { position: fixed; right: 18px; bottom: 18px; z-index: 200;
+  width: min(380px, calc(100vw - 36px));
+  background: var(--page); border: 1px solid var(--line-2); border-radius: var(--r-box);
+  box-shadow: var(--shadow); overflow: hidden; }
+.jobdock-h { display: flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.jobdock.fold .jobdock-h { border-bottom: 0; }
+.jobdock-h b { font-size: 16px; font-weight: 700; }
+.jobdock-h .grow { flex: 1; }
+.jobdock .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sky);
+  animation: jdpulse 1.4s ease-in-out infinite; }
+.jobdock.idle .dot { background: var(--ok); animation: none; }
+.jobdock.err .dot { background: var(--danger); animation: none; }
+@keyframes jdpulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+.jobdock-b { border: 0; background: none; cursor: pointer; color: var(--ink-3);
+  font-size: 15px; line-height: 1; padding: 2px 4px; }
+.jobdock-b-wrap { max-height: 46vh; overflow: auto; }
+.jobdock.fold .jobdock-b-wrap { display: none; }
 
 /* 토스트 — 끝났다는 한 줄 */
 .toast-j {

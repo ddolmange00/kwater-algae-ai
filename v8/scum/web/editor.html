@@ -253,7 +253,7 @@ function save(){
       h+='</table>';
       h+=d.ok?'<div class="foot">통과 — 줄어든 날 0일 · 매트 합계 '+(d.mat_delta>=0?'+':'')+(+d.mat_delta).toFixed(2)+' ha</div>':'<div class="foot" style="color:#FF6B66">⚠ 검출이 줄어든 날: '+esc((d.dropped||[]).join(', '))+' — 물가를 깎았으면 매트가 먼저 죽음 · 녹조누리 「마스크 이력」에서 되돌리기</div>';}
     else h+='<div class="foot">'+(d?'검출 델타를 잴 굽기 없음':'첫 마스크 — 견줄 직전 판 없음')+'</div>';
-    h+='<div class="foot">다음 — 이 창 닫기 → 녹조누리 「호수 마스킹」에서 <b>후처리에 적용</b></div>';
+    h+='<div class="foot">다음 — 이 창 닫기 → 녹조누리 「물 마스킹」에서 <b>후처리에 적용</b></div>';
     showRes(h,d&&d.ok===false);
   }).catch(e=>{btn.disabled=false;btn.textContent='저장';showRes('<h3>저장 실패</h3><div>'+esc(e)+'</div>',true);});
 }

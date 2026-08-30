@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""호수 마스크 — 위성 배경에서 초안을 뽑고, 사람이 다듬고, 좌표로 박아 둔다.
+"""물 마스크 — 위성 배경에서 초안을 뽑고, 사람이 다듬고, 좌표로 박아 둔다.
 
     python v8/scum/mask.py                         편집기 — 지금 마스크(없으면 초안)를 위성 배경에 얹어 연다
     python v8/scum/mask.py --extent W S E N        마스킹 범위 (WGS84 사각형) 를 정한다 — 화면에서는 지도에 그린다
@@ -20,10 +20,10 @@
 덮는다. 사람 일이 「81 ha 그리기」에서 **「2~3 ha 손질」** 로 바뀐다. 다듬는 것도 같은
 위성 그림 위에서 한다 — 초안이 왜 그렇게 나왔는지가 눈에 보여야 한다.
 
-## 호수 마스크 한 장이 전부다
+## 물 마스크 한 장이 전부다
 
-호수 마스크 **밖은 전부 육지**다. 둑·도로·다리 — 스컴과 같은 흰색인 고정물은 전부
-마스크에서 지우면 된다. 도로 마스크를 따로 두던 적이 있는데 호수 마스크 안에 남는 도로가
+물 마스크 **밖은 전부 육지**다. 둑·도로·다리 — 스컴과 같은 흰색인 고정물은 전부
+마스크에서 지우면 된다. 도로 마스크를 따로 두던 적이 있는데 물 마스크 안에 남는 도로가
 0.05 ha 라 없앴다 (`detect.find` 머리말). 편집기의 붓은 둘이다: **칠하기 = 물**,
 **지우기 = 육지**.
 
@@ -63,7 +63,7 @@ from v8.scum import automask, basemap                    # noqa: E402
 from v8.scum.detect import whiteness                     # noqa: E402
 
 KIND = "lake"
-WHAT = "호수"
+WHAT = "물"
 COLOR = "rgba(30,120,255,1)"          # 붓 색 — 물
 MASK_RGB = (30, 120, 255)             # 얹는 마스크도 같은 색 — 그린 것과 원래 것이 한 색이어야 한다
 EXPORT = "lake_mask_edited.png"       # 편집기가 내려주는 파일 이름
@@ -282,7 +282,7 @@ def _grid_for_png(shape, region, date):
 
 
 def ingest(png, region=None, date=None, delta=True, log=print):
-    """편집기가 내보낸 PNG(사람의 2차 수정) 를 좌표로 박아 호수 마스크에 넣는다."""
+    """편집기가 내보낸 PNG(사람의 2차 수정) 를 좌표로 박아 물 마스크에 넣는다."""
     from PIL import Image
 
     a = np.array(Image.open(png).convert("L"))
@@ -292,7 +292,7 @@ def ingest(png, region=None, date=None, delta=True, log=print):
 
 
 def recut(region=None, date=None, delta=True, log=print, **kw):
-    """위성 배경에서 자동으로 잘라 **그대로** 호수 마스크로 저장한다.
+    """위성 배경에서 자동으로 잘라 **그대로** 물 마스크로 저장한다.
 
     사람이 그린 것을 바탕으로 쓰지 않는다 — 손그림은 위성과 몇 m 어긋나고 비행 범위에서
     직선으로 잘려 있다. 위성 절단이 바탕이고 사람은 그 위에서 2차 수정만 한다
@@ -443,7 +443,7 @@ def main():
     import webbrowser
 
     use_stdout_utf8()
-    ap = argparse.ArgumentParser(description="호수 마스크 — 위성 초안을 사람이 다듬는다")
+    ap = argparse.ArgumentParser(description="물 마스크 — 위성 초안을 사람이 다듬는다")
     ap.add_argument("--region", default=None, help="수역 (기본 %s)" % paths.REGION)
     ap.add_argument("--date", default=None, help="그날 굽기 격자에서 열고 그림도 같이 얹는다 (YYYYMMDD)")
     ap.add_argument("--extent", nargs=4, type=float, metavar=("W", "S", "E", "N"),

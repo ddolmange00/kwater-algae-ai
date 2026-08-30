@@ -92,9 +92,9 @@ function renderDates() {
       + '원본 폴더(설정 › 폴더·포트)에 YYYYMMDD 폴더를 넣으면 여기에 표시</div>';
     return;
   }
-  var html = (p.mask ? '' : '<div class="callout warn" style="margin-bottom:10px">이 지역의 <b>호수 마스크</b>가 아직 없습니다 — '
+  var html = (p.mask ? '' : '<div class="callout warn" style="margin-bottom:10px">이 지역의 <b>물 마스크</b>가 아직 없습니다 — '
       + '원클릭은 스컴 후처리를 빼고 돌고, 만든 뒤 표의 「보정」으로 따로 돌리면 됩니다. '
-      + '<button class="btn btn-sm" data-page="mask">호수 마스킹으로 →</button></div>')
+      + '<button class="btn btn-sm" data-page="mask">물 마스킹으로 →</button></div>')
     + '<table class="tbl"><thead><tr>'
     + '<th>촬영일</th><th>원본</th><th>SfM</th><th>합성</th><th>AI 판정</th><th>색인</th><th>경보</th><th>스컴 후처리</th><th>다음 단계</th>'
     + '</tr></thead><tbody>';
@@ -124,7 +124,7 @@ function renderDates() {
       + '<td class="act">' + (!d.ai ? mark(false, '스컴 후처리')
           : d.scum ? '<span class="st-ok">✓</span> <button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>재실행</button> '
                      + '<button class="btn btn-sm btn-danger" data-unscum="' + d.date + '"' + (busy ? ' disabled' : '') + '>되돌리기</button>'
-          : !p.mask ? '<button class="btn btn-sm" data-page="mask" title="호수 마스크가 없어 후처리를 못 합니다">마스크 만들기 →</button>'
+          : !p.mask ? '<button class="btn btn-sm" data-page="mask" title="물 마스크가 없어 후처리를 못 합니다">마스크 만들기 →</button>'
           : '<button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>보정</button>') + '</td>'
       + '<td class="act">' + (d.raw && d.plan && d.plan.length > 1 && !d.index
             ? btnAuto(d, busy) + ' ' : '')
@@ -142,7 +142,7 @@ function renderDates() {
       var d = p.dates.filter(function (x) { return x.date === date; })[0] || {};
       var steps = d.plan || [];
       var lines = steps.map(function (k, i) { return (i + 1) + '. ' + ((p.notes || {})[k] || k); });
-      if (!p.mask && steps.indexOf('scum') < 0) lines.push('※ 호수 마스크가 없어 스컴 후처리는 뺌 — 모델 › 호수 마스킹에서 만든 뒤 「보정」');
+      if (!p.mask && steps.indexOf('scum') < 0) lines.push('※ 물 마스크가 없어 스컴 후처리는 뺌 — 모델 › 물 마스킹에서 만든 뒤 「보정」');
       NURI.ask({ title: ymd(date) + ' 전부 실행', lines: lines, ok: '시작' }).then(function (yes) {
         if (!yes) return;
         post('api/run', { kind: 'auto', date: date }).then(function (r) {
@@ -275,7 +275,7 @@ function renderMethods() {
 
   html += '<section class="th"><h3>스컴 후처리 <small>흰 스컴 되찾기</small></h3><ul>'
     + '<li>짙은 스컴: NIR 급등 → NDWI 가 <b>육지</b>로 분류 · 순백 → NDCI ≈ 0 · 지수 · AI 모두 놓침</li>'
-    + '<li>가시광 <b>흰색 ∩ 호수 마스크</b> (+ 진한 초록 매트) → 판정에 심각(' + ((S.settings && S.settings.scum && S.settings.scum.value) || 0.4) + ')으로 채움</li>'
+    + '<li>가시광 <b>흰색 ∩ 물 마스크</b> (+ 진한 초록 매트) → 판정에 심각(' + ((S.settings && S.settings.scum && S.settings.scum.value) || 0.4) + ')으로 채움</li>'
     + '<li>원판은 <span class="cmd">ai_orig.tif</span> 로 보관 → 「AI」 vs 「AI + 스컴 후처리」 · 되돌리기 가능</li></ul></section>';
 
   html += '<section class="th"><h3>등급 <small>고정 눈금 ' + esc(ai.range ? ai.range[0] + ' ~ ' + ai.range[1] : '') + '</small></h3>'
@@ -449,7 +449,7 @@ function paintScum(r) {
   _sc.circles.clearLayers();
   if (_sc.img) { _sc.map.removeLayer(_sc.img); _sc.img = null; }
   if (!r || r.error) {
-    sum.innerHTML = '<div class="sc-empty"><b>' + ymd(_sc.date) + '</b> 스컴 후처리 없음<br>모델 › 호수 마스킹 → 「후처리에 적용」</div>';
+    sum.innerHTML = '<div class="sc-empty"><b>' + ymd(_sc.date) + '</b> 스컴 후처리 없음<br>모델 › 물 마스킹 → 「후처리에 적용」</div>';
     list.innerHTML = ''; cap.textContent = '';
     return;
   }
@@ -460,7 +460,7 @@ function paintScum(r) {
   sum.innerHTML = '<div class="big"><b>' + (+r.total_ha).toFixed(2) + '</b><span>ha · 스컴 합계</span></div>'
     + '<div class="row"><span><i style="background:#FFE600"></i>흰 스컴 <b>' + (+r.scum_ha).toFixed(2) + '</b> ha</span>'
     + '<span><i style="background:#33FF66"></i>조류 매트 <b>' + (+r.mat_ha).toFixed(2) + '</b> ha</span><span>덩어리 <b>' + r.n + '</b></span></div>'
-    + '<div class="note">판정이 「물 아님」으로 비워 둔 자리 중 가시광 흰색 ∩ 호수 마스크(스컴) · 진한 초록(매트) · 날짜별 제외 뒤 · 현황 「AI + 스컴 후처리」에 심각(0.40)으로 심긴 화소와 같음</div>';
+    + '<div class="note">판정이 「물 아님」으로 비워 둔 자리 중 가시광 흰색 ∩ 물 마스크(스컴) · 진한 초록(매트) · 날짜별 제외 뒤 · 현황 「AI + 스컴 후처리」에 심각(0.40)으로 심긴 화소와 같음</div>';
   var rows = r.patches || [];
   list.innerHTML = '<div class="h">큰 것부터 ' + rows.length + (r.n > rows.length ? ' / ' + r.n : '') + '</div>'
     + (rows.length ? rows.map(function (p) {
@@ -481,7 +481,7 @@ function paintScum(r) {
   });
 }
 
-/* ── 모델 › 호수 마스킹 ──────────────────────────────────────────── */
+/* ── 모델 › 물 마스킹 ──────────────────────────────────────────── */
 /* 위성사진에서 호수를 자동으로 자르고, 사람은 그 위에서 2차 수정만 한다. 그 둘이 이 화면의
  * 전부다. 스컴 후처리는 이 마스크 안(물)만 보므로, 마스크가 곧 「어디서 스컴을 찾나」다. */
 function loadMask() { return get('api/mask').then(function (m) { S.mask = m; return m; }); }
@@ -582,7 +582,7 @@ function renderMask() {
       + '<p class="lead">위성 절단 마스크 (파랑) · 딸려온 육지·다리 → <b>2차 수정</b>에서 제거 · 완료 시 <b>후처리에 적용</b> → 현황 「AI + 스컴 후처리」 반영</p>'
       + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span>'
       + '<span class="warn">적용 필요 — 촬영일 ' + (can.length - applied.length) + ' / ' + can.length + '일 미반영</span></div>'
-      + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 호수 마스크"><div class="cap"><span><i></i>호수 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
+      + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 물 마스크"><div class="cap"><span><i></i>물 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
       + '<div class="mk-acts"><button class="btn" data-editor' + (running ? ' disabled' : '') + '>2차 수정 (새 창)</button>'
       + '<button class="btn btn-go" data-apply-all' + (running || !can.length ? ' disabled' : '') + '>후처리에 적용 →</button>'
       + '<button class="btn" data-redo' + (running ? ' disabled' : '') + '>← 범위 다시 잡기</button><span class="sp"></span>'
@@ -593,7 +593,7 @@ function renderMask() {
     html += '<div class="mk-page"><h3>✓ 완료 — 반영됨</h3>'
       + '<p class="lead">촬영일 <b>' + applied.length + ' / ' + can.length + '</b>일 반영 · 현황 「AI + 스컴 후처리」 = 이 마스크 기준</p>'
       + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>절단 ' + esc(lk.at || '') + '</span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span><span>범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span></div>'
-      + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 호수 마스크"><div class="cap"><span><i></i>호수 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
+      + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 물 마스크"><div class="cap"><span><i></i>물 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
       + '<div class="mk-acts"><button class="btn" data-editor' + (running ? ' disabled' : '') + '>2차 수정 (새 창)</button>'
       + '<button class="btn" data-redo' + (running ? ' disabled' : '') + '>범위 다시 잡기</button>'
       + '<button class="btn" data-apply-all' + (running ? ' disabled' : '') + '>후처리 다시 적용</button><span class="sp"></span>'
@@ -626,7 +626,7 @@ function renderMask() {
     }).join('') + '</ul>';
     html += '</details>';
   }
-  html += '<div class="mk-why"><b>마스크가 필요한 이유</b> · 짙은 스컴 = NIR 급등 → 물마스크가 「육지」로 분류 → AI 미탐 · 후처리 = 그 빈 자리를 <b>가시광 흰색(스컴) · 진한 초록(매트)</b>으로 탐색 · 둑·도로·다리도 흰색 → 색만으로 구분 불가 → <code>흰색 ∩ 호수 마스크</code>, <b>마스크 안만 탐색</b> · 자동 절단은 넉넉하게 → 딸려온 육지는 2차 수정에서 제거</div>';
+  html += '<div class="mk-why"><b>마스크가 필요한 이유</b> · 짙은 스컴 = NIR 급등 → 물마스크가 「육지」로 분류 → AI 미탐 · 후처리 = 그 빈 자리를 <b>가시광 흰색(스컴) · 진한 초록(매트)</b>으로 탐색 · 둑·도로·다리도 흰색 → 색만으로 구분 불가 → <code>흰색 ∩ 물 마스크</code>, <b>마스크 안만 탐색</b> · 자동 절단은 넉넉하게 → 딸려온 육지는 2차 수정에서 제거</div>';
 
   box.innerHTML = html;
 

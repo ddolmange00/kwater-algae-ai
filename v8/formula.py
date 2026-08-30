@@ -145,7 +145,7 @@ def _scum_variant(date, v1_dir, ai, nd, ref_prof, region, white, value, px_ha, l
     """스컴 후처리가 붙은 판정을 메모리에서 만든다 → (밴드 5개, 채운 곳, 기록).
 
     찾는 규칙도 심는 규칙도 `scum/detect.py` 한 곳이라, apply.py 가 파일로 굽는 것과 같은
-    판이 나온다. 호수마스크가 없으면 만들 수 없으므로 (None, None, 사유) 로 물러난다 —
+    판이 나온다. 물 마스크가 없으면 만들 수 없으므로 (None, None, 사유) 로 물러난다 —
     후처리 없는 판만이라도 내는 편이 통째로 죽는 것보다 낫다.
     """
     info = {"white_t": paths.SCUM_WHITE if white is None else float(white),
@@ -167,7 +167,7 @@ def _scum_variant(date, v1_dir, ai, nd, ref_prof, region, white, value, px_ha, l
                 ref_prof["transform"].f, ref_prof["height"], ref_prof["width"])
     lake = scum_mask.load("lake", ref_grid, region)
     if lake is None:
-        info["skipped"] = ("호수마스크 없음 (%s) — python v8/scum/mask.py --draft"
+        info["skipped"] = ("물 마스크 없음 (%s) — python v8/scum/mask.py --draft"
                            % (paths.mask_tif("lake", region), date))
         return None, None, info
 
