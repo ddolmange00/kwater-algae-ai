@@ -377,6 +377,29 @@ def run(dates, log=print):
     return [r["date"] for r in keep]
 
 
+def _shipped_dates():
+    """저장소가 **일부러 함께 올린** 색인 촬영일.
+
+    `final` 은 색인을 커밋한다 (9aac8d1 「받으면 그대로 뜨게」) — 굽기 없이 받아도
+    화면이 뜨라고 넣은 것이다. 굽기(`v8/out/`)는 추적하지 않으므로, 새로 clone 하면
+    「색인 있고 굽기 없음」이 **정상**이다. 그것까지 지우면 화면이 통째로 빈다.
+
+    그래서 git 이 추적하는 색인은 건드리지 않는다. git 이 없거나 저장소가 아니면
+    아무것도 안 지운다 (모르면 지우지 않는 쪽).
+    """
+    import subprocess
+    try:
+        out = subprocess.run(["git", "ls-files", "--", INDEX_DIR],
+                             cwd=os.path.dirname(os.path.dirname(
+                                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+                             capture_output=True, text=True, timeout=20)
+        if out.returncode != 0:
+            return None
+        return {os.path.basename(p)[:8] for p in out.stdout.split() if p.endswith(".json")}
+    except Exception:
+        return None
+
+
 def prune(dry=False):
     """굽기가 없어진 촬영일의 색인·경보를 걷어낸다. 지운 날짜 목록을 돌려준다.
 
@@ -384,12 +407,19 @@ def prune(dry=False):
     화면은 그 날을 정상으로 그리지만 눌러도 원본이 없다 — 면적·핫스팟·경보가
     근거 없이 떠 있는 상태다. 촬영일을 빼거나 out/ 을 지우면 바로 이렇게 된다.
 
-    그래서 색인을 만들 때마다(`v8/index.py`) 맨 먼저 이 정리를 돌린다. 색인 파일이
-    곧 화면의 목록이므로, 여기서 걷어내면 화면에서도 사라진다.
+    그래서 색인을 만들 때마다(`v8/index.py`) 맨 먼저 이 정리를 돌린다.
+
+    ⚠ **저장소가 함께 올린 색인은 빼고 센다** (`_shipped_dates`). 그건 굽기 없이
+    받아도 화면이 뜨라고 일부러 넣은 것이라, 지우면 새로 clone 한 사람의 화면이
+    통째로 빈다. 지우는 것은 **이 PC 에서 만든 색인 중 굽기가 사라진 것**뿐이다.
 
     지우는 것 — `<날짜>.json` · `<날짜>_*.png` (미리보기) · 경보 `<날짜>.json`
     """
     have = set(bakeable_dates())
+    shipped = _shipped_dates()
+    if shipped is None:                       # git 을 못 읽으면 아무것도 안 지운다
+        return []
+    have |= shipped
     gone = sorted(d for d in _existing() if d not in have)
     if dry or not gone:
         return gone
