@@ -561,7 +561,7 @@ function renderMask() {
   // ── 단계별 화면 ──
   if (stage === 'extent') {
     html += '<div class="mk-page"><h3>① 범위 잡기</h3>'
-      + '<p class="lead">지도 드래그 → <b>호수 전체를 감싸는 사각형</b> · 후처리·면적·핫스팟은 <b>사각형 안에서만</b> · 넉넉해도 됨 (물 아닌 곳은 다음 단계에서 제외)</p>'
+      + '<p class="lead">지도 드래그 → <b>수역 전체를 감싸는 사각형</b> · 후처리·면적·핫스팟은 <b>사각형 안에서만</b> · 넉넉해도 됨 (물 아닌 곳은 다음 단계에서 제외)</p>'
       + (ext ? '<div class="mk-facts"><span>현재 범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span><span>' + (lk.ok ? '현재 마스크 ' + (+lk.ha).toFixed(2) + ' ha → 이력 보관' : '') + '</span></div>' : '')
       + '<div class="mk-map" id="mk-map"><div class="bar"><span>드래그 = 사각형 · 휠 = 확대</span><span class="sp"></span><button class="btn btn-sm" id="mk-pan">✋ 지도 이동</button>'
       + '<button class="btn btn-sm btn-go" id="mk-ext-save" disabled>이 범위로 →</button>' + (ext && S.maskRedo ? '<button class="btn btn-sm" id="mk-ext-x">취소</button>' : '') + '</div>'
@@ -569,7 +569,7 @@ function renderMask() {
       + '</div>';
   } else if (stage === 'cut') {
     html += '<div class="mk-page"><h3>② 위성에서 자르기</h3>'
-      + '<p class="lead">범위 안 <b>Esri 위성사진</b> → 호수 자동 절단 → 마스크 · 색·질감으로 물 선별 · 섬 보존 · 숲 그늘 제외 · 넉넉하게 절단 (딸려온 육지는 다음 단계에서 제거)</p>'
+      + '<p class="lead">범위 안 <b>Esri 위성사진</b> → 물 자동 절단 → 마스크 · 색·질감으로 물 선별 · 섬 보존 · 숲 그늘 제외 · 넉넉하게 절단 (딸려온 육지는 다음 단계에서 제거)</p>'
       + '<div class="mk-facts"><span>범위 <b>' + (grid ? grid.km2 + ' km²' : '—') + '</b> · ' + (grid ? grid.W + '×' + grid.H + ' m' : '') + '</span>'
       + '<span>위성 배경 ' + (bm.current ? '<span class="ok">있음</span>' : '<b>수신 필요</b> · 15~40초') + '</span>'
       + (lk.ok ? '<span class="warn">현재 마스크는 다른 범위 — 재절단 필요</span>' : '') + '</div>'
@@ -678,7 +678,7 @@ function renderMask() {
         NURI.notify('되돌리는 중 · 검출 델타 계산 중…');
         post('api/mask/restore', { which: f }).then(function (r) {
           if (r.error) return NURI.notify(r.error, { err: true });
-          after('되돌렸습니다 · 호수 ' + (+r.ha).toFixed(2) + ' ha');
+          after('되돌렸습니다 · 물 ' + (+r.ha).toFixed(2) + ' ha');
         });
       });
     });
