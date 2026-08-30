@@ -6,6 +6,10 @@
     python v8/index.py 20230831
     python v8/index.py --primary ai       AI 를 주 판정으로 (v8/data/ai/)
     python v8/index.py --relink           촬영일을 뺀 뒤 — 굽지 않고 직전 비행만 다시 잇고 바뀐 날의 경보만 다시
+    python v8/index.py --keep-orphans     굽기 없는 색인을 지우지 않고 경고만
+
+**정합성** — 어느 모드든 맨 먼저 「굽기 없는 색인」을 걷어낸다. 색인은 굽기의
+요약본이라, 굽기가 사라졌는데 색인만 남으면 화면이 근거 없는 면적·경보를 그린다.
 
 주 판정은 **경보와 출동 지시가 따르는 판정 하나**다. 둘 다 울리면 상황실이 어느 쪽을
 따를지 정할 수 없어서 하나로 못 박는다. 나머지 판정은 대조용으로 화면에만 뜬다.
@@ -33,6 +37,8 @@ def main():
     ap.add_argument("--primary", default=None, choices=("ndci", "ai"),
                     help="경보·지시가 따르는 판정 (기본 ai)")
     ap.add_argument("--seed", action="store_true", help="샘플 현장자료를 덮어쓴다")
+    ap.add_argument("--keep-orphans", action="store_true",
+                    help="굽기 없는 색인을 지우지 않고 경고만 (기본은 정리)")
     ap.add_argument("--relink", action="store_true",
                     help="굽지 않고 색인끼리 직전 비행만 다시 잇고 바뀐 날의 경보를 다시 판정한다 (촬영일을 뺐을 때)")
     a = ap.parse_args()
@@ -48,6 +54,20 @@ def main():
     from v8.service.ops import seed
 
     print("  주 판정 — %s" % methods.get(methods.PRIMARY)["label"])
+
+    # ── 정합성 먼저 ────────────────────────────────────────────────
+    # 색인은 굽기의 요약본이다. 굽기가 없는데 색인만 남아 있으면 화면은 그 날을
+    # 정상으로 그리지만 눌러도 원본이 없다 — 면적·핫스팟·경보가 근거 없이 뜬다.
+    # 녹조누리는 뜰 때마다 색인을 돌리므로 여기서 걷어내면 늘 맞아떨어진다.
+    gone = index_build.prune(dry=a.keep_orphans)
+    if gone:
+        if a.keep_orphans:
+            print("  ⚠ 굽기 없는 색인 %d일 (그대로 둠): %s" % (len(gone), " ".join(gone)))
+        else:
+            print("  굽기 없는 색인 %d일 정리: %s" % (len(gone), " ".join(gone)))
+            changed = index_build.relink()      # 직전 비행 연결이 끊겼으니 다시 잇는다
+            if changed:
+                rules.run(changed)
 
     if a.relink:
         changed = index_build.relink()

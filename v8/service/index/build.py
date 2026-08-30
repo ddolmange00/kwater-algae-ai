@@ -21,7 +21,8 @@ import numpy as np
 
 from .. import grade, methods
 from ..ops import store
-from v8.paths import INDEX_DIR, KST, OUT_DIR, RAW_ROOT, SRC, ensure, index_json, index_png
+from v8.paths import (ALERT_DIR, INDEX_DIR, KST, OUT_DIR, RAW_ROOT, SRC, bakeable_dates,
+                      ensure, index_json, index_png)
 from . import raster, zones
 
 MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 진단 뷰어 기본(2000)보다 줄였다
@@ -374,6 +375,31 @@ def run(dates, log=print):
         with open(index_json(r["date"]), "w", encoding="utf-8") as f:
             json.dump(r, f, ensure_ascii=False, indent=1)
     return [r["date"] for r in keep]
+
+
+def prune(dry=False):
+    """굽기가 없어진 촬영일의 색인·경보를 걷어낸다. 지운 날짜 목록을 돌려준다.
+
+    **색인은 굽기의 요약본이다.** 굽기(`v8/out/<날짜>/`)가 없는데 색인만 남아 있으면
+    화면은 그 날을 정상으로 그리지만 눌러도 원본이 없다 — 면적·핫스팟·경보가
+    근거 없이 떠 있는 상태다. 촬영일을 빼거나 out/ 을 지우면 바로 이렇게 된다.
+
+    그래서 색인을 만들 때마다(`v8/index.py`) 맨 먼저 이 정리를 돌린다. 색인 파일이
+    곧 화면의 목록이므로, 여기서 걷어내면 화면에서도 사라진다.
+
+    지우는 것 — `<날짜>.json` · `<날짜>_*.png` (미리보기) · 경보 `<날짜>.json`
+    """
+    have = set(bakeable_dates())
+    gone = sorted(d for d in _existing() if d not in have)
+    if dry or not gone:
+        return gone
+    for d in gone:
+        for p in [index_json(d)] + glob.glob(os.path.join(INDEX_DIR, d + "_*.png"))                  + [os.path.join(ALERT_DIR, d + ".json")]:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    return gone
 
 
 def relink():
