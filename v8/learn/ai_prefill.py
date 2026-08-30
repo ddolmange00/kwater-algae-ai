@@ -329,8 +329,27 @@ def propose_edit(prob, ndci, valid, tau, thresh, radius, min_area=MIN_AREA):
     return seal_interior(e)       # 띠 안쪽에 녹조가 갇히는 일은 없다
 
 
+def merge_edit_ai_first(prev_edit, ai):
+    """**AI 결과를 그대로 쓰되, 사람이 칠한 「학습 제외」만 지킨다.** (2026-08-29)
+
+        학습 제외가 없는 자리  → AI 우선
+        학습 제외가 있는 자리  → 수작업 우선
+
+    왜 제외만 지키나 — 경계는 모델도 사람도 몇 화소씩 틀리는 자리라 애초에 학습에서
+    빼는 것이 목적이다(docs/DESIGN.md §2). 사람이 그어 둔 그 띠는 AI 가 덮으면
+    안 된다. 나머지(물·녹조·육지)는 AI 판단을 그대로 받는다.
+
+    AI 가 스스로 친 테두리도 그대로 남으므로 제외는 **양쪽의 합집합**이 된다.
+
+    ⚠ 사람이 칠한 물·녹조·육지를 덮는다. 되돌리려면 `--restore` (백업은 처음 한 번만).
+    """
+    out = ai.astype(np.uint8).copy()
+    out[prev_edit.astype(np.uint8) == E_IGNORE] = E_IGNORE
+    return out
+
+
 def merge_edit(prev_edit, prev_ai, ai):
-    """사람 편집을 지키면서 AI 제안을 깐다.
+    """사람 편집을 지키면서 AI 제안을 깐다 (기본).
 
     prev_ai 는 직전에 AI 가 깐 것. 그 자국 중 사람이 손대지 않은 화소만 걷어내고
     새 제안을 넣는다 → 반경/모델을 바꿔 몇 번을 다시 돌려도 사람 손질은 남는다.
@@ -375,12 +394,14 @@ def restore_capture(dirpath, cid):
 
 
 def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
-                    overwrite=False):
+                    overwrite=False, ai_first=False):
     """캡처 한 장에 AI 제안을 깐다. 반환: {no, ignore, edit, backed_up}.
 
     overwrite=False (기본) — 사람이 칠한 화소는 그대로 두고 빈 곳만 채운다.
     overwrite=True        — 사람 손질을 **전부 지우고** AI 결과로 교체한다.
                             지우기 전에 _edit.orig.npy · _label.orig.npy 로 한 번 백업한다.
+    ai_first=True         — AI 우선. 사람이 칠한 **「학습 제외」만** 지키고 나머지는
+                            AI 결과로 간다 (merge_edit_ai_first). 백업은 overwrite 와 같다.
 
     _label.npy 는 여기서 만들지 않는다 — 호출부(webapp)가 정한다.
     """
@@ -394,9 +415,15 @@ def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
     ai = propose_edit(prob, ndci, valid, tau, thresh, radius, min_area)
 
     backed = []
+    prev_edit_path = st + "_edit.npy"
     if overwrite:
         backed = backup_once(st)
         edit = ai.copy()                  # 사람 흔적(녹조 칠한 것 포함) 전부 교체
+    elif ai_first:
+        backed = backup_once(st)          # 사람 물·녹조·육지를 덮으므로 한 번 떠 둔다
+        prev_edit = (np.load(prev_edit_path).astype(np.uint8)
+                     if os.path.exists(prev_edit_path) else np.zeros(valid.shape, np.uint8))
+        edit = merge_edit_ai_first(prev_edit, ai)
     else:
         prev_edit = (np.load(st + "_edit.npy").astype(np.uint8)
                      if os.path.exists(st + "_edit.npy") else np.zeros(valid.shape, np.uint8))
@@ -424,6 +451,8 @@ def main():
     ap.add_argument("--thresh", type=float, default=-0.03, help="NDCI 임계값")
     ap.add_argument("--radius", type=int, default=5, help="테두리 제외 반경 (px)")
     ap.add_argument("--tau", type=float, default=None, help="기본값 = 체크포인트의 τ")
+    ap.add_argument("--ai-first", action="store_true",
+                    help="AI 우선 — 사람이 칠한 「학습 제외」만 지키고 나머지는 AI 결과로")
     ap.add_argument("--overwrite", action="store_true",
                     help="사람이 칠한 라벨을 AI 결과로 교체 (원본은 .orig.npy 로 백업)")
     ap.add_argument("--restore", action="store_true",
@@ -449,7 +478,7 @@ def main():
               "(원본은 *_edit.orig.npy · *_label.orig.npy 로 백업, --restore 로 복구)")
     for i, cid in enumerate(caps, 1):
         r = prefill_capture(a.data, cid, bundle, a.thresh, a.radius,
-                            overwrite=a.overwrite)
+                            overwrite=a.overwrite, ai_first=a.ai_first)
         bk = f"  백업 {len(r['backed_up'])}" if r["backed_up"] else ""
         print(f"[{i:3d}/{len(caps)}] IMG_{cid}  육지 {r['no']:,}  제외 {r['ignore']:,}{bk}")
     print(f"완료 — {len(caps)}장. 라벨링 앱에서 확인·수정하고 저장할 것.")

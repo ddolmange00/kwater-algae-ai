@@ -393,6 +393,8 @@ def start_ai(date, opts):
     # 덮어쓰기: 사람이 칠한 라벨을 AI 결과로 교체한다. 이미 라벨된 캡처를 노리고
     # 쓰는 기능이라 '완료된 건 건너뛴다'와 동시에 켤 수 없다 — 켜면 아무것도 안 한다.
     overwrite = bool(opts.get("overwrite", False))
+    # AI 우선 — 사람이 칠한 「학습 제외」만 지키고 나머지는 AI 결과로 (ai_prefill.merge_edit_ai_first)
+    ai_first = bool(opts.get("ai_first", False)) and not overwrite
     skip_done = bool(opts.get("skip_done", True)) and not overwrite
 
     def fail(msg):
@@ -433,12 +435,13 @@ def start_ai(date, opts):
                         _aijobs[date].update(state="done", msg=f"취소됨 — {i - 1}/{len(caps)}장 처리")
                         return
                 had_label = os.path.exists(os.path.join(p, f"IMG_{cid}_label.npy"))
-                r = ap.prefill_capture(p, cid, bundle, thresh, radius, overwrite=overwrite)
+                r = ap.prefill_capture(p, cid, bundle, thresh, radius,
+                                       overwrite=overwrite, ai_first=ai_first)
                 n_back += len(r["backed_up"])
                 # 덮어쓰기인데 이미 label.npy 가 있던 캡처는 label 도 다시 만든다.
                 # 안 그러면 '라벨 완료'로 뜨는 캡처의 label 이 옛 사람 편집인 채로 남아
                 # edit 과 어긋난다 — 학습에 그 옛 라벨이 그대로 들어간다.
-                if save_label or (overwrite and had_label):
+                if save_label or ((overwrite or ai_first) and had_label):
                     save_capture(date, cid, r["edit"], thresh)
                 with _lock:
                     _cache.pop((date, cid), None)       # 다음에 열 때 새 edit 을 읽도록
