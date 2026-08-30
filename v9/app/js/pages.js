@@ -482,7 +482,7 @@ function paintScum(r) {
 }
 
 /* ── 모델 › 물 마스킹 ──────────────────────────────────────────── */
-/* 위성사진에서 호수를 자동으로 자르고, 사람은 그 위에서 2차 수정만 한다. 그 둘이 이 화면의
+/* 위성사진에서 물을 자동으로 자르고, 사람은 그 위에서 2차 수정만 한다. 그 둘이 이 화면의
  * 전부다. 스컴 후처리는 이 마스크 안(물)만 보므로, 마스크가 곧 「어디서 스컴을 찾나」다. */
 function loadMask() { return get('api/mask').then(function (m) { S.mask = m; return m; }); }
 var _mkTimer = null;
@@ -580,7 +580,7 @@ function renderMask() {
   } else if (stage === 'apply') {
     html += '<div class="mk-page"><h3>③ 수정 · 적용</h3>'
       + '<p class="lead">위성 절단 마스크 (파랑) · 딸려온 육지·다리 → <b>2차 수정</b>에서 제거 · 완료 시 <b>후처리에 적용</b> → 현황 「AI + 스컴 후처리」 반영</p>'
-      + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span>'
+      + '<div class="mk-facts"><span>물 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span>'
       + '<span class="warn">적용 필요 — 촬영일 ' + (can.length - applied.length) + ' / ' + can.length + '일 미반영</span></div>'
       + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 물 마스크"><div class="cap"><span><i></i>물 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
       + '<div class="mk-acts"><button class="btn" data-editor' + (running ? ' disabled' : '') + '>2차 수정 (새 창)</button>'
@@ -592,7 +592,7 @@ function renderMask() {
   } else {
     html += '<div class="mk-page"><h3>✓ 완료 — 반영됨</h3>'
       + '<p class="lead">촬영일 <b>' + applied.length + ' / ' + can.length + '</b>일 반영 · 현황 「AI + 스컴 후처리」 = 이 마스크 기준</p>'
-      + '<div class="mk-facts"><span>호수 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>절단 ' + esc(lk.at || '') + '</span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span><span>범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span></div>'
+      + '<div class="mk-facts"><span>물 <b>' + (+lk.ha).toFixed(2) + ' ha</b></span><span>절단 ' + esc(lk.at || '') + '</span><span>' + (edits ? '2차 수정 <b>' + edits + '</b>회' : '2차 수정 없음') + '</span><span>범위 <b>' + (grid ? grid.km2 + ' km²' : '') + '</b></span></div>'
       + '<div class="mk-prev"><img src="api/mask/preview?v=' + encodeURIComponent(lk.at || '') + '" alt="위성 위 물 마스크"><div class="cap"><span><i></i>물 마스크</span><span>배경 © ' + esc(bm.cite || 'Esri') + '</span></div></div>'
       + '<div class="mk-acts"><button class="btn" data-editor' + (running ? ' disabled' : '') + '>2차 수정 (새 창)</button>'
       + '<button class="btn" data-redo' + (running ? ' disabled' : '') + '>범위 다시 잡기</button>'
