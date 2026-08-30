@@ -414,7 +414,7 @@ def start_ai(date, opts):
 
             bundle = ap.load_model(ckpt)
             if tau_ov is not None:
-                bundle = (*bundle[:3], float(tau_ov), bundle[4])
+                bundle = (*bundle[:3], float(tau_ov), bundle[4], bundle[5])
 
             caps = [only_cid] if only_cid else ap.captures_in(p)
             if skip_done and not only_cid:
@@ -422,7 +422,9 @@ def start_ai(date, opts):
                         if not os.path.exists(os.path.join(p, f"IMG_{c}_label.npy"))]
             with _ai_lock:
                 _aijobs[date].update(total=len(caps),
-                                     msg=f"{bundle[4]}  τ={bundle[3]:.2f}  ({ap.device_name()})")
+                                     msg=(f"{bundle[4]}  τ={bundle[3]:.2f}  "
+                                          f"({ap.device_name()})"
+                                          + ("  · 경계 제외만" if ai_first and bundle[5] <= 1 else "")))
             if not caps:
                 with _ai_lock:
                     _aijobs[date].update(state="done", msg="새로 깔 캡처가 없다 (전부 라벨 완료)")

@@ -67,7 +67,7 @@ TILE = 512        # 슬라이딩 윈도 크기 (infer.py 와 같은 값)
 OVERLAP = 128
 MIN_AREA = 128    # 이보다 작은 육지 조각·구멍은 잡티로 보고 정리한다 (px)
 
-_models = {}      # {체크포인트 경로: (model, mean, std, tau, arch)}
+_models = {}      # {체크포인트 경로: (model, mean, std, tau, arch, out_ch)}
 
 
 # ────────────────────────── 모델 목록 ──────────────────────────
@@ -140,7 +140,7 @@ def list_models(models_dir):
 
 
 def load_model(path, device=None):
-    """체크포인트 → (model, mean, std, tau, arch). 같은 파일은 한 번만 올린다."""
+    """체크포인트 → (model, mean, std, tau, arch, out_ch). 같은 파일은 한 번만 올린다."""
     import torch
     from v8.detect.model import get_model
 
@@ -156,8 +156,12 @@ def load_model(path, device=None):
     mean = np.asarray(ck["mean"], np.float32).reshape(5, 1, 1)
     std = np.maximum(np.asarray(ck["std"], np.float32), 1e-6).reshape(5, 1, 1)
     tau = float(ck.get("tau", 0.5))
+    # 모델이 몇 클래스를 말할 수 있나 — 출력층 채널이 곧 답이다.
+    #   1 = 레거시(녹조 이진). 육지·그림자를 배운 적이 없다.
+    #   3·4 = 0 물 · 1 녹조 · 2 육지 (· 3 그림자)   ← v8/learn/codes.py
+    out_ch = int(model.head.weight.shape[0])
     _models.clear()               # 90MB×N 을 들고 있을 이유가 없다 — 한 개만 유지
-    _models[key] = (model, mean, std, tau, arch)
+    _models[key] = (model, mean, std, tau, arch, out_ch)
     return _models[key]
 
 
@@ -314,23 +318,37 @@ def seal_interior(e):
     return e
 
 
-def propose_edit(prob, ndci, valid, tau, thresh, radius, min_area=MIN_AREA):
+def propose_edit(prob, ndci, valid, tau, thresh, radius, min_area=MIN_AREA,
+                 ignore_only=False):
     """모델 확률 + NDCI → AI 편집 제안 (uint8 0·1·3).
 
     녹조(2)는 만들지 않는다 — 녹조 판정은 임계값 몫이다.
+
+    ignore_only=True — **경계 학습 제외(3)만** 낸다. 육지 칠(1)은 버린다.
+      레거시(2-클래스) 모델용이다. 그 모델은 녹조 유·무만 배웠고 육지·그림자는
+      모른다. 그러니 그 모델이 낸 「녹조 아님」을 사람이 칠한 육지·그림자 위에
+      덮으면 안 된다 — 배운 적 없는 것으로 배운 것을 지우는 꼴이다.
+      경계 띠는 land 영역의 바깥선이라 여전히 쓸모 있다 (오류가 몰리는 자리).
     """
     land = valid & (ndci > thresh) & (prob <= tau)
     land = clean_land(land, min_area)            # 구멍을 다 메운 뒤라 테두리는 바깥선 하나뿐
     ring = border_ring(land, radius) & valid
 
     e = np.zeros(prob.shape, np.uint8)
-    e[land] = E_NO
+    if not ignore_only:
+        e[land] = E_NO
     e[ring] = E_IGNORE            # 테두리가 이긴다 (경계는 아예 빼는 게 목적)
+    if ignore_only:
+        return e                  # 띠만 — 안쪽을 봉할 육지 칠이 없다
     return seal_interior(e)       # 띠 안쪽에 녹조가 갇히는 일은 없다
 
 
-def merge_edit_ai_first(prev_edit, ai):
-    """**AI 결과를 그대로 쓰되, 사람이 칠한 「학습 제외」만 지킨다.** (2026-08-29)
+def merge_edit_ai_first(prev_edit, ai, ai_can=None):
+    """**AI 결과를 쓰되, 사람이 칠한 「학습 제외」는 지킨다.** (2026-08-29)
+
+    ai_can — AI 가 **판단할 수 있는** edit 값 집합. None 이면 전부.
+      레거시(2-클래스) 모델은 `{E_IGNORE}` 다 — 경계 제외만 말할 수 있다.
+      3·4-클래스 모델이 나오면 육지·그림자가 여기 들어간다.
 
         학습 제외가 없는 자리  → AI 우선
         학습 제외가 있는 자리  → 수작업 우선
@@ -343,8 +361,15 @@ def merge_edit_ai_first(prev_edit, ai):
 
     ⚠ 사람이 칠한 물·녹조·육지를 덮는다. 되돌리려면 `--restore` (백업은 처음 한 번만).
     """
-    out = ai.astype(np.uint8).copy()
-    out[prev_edit.astype(np.uint8) == E_IGNORE] = E_IGNORE
+    ai = ai.astype(np.uint8)
+    human = prev_edit.astype(np.uint8)
+    if ai_can is None:
+        out = ai.copy()                       # AI 가 전부 말할 수 있다 → 통째로 받는다
+    else:
+        out = human.copy()                    # 못 말하는 클래스는 사람 것을 지킨다
+        for v in ai_can:
+            out[ai == v] = v
+    out[human == E_IGNORE] = E_IGNORE         # 사람이 그은 제외 띠는 언제나 산다
     return out
 
 
@@ -405,14 +430,19 @@ def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
 
     _label.npy 는 여기서 만들지 않는다 — 호출부(webapp)가 정한다.
     """
-    model, mean, std, tau, _ = bundle
+    model, mean, std, tau, _, out_ch = bundle
+    # 레거시(1채널) 모델은 녹조 유·무만 배웠다 → 경계 제외만 낸다.
+    # 육지·그림자를 배운 적 없는 모델이 사람이 칠한 그것들을 덮으면 안 된다.
+    legacy = out_ch <= 1
+    ai_can = {E_IGNORE} if legacy else None
     st = os.path.join(dirpath, f"IMG_{cid}")
     x = np.load(st + "_x.npy").astype(np.float32)
     valid = np.load(st + "_valid.npy").astype(bool)
 
     prob = predict_prob(model, x, mean, std)
     ndci = ndci_from_refl(x)
-    ai = propose_edit(prob, ndci, valid, tau, thresh, radius, min_area)
+    ai = propose_edit(prob, ndci, valid, tau, thresh, radius, min_area,
+                      ignore_only=(legacy and ai_first))
 
     backed = []
     prev_edit_path = st + "_edit.npy"
@@ -423,7 +453,7 @@ def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
         backed = backup_once(st)          # 사람 물·녹조·육지를 덮으므로 한 번 떠 둔다
         prev_edit = (np.load(prev_edit_path).astype(np.uint8)
                      if os.path.exists(prev_edit_path) else np.zeros(valid.shape, np.uint8))
-        edit = merge_edit_ai_first(prev_edit, ai)
+        edit = merge_edit_ai_first(prev_edit, ai, ai_can)
     else:
         prev_edit = (np.load(st + "_edit.npy").astype(np.uint8)
                      if os.path.exists(st + "_edit.npy") else np.zeros(valid.shape, np.uint8))
@@ -469,8 +499,11 @@ def main():
 
     bundle = load_model(a.ckpt)
     if a.tau is not None:
-        bundle = (*bundle[:3], float(a.tau), bundle[4])
-    print(f"모델 {bundle[4]}  τ={bundle[3]:.2f}  장치={device_name()}")
+        bundle = (*bundle[:3], float(a.tau), bundle[4], bundle[5])
+    print(f"모델 {bundle[4]}  τ={bundle[3]:.2f}  출력 {bundle[5]}채널  장치={device_name()}")
+    if a.ai_first and bundle[5] <= 1:
+        print("  레거시(2-클래스) 모델 — AI 우선은 **경계 학습 제외만** 낸다 "
+              "(육지·그림자·녹조는 사람 것을 그대로 둔다)")
 
     caps = captures_in(a.data)
     if a.overwrite:
