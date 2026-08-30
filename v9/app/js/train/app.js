@@ -75,8 +75,9 @@
   }
 
   async function loadPresets() {
-    const { presets } = await api('api/train/presets');
-    S.presets = presets;
+    const r = await api('api/train/presets');
+    S.presets = r.presets;
+    S.bench = r.bench || null;
     $('#presets').innerHTML = Object.entries(presets).map(([k, p]) => `
       <div class="pre${k === S.preset ? ' on' : ''}" data-k="${k}">
         <b>${p.label}</b><span>최대 ${p.epochs} epoch</span>
@@ -84,9 +85,32 @@
     $$('.pre').forEach(el => el.onclick = () => {
       S.preset = el.dataset.k;
       $$('.pre').forEach(x => x.classList.toggle('on', x === el));
+      syncEpochHint();
       renderCard();
     });
+    syncEpochHint();
+    /* 클래스를 바꾸면 무엇이 달라지는지 그 자리에서 말한다 — 고르고 나서
+       「이게 뭐였지」 하고 문서를 찾지 않게. */
+    const note = $('#clsNote');
+    const onCls = () => {
+      const c = parseInt($('#classes').value, 10) || 2;
+      note.hidden = false;
+      note.textContent = c >= 3
+        ? '라벨 그대로 학습 · 클래스 가중치는 학습 날짜의 라벨 빈도에서 자동 계산 (드문 그림자를 안 배우는 것을 막는다). 정한 값은 학습 기록 첫 줄에 찍힌다. 옛 2-클래스 라벨이 섞이면 시작이 거절된다.'
+        : '녹조 유·무만 학습 · 육지와 그림자는 「녹조 아님」으로 접힌다 (라벨 파일은 안 바뀐다).';
+      renderCard();
+    };
+    $('#classes').onchange = onCls;
+    $('#epochs').oninput = renderCard;
+    onCls();
     renderCard();
+  }
+
+  /* 프리셋 값을 epoch 칸에 힌트로 넣는다 — 비워 두면 그 값이 쓰인다. */
+  function syncEpochHint() {
+    const pre = (S.presets && S.presets[S.preset]) || {};
+    const box = $('#epochs');
+    if (box) box.placeholder = (pre.epochs || 40) + ' (프리셋 값)';
   }
 
   async function loadDates() {
@@ -159,6 +183,24 @@
     renderCard();
   }
 
+  /* 이 PC 에서 얼마나 걸리나 — 서버 trainapp.estimate() 와 같은 식(실측 상수).
+     누르기 전에 「밤에 걸어야 하는 일인가」를 알아야 한다. */
+  function etaSec() {
+    const b = S.bench, sp = S.split;
+    if (!b || !sp) return null;
+    const pre = (S.presets && S.presets[S.preset]) || {};
+    const steps = Math.max(1, Math.floor(sp.nTr * (pre.ppi || 4) / (b.bs || 8)));
+    const per = steps * b.sec_step + sp.nVa * b.sec_val;
+    return { per: per, total: per * epochOf() + sp.nTr * b.sec_stat };
+  }
+
+  /* 실제로 쓰일 epoch — 칸을 비우면 프리셋 값. 요약과 확인창이 같은 값을 봐야 한다. */
+  function epochOf() {
+    const v = parseInt(($('#epochs') || {}).value, 10);
+    const pre = (S.presets && S.presets[S.preset]) || {};
+    return (isFinite(v) && v > 0) ? Math.min(v, 500) : (pre.epochs || 40);
+  }
+
   /* 오른쪽 요약 판 — 고른 것 전부가 한 판에. 「학습 시작」을 누르기 전에 무엇을 고른 건지 여기서 읽는다. */
   function renderCard() {
     const sp = S.split;
@@ -166,7 +208,7 @@
     const { tr, va, te, nTr, nVa, nTe } = sp;
     $('#heroBig').innerHTML = `${nTr}<small>장</small>`;
     const preLabel = (S.presets && S.presets[S.preset]) || {};
-    $('#heroPreset').textContent = preLabel.label ? preLabel.label + ' · ' + preLabel.epochs + ' epoch' : '';
+    $('#heroPreset').textContent = (preLabel.label || '') + ' · ' + epochOf() + ' epoch';
     $('#heroStack').innerHTML = [['tr', nTr], ['va', nVa], ['te', nTe]].map(([c, n]) =>
       `<i class="${c}" style="flex:${n}"></i>`).join('');
     $('#heroTrio').innerHTML = [['tr', '학습', tr], ['va', '검증', va], ['te', '시험', te]].map(([c, k, a]) =>
@@ -180,10 +222,14 @@
       ['검증 캡처', String(nVa)], ['시험 캡처', String(nTe)],
       ['라벨', sp.total ? (sp.labelled < sp.total * 0.3
         ? `<span class="down">${sp.labelled} / ${sp.total}장</span>` : `${sp.labelled} / ${sp.total}장`) : '—'],
-      ['학습량', pre.label ? `${esc2(pre.label)} · ${pre.epochs} epoch` : '—'],
+      ['학습량', `${epochOf()} epoch` + (pre.label ? ` · ${esc2(pre.label)}` : '')],
+      ['클래스', ($('#classes') && $('#classes').value === '4')
+        ? '4 · 물 · 녹조 · 육지 · 그림자' : '2 · 녹조 유·무'],
       ['구조', esc2(arch)],
       ['실행', S.envDone ? (e.cuda ? 'GPU' : 'CPU') : '확인 중'],
     ];
+    const et = etaSec();
+    if (et) rows.push(['예상 시간', `<b>${hhmm(et.total)}</b> · ${hhmm(et.per)}/epoch`]);
     $('#heroRows').innerHTML = rows.map(([k, v]) => `<div class="r"><span>${k}</span><b>${v}</b></div>`).join('');
 
     const tag = $('#heroTag');
@@ -203,11 +249,19 @@
     const pick = k => ds.filter(d => (S.roles[d.date] || 'train') === k).map(d => d.date);
     const tr = pick('train'), va = pick('val'), te = pick('test');
     const pre = (S.presets && S.presets[S.preset]) || {};
+    const epochs = epochOf();
+    const classes = parseInt($('#classes').value, 10) || 2;
     const yes = await NURI.ask({
       title: '학습 시작',
-      lines: ['학습 ' + tr.length + '일 · 검증 ' + va.length + '일 · 시험 ' + te.length + '일',
-              (pre.label || S.preset) + ' · 최대 ' + (pre.epochs || '?') + ' epoch · ' + ($('#arch').value || 'unet'),
-              'runs/' + ($('#runName').value.trim() || '(자동)') + ' · 몇 시간'],
+      lines: ['학습 ' + tr.length + '일 · 검증 ' + va.length + '일 · 시험 ' + te.length + '일'
+                + ' (' + ds.reduce((a, d) => a + (d.captures || 0), 0) + '캡처)',
+              '최대 ' + epochs + ' epoch · ' + classes + '클래스 · ' + ($('#arch').value || 'unet'),
+              classes >= 3 ? '가중치는 라벨 빈도로 자동 (그림자가 0.5%%라 없으면 안 배운다)'
+                           : '녹조 유·무 이진 — 육지·그림자 라벨은 물로 접힌다',
+              (function () { const t = etaSec(); return t
+                  ? '예상 ' + hhmm(t.total) + ' (epoch 당 ' + hhmm(t.per) + ') — 이 PC 실측 기준'
+                  : '몇 시간'; })(),
+              'runs/' + ($('#runName').value.trim() || '(자동)')],
       ok: '학습 시작',
     });
     if (!yes) return;
@@ -217,6 +271,7 @@
       body: JSON.stringify({
         root: S.root, val_dates: pick('val'), test_dates: pick('test'),
         preset: S.preset, arch: $('#arch').value, name: $('#runName').value,
+        epochs: epochs, classes: classes,
       })
     });
     if (r.error) { $('#startErr').textContent = r.error; $('#startBtn').disabled = false; return; }

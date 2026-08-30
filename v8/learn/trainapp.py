@@ -62,17 +62,42 @@ ACTIVE = os.path.join(RUNS, "active.txt")     # 판정이 읽는 체크포인트
 
 # 촬영일별 녹조 강도 — 지역 프로필에서 (webapp.py 와 같은 표)
 from v8 import regions as _regions   # noqa: E402
+from v8.learn import codes        # noqa: E402  라벨 코드·스키마의 유일한 진실
 ALGAE = _regions.algae()
 
-# 프리셋 — 인자 열두 개를 셋으로 줄인다. 값은 runs/unet2 (지금 쓰는 모델) 설정 기준이다.
+# ── 이 PC 실측 (2026-08-31 · RTX 3060 Ti 8GB · i5-12400F 6C/12T · bf16 · unet base=32)
+#
+#   patch 512 · bs  8  →  0.25 초/step · VRAM 최대 5.99 GB   ← 이 카드의 상한
+#   patch 512 · bs 12  →  VRAM 8.93 GB 로 넘쳐 8.10 초/step   ← **31배 느려진다**
+#   patch 384 · bs 12  →  0.35 초/step (5.00 Mpx/초) — 512·bs8 (8.10 Mpx/초) 보다 못하다
+#   검증(880×1200 통짜)   0.098 초/캡처
+#   표준화 통계           0.058 초/캡처 — 학습 시작 때 한 번 (24일이면 약 4분)
+#   읽기                  workers 6 에서 17.2 배치/초 = GPU(3.9)의 4.4배 → 병목이 아니다
+#   클래스 수는 속도와 무관 — 이진 0.248초 · 4클래스 0.251초
+#
+# 그래서 bs·patch·workers 는 고정이고, 프리셋이 바꾸는 것은 **한 캡처에서 패치를 몇 장
+# 뽑는가(ppi)** 와 epoch 수뿐이다. bs 를 올리는 선택지는 두지 않는다 — 이 카드에서는
+# 반드시 느려진다.
+SEC_STEP, SEC_VAL, SEC_STAT = 0.25, 0.098, 0.058
+BS, PATCH, WORKERS = 8, 512, 6
+
 PRESETS = {
-    "quick": {"label": "빠르게", "epochs": 12, "patience": 6, "ppi": 4, "bs": 8,
+    "quick": {"label": "빠르게", "epochs": 12, "patience": 6, "ppi": 2, "bs": BS,
               "note": "라벨 소폭 수정 후 · 경향 확인용"},
-    "normal": {"label": "기본", "epochs": 40, "patience": 10, "ppi": 8, "bs": 8,
+    "normal": {"label": "기본", "epochs": 40, "patience": 10, "ppi": 4, "bs": BS,
                "note": "촬영일 한 날을 새로 칠했을 때"},
-    "full": {"label": "정밀", "epochs": 80, "patience": 14, "ppi": 8, "bs": 8,
+    "full": {"label": "정밀", "epochs": 60, "patience": 14, "ppi": 8, "bs": BS,
              "note": "라벨 기준 변경 시 · 처음부터 재학습"},
 }
+
+
+def estimate(n_train, n_val, ppi, epochs, bs=BS):
+    """이 PC 에서 얼마나 걸리나 — 누르기 전에 알아야 밤에 걸지 낮에 걸지 정한다."""
+    steps = max(1, int(n_train * ppi / max(bs, 1)))
+    per = steps * SEC_STEP + n_val * SEC_VAL
+    return {"sec_per_epoch": round(per, 1),
+            "sec_total": round(per * epochs + n_train * SEC_STAT, 1),
+            "steps_per_epoch": steps}
 
 DATA_ROOTS = _regions.active()["dataset"]   # 지역 프로필의 학습셋 폴더들 (config/regions.json)
 
@@ -106,6 +131,12 @@ def dates_in(root):
                     "ready": len(ls) > 0, "mtime": mt,
                     "algae": algae, "algae_tag": tag})
     return out
+
+
+def _schema_of_dates(root):
+    """[(촬영일, 스키마)] — `_meta.json` 의 label_schema. 표시가 없으면 옛 2-클래스."""
+    return [(d["date"], codes.schema_of(os.path.join(root, d["date"])))
+            for d in dates_in(root) if d["ready"]]
 
 
 def runs_list():
@@ -308,13 +339,37 @@ def start(body):
     name = re.sub(r"[^0-9A-Za-z가-힣_.-]", "_", name) or "run"
     out_dir = os.path.join(RUNS, name)
     arch = body.get("arch") or "unet"
-    epochs = int(body.get("epochs") or pre["epochs"])
+    epochs = max(1, min(int(body.get("epochs") or pre["epochs"]), 500))
+    patience = max(0, min(int(body.get("patience") or pre["patience"]), epochs))
+
+    # 클래스 수 — 안 주면 이진(옛 동작). 라벨이 4-클래스여도 2 로 두면 「녹조/그 외」로 학습된다.
+    classes = int(body.get("classes") or 2)
+    if classes not in (2, 3, 4):
+        raise RuntimeError("클래스는 2 · 3 · 4 중 하나")
+    if classes >= 3:
+        old_dates = [d for d in _schema_of_dates(root)
+                     if d[1] == codes.SCHEMA_OLD and d[0] not in set(val) | set(test)]
+        if old_dates:
+            raise RuntimeError(
+                "%d-클래스인데 옛 2-클래스 라벨인 촬영일이 있다: %s · "
+                "재라벨링하거나 클래스를 2 로 두라"
+                % (classes, " ".join(d[0] for d in old_dates[:5])))
 
     cmd = [sys.executable, "-u", TRAIN_PY, "--data", root, "--arch", arch,
            "--val-dates", *val, "--test-dates", *test,
-           "--epochs", str(epochs), "--patience", str(pre["patience"]),
+           "--epochs", str(epochs), "--patience", str(patience),
            "--ppi", str(pre["ppi"]), "--bs", str(pre["bs"]),
-           "--out", out_dir]
+           "--patch", str(PATCH), "--workers", str(WORKERS),
+           "--classes", str(classes), "--out", out_dir]
+    # 가중치를 안 주면 train.py 가 빈도 역수로 채운다 (auto_class_weight).
+    pw = body.get("pos_weight") or body.get("class_weight")
+    if pw:
+        pw = [float(x) for x in pw]
+        if classes >= 3 and len(pw) != classes:
+            raise RuntimeError("클래스 %d 인데 가중치를 %d개 줬다" % (classes, len(pw)))
+        if classes == 2 and len(pw) != 1:
+            raise RuntimeError("이진에는 가중치 하나만 준다")
+        cmd += ["--pos-weight", *["%g" % x for x in pw]]
     JOB["cur"] = Job(cmd, out_dir, epochs, name)
     return {"ok": True, "name": name, "out": out_dir}
 
@@ -355,7 +410,11 @@ def dispatch(req, method, p, query, body=None):
         if p == "/api/runs":
             return J({"runs": runs_list(), "active": active_ckpt()})
         if p == "/api/presets":
-            return J({"presets": PRESETS})
+            return J({"presets": PRESETS,
+                      "bench": {"sec_step": SEC_STEP, "sec_val": SEC_VAL,
+                                "sec_stat": SEC_STAT, "bs": BS, "patch": PATCH,
+                                "workers": WORKERS,
+                                "gpu": "RTX 3060 Ti 8GB 실측 (2026-08-31)"}})
         if p == "/api/status":
             st = status()
             j = JOB["cur"]

@@ -83,12 +83,13 @@ class Model:
                  date=None, cache=True, log=print):
         import torch
 
-        from v8.detect.model import get_model
+        from v8.detect.model import get_model, out_ch_of
 
         self.torch = torch
         self.dev = "cuda" if torch.cuda.is_available() else "cpu"
         ck = torch.load(ckpt, map_location=self.dev, weights_only=False)
-        self.net = get_model(ck["arch"], 5, ck["base"]).to(self.dev).eval()
+        self.out_ch = out_ch_of(ck)          # 1 = 녹조 이진 · 4 = 물·녹조·육지·그림자
+        self.net = get_model(ck["arch"], 5, ck["base"], out_ch=self.out_ch).to(self.dev).eval()
         self.net.load_state_dict(ck["model"])
         self.mean = np.asarray(ck["mean"], np.float32).reshape(5, 1, 1)
         self.std = np.maximum(np.asarray(ck["std"], np.float32), 1e-6).reshape(5, 1, 1)

@@ -10,6 +10,7 @@
 /config/regions.json
 /config/weather.json
 !/README.md
+!/colab/
 !/*.bat
 !/DATA.md
 !/requirements.txt
@@ -100,3 +101,7 @@ preds/
 .venv/
 .ipynb_checkpoints/
 .baseline/
+
+# 제출 서류 작업본(카톡 첨부·PPT 등, 저장소 밖)
+/docs/제출/
+dataset_all/

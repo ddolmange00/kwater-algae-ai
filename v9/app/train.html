@@ -54,6 +54,21 @@
               <input id="runName" type="text" placeholder="자동">
             </label>
           </div>
+          <!-- 프리셋은 셋뿐이라 그 사이 값을 못 준다. 라벨이 4-클래스로 바뀌었으므로
+               클래스도 골라야 한다 — 2 로 두면 육지·그림자를 물로 접어 학습한다. -->
+          <div class="two">
+            <label class="field"><span>epoch</span>
+              <input id="epochs" type="number" min="1" max="500" step="1"
+                     placeholder="프리셋 값">
+            </label>
+            <label class="field"><span>클래스</span>
+              <select id="classes">
+                <option value="2" selected>2 — 녹조 유·무 (이진)</option>
+                <option value="4">4 — 물 · 녹조 · 육지 · 그림자</option>
+              </select>
+            </label>
+          </div>
+          <p class="mini" id="clsNote" hidden></p>
         </section>
       </div>
 

@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from dataset import (GreenAlgaeSet, compute_stats, date_of,
                                 find_captures, split_by_date)
 from losses import total_loss
-from metrics import Evaluator, format_report
+from metrics import ALGAE_CH, Evaluator, format_report
 from v8.detect.model import get_model
 
 
@@ -47,6 +47,33 @@ def evaluate(model, loader, dev, amp_dtype):
     return ev
 
 
+def auto_class_weight(files, n_class, cap=10.0, sample=200):
+    """빈도가 낮은 클래스에 무게를 준다 — 「중앙 빈도 나누기 제 빈도」.
+
+    2026-08-30 실측(24 촬영일 5,198캡처): 물 27.0 % · 녹조 12.4 % · 육지 52.7 % ·
+    **그림자 0.51 %**. 가중치 없이 CrossEntropy 를 돌리면 육지가 절반을 넘어
+    그림자는 아예 안 배우고 녹조도 묻힌다 (v8/learn/losses.py 머리말).
+
+    순수 역수(1/f)는 그림자에 180배를 줘서 학습이 그쪽으로 쏠린다. 그래서
+    **중앙 빈도 기준**으로 누르고 `cap` 에서 자른다. 인쇄된 값을 그대로
+    `--pos-weight` 에 넣어 손으로 바꿀 수 있다.
+    """
+    idx = np.linspace(0, len(files) - 1, min(sample, len(files))).astype(int)
+    cnt = np.zeros(256, np.int64)
+    for i in idx:
+        lab = np.load(files[i].replace("_x.npy", "_label.npy"), mmap_mode="r")
+        v, c = np.unique(np.asarray(lab), return_counts=True)
+        cnt[v] += c
+    f = cnt[:n_class].astype(np.float64)
+    f = f / max(f.sum(), 1.0)
+    seen = f > 0
+    if not seen.any():
+        return [1.0] * n_class
+    med = float(np.median(f[seen]))
+    w = np.where(seen, np.minimum(med / np.maximum(f, 1e-12), cap), 1.0)
+    return [round(float(x), 4) for x in w]
+
+
 @torch.no_grad()
 def mine_hard_negatives(model, files, stats, dev, amp_dtype, rng,
                         n_files: int, per_file: int, thr: float):
@@ -59,7 +86,10 @@ def mine_hard_negatives(model, files, stats, dev, amp_dtype, rng,
         b = ds[j]
         x = b["x"][None].to(dev)
         with torch.autocast(dev, dtype=amp_dtype, enabled=(dev == "cuda")):
-            prob = torch.sigmoid(model(x).float())[0, 0]
+            out = model(x).float()
+        # 다클래스에서 채널 0 은 「물」이다 — sigmoid 를 씌우면 물 확률을 녹조로 읽는다.
+        prob = (torch.softmax(out, 1)[0, ALGAE_CH] if out.shape[1] > 1
+                else torch.sigmoid(out)[0, 0])
         wrong = (prob > thr).cpu().numpy() & (~b["y"][0].bool().numpy()) & b["mask"][0].numpy()
         ys, xs = np.nonzero(wrong)
         if len(ys) == 0:
@@ -86,7 +116,11 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--epochs", type=int, default=80)
     ap.add_argument("--patience", type=int, default=12, help="조기종료 (기준: val IoU)")
-    ap.add_argument("--pos-weight", type=float, default=None)
+    # 값 하나면 이진(녹조 양성 가중), 클래스 수만큼이면 다클래스 CE 가중치.
+    # 육지가 화소의 52.7%, 그림자가 0.51% 라 가중치 없이 돌리면 그림자를 아예 못 배우고
+    # 녹조도 육지에 묻힌다 (v8/learn/losses.py:masked_ce 가 weight 를 받는다).
+    ap.add_argument("--pos-weight", type=float, nargs="+", default=None,
+                    metavar="W", help="이진: 값 1개 · 다클래스: --classes 개수만큼")
     ap.add_argument("--mine-every", type=int, default=1, help="0 = 끔")
     ap.add_argument("--mine-files", type=int, default=24)
     ap.add_argument("--mine-per-file", type=int, default=2048)
@@ -129,6 +163,20 @@ def main():
                     pin_memory=(dev == "cuda"))
 
     out_ch = 1 if a.classes == 2 else a.classes
+    pw = a.pos_weight
+    if pw is not None:
+        if out_ch == 1:
+            if len(pw) != 1:
+                ap.error("이진(--classes 2)에는 --pos-weight 값 하나만 준다")
+            pw = pw[0]
+        elif len(pw) != a.classes:
+            ap.error("--classes %d 인데 --pos-weight 를 %d개 줬다" % (a.classes, len(pw)))
+    if out_ch > 1 and pw is None:
+        pw = auto_class_weight(tr_f, a.classes)
+        print("클래스 가중치(자동 · 중앙빈도 기준): "
+              + " · ".join("%s %.2f" % (n, w) for n, w in
+                           zip(["물", "녹조", "육지", "그림자"][:a.classes], pw)))
+        print("  → 바꾸려면 --pos-weight %s" % " ".join("%.2f" % w for w in pw))
     model = get_model(a.arch, 5, a.base, out_ch=out_ch).to(dev)
     nparam = sum(p.numel() for p in model.parameters())
     print(f"model: {a.arch} base={a.base} out_ch={out_ch}  "
@@ -169,7 +217,7 @@ def main():
             opt.zero_grad(set_to_none=True)
             with torch.autocast(dev, dtype=amp_dtype, enabled=(dev == "cuda")):
                 logit = model(batch["x"])
-            loss, parts = total_loss(logit.float(), batch, a.pos_weight)
+            loss, parts = total_loss(logit.float(), batch, pw)
             if use_bf16 or dev == "cpu":
                 loss.backward(); opt.step()
             else:
@@ -203,6 +251,7 @@ def main():
 
         ck = {"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep,
               "best": best_iou, "arch": a.arch, "base": a.base,
+              "out_ch": out_ch, "classes": a.classes,
               "mean": mean, "std": std, "tau": float(tau),
               "val_dates": list(a.val_dates), "test_dates": list(a.test_dates)}
         torch.save(ck, os.path.join(a.out, "last.pt"))

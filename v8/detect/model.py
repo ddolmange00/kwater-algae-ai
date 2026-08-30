@@ -148,6 +148,20 @@ class AttentionUNet(nn.Module):
 
 
 # ────────────────────────────── factory ──────────────────────────────
+def out_ch_of(ck) -> int:
+    """체크포인트가 몇 클래스를 말하는가. 모델을 만들기 **전에** 알아야 한다.
+
+    `out_ch` 를 안 적던 시절의 체크포인트도 있어서 출력층 모양으로 되짚는다.
+    이걸 안 보고 `get_model(...)` 기본값(1)으로 만들면 4-클래스 가중치를 실을 때
+    `size mismatch for head.weight` 로 죽는다.
+    """
+    n = ck.get("out_ch") or ck.get("classes")
+    if n:
+        return 1 if int(n) == 2 else int(n)          # classes 2 = 이진(채널 1)
+    w = ck["model"].get("head.weight")
+    return int(w.shape[0]) if w is not None else 1
+
+
 def get_model(name: str, in_ch: int = 5, base: int = 32,
               out_ch: int = 1) -> nn.Module:
     """out_ch 1 = 녹조 이진(기본) · 3 = +육지 · 4 = +그림자 (v8/learn/codes.py)."""

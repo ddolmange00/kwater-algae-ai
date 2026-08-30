@@ -31,9 +31,21 @@ def ndci_from_refl(x_raw: np.ndarray) -> np.ndarray:
     return np.clip(out, -1.0, 1.0)
 
 
+ALGAE_CH = 1          # 다클래스 출력에서 「녹조」 채널 (v8/learn/codes.py · LABEL_ALGAE)
+
+
 @torch.no_grad()
 def _forward(model, x):
-    return torch.sigmoid(model(x).float())
+    """출력 채널이 몇 개든 **녹조 확률 (B,1,H,W)** 하나로 돌려준다.
+
+    이진 모델은 채널 1개(녹조 로짓)라 sigmoid 면 되지만, 4-클래스 모델은
+    채널 0 이 「물」이다. 그대로 sigmoid 를 씌우면 물 확률을 녹조라고 부르게 된다.
+    부르는 쪽(`predict` · `_forward_tta`)이 `p[0, 0]` 만 쓰므로 여기서 골라 준다.
+    """
+    out = model(x).float()
+    if out.shape[1] > 1:
+        return torch.softmax(out, 1)[:, ALGAE_CH:ALGAE_CH + 1]
+    return torch.sigmoid(out)
 
 
 @torch.no_grad()
