@@ -64,12 +64,15 @@ main { padding-bottom: 40px; }
 /* ── 푸터 ─────────────────────────────────────────────────────────── */
 footer { margin-top: 42px; background: var(--page-2); border-top: 1px solid var(--grid); }
 footer .container { padding-top: 22px; padding-bottom: 26px; }
-.foot-links { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
 .foot-links a {
-  padding: 8px 14px; border: 1px solid var(--grid); border-radius: var(--r-chip);
-  background: var(--page); font-size: 16px; color: var(--ink-2);
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 64px; padding: 8px 18px; border: 1px solid var(--grid); border-radius: var(--r-chip);
+  background: var(--page); transition: border-color .15s, box-shadow .15s;
 }
-.foot-links a:hover { border-color: var(--sky); color: var(--sky); }
+.foot-links a img { max-height: 30px; max-width: 138px; width: auto; object-fit: contain; }
+.foot-links a.tall img { max-height: 48px; max-width: 96px; }
+.foot-links a:hover { border-color: var(--sky); box-shadow: 0 2px 8px rgba(0, 0, 0, .07); }
+:root[data-theme="dark"] .foot-links a { background: #fff; border-color: transparent; }
 .foot-info { margin-top: 18px; text-align: center; font-size: 15.5px; color: var(--ink-3); line-height: 1.75; }
 .foot-info b { color: var(--ink-2); }
-

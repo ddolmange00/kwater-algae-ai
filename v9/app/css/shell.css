@@ -31,6 +31,7 @@
 }
 .sh-rail-mark:hover { background: rgba(255, 255, 255, .24); }
 .shell.side-off .sh-rail-mark { background: rgba(255, 255, 255, .06); color: rgba(255, 255, 255, .6); }
+.sh-rail-mark .app-icon { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; display: block; }
 .sh-rail-i {
   position: relative; width: 56px; height: 56px; border-radius: 6px;
   display: grid; place-items: center; align-content: center; gap: 3px;
@@ -57,6 +58,7 @@
 .splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: var(--brand); color: #fff; }
 .splash-card { width: min(420px, 90vw); text-align: center; }
 .splash-mark { width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 18px; background: rgba(255, 255, 255, .14); display: grid; place-items: center; }
+.splash-mark img { width: 76px; height: 76px; border-radius: 18px; object-fit: cover; display: block; }
 .splash h1 { font-size: 36px; font-weight: 800; letter-spacing: -.03em; }
 .splash p { margin-top: 6px; font-size: 17px; color: rgba(255, 255, 255, .7); }
 .splash form { display: flex; gap: 8px; margin-top: 28px; }
@@ -230,6 +232,35 @@
 .sh-top .theme-btn { margin-left: 0; width: 30px; height: 30px; }
 
 .sh-sp { flex: 1; }
+
+/* 공동 연구기관 배너 — 상단 줄의 조작부와 겹치지 않게 오른쪽에 고정한다. */
+.nr-brand {
+  position: fixed; top: 11px; right: 20px; z-index: 55;
+  display: flex; align-items: center; gap: 18px;
+}
+.nr-brand a { display: inline-flex; align-items: center; opacity: .9; transition: opacity .15s; }
+.nr-brand a:hover { opacity: 1; }
+.nr-brand img { height: 24px; width: auto; max-width: 136px; object-fit: contain; display: block; }
+.nr-brand .bar { display: none; }
+:root[data-theme="dark"] .nr-brand a {
+  padding: 5px 9px; border-radius: 7px; background: rgba(255, 255, 255, .94);
+}
+.sh-top { padding-right: 320px; }
+.sh-top .alert-badge.lvset { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sh-top .alert-badge.lvset::-webkit-scrollbar { display: none; }
+.lvpip { flex: 0 0 auto; }
+.crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1180px) {
+  .nr-brand { gap: 13px; }
+  .nr-brand img { height: 19px; max-width: 106px; }
+  .sh-top { padding-right: 252px; }
+}
+@media (max-width: 960px) {
+  .nr-brand { display: none; }
+  .sh-top { padding-right: 12px; }
+}
+@media print { .nr-brand { display: none; } }
+
 /* 지역 칩 — 지금 어느 수역인가. 누르면 피커 (pages.js:openRegionPicker) */
 .region-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px 0 8px;
