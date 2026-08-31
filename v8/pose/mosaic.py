@@ -12,7 +12,7 @@ r"""자체 모자이크 — 겹치는 프레임들을 하나의 지오레퍼런�
     → 그래서 상대기하는 전부 영상이 정하고, GPS는 결과를 지도 위에 올리는 앵커로만 쓴다.
 
 파이프라인
-    ① 프레임    촬영시각 120초 갭으로 지상패널·2019 잔여 제외 (preprocess.py 와 같은 규칙)
+    ① 프레임    촬영시각으로 정렬 · GPS 비행 고도 미만만 제외
     ② 매칭      SIFT → 시간인접(i±1,i±2) + GPS 근접쌍(측선 간 루프) → RANSAC 호모그래피
     ③ 번들조정  프레임별 '수면평면 호모그래피' 8dof 를 매칭점 재투영오차로 동시 추정
                 기준 프레임 고정으로 게이지 고정, GPS 는 약한 prior 로 사영 드리프트만 억제
@@ -59,7 +59,6 @@ DEFAULT_RAW = _default_raw()
 SEED = 0                   # RANSAC/LMEDS 는 OpenCV 전역 RNG 를 쓴다. 고정하지 않으면 같은
                            #   입력이라도 실행할 때마다 inlier 집합이 미세하게 달라져 포즈가
                            #   재현되지 않는다. 매칭/초기화 진입점마다 cv2.setRNGSeed(SEED).
-PANEL_GAP_SEC = 120        # 이 간격 이상 떨어진 캡처 덩어리는 비행 본체가 아니다 (지상 패널)
 MIN_FLIGHT_ALT = 300.0     # 이보다 낮은 GPS 고도는 지상 촬영으로 본다 (비행 중앙 ~478m)
 PIXEL_PITCH_MM = 3.75e-3   # RedEdge-M 화소 피치
 EPSG_UTM52N = 32652
@@ -158,20 +157,12 @@ def list_flight_frames(raw, date, band="Green"):
         raise SystemExit(f"촬영시각을 읽을 수 있는 프레임이 없다: {date}")
     fr.sort(key=lambda r: r["t"])
 
-    # 촬영시각 갭으로 덩어리 분리 → 가장 큰 덩어리만 비행으로 본다 (make_algae_labels.drop_panels 규칙)
-    runs, cur = [], [fr[0]]
-    for a, b in zip(fr, fr[1:]):
-        if b["t"] - a["t"] > PANEL_GAP_SEC:
-            runs.append(cur)
-            cur = []
-        cur.append(b)
-    runs.append(cur)
-    main = max(runs, key=len)
-    dropped = sum(len(r) for r in runs) - len(main)
-
-    main = [m for m in main if m["alt"] >= MIN_FLIGHT_ALT]
-    print(f"[프레임] 전체 {len(fr)} → 비행 본체 {len(main)}장 "
-          f"(시간상 동떨어진 캡처 {dropped}장 제외)")
+    # 정상 비행 중에도 120초 이상 촬영 공백이 생긴다(2022-08-12 실측).
+    # 가장 큰 시간 덩어리만 남기지 않고 GPS 비행 고도 조건만 적용한다.
+    main = [m for m in fr if m["alt"] >= MIN_FLIGHT_ALT]
+    dropped = len(fr) - len(main)
+    print(f"[프레임] 전체 {len(fr)} → 비행 고도 충족 {len(main)}장 "
+          f"(저고도 {dropped}장 제외)")
     return main
 
 

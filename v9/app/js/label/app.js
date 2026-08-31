@@ -69,10 +69,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const algaeCls = a => a >= 25 ? 'hi' : a >= 8 ? 'mid' : a >= 1 ? 'lo' : 'no';
 
 async function boot() {
-  const [dates, raws, sus] = await Promise.all([
+  const [dates, raws, sus, allJobs] = await Promise.all([
     fetch('api/label/dates').then(r => r.json()).catch(() => []),
     fetch('api/label/raw').then(r => r.json()).catch(() => []),
     fetch('api/label/suspects').then(r => r.json()).catch(() => ({ items: [] })),
+    fetch('api/jobs').then(r => r.json()).catch(() => ({ jobs: [] })),
   ]);
   S.susp = sus.items || [];
 
@@ -151,6 +152,14 @@ function fillHero(dates, raws) {
 
   /* 촬영일 목록 — 두 응답을 날짜로 합쳐 한 줄씩 그린다 (days.js) */
   DAYS.rows = mergeDays(dates, raws);
+  /* 새로고침해도 AI 사전 라벨의 실행·대기 상태가 카드에서 사라지지 않게 한다. */
+  (allJobs.jobs || []).forEach(j => {
+    if (j.kind !== 'ai') return;
+    const row = DAYS.rows.find(x => x.date === j.target);
+    if (!row) return;
+    row.aiJob = j.state === 'busy' ? 'queued' : j.state;
+    row.aiMsg = j.msg || '';
+  });
   wireDays();
   renderDays();
   pollDays();

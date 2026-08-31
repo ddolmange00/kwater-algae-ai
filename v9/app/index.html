@@ -69,7 +69,15 @@
         M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" stroke-linecap="round"/>
     </svg>
   </button>
-  <button class="sh-rail-org" id="rail-user" title="이름 바꾸기"></button>
+  <button class="sh-rail-org" id="rail-user" title="이름 바꾸기">
+    <span class="sh-user-avatar" aria-hidden="true">
+      <img id="rail-user-photo" alt="" hidden>
+      <svg id="rail-user-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.5-4.1 2.7-6.2 6.5-6.2s6 2.1 6.5 6.2" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span class="sh-user-name" id="rail-user-name"></span>
+  </button>
 </nav>
 
 <!-- ══ 사이드바 — 그 갈래의 화면들 ═══════════════════════════════════ -->
@@ -412,6 +420,14 @@
     </div>
     <h1>녹조누리</h1>
     <p>드론 다중분광 녹조 대응</p>
+    <div class="splash-profile" aria-label="사용자 프로필">
+      <img id="splash-user-photo" alt="" hidden>
+      <svg id="splash-user-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="21" r="10" fill="currentColor" opacity=".96"/>
+        <path d="M14 55c1.4-15 7.3-23 18-23s16.6 8 18 23" fill="currentColor" opacity=".96"/>
+        <path d="m25 34 7 9 7-9M32 43v12" stroke="#004094" stroke-width="3" stroke-linejoin="round"/>
+      </svg>
+    </div>
     <form id="splash-form" autocomplete="off">
       <input id="splash-name" type="text" placeholder="이름" maxlength="20" autocomplete="name">
       <button class="btn" type="submit">시작</button>

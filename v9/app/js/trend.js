@@ -330,7 +330,7 @@ function renderForecast() {
   if (!L && hotSec) { L = el('section', 'sec'); L.id = 'now-stats'; hotSec.insertAdjacentElement('afterend', L); }
   if (L) {
     var head = '<div class="kg-sec"><h2>최근 비행 · 예상</h2><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div>';
-    if (!t.n) { L.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; }
+    if (!t.n) { L.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 전처리·산출하면 채워집니다</div>'; }
     else {
       var past = (t.series || []).slice(-3), fc = t.forecast, h0 = fc && fc.horizons[0], yr = t.latest.slice(0, 4);
       var cols = past.map(function (r) { return { kind: 'real', r: r }; }); if (h0) cols.push({ kind: 'fore', h: h0 });
@@ -471,7 +471,7 @@ function renderStatsGrid() {
   var rows = statsRows(t), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '', n = rows.length;
   $('sgt-sub').textContent = n ? n + '회' : '';
   $('sgt-top').textContent = t.latest ? ymd(rows[0] ? rows[0].date : t.latest) + ' ~ ' + ymd(t.latest) : '';
-  if (!n) { sum.innerHTML = det.innerHTML = '<div class="empty"><b>비행 없음</b>' + (t.n ? '기간을 넓히십시오' : '산출 › 촬영일에서 구우면 채워집니다') + '</div>'; return; }
+  if (!n) { sum.innerHTML = det.innerHTML = '<div class="empty"><b>비행 없음</b>' + (t.n ? '기간을 넓히십시오' : '산출 › 촬영일에서 전처리·산출하면 채워집니다') + '</div>'; return; }
   var LBL = 104, cw = kgCols(sum, n, LBL), sty = ' style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)"';
   var subOf = function (r, i) { return weekday(r.date) + (i === n - 1 ? ' · 최신' : r.date.slice(0, 4) !== yr ? ' · ' + (yr - r.date.slice(0, 4)) + '년 전' : ''); };
   var maxJ = Math.max.apply(null, rows.map(function (r) { return r.judged; }).concat([0.1]));
@@ -553,7 +553,7 @@ function renderForecastPage() {
   var v = t.verdict, fc = t.forecast, sc = scaleOf();
   $('fp-sub').textContent = t.latest ? ymd(t.latest) + ' 비행 기준' : '';
   var box = $('fp-verdict');
-  if (!t.n) { box.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 구우면 채워집니다</div>'; $('fp-grid').innerHTML = $('fp-why').innerHTML = $('fp-model').innerHTML = $('fp-todo').innerHTML = ''; return; }
+  if (!t.n) { box.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 전처리·산출하면 채워집니다</div>'; $('fp-grid').innerHTML = $('fp-why').innerHTML = $('fp-model').innerHTML = $('fp-todo').innerHTML = ''; return; }
   var d = v ? (VD[v.level] || VD.unknown) : VD.unknown, h0 = fc && fc.horizons[0], us = h0 && h0.usable;
   var rs = t.reach && t.reach.severe, sites = (t.reach && t.reach.sites) || [];
   box.innerHTML = '<div class="fp-v ' + d[1] + '"><div class="fp-vl"><span class="k">판정</span>'

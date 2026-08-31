@@ -20,7 +20,7 @@
     GET  /api/mask/editor?mode=&date=       편집기 HTML (그 자리에서 만든다 · 저장은 POST /api/mask 로)
     POST /api/mask        {png, date}       편집기가 그린 PNG → 스냅숏 · 저장 · 검출 델타
     POST /api/mask/restore {which}          스냅숏으로 되돌린다 (델타 포함)
-    POST /api/mask/bake    {force}          위성 배경 굽기 (작업 러너 · 네트워크)
+    POST /api/mask/bake    {force}          위성 배경 영상 생성 (작업 러너 · 네트워크)
     POST /api/mask/apply                    스컴 후처리 전체 재적용 (작업 러너) → 현황 「AI + 스컴 후처리」
 
 로직은 전부 `v8/scum/` 에 있다 (`mask.py` · `basemap.py` · `delta.py`). 여기는 그것을
@@ -107,7 +107,7 @@ def status(scum_dates=None):
 
 
 def editor_html(mode="current", date=None):
-    """편집기를 만들어 그 HTML 을 돌려준다. 배경이 없으면 굽는다 (네트워크 · 15초)."""
+    """편집기를 만들어 그 HTML 을 돌려준다. 배경이 없으면 생성한다 (네트워크 · 15초)."""
     out = mask.editor(date=date or None, use_draft=(mode == "draft"),
                       post_url="/api/mask", log=lambda *a: None)
     with open(out, encoding="utf-8") as f:
@@ -140,7 +140,7 @@ def save(body):
 
 
 def set_extent(body):
-    """지도에서 그린 사각형을 범위로 저장한다. 다음 「위성에서 자르기」가 이 격자로 굽는다."""
+    """지도에서 그린 사각형을 범위로 저장한다. 다음 「위성에서 자르기」가 이 격자로 배경 영상을 생성한다."""
     try:
         vals = [float(body.get(k)) for k in ("w", "s", "e", "n")]
     except (TypeError, ValueError):
@@ -257,7 +257,7 @@ def restore(which):
 
 
 def bake(force=False):
-    """위성 배경을 작업 러너로 굽는다 — 네트워크를 타서 오래 걸릴 수 있다."""
+    """위성 배경 영상을 작업 러너로 생성한다 — 네트워크를 타서 오래 걸릴 수 있다."""
     cmd = [jobs.python(), os.path.join(ROOT, "v8", "scum", "basemap.py")]
     try:
         cmd += ["--tif", mask.ref_tif()]
@@ -268,7 +268,7 @@ def bake(force=False):
         cmd.append(ds[0])
     if force:
         cmd.append("--force")
-    return jobs.start_cmd("mask_bake", "위성 배경 굽기", paths.REGION, cmd)
+    return jobs.start_cmd("mask_bake", "위성 배경 영상 생성", paths.REGION, cmd)
 
 
 def apply_all():

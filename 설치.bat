@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+if not exist "v8\data\ai\members" mkdir "v8\data\ai\members"
 setlocal
 title 녹조누리 — 설치
 
@@ -63,6 +64,7 @@ echo.
 echo   됐습니다. 녹조누리를 띄웁니다 — 화면의 「정보 › 설치 마법사」 에서
 echo   판정·산출(rasterio 등) · 학습(torch) 을 GPU 에 맞춰 마저 설치하십시오.
 echo.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0v9\create_shortcut.ps1" -Launcher "%~dp0녹조누리.bat" >nul 2>&1
 "%VPY%" v8\index.py >nul 2>&1
 "%VPY%" v9\serve.py
 exit /b
@@ -71,7 +73,9 @@ exit /b
 echo.
 echo   됐습니다 — 녹조누리.bat 을 더블클릭하고 모델 › 라벨링 으로 가십시오.
 echo   나중에 산출·판정·학습까지 쓰려면 화면의 「정보 › 설치 마법사」 를 여십시오.
+echo   바탕화면의 「녹조누리」 아이콘으로도 실행할 수 있습니다.
 echo.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0v9\create_shortcut.ps1" -Launcher "%~dp0녹조누리.bat" >nul 2>&1
 pause & exit /b 0
 
 :full
@@ -83,7 +87,9 @@ echo ============================================================
 echo   됐습니다. 녹조누리.bat 을 더블클릭하십시오.
 echo     녹조누리.bat        AI 판정      :8014
 echo     녹조누리.bat ndci   규칙식       :8015
+echo     바탕화면 녹조누리 아이콘도 생성했습니다.
 echo   GPU 용 torch(CUDA) 는 화면의 「정보 › 설치 마법사」 에서 판을 골라 다시 설치할 수 있습니다.
 echo ============================================================
 echo.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0v9\create_shortcut.ps1" -Launcher "%~dp0녹조누리.bat" >nul 2>&1
 pause

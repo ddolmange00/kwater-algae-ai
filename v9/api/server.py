@@ -19,6 +19,7 @@
     GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
     GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
     GET  /api/audit?n=          작업 기록 (누가 언제 무엇을) — 모든 POST 가 X-Nuri-User 와 함께 남는다
+    GET  /api/member-photo?name=  data/<판정>/members/<이름>.(png|jpg|jpeg|webp) 프로필 사진
     GET  /api/weather           기상청 실황 · 72시간 · 비행 적기 창 · 녹조 신호 (api/weather.py · ?refresh=1)
     GET  /api/weather/flights   색인된 비행일마다 그날 기상(ASOS) + 판정 꼬리표
     POST /api/weather           서비스키 · ASOS 지점 저장 {key, asos_stn}  →  config/weather.json
@@ -85,7 +86,7 @@ from v8.viewer import server as viewer
 from urllib.parse import unquote
 
 from v9.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, scumview, setup, preview, trend, weather
-from v9.paths import APP_DIR, INDEX_DIR, KST, PORT, index_png
+from v9.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 v8/webkit 한 벌을 쓴다 (v8/webkit/tokens.css 머리말)
 KIT_DIR = webkit.DIR
@@ -94,6 +95,8 @@ JSON = "application/json; charset=utf-8"
 WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 확인(채수)")
 STATUSES = ("대기", "진행", "완료")
 CREW_STATUS = ("대기", "이동", "작업", "복귀")
+MEMBER_DIR = os.path.join(DATA, "members")
+MEMBER_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
 # 곁 화면 — 접두어 → 그 모듈의 dispatch
 MOUNTS = {"label": webapp.dispatch, "train": trainapp.dispatch, "viewer": viewer.dispatch}
@@ -167,6 +170,25 @@ class Handler(BaseHTTPRequestHandler):
                  if rel.endswith(".woff2") else None)
         return self._file(p, webkit.ctype(p), extra)
 
+    def _member_photo(self, name):
+        """사용자 이름과 파일명이 같은 사진만 내보낸다.
+
+        폴더를 열어 비교하므로 이름을 경로로 이어 붙이지 않는다. 사진이 없는
+        것은 정상적인 404이며 화면은 즉시 기본 사람 아이콘으로 돌아간다.
+        """
+        wanted = (name or "").strip().casefold()
+        if not wanted or len(wanted) > 20 or not os.path.isdir(MEMBER_DIR):
+            return self._json(404, {"error": "member photo not found"})
+        try:
+            names = os.listdir(MEMBER_DIR)
+        except OSError:
+            names = []
+        for fn in names:
+            stem, ext = os.path.splitext(fn)
+            if ext.lower() in MEMBER_EXTS and stem.casefold() == wanted:
+                return self._file(os.path.join(MEMBER_DIR, fn))
+        return self._json(404, {"error": "member photo not found"})
+
     def _body_bytes(self):
         n = int(self.headers.get("Content-Length") or 0)
         buf = b""
@@ -218,6 +240,8 @@ class Handler(BaseHTTPRequestHandler):
                                             ticket_status=list(STATUSES),
                                             crew_status=list(CREW_STATUS),
                                             now=now()))
+            if u.path == "/api/member-photo":
+                return self._member_photo(q.get("name", [""])[0])
             if u.path == "/api/series":
                 return self._json(200, payload.series())
             if u.path == "/api/trend":
@@ -303,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(404, {"error": "위성 배경 없음"})
                 return self._send(200, data, "image/jpeg")
             if u.path == "/api/mask/editor":
-                # 편집기 — 배경이 없으면 굽는다 (15초). 저장은 이 서버의 POST /api/mask 로 돌아온다.
+                # 편집기 — 배경이 없으면 생성한다 (15초). 저장은 이 서버의 POST /api/mask 로 돌아온다.
                 html = masks.editor_html((q.get("mode") or ["current"])[0], d or None)
                 return self._send(200, html, "text/html; charset=utf-8")
             if u.path == "/api/pipeline":

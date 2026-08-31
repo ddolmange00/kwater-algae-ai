@@ -14,7 +14,8 @@
 
 function renderPlace() {
   var st = S.st;
-  $('place-name').textContent = (st && st.region) || (S.cfg && S.cfg.region) || '—';
+  var region = S.cfg && S.cfg.region;
+  $('place-name').textContent = (st && st.region) || (region && region.name) || '—';
   var sel = $('d-sel');
   if (sel.dataset.n !== String((S.cfg.dates || []).length)) {
     clear(sel);
@@ -32,7 +33,7 @@ function renderPlace() {
 
   var f = st && st.flight;
   $('updated').innerHTML = !st
-    ? '색인된 촬영일이 없습니다 — <b>산출 › 촬영일</b>에서 원본을 구우면 채워집니다'
+    ? '색인된 촬영일이 없습니다 — <b>산출 › 촬영일</b>에서 원본을 전처리하고 산출하면 채워집니다'
     : f && f.start
     ? '촬영 <b>' + ymd(st.date) + '(' + weekday(st.date) + ') ' + hm(f.start) + '</b> 기준'
     : '촬영일 <b>' + ymd(st.date) + '(' + weekday(st.date) + ')</b> · 색인 ' + nowStamp();

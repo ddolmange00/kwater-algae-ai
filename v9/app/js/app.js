@@ -21,20 +21,21 @@ var LV_ORDER = ['3단계', '2단계', '1단계', '확인'];
 function renderBadge() {
   var evs = (S.st && S.st.alerts) || [];
   var b = $('alert-badge');
+  var dummy = (S.cfg && S.cfg.source === 'dummy') || (S.st && S.st.source === 'dummy');
   var n = {};
   evs.forEach(function (e) { n[e.level] = (n[e.level] || 0) + 1; });
   var on = LV_ORDER.filter(function (lv) { return n[lv]; });
 
   b.className = 'alert-badge lvset';
   b.removeAttribute('style');
-  b.innerHTML = on.length
+  b.innerHTML = (dummy ? '<span class="dummy-pill" title="더미 데이터 생성.bat으로 만든 도움말·교육용 자료">연습 데이터</span>' : '') + (on.length
     ? on.map(function (lv) {
       var what = lv === '확인' ? '확인 ' + n[lv] + '건'
                                : lv + ' 경보 ' + n[lv] + '개 발효 중';
       return '<span class="lvpip" style="--pip:var(--lv-' + lv + ')" title="'
         + esc(what) + '"><i></i><b>' + esc(what) + '</b></span>';
     }).join('')
-    : '<span class="lvnone">발효 중인 경보 없음</span>';
+    : '<span class="lvnone">발효 중인 경보 없음</span>');
   b.title = on.length ? '발효 ' + evs.length + '건 — 누르면 경보 화면' : '발효 중인 경보 없음';
   b.onclick = function () { setPage('alert'); };
 }
@@ -42,9 +43,10 @@ function renderBadge() {
 function renderFootSrc() {
   if (!S.cfg) return;
   $('foot-src').innerHTML = S.cfg.dates && S.cfg.dates.length
-    ? '자료: v8/data/' + esc(S.cfg.primary) + '/index · 산출 '
+    ? (S.cfg.source === 'dummy' ? '<b>연습 데이터</b> · ' : '')
+      + '자료: v8/data/' + esc(S.cfg.primary) + '/index · 산출 '
       + esc((S.st && S.st.source) || 'v1') + ' 반사율'
-    : '색인된 촬영일 없음 · 산출 › 촬영일에서 구우면 채워집니다';
+    : '색인된 촬영일 없음 · 산출 › 촬영일에서 전처리·산출하면 채워집니다';
 }
 
 function goDate(d) {
@@ -147,12 +149,12 @@ function boot() {
     .then(function (c) {
       /* 빈 상태 — 표본은 없다. 색인이 하나도 없으면 비어 있다고 보인다. 예전에는
        * 여기서 막다른 안내만 띄웠는데, 그러면 nav 가 안 떠 산출 탭에도 못 가 원본을
-       * 구울 수 없었다. 이제는 셸을 띄우고 산출 › 촬영일로 착지시킨다 — 거기서 구우면
+       * 산출할 수 없었다. 이제는 셸을 띄우고 산출 › 촬영일로 착지시킨다 — 거기서 처리하면
        * 색인이 생기고, 새로고침하면 현황이 채워진다. render() 는 훅마다 try/catch 라
        * S.st 가 없어도 안전하다(state.js:render). */
       var empty = !c.dates || !c.dates.length;
       var load = empty
-        ? Promise.resolve()
+        ? Promise.all([loadSeries(), loadOps(), loadSites()])
         : Promise.all([loadSeries(), loadOps(), loadSites(), loadDate(c.dates[0])]);
       return load.then(function () {
         $('boot').hidden = true;
@@ -160,8 +162,7 @@ function boot() {
         render();
         initJobsUI();
         checkSetupBanner();
-        var r = empty ? { id: 'dates', arg: null }
-                      : (routeFromHash() || { id: 'now', arg: null });
+        var r = routeFromHash() || { id: 'now', arg: null };
         setPage(r.id, r.arg, true);
         window.addEventListener('hashchange', function () {
           var t = routeFromHash();

@@ -84,10 +84,12 @@ _lock = threading.Lock()
 # 전처리 작업 상태 {촬영일: {state, stage, done, total, msg, error}}
 _jobs = {}
 _job_lock = threading.Lock()
+_job_queue = []                 # (date, stride) — 전처리는 한 번에 하나
 
 # AI 사전 라벨 작업 상태 {촬영일: {state, done, total, msg, error, cancel}}
 _aijobs = {}
 _ai_lock = threading.Lock()
+_ai_queue = []                  # (date, opts) — AI 사전 라벨은 GPU 한 번에 하나
 
 
 # ────────────────────────── 설정 (원본 폴더 기억) ──────────────────────────
@@ -202,7 +204,14 @@ def browse_folder():
 def job_status(date):
     with _job_lock:
         j = _jobs.get(date)
-        return dict(j) if j else {"state": "idle"}
+        if not j:
+            return {"state": "idle"}
+        out = dict(j)
+        if out.get("state") == "queued":
+            out["queue_pos"] = next((i for i, x in enumerate(_job_queue, 1)
+                                     if x[0] == date), 0)
+            out["msg"] = "대기 %d번째" % out["queue_pos"] if out["queue_pos"] else "대기 중"
+        return out
 
 
 def start_job(date, stride=PRE_STRIDE):
@@ -218,7 +227,12 @@ def start_job(date, stride=PRE_STRIDE):
             return dict(j)
         for d, other in _jobs.items():       # 동시에 여러 개 돌리면 디스크·CPU가 엉킨다
             if d != date and other.get("state") == "running":
-                return {"state": "busy", "msg": f"{d} 전처리가 진행 중이다. 끝난 뒤 다시 시도."}
+                if not any(x[0] == date for x in _job_queue):
+                    _job_queue.append((date, int(stride)))
+                _jobs[date] = {"state": "queued", "stage": "wait", "done": 0, "total": 0,
+                               "msg": "대기 중", "error": None}
+                return dict(_jobs[date], queue_pos=len(_job_queue),
+                            msg="대기 %d번째" % len(_job_queue))
         _jobs[date] = {"state": "running", "stage": "start", "done": 0, "total": 0,
                        "msg": "준비 중…", "error": None}
 
@@ -252,9 +266,22 @@ def start_job(date, stride=PRE_STRIDE):
             traceback.print_exc()
             with _job_lock:
                 _jobs[date].update(state="error", error=str(e))
+        finally:
+            _start_next_preprocess()
 
     threading.Thread(target=run, daemon=True).start()
     return job_status(date)
+
+
+def _start_next_preprocess():
+    """방금 전처리가 끝났으면 대기열 첫 촬영일을 이어서 시작한다."""
+    with _job_lock:
+        if any(j.get("state") == "running" for j in _jobs.values()) or not _job_queue:
+            return
+        date, stride = _job_queue.pop(0)
+        # start_job 이 새 상태를 설치하도록 queued 표식을 걷는다.
+        _jobs.pop(date, None)
+    start_job(date, stride)
 
 
 # ────────────────────────── AI 사전 라벨 ──────────────────────────
@@ -360,7 +387,12 @@ def ai_status(date):
         j = _aijobs.get(date)
         if not j:
             return {"state": "idle"}
-        return {k: v for k, v in j.items() if k != "cancel"}
+        out = {k: v for k, v in j.items() if k != "cancel"}
+        if out.get("state") == "queued":
+            out["queue_pos"] = next((i for i, x in enumerate(_ai_queue, 1)
+                                     if x[0] == date), 0)
+            out["msg"] = "대기 %d번째" % out["queue_pos"] if out["queue_pos"] else "대기 중"
+        return out
 
 
 def clear_ai(date):
@@ -371,8 +403,8 @@ def clear_ai(date):
     import v8.learn.ai_prefill as ap
     with _ai_lock:
         j = _aijobs.get(date)
-        if j and j.get("state") == "running":
-            return {"state": "busy", "msg": f"{date} AI 사전 라벨이 진행 중이다."}
+        if j and j.get("state") in ("running", "queued"):
+            return {"state": "busy", "msg": f"{date} AI 사전 라벨이 진행 또는 대기 중이다."}
     p = os.path.join(date_root(date), date)
     if not os.path.isdir(p):
         return {"error": f"촬영일 폴더가 없다: {date}"}
@@ -393,6 +425,10 @@ def clear_ai(date):
 def ai_cancel(date):
     with _ai_lock:
         j = _aijobs.get(date)
+        if j and j.get("state") == "queued":
+            _ai_queue[:] = [x for x in _ai_queue if x[0] != date]
+            j.update(state="idle", msg="대기 취소", error=None)
+            return {k: v for k, v in j.items() if k != "cancel"}
         if j and j.get("state") == "running":
             j["cancel"] = True
             j["msg"] = "취소하는 중…"
@@ -407,7 +443,12 @@ def start_ai(date, opts):
             return ai_status(date)
         for d, other in _aijobs.items():      # GPU 한 장을 여럿이 쓰면 서로 느려진다
             if d != date and other.get("state") == "running":
-                return {"state": "busy", "msg": f"{d} AI 추론이 진행 중이다. 끝난 뒤 다시 시도."}
+                if not any(x[0] == date for x in _ai_queue):
+                    _ai_queue.append((date, dict(opts)))
+                _aijobs[date] = {"state": "queued", "done": 0, "total": 0,
+                                 "msg": "대기 중", "error": None, "cancel": False}
+                return dict(_aijobs[date], queue_pos=len(_ai_queue),
+                            msg="대기 %d번째" % len(_ai_queue))
         _aijobs[date] = {"state": "running", "done": 0, "total": 0,
                          "msg": "모델 올리는 중…", "error": None, "cancel": False}
 
@@ -491,9 +532,21 @@ def start_ai(date, opts):
             import traceback
             traceback.print_exc()
             fail(e)
+        finally:
+            _start_next_ai()
 
     threading.Thread(target=run, daemon=True).start()
     return ai_status(date)
+
+
+def _start_next_ai():
+    """방금 AI 사전 라벨이 끝났으면 대기열 첫 촬영일을 이어서 시작한다."""
+    with _ai_lock:
+        if any(j.get("state") == "running" for j in _aijobs.values()) or not _ai_queue:
+            return
+        date, opts = _ai_queue.pop(0)
+        _aijobs.pop(date, None)
+    start_ai(date, opts)
 
 
 def suspects_list():
@@ -871,24 +924,40 @@ def jobs_all():
     out = []
     with _job_lock:
         for d, j in _jobs.items():
+            pos = next((i for i, x in enumerate(_job_queue, 1) if x[0] == d), 0)
+            state = "busy" if j.get("state") == "queued" else j.get("state")
             out.append({"id": "pre:" + d, "kind": "pre", "label": "전처리", "target": d,
-                        "state": j.get("state"), "done": j.get("done", 0),
+                        "state": state, "done": j.get("done", 0),
                         "total": j.get("total", 0),
-                        "msg": j.get("error") or j.get("msg") or j.get("stage") or "",
-                        "page": "label", "cancel": False})
+                        "msg": ("대기 %d번째" % pos) if pos else
+                               (j.get("error") or j.get("msg") or j.get("stage") or ""),
+                        "page": "label", "cancel": j.get("state") == "queued"})
     with _ai_lock:
         for d, j in _aijobs.items():
+            pos = next((i for i, x in enumerate(_ai_queue, 1) if x[0] == d), 0)
+            state = "busy" if j.get("state") == "queued" else j.get("state")
             out.append({"id": "ai:" + d, "kind": "ai", "label": "AI 사전 라벨", "target": d,
-                        "state": j.get("state"), "done": j.get("done", 0),
+                        "state": state, "done": j.get("done", 0),
                         "total": j.get("total", 0),
-                        "msg": j.get("error") or j.get("msg") or "",
-                        "page": "label", "cancel": j.get("state") == "running"})
+                        "msg": ("대기 %d번째" % pos) if pos else
+                               (j.get("error") or j.get("msg") or ""),
+                        "page": "label", "cancel": j.get("state") in ("running", "queued")})
     return out
 
 
 def cancel(job_id):
     if job_id.startswith("ai:"):
         return ai_cancel(job_id[3:])
+    if job_id.startswith("pre:"):
+        date = job_id[4:]
+        with _job_lock:
+            j = _jobs.get(date)
+            if j and j.get("state") == "queued":
+                _job_queue[:] = [x for x in _job_queue if x[0] != date]
+                j.update(state="idle", msg="대기 취소", error=None)
+                return {"ok": True, "removed": date}
+            if j and j.get("state") == "running":
+                return {"error": "진행 중인 전처리는 중단할 수 없습니다 — 대기 중인 작업만 뺄 수 있습니다"}
     return {"error": "중단 불가 · 전처리는 끝날 때까지 대기"}
 
 

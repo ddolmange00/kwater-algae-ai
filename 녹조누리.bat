@@ -1,6 +1,18 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+if not exist "v8\data\ai\members" mkdir "v8\data\ai\members"
+
+if /I "%~1"=="shortcut" (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0v9\create_shortcut.ps1" -Launcher "%~f0"
+  if errorlevel 1 (
+    echo   [오류] 바탕화면 아이콘을 만들지 못했습니다.
+  ) else (
+    echo   바탕화면에 녹조누리 아이콘을 만들었습니다.
+  )
+  pause
+  exit /b
+)
 
 REM ────────────────────────────────────────────────────────────────
 REM  녹조누리 — 서버 하나 · 화면 하나 (v9)
@@ -28,11 +40,11 @@ if /I "%~1"=="ndci" set PRIMARY=--primary ndci
 if /I "%~1"=="ai"   set PRIMARY=--primary ai
 
 echo.
-echo   [1/2] 색인 — 새로 구운 촬영일이 있으면 색인합니다
+echo   [1/2] 색인 — 새로 산출한 촬영일이 있으면 색인합니다
 "%PY%" v8\index.py %PRIMARY%
 if errorlevel 1 (
   echo.
-  echo   * 색인할 굽기가 없습니다. 빈 상태로 띄웁니다 ^(산출 › 촬영일에서 구우십시오^).
+  echo   * 색인할 산출 결과가 없습니다. 빈 상태로 띄웁니다 ^(산출 › 촬영일에서 처리하십시오^).
 )
 
 echo.

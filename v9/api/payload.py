@@ -34,9 +34,14 @@ def real_dates():
 
 
 def source_of():
-    """`("real", [날짜…])`. 색인이 하나도 없으면 `("none", [])` — 표본은 없다."""
+    """자료 종류와 날짜. 더미는 외부 생성기가 만든 색인의 명시적 표지만 읽는다."""
     d = real_dates()
-    return ("real", d) if d else ("none", [])
+    if not d:
+        return ("none", [])
+    rows = [_read(index_json(x)) for x in d]
+    if rows and all(r and r.get("source") == "dummy" and r.get("dummy") is True for r in rows):
+        return ("dummy", d)
+    return ("real", d)
 
 
 def _read(path):

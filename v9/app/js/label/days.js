@@ -47,6 +47,8 @@ function dayStage(r) {
 
 /** 그 줄에서 **지금 할 일 하나**. 여러 개를 나란히 두면 무엇부터인지 안 보인다. */
 function nextAction(r) {
+  if (r.preJob === 'queued') return { label: r.preMsg || '전처리 대기 중', busy: true };
+  if (r.aiJob === 'queued') return { label: r.aiMsg || 'AI 대기 중', busy: true };
   if (r.preJob === 'running') return { label: '전처리 중…', busy: true };
   if (r.aiJob === 'running') return { label: 'AI 사전 라벨 중…', busy: true };
   if (!r.captures) return { label: '전처리 시작', act: 'pre', go: true };
@@ -110,7 +112,8 @@ function cardHTML(r) {
   var st = dayStage(r), act = nextAction(r);
   var pct = r.captures ? Math.round(100 * r.done / r.captures) : 0;
   var busy = act.busy;
-  var job = r.preJob === 'running' ? r.preMsg : r.aiJob === 'running' ? r.aiMsg : '';
+  var job = ['running', 'queued'].indexOf(r.preJob) >= 0 ? r.preMsg
+          : ['running', 'queued'].indexOf(r.aiJob) >= 0 ? r.aiMsg : '';
 
   var meta = r.captures
     ? '<span>라벨 <b>' + r.done + '</b> / ' + r.captures + '</span>'
@@ -210,30 +213,20 @@ function moreMenu(anchor, date) {
   if (r.raw_captures) facts.push('원본 ' + r.raw_captures + '장');
   if (r.captures) facts.push('캡처 ' + r.captures + '장');
   if (r.ai) facts.push('AI 사전 ' + r.ai + '장');
-  /* 서버는 한 번에 하나만 돌린다. 다른 날이 도는 중이면 눌러도 거절당하므로
-     메뉴에서 아예 잠그고 어느 날이 도는지 적는다 — 눌러도 아무 일 없던 것이 이 때문이다. */
-  var aiOn = DAYS.rows.filter(function (x) {
-    return x.date !== date && (x.aiJob === 'running' || x.pendingAI);
-  })[0];
-  var preOn = DAYS.rows.filter(function (x) {
-    return x.date !== date && (x.preJob === 'running' || x.pending);
-  })[0];
+  /* 다른 날이 도는 중이어도 서버 대기열에 안전하게 들어간다. */
   if (r.ai) facts.push(r.aiWait ? '검토 대기 ' + r.aiWait + '장' : '검토 완료');
 
   var items = [];
   if (r.raw_captures) {
-    items.push(preOn ? [preOn.date + ' 전처리 중 — 잠김', null]
-                     : ['다시 전처리', function () { startPreDay(date); }]);
+    items.push(['다시 전처리', function () { startPreDay(date); }]);
   }
   if (r.captures) {
-    items.push(aiOn ? [aiOn.date + ' AI 사전 라벨 중 — 잠김', null]
-                    : ['AI 사전 라벨', function () { startAIDay(date); }]);
+    items.push(['AI 사전 라벨', function () { startAIDay(date); }]);
   }
   if (r.captures) items.push(['라벨링 열기', function () { L.openDate(date); }]);
   /* AI 자국만 걷어낸다 — 사람이 칠한 것은 남는다. 반경·모델을 바꿔 다시 깔 때 쓴다. */
   if (r.ai) {
-    items.push(aiOn ? [aiOn.date + ' AI 사전 라벨 중 — 잠김', null]
-                    : ['AI 사전 라벨 제거 (' + r.ai + '장)', function () { clearAIDay(date, r); }]);
+    items.push(['AI 사전 라벨 제거 (' + r.ai + '장)', function () { clearAIDay(date, r); }]);
   }
   if (r && r.labelers && r.labelers.length) {
     facts.push('라벨 ' + r.labelers.map(function (kv) { return kv[0] + ' ' + kv[1]; }).join(' · '));
@@ -266,7 +259,7 @@ function syncBulk() {
   bar.hidden = !picked.length;
   $('#bulkN').textContent = picked.length + '개 선택';
   $('#bulkPre').disabled = !picked.length;
-  $('#bulkAI').disabled = !picked.length;
+  $('#bulkAI').disabled = !picked.length || !L.S.aiModel;
 }
 
 function pickedDays() {
@@ -283,25 +276,18 @@ async function startPreDay(date) {
 }
 
 async function startAIDay(date) {
-  /* 서버는 한 번에 하나만 돌린다 (webapp.py — 동시에 여럿이면 디스크·CPU 가 엉킨다).
-     예전에는 눌러도 아무 일이 없는 것처럼 보였다 — busy 응답을 토스트 하나로만 알려서
-     놓치기 쉬웠고, 카드도 그대로였다. 이제 눌리자마자 어느 날이 돌고 있는지 말하고,
-     그 사이 다른 날의 [AI 사전 라벨] 은 눌리지 않게 한다. */
-  var busyOn = DAYS.rows.filter(function (x) {
-    return x.date !== date && (x.aiJob === 'running' || x.pendingAI);
-  })[0];
-  if (busyOn) {
-    NURI.notify(busyOn.date + ' AI 사전 라벨이 진행 중입니다. 끝난 뒤 다시 눌러 주세요.',
+  if (!L.S.aiModel) {
+    NURI.notify('AI 모델이 없습니다 · 아래 설정에서 모델을 확인하거나 학습을 먼저 실행하세요.',
                 { err: true });
     return;
   }
   markPending([date], true);
   renderDays();
   var res = await post('api/label/ai/' + date, { model: L.S.aiModel || undefined, skip_done: true });
-  if (res && res.state === 'busy') {
+  if (res && res.error) {
     markPending([date], true, false);       /* 낙관적으로 잠근 것을 되돌린다 */
     renderDays();
-    NURI.notify(res.msg || '다른 작업이 진행 중입니다. 끝난 뒤 다시 시도하세요.', { err: true });
+    NURI.notify(res.error, { err: true });
     L.boot();
     return;
   }
@@ -329,7 +315,7 @@ async function pollDays() {
   clearTimeout(DAYS.timer);
   var live = false;
   await Promise.all(DAYS.rows.map(async function (r) {
-    if (r.preJob === 'running' || r.pending) {
+    if (r.preJob === 'running' || r.preJob === 'queued' || r.pending) {
       var j = await fetch('api/label/job/' + r.date).then(function (x) { return x.json(); })
         .catch(function () { return null; });
       if (j) {
@@ -342,7 +328,7 @@ async function pollDays() {
           : (nm ? nm + '…' : (j.msg || ''));
       }
     }
-    if (r.aiJob === 'running' || r.pendingAI) {
+    if (r.aiJob === 'running' || r.aiJob === 'queued' || r.pendingAI) {
       var a = await fetch('api/label/aijob/' + r.date).then(function (x) { return x.json(); })
         .catch(function () { return null; });
       if (a) {
@@ -350,7 +336,8 @@ async function pollDays() {
         r.aiMsg = a.total ? (a.done + ' / ' + a.total + ' · ' + (a.msg || '')) : (a.msg || '');
       }
     }
-    if (r.preJob === 'running' || r.aiJob === 'running') live = true;
+    if (['running', 'queued'].indexOf(r.preJob) >= 0 ||
+        ['running', 'queued'].indexOf(r.aiJob) >= 0) live = true;
   }));
   renderDays();
   if (live && L.active) DAYS.timer = setTimeout(pollDays, 1200);
@@ -389,6 +376,9 @@ async function loadAIModels() {
   $('#aiModelNote').innerHTML = ms.length
     ? '경로 <code>' + esc((j.dir || '').split(/[\\\\/]/).slice(-2).join('/')) + '</code>'
     : '<b>runs/</b> 에 체크포인트 없음 · 학습 앱에서 먼저 생성';
+  var bulk = $('#bulkAI');
+  if (bulk) bulk.title = ms.length ? '' : 'AI 모델이 없습니다 · 학습에서 모델을 먼저 만드세요';
+  syncBulk();
 }
 
 /* ── 파일 — 쌓이는 자리 ──────────────────────────────────────────
@@ -449,9 +439,12 @@ function wireDays() {
     on($('#bulkPre'), 'click', function () {
       var ds = pickedDays().filter(function (d) {
         var r = DAYS.rows.filter(function (x) { return x.date === d; })[0];
-        return r && r.raw_captures;
+        return r && r.raw_captures && !r.captures;
       });
-      if (!ds.length) { NURI.notify('선택한 촬영일에 원본 없음', { err: true }); return; }
+      if (!ds.length) {
+        NURI.notify('전처리가 필요한 촬영일이 없습니다 · 다시 만들려면 카드의 ⋯ 메뉴를 사용하세요.', { err: true });
+        return;
+      }
       NURI.ask({ title: '전처리 · ' + ds.length + '일',
                  lines: [ds.join(' · '), '간격 ' + L.S.stride + ' · 촬영일당 수 분'],
                  ok: '전처리 시작' }).then(function (yes) {
@@ -465,6 +458,10 @@ function wireDays() {
       });
     });
     on($('#bulkAI'), 'click', function () {
+      if (!L.S.aiModel) {
+        NURI.notify('AI 모델이 없습니다 · 학습에서 모델을 먼저 만든 뒤 실행하세요.', { err: true });
+        return;
+      }
       var ds = pickedDays().filter(function (d) {
         var r = DAYS.rows.filter(function (x) { return x.date === d; })[0];
         return r && r.captures;

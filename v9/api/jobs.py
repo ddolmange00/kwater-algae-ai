@@ -16,7 +16,7 @@
                                     ⓪ 자세 (poses.npz · 약 1분 · torch GPU/CPU)
                                     --dataset 은 render 단계가 읽는 전처리 캡처 폴더 (dataset_caps)
     build     v8/build.py <날짜>            ① 산출 (정사영상 · 지수 · 보기용 RGB)
-    rgbview   v8/compose/rgbview.py <날짜>   ①' 보기용 RGB 만 다시 (옛 굽기에 없을 때 · 3~5분)
+    rgbview   v8/compose/rgbview.py <날짜>   ①' 보기용 RGB 만 다시 (기존 산출물에 없을 때 · 3~5분)
     infer     v8/detect/infer.py <날짜>     ② AI 판정
     index     v8/index.py <날짜>            ③ 색인 · 경보
     scum      v8/scum/apply.py <날짜>       ④ 스컴 후처리 (색인 재빌드 포함)
@@ -37,7 +37,7 @@
 
 산출·색인이 같은 파일을 만지므로 **동시에 두 개가 돌면 산출이 섞인다.** 그래서 도는
 것은 늘 하나다. 예전에는 도는 동안 누른 것을 「진행 중 · 끝난 뒤 실행」 오류로 돌려
-보냈고, 사람이 끝나기를 지켜보다 다시 눌러야 했다 — 촬영일 24개를 굽는 일이 24번의
+보냈고, 사람이 끝나기를 지켜보다 다시 눌러야 했다 — 촬영일 24개를 처리하는 일이 24번의
 기다림이 됐다.
 
 지금은 뒤에 **대기열**을 둔다:
@@ -47,7 +47,7 @@
     _HIST      먼저 끝난 것들 (최근 %d개) — 배치 도중 3번째가 실패한 것을 잃지 않게
 
 대기열은 화면(`/api/pipeline` · `/api/jobs`)에 그대로 나가고, **대기 중인 것은 뺄 수
-있다.** 도는 것은 못 뺀다 — 굽는 도중 죽이면 반쯤 쓰인 `score.tif` 가 남아 다음 표에
+있다.** 도는 것은 못 뺀다 — 산출 도중 중단하면 반쯤 쓰인 `score.tif` 가 남아 다음 표에
 「합성 ✓」로 보인다.
 
 ## 못 돌릴 것은 **누르기 전에** 막는다 (`why_not`)
@@ -139,7 +139,7 @@ _CAPS = {}          # (폴더, 날짜) → (폴더 mtime, 캡처 수) — /api/p
 def dataset_caps(date):
     """이 촬영일의 **전처리 캡처**가 실제로 있는 학습셋 폴더와 장수 (없으면 (None, 0)).
 
-    라벨링 전처리(`v8/learn/preprocess.py`)가 굽는 `IMG_*_x.npy` 다. 라벨링 재료인데
+    라벨링 전처리(`v8/learn/preprocess.py`)가 생성하는 `IMG_*_x.npy` 다. 라벨링 재료인데
     **SfM 도 이것을 읽는다** — `pose/sfm.py:render_plane` 의 확인용 NDCI 지도가 값 맵을
     여기서 가져오고, 하나도 없으면 `SystemExit` 로 죽는다.
 
@@ -350,7 +350,7 @@ def start_many(kind, dates):
 
 
 def start_cmd(kind, label, target, cmd, steps=None):
-    """임의 명령을 같은 러너로 — 설치 마법사의 pip · 마스크 굽기가 쓴다.
+    """임의 명령을 같은 러너로 — 설치 마법사의 pip · 마스크 배경 생성이 쓴다.
 
     `cmd` 가 [(라벨, 명령), …] 이면 차례로 돌린다. 하나가 실패하면 거기서 멈춘다.
     이 길은 대기열을 쓰지 않는다 — 부르는 쪽이 「진행 중이면 안 함」을 먼저 본다.
@@ -394,7 +394,7 @@ def _submit(spec, queue=False):
 
 
 def cancel(job_id):
-    """대기 중인 것만 뺀다. 도는 것은 못 뺀다 — 굽는 도중 죽이면 반쯤 쓰인 산출이 남는다."""
+    """대기 중인 것만 뺀다. 실행 중인 것은 못 뺀다 — 산출 도중 중단하면 불완전한 산출물이 남는다."""
     with _LOCK:
         for i, q in enumerate(_QUEUE):
             if q["id"] == job_id:
@@ -466,7 +466,7 @@ def _run():
 def scummable(dates, index_of):
     """스컴을 돌릴 수 있는 촬영일 — **AI 판정이 있어야 한다.**
 
-    후처리는 `ai.tif` 의 흰 구멍을 채우는 일이라, AI 판정을 아직 안 구운 날에는
+    후처리는 `ai.tif` 의 흰 구멍을 채우는 일이라, AI 판정 산출물이 아직 없는 날에는
     채울 대상이 없다. 화면이 그 사유를 그대로 보여 준다.
     """
     from v9.paths import OUT_DIR

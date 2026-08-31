@@ -67,7 +67,7 @@ function appLeave(name) {
  *
  * 2026-08-31 이전에는 행마다 「전부 실행」·「다음 단계」 단추만 있었고, 하나를 누르면
  * 서버가 한 번에 하나만 돌리므로 **다른 행 단추가 전부 비활성**이 됐다. 촬영일 24개를
- * 굽는 일이 24번의 기다림이 된 것이다. 게다가 진행은 오른쪽 아래 진행 창에만 있어서,
+ * 처리가 촬영일 수만큼의 기다림이 된 것이다. 게다가 진행은 오른쪽 아래 진행 창에만 있어서,
  * 어느 줄이 도는지 눈이 표와 창을 오갔다.
  *
  * 지금은 셋을 바꿨다:
@@ -245,7 +245,7 @@ function nextCell(d, p) {
     + stepPanel(d, p);
 }
 
-/* ⋯ — 단계별 실행. 평소엔 접혀 있다 (다시 굽기·되돌리기는 자주 쓰는 길이 아니다) */
+/* ⋯ — 단계별 실행. 평소엔 접혀 있다 (재처리·되돌리기는 자주 쓰는 길이 아니다) */
 function stepPanel(d, p) {
   var order = ['sfm', 'build', 'rgbview', 'infer', 'index'];
   var h = '<div class="dt-steps" data-steps="' + esc(d.date) + '"' + (DOPEN === d.date ? '' : ' hidden') + '>';
@@ -253,7 +253,7 @@ function stepPanel(d, p) {
     var why = whyNot(k, d, p);
     var done = { sfm: d.sfm, build: d.bake, rgbview: d.rgbview, infer: d.ai, index: d.index }[k];
     h += '<button class="btn btn-sm" data-run="' + k + '" data-date="' + esc(d.date) + '"'
-      + (why ? ' disabled title="' + esc(why) + '"' : done ? ' title="다시 굽기"' : '')
+      + (why ? ' disabled title="' + esc(why) + '"' : done ? ' title="다시 처리"' : '')
       + '>' + esc(STEP_NAME[k]) + (done ? ' 다시' : '') + '</button>';
   });
   var wScum = whyNot('scum', d, p);
@@ -426,7 +426,7 @@ function runSelected() {
     NURI.notify('고른 촬영일은 모든 단계가 이미 있습니다 — 다시 구우려면 ⋯ 에서 단계를 고르십시오', { err: true });
     return;
   }
-  /* 오래된 날짜부터 — 표는 최신순이지만 굽기는 시간순이 읽기 좋다 */
+  /* 오래된 날짜부터 — 표는 최신순이지만 산출은 시간순이 읽기 좋다 */
   todo = todo.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   var lines = todo.slice(0, 8).map(function (d) {
     return ymd(d.date) + ' — ' + d.plan.map(function (k) { return STEP_NAME[k] || k; }).join(' → ');
@@ -756,7 +756,7 @@ var _mkTimer = null;
 function deltaTable(d) {
   if (!d) return '';
   var f = function (v) { return (+v).toFixed(2); };
-  if (!d.rows || !d.rows.length) return '<div class="pp-note">검출 델타 계산용 굽기 없음 — 마스크 대 마스크 비교만</div>';
+  if (!d.rows || !d.rows.length) return '<div class="pp-note">검출 변화량을 계산할 산출 결과 없음 — 마스크만 비교합니다</div>';
   var html = '<table class="tbl pp-delta"><thead><tr><th>촬영일</th><th>흰 스컴 (ha)</th><th>조류 매트 (ha)</th><th>합계 (ha)</th><th>증감</th></tr></thead><tbody>';
   d.rows.forEach(function (x) {
     var c = x.dropped ? 'down' : (x.all[1] > x.all[0] + 0.005 ? 'up' : '');
@@ -807,11 +807,11 @@ function renderMask() {
     lines.forEach(function (l) {
       var t = l.match(/(\d+)\/(\d+)\s+\(/); if (t) pct = 100 * (+t[1]) / (+t[2]);
       if (/타일 \d+장/.test(l)) { st = '위성 타일 받는 중'; pct = pct || 0; }
-      if (/받기 끝/.test(l)) { st = '배경 굽는 중'; pct = 100; }
+      if (/받기 끝/.test(l)) { st = '위성 배경 생성 중'; pct = 100; }
       if (/^\s*[①②③④⑤⑥⑦]/.test(l)) { st = '위성에서 자르는 중 — ' + l.trim().slice(0, 40); pct = null; }
       if (/검출 델타/.test(l)) { st = '촬영일마다 검출 증감 재는 중'; }
       if (/^\s{2}\d{8}\s*$/.test(l)) { st = '후처리 적용 중 — ' + l.trim(); }
-      if (/색인/.test(l)) { st = '색인 다시 굽는 중'; }
+      if (/색인/.test(l)) { st = '색인 다시 생성 중'; }
       if (/되돌렸습니다|원본으로/.test(l)) { st = '후처리 되돌리는 중'; }
     });
     html += '<div class="mk-prog' + (job.state === 'error' ? ' err' : '') + '">'
@@ -926,7 +926,7 @@ function renderMask() {
     });
   });
   on(box.querySelector('[data-reset]'), 'click', function () {
-    NURI.ask({ title: '처음부터', lines: ['삭제: 범위 · 위성 배경 · 마스크 · 이력 · 촬영일 전부 스컴 후처리 되돌리기', '유지: 판정(ai_orig) · 굽기 · 복구 불가'], ok: '삭제 후 처음부터', danger: true }).then(function (yes) {
+    NURI.ask({ title: '처음부터', lines: ['삭제: 범위 · 위성 배경 · 마스크 · 이력 · 촬영일 전부 스컴 후처리 되돌리기', '유지: 판정 산출물(ai_orig) · 정사영상 산출물 · 복구 불가'], ok: '삭제 후 처음부터', danger: true }).then(function (yes) {
       if (!yes) return;
       post('api/mask/reset', {}).then(function (r) {
         if (r.error) return NURI.notify(r.error, { err: true });
@@ -1415,6 +1415,17 @@ function initSplash() {
   var sp = $('splash');
   if (currentUser()) { sp.hidden = true; return; }
   sp.hidden = false;
+  var input = $('splash-name'), photo = $('splash-user-photo'), icon = $('splash-user-icon');
+  function previewProfile() {
+    var name = (input.value || '').trim().slice(0, 20);
+    photo.hidden = true; icon.hidden = false;
+    photo.onload = function () { photo.hidden = false; icon.hidden = true; };
+    photo.onerror = function () { photo.hidden = true; icon.hidden = false; };
+    if (name) photo.src = 'api/member-photo?name=' + encodeURIComponent(name);
+    else photo.removeAttribute('src');
+  }
+  on(input, 'input', previewProfile);
+  previewProfile();
   setTimeout(function () { var i = $('splash-name'); if (i) i.focus(); }, 50);
   on($('splash-form'), 'submit', function (e) {
     e.preventDefault();
@@ -1438,10 +1449,18 @@ function initUser() {
   });
 }
 function renderUser() {
-  var b = $('rail-user'), u = currentUser();
+  var b = $('rail-user'), u = currentUser(), name = $('rail-user-name');
+  var photo = $('rail-user-photo'), icon = $('rail-user-icon');
   if (!b) return;
-  b.textContent = u ? u.slice(0, 2) : '?';
+  if (name) name.textContent = u || '이름';
   b.title = (u || '이름 없음') + ' · 이름 바꾸기';
+  if (!photo || !icon) return;
+  photo.hidden = true;
+  icon.hidden = false;
+  photo.onload = function () { photo.hidden = false; icon.hidden = true; };
+  photo.onerror = function () { photo.hidden = true; icon.hidden = false; };
+  if (u) photo.src = 'api/member-photo?name=' + encodeURIComponent(u);
+  else photo.removeAttribute('src');
 }
 
 /* ── 지역 — 칩 · 피커 · 전환 · 설정 표 ─────────────────────────────

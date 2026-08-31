@@ -47,7 +47,6 @@ NDCI_THRESH   = 0.10      # 녹조 후보 임계 (물 영역에서 NDCI > 임계
                           #    0.15=물화소 상위 10% / 0.10=18% / 0.20=6.6%
                           #    옅은 녹조까지 후보에 넣으려고 0.15 → 0.10 으로 낮춤(오탐도 함께 늘어남).
 EXCLUDE      = set()      # 수동 제외 캡처명(보통 비워둔다. 아래 자동 검출이 처리한다)
-PANEL_GAP_SEC = 120       # 이 간격 이상 떨어져 찍힌 캡처는 비행 본체가 아님 → 패널 촬영으로 보고 제외.
                           #  ※ 패널은 비행 전/후 지상에서 찍는다. 번호가 순서를 벗어나 있어(0831은
                           #    비행전 패널이 IMG_0175, 비행후가 IMG_0174) 번호로 거를 수 없다.
                           #    촬영시각으로 묶으면 비행 본체와 수 분씩 떨어진 덩어리로 확실히 분리된다.
@@ -203,59 +202,23 @@ def build_index():
             print(f"   예) 캡처 {name}: " + " ".join(f"{b}={n}" for b, n in sorted(num.items())))
         print("   → 파일번호로 묶었다면 다른 시각의 장면이 섞였을 것 (자동 교정됨)")
 
-    return drop_panels(index, groups, nums)
+    # 정상 비행에도 120초 이상의 촬영 공백이 생긴다(2022-08-12 실측).
+    # 시간 덩어리 크기로 패널을 추측하지 않고, 명시한 EXCLUDE만 적용한다.
+    for name in EXCLUDE:
+        index.pop(name, None)
+    return index
 
 
 def drop_panels(index, groups, nums):
-    """비행 본체와 시간상 동떨어진 캡처(= 지상에서 찍은 패널)를 제외한다.
+    """호환용 이름. 시간 간격은 무시하고 `EXCLUDE`에 명시한 캡처만 제외한다.
 
-    촬영시각으로 정렬해 PANEL_GAP_SEC 이내로 이어지는 구간(run)들로 쪼갠 뒤, 가장 큰 구간만
-    비행으로 보고 나머지를 버린다. 패널은 번호가 순서를 벗어나 있어(0831: 비행전=IMG_0175,
-    비행후=IMG_0174) 번호로는 못 거르지만, 시각으로는 수 분씩 떨어진 덩어리로 깔끔히 분리된다.
+    과거에는 촬영시각 간격으로 구간을 나누었지만 2022-08-12 정상 비행을 잘못 제외해 폐기했다.
+    지상 패널은 자동으로 추측하지 않고 명시적으로 관리한다.
     """
-    import datetime
-
-    def parse(k):
-        try:
-            return datetime.datetime.strptime(k.split(".")[0], "%Y:%m:%d %H:%M:%S")
-        except Exception:
-            return None
-
-    # 캡처명 → 촬영시각
-    stamped = []
-    for key in groups:
-        t = parse(key)
-        num = nums[key]
-        name = num.get(ALIGN_REF) or sorted(num.values())[0]
-        if t is not None and name in index:
-            stamped.append((t, name))
-    if len(stamped) < 2:
-        return index
-
-    stamped.sort()
-    runs, cur = [], [stamped[0]]
-    for prev, cur_item in zip(stamped, stamped[1:]):
-        if (cur_item[0] - prev[0]).total_seconds() > PANEL_GAP_SEC:
-            runs.append(cur); cur = []
-        cur.append(cur_item)
-    runs.append(cur)
-
-    main = max(runs, key=len)
-    dropped = [n for r in runs if r is not main for _, n in r]
-    for n in dropped:
-        index.pop(n, None)
-    for n in list(EXCLUDE):
-        index.pop(n, None)
-
-    if dropped:
-        span = f"{main[0][0].time()}~{main[-1][0].time()}"
-        print(f"[패널제외] 비행 본체 {len(main)}개 ({span}) · 시간상 동떨어진 캡처 {len(dropped)}개 제외")
-        for r in runs:
-            if r is main:
-                continue
-            print(f"   {[n for _, n in r]}  @ {r[0][0]}  (본체와 {PANEL_GAP_SEC}초 이상 떨어짐)")
+    # 호환용 함수명은 남기되, 시간 간격으로는 아무것도 제외하지 않는다.
+    for name in EXCLUDE:
+        index.pop(name, None)
     return index
-
 
 def check_bands(index, verbose_limit=20):
     """
