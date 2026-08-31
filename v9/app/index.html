@@ -39,13 +39,15 @@
 <!-- ══ 레일 — 큰 갈래 ═══════════════════════════════════════════════ -->
 <!-- 진행 중인 작업 — 오른쪽 아래에 늘 떠 있다 (jobsui.js).
      레일의 고리는 「몇 개」만 알려 주는데, 무엇이 얼마나 됐는지는 바로 보여야
-     사람이 「멈췄나」 하고 다시 누르지 않는다. 접으면 머리줄만 남는다. -->
+     사람이 「멈췄나」 하고 다시 누르지 않는다. 접으면(▾) 머리줄만 남고,
+     닫으면(×) 통째로 숨는다 — 새 작업이 시작되면 다시 뜬다. -->
 <aside class="jobdock" id="jobdock" hidden>
   <div class="jobdock-h" id="jobdock-h">
     <span class="dot" id="jobdock-dot"></span>
     <b id="jobdock-t">진행 중</b>
     <span class="grow"></span>
     <button class="jobdock-b" id="jobdock-fold" title="접기 / 펴기" aria-label="접기 / 펴기">▾</button>
+    <button class="jobdock-b" id="jobdock-x" title="닫기 — 새 작업이 시작되면 다시 뜬다" aria-label="닫기">×</button>
   </div>
   <div class="jobdock-b-wrap" id="jobdock-body"></div>
 </aside>

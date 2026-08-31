@@ -29,8 +29,10 @@
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
     POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
-    POST /api/run               산출 작업 시작 {kind: build|infer|index, date}
-    POST /api/jobs/cancel       작업 중단 {id}
+    POST /api/run               산출 작업 시작 {kind: build|infer|index|auto, date | dates[]}
+                                여럿이면 첫 번째만 돌고 나머지는 대기열 (v9/api/jobs.py)
+    POST /api/queue/clear       대기열 비우기 (도는 것은 그대로)
+    POST /api/jobs/cancel       작업 중단 {id} — 산출은 대기 중인 것만
     POST /api/regions           지역 목록 저장 {regions_root, active, regions[]}
     POST /api/region/switch     활성 지역 바꾸고 서버 재시작 {id}  (진행 중 작업 있으면 거절)
     POST /api/restart           서버 재시작 (경로를 고친 뒤)
@@ -414,10 +416,18 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json(400, {"error": "lat · lon · radius_m 필요"})
                 return self._json(200, dict(jobs.start("scum", d), excludes=excludes.for_date(d)))
             if u.path == "/api/run":
+                # date 하나 · dates 여럿 — 여럿이면 첫 번째만 돌고 나머지는 대기열로
                 kind, d = b.get("kind"), b.get("date")
-                if (kind not in jobs.KINDS and kind != "auto") or not d:
-                    return self._json(400, {"error": "kind(%s·auto) 와 date 필요" % "·".join(jobs.KINDS)})
-                return self._json(200, jobs.start(kind, d))
+                ds = [str(x) for x in (b.get("dates") or []) if x]
+                if kind not in jobs.KINDS and kind != "auto":
+                    return self._json(400, {"error": "kind(%s·auto) 필요" % "·".join(jobs.KINDS)})
+                if ds:
+                    return self._json(200, jobs.start_many(kind, ds))
+                if not d:
+                    return self._json(400, {"error": "date 또는 dates 필요"})
+                return self._json(200, jobs.start(kind, d, queue=bool(b.get("queue"))))
+            if u.path == "/api/queue/clear":
+                return self._json(200, dict(jobs.clear_queue(), **{"job": jobs.status()}))
             if u.path == "/api/jobs/cancel":
                 return self._json(200, registry.cancel(str(b.get("id") or "")))
             if u.path == "/api/regions":

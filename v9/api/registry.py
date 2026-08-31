@@ -22,19 +22,37 @@ from v8.learn import trainapp, webapp
 from v9.api import jobs
 
 
+def _page(kind):
+    """끝나면 어디로 가나 — 산출 작업은 촬영일 표, 마스크·설치는 제 화면."""
+    return ("wizard" if kind == "pip"
+            else "mask" if kind in ("mask_bake", "mask_cut", "mask_reset", "scum_all") else "dates")
+
+
 def _pipeline():
+    """산출 쪽 줄 — **먼저 끝난 것 · 지금 도는 것 · 대기 중인 것** 셋을 다 낸다.
+
+    대기열이 생기면서 「도는 것 하나」만 내면 배치 도중 3번째가 실패한 것을 화면이
+    영영 못 본다 (다음 촬영일이 _JOB 을 덮어쓴다). 그래서 이력도 같이 낸다 —
+    사람이 「지우기」로 지울 때까지 남는다.
+    """
     j = jobs.status()
-    if j["state"] == "idle":
-        return []
-    n = len(j["log"])
-    tail = next((l for l in reversed(j["log"]) if l.strip()), "")
-    return [{"id": "pipe:" + (j["kind"] or "") + ":" + (j["date"] or ""),
-             "kind": j["kind"], "label": j["label"], "target": j["date"],
-             "state": j["state"], "done": 0, "total": 0,
-             "msg": tail if j["state"] != "running" or n else "시작…",
-             "page": ("wizard" if j["kind"] == "pip"
-                      else "mask" if j["kind"] in ("mask_bake", "mask_cut", "mask_reset", "scum_all") else "dates"),
-             "cancel": False}]
+    rows = []
+    for h in j.get("history") or []:
+        rows.append({"id": h["id"], "kind": h["kind"], "label": h["label"], "target": h["target"],
+                     "state": h["state"], "done": 0, "total": 0, "msg": h.get("msg") or "",
+                     "page": _page(h["kind"]), "cancel": False})
+    if j["state"] != "idle":
+        n = len(j["log"])
+        tail = next((l for l in reversed(j["log"]) if l.strip()), "")
+        rows.append({"id": j["id"], "kind": j["kind"], "label": j["label"], "target": j["date"],
+                     "state": j["state"], "done": 0, "total": 0,
+                     "msg": tail if j["state"] != "running" or n else "시작…",
+                     "page": _page(j["kind"]), "cancel": False})
+    for i, q in enumerate(j.get("queue") or [], 1):
+        rows.append({"id": q["id"], "kind": q["kind"], "label": q["label"], "target": q["target"],
+                     "state": "busy", "done": 0, "total": 0, "msg": "대기 %d번째" % i,
+                     "page": _page(q["kind"]), "cancel": True})
+    return rows
 
 
 def all_jobs():
@@ -58,4 +76,6 @@ def cancel(job_id):
         return trainapp.cancel(job_id)
     if job_id.startswith("ai:") or job_id.startswith("pre:"):
         return webapp.cancel(job_id)
+    if job_id.startswith("pipe:"):
+        return jobs.cancel(job_id)          # 대기 중인 것만 뺀다 (도는 것은 못 뺀다)
     return {"error": "중단 불가 · 산출 작업은 끝날 때까지 대기"}

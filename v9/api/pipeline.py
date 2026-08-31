@@ -13,6 +13,9 @@
     경보  v8/data/<판정>/alerts/<날짜>.json            index.py (rules)
     스컴  v8/out/<날짜>/ai_orig.tif (보정 흔적)        scum/apply.py
 
+    전처리 dataset*/<날짜>/IMG_*_x.npy                learn/preprocess.py (라벨링 화면)
+           라벨링 재료지만 SfM 의 확인용 지도도 이것을 읽는다 — v9/api/jobs.py:dataset_caps
+
 어느 단계까지 왔는지를 폴더에서 그대로 읽는다. 상태를 따로 적어 두지 않는다 —
 명령창으로 돌린 것과 화면으로 돌린 것이 같은 표에 같이 보여야 하기 때문이다.
 
@@ -64,27 +67,25 @@ def dates():
             "index": d in idx,
             "alert": os.path.exists(paths.alert_json(d)),
             "scum": os.path.exists(os.path.join(o, "ai_orig.tif")),
+            "pre": jobs.dataset_caps(d)[1],                  # 전처리 캡처 장수 (SfM render 의 전제)
             "plan": jobs.plan(d) if d in raw else [],        # 원클릭이 돌릴 단계
         })
     return {"dates": rows, "primary": paths.PRIMARY, "job": jobs.status(),
-            "mask": jobs.has_mask(), "notes": jobs.STEP_NOTE}
+            "mask": jobs.has_mask(), "model": jobs.has_model(), "ckpt": _rel(jobs.active_ckpt()),
+            "queue": jobs.queued(), "notes": jobs.STEP_NOTE}
 
 
-def active_ckpt():
-    """`runs/active.txt` 를 **매번** 읽는다 — 학습 화면이 「판정에 적용」을 누르면
-    서버가 살아 있는 채로 바뀌기 때문이다 (v8/paths.CKPT 는 임포트 때 한 번만 읽는다)."""
-    p = os.environ.get("ALGAE_CKPT")
-    if p:
-        return p
-    mark = os.path.join(ROOT, "runs", "active.txt")
+def _rel(p):
+    """저장소 안이면 짧게 — 다른 드라이브면 그대로 (relpath 가 ValueError 를 낸다)."""
     try:
-        with open(mark, encoding="utf-8") as f:
-            q = f.read().strip()
-        if q and os.path.exists(q):
-            return q
-    except OSError:
-        pass
-    return os.path.join(ROOT, "runs", "unet2", "best.pt")
+        return os.path.relpath(p, ROOT)
+    except ValueError:
+        return p
+
+
+# 지금 판정에 쓰는 체크포인트 — 작업 쪽(v9/api/jobs.py)이 「모델이 있나」를 먼저 보므로
+# 그 한 벌을 여기서도 그대로 쓴다 (두 벌이면 표와 실행이 다른 모델을 가리키게 된다).
+active_ckpt = jobs.active_ckpt
 
 
 def models():

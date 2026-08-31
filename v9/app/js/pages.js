@@ -61,79 +61,302 @@ function appLeave(name) {
 }
 
 /* ── 산출 › 촬영일 ────────────────────────────────────────────────── */
+/* ── 산출 › 촬영일 ───────────────────────────────────────────────────
+ *
+ * 표 하나가 두 가지를 한다 — 「어디까지 왔나」와 「지금 무엇을 하나」.
+ *
+ * 2026-08-31 이전에는 행마다 「전부 실행」·「다음 단계」 단추만 있었고, 하나를 누르면
+ * 서버가 한 번에 하나만 돌리므로 **다른 행 단추가 전부 비활성**이 됐다. 촬영일 24개를
+ * 굽는 일이 24번의 기다림이 된 것이다. 게다가 진행은 오른쪽 아래 진행 창에만 있어서,
+ * 어느 줄이 도는지 눈이 표와 창을 오갔다.
+ *
+ * 지금은 셋을 바꿨다:
+ *   ① 행 앞 체크상자 → 여럿 골라 「선택 실행」 → 서버 대기열이 **순서대로** 돌린다
+ *   ② 도는 줄·대기 줄은 그 자리에서 단계(2/5 합성)와 막대를 보여 준다 (단추 자리에)
+ *   ③ 단계별 실행(SfM·합성·RGB·판정·색인·스컴)은 ⋯ 안으로 접었다 — 평소엔 「전부 실행」 하나
+ *
+ * 못 돌릴 단계는 회색으로 두고 사유를 `title` 에 적는다 (`whyNot`). 서버도 같은 사유를
+ * 본다 (`v9/api/jobs.py:why_not`) — 화면이 막지 못한 것은 서버가 한 줄로 돌려준다.
+ */
 var _pipeTimer = null;
+var DSEL = {};            /* 고른 촬영일 */
+var DOPEN = null;         /* ⋯ 를 펴 둔 촬영일 */
+var _dsig = null;         /* 표 뼈대가 바뀌었나 — 바뀔 때만 통째로 다시 그린다 */
+
 function renderPipelinePage() {
   if (S.tab === 'dates') renderDates();
   if (S.tab === 'joblog') renderJoblog();
   clearTimeout(_pipeTimer);
-  if (S.pipe && S.pipe.job && S.pipe.job.state === 'running' && (S.tab === 'dates' || S.tab === 'joblog')) {
-    _pipeTimer = setTimeout(function () { loadPipeline().then(renderPipelinePage); }, 1500);
+  var p = S.pipe, busy = p && ((p.job && p.job.state === 'running') || (p.queue || []).length);
+  if (busy && (S.tab === 'dates' || S.tab === 'joblog')) {
+    _pipeTimer = setTimeout(function () { loadPipeline().then(renderPipelineTick); }, 1500);
   }
 }
+
+/* 도는 동안의 되풀이 — 표를 통째로 다시 그리면 체크·⋯ 가 풀리고 깜빡인다.
+   뼈대(단계 ✓ 모양)가 그대로면 진행 칸만 갈아 끼운다. */
+function renderPipelineTick() {
+  if (S.tab === 'joblog') { renderJoblog(); }
+  if (S.tab === 'dates') {
+    if (dateSig() === _dsig) tickDates();
+    else renderDates();
+  }
+  clearTimeout(_pipeTimer);
+  var p = S.pipe, busy = p && ((p.job && p.job.state === 'running') || (p.queue || []).length);
+  if (busy && (S.tab === 'dates' || S.tab === 'joblog')) {
+    _pipeTimer = setTimeout(function () { loadPipeline().then(renderPipelineTick); }, 1500);
+  }
+}
+
+function dateSig() {
+  var p = S.pipe;
+  if (!p) return '';
+  return p.dates.map(function (d) {
+    return d.date + (d.raw ? 1 : 0) + (d.sfm ? 1 : 0) + (d.bake ? 1 : 0) + (d.rgbview ? 1 : 0)
+         + (d.ai ? 1 : 0) + (d.index ? 1 : 0) + (d.alert ? 1 : 0) + (d.scum ? 1 : 0);
+  }).join('|') + '#' + (p.mask ? 1 : 0) + (p.model ? 1 : 0) + p.primary;
+}
+
+function dlabel(d) { return /^\d{8}$/.test(d || '') ? ymd(d) : (d || ''); }
 
 function mark(ok, label) {
   return ok ? '<span class="st-ok" title="' + esc(label) + ' 있음">✓</span>'
             : '<span class="st-no" title="' + esc(label) + ' 없음">–</span>';
 }
 
+/* ── 못 돌리는 이유 — 없으면 null ────────────────────────────────────
+ * 서버 `v9/api/jobs.py:why_not` 과 같은 판정이다. 화면은 단추를 회색으로 두고 이
+ * 문장을 `title` 로 붙이고, 서버는 같은 문장을 눌렀을 때 돌려준다. */
+function whyNot(kind, d, p) {
+  if ((kind === 'sfm' || kind === 'build') && !d.raw) return '원본 폴더 없음 (설정 › 폴더·포트)';
+  /* SfM 의 확인용 지도(render)가 전처리 캡처를 읽는다 — 없으면 poses.npz 만 남기고 죽는다 */
+  if (kind === 'sfm' && !d.pre) return '전처리 캡처 없음 — 모델 › 라벨링에서 전처리 먼저';
+  if (kind === 'build' && !d.sfm) return 'SfM 자세 먼저';
+  if ((kind === 'infer' || kind === 'index' || kind === 'rgbview') && !d.bake) return '합성 먼저';
+  if (kind === 'infer' && !p.model) return 'AI 모델 없음 — 모델 › 학습에서 만든 뒤';
+  if (kind === 'scum' && !d.ai) return 'AI 판정 먼저';
+  if (kind === 'scum' && !p.mask) return '물 마스크 없음 — 모델 › 물 마스킹';
+  if (kind === 'restore' && !d.scum) return '되돌릴 후처리 없음';
+  return null;
+}
+
+var STEP_NAME = { sfm: 'SfM 자세', build: '합성', rgbview: '보기용 RGB', infer: 'AI 판정',
+                  index: '색인', scum: '스컴 보정', restore: '스컴 되돌리기' };
+
 function renderDates() {
   var box = $('dates-body'), p = S.pipe;
   if (!p) return;
-  var job = p.job || {}, busy = job.state === 'running';
   var ai = p.primary === 'ai';
   $('dates-sub').textContent = '주 판정 ' + (ai ? 'AI' : '규칙식');
-  $('dates-state').innerHTML = busy
-    ? '<b class="run">' + esc(job.date + ' ' + job.label) + ' 진행 중…</b>'
-    : job.state === 'error' ? '<b class="err">마지막 실행 실패</b> · <a href="#joblog" style="text-decoration:underline">로그</a>'
-    : '';
+  _dsig = dateSig();
 
   if (!p.dates.length) {
     box.innerHTML = '<div class="empty"><b>촬영일 없음</b>'
       + '원본 폴더(설정 › 폴더·포트)에 YYYYMMDD 폴더를 넣으면 여기에 표시</div>';
+    paintDatesState();
     return;
   }
-  var html = (p.mask ? '' : '<div class="callout warn" style="margin-bottom:10px">이 지역의 <b>물 마스크</b>가 아직 없습니다 — '
-      + '원클릭은 스컴 후처리를 빼고 돌고, 만든 뒤 표의 「보정」으로 따로 돌리면 됩니다. '
-      + '<button class="btn btn-sm" data-page="mask">물 마스킹으로 →</button></div>')
-    + '<table class="tbl"><thead><tr>'
-    + '<th>촬영일</th><th>원본</th><th>SfM</th><th>합성</th><th>AI 판정</th><th>색인</th><th>경보</th><th>스컴 후처리</th><th>다음 단계</th>'
+
+  var html = '';
+  /* 안내줄 — 전제가 없어 빠지는 단계를 표 위에서 먼저 알린다 */
+  if (!p.mask) {
+    html += '<div class="callout warn">물 마스크 없음 — 스컴 후처리 뺌 · '
+      + '마스크를 만든 뒤 행 끝 ⋯ 의 「스컴 보정」 '
+      + '<button class="btn btn-sm" data-page="mask">물 마스킹으로 →</button></div>';
+  }
+  if (ai && !p.model) {
+    html += '<div class="callout warn">AI 모델 없음 — AI 판정 · 스컴 후처리 뺌 · '
+      + '찾은 자리 <code>' + esc(p.ckpt || 'runs/…/best.pt') + '</code> '
+      + '<button class="btn btn-sm" data-page="train">학습으로 →</button> '
+      + '<button class="btn btn-sm" data-page="models">모델 목록 →</button></div>';
+  }
+
+  html += '<div class="dt-bar">'
+    + '<label class="dt-ck"><input type="checkbox" id="dt-all"><span>전체</span></label>'
+    + '<b id="dt-seln">선택 없음</b>'
+    + '<button class="btn btn-sm btn-go" id="dt-go" disabled>선택 실행</button>'
+    + '<button class="btn btn-sm" id="dt-none" disabled>선택 해제</button>'
+    + '<span class="grow"></span><span id="dt-qinfo" class="dim"></span>'
+    + '<button class="btn btn-sm" id="dt-qclear" hidden>대기열 비우기</button>'
+    + '</div>';
+
+  html += '<table class="tbl dt"><thead><tr>'
+    + '<th class="dt-c"></th><th>촬영일</th><th>원본</th><th title="라벨링 전처리 — SfM 확인용 지도의 재료">전처리</th><th>SfM</th><th>합성</th>'
+    + '<th>AI 판정</th><th>색인</th><th>경보</th><th>스컴 후처리</th><th>진행 · 다음</th>'
     + '</tr></thead><tbody>';
   p.dates.forEach(function (d) {
-    var next = '', why = '';
-    if (!d.bake) {
-      if (d.sfm) next = btnRun('build', d.date, '합성', busy);
-      else if (d.raw) next = btnRun('sfm', d.date, 'SfM 자세', busy);
-      else why = '원본 없음';
-    } else if (ai && !d.ai) {
-      next = btnRun('infer', d.date, 'AI 판정', busy);
-    } else if (!d.index) {
-      next = btnRun('index', d.date, '색인', busy);
-    } else {
-      next = '<a class="btn btn-sm" href="#now">현황</a> '
-        + (d.ai ? '' : btnRun('infer', d.date, 'AI 판정', busy, true) + ' ')
-        + btnRun('index', d.date, '다시 색인', busy, true);
-    }
-    html += '<tr><td class="num"><b>' + esc(ymd(d.date)) + '</b></td>'
+    html += '<tr data-row="' + esc(d.date) + '">'
+      + '<td class="dt-c"><input type="checkbox" data-sel="' + esc(d.date) + '"'
+          + (d.raw ? '' : ' disabled title="원본 폴더 없음"')
+          + (DSEL[d.date] && d.raw ? ' checked' : '') + '></td>'
+      + '<td class="num"><b>' + esc(ymd(d.date)) + '</b></td>'
       + '<td>' + (d.raw ? '<span class="st-ok">✓</span> <span class="dim">' + d.frames + '장</span>' : mark(false, '원본')) + '</td>'
+      + '<td>' + (d.pre ? '<span class="st-ok">✓</span> <span class="dim">' + d.pre + '장</span>'
+                        : '<span class="st-no" title="라벨링 전처리 안 됨 — SfM 확인용 지도가 이것을 읽는다">–</span>') + '</td>'
       + '<td>' + mark(d.sfm, 'SfM') + '</td>'
-      + '<td>' + mark(d.bake, '합성') + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>' : '')
-          + (d.bake && d.rgb && !d.rgbview ? ' ' + btnRun('rgbview', d.date, '보기용 RGB', busy, true) : '') + '</td>'
+      + '<td>' + mark(d.bake, '합성')
+          + (d.bake && !d.rgb ? ' <span class="dim">RGB 없음</span>'
+             : d.bake && !d.rgbview ? ' <span class="dim" title="보기용 RGB 없음 — ⋯ 에서 실행">보기용 –</span>' : '') + '</td>'
       + '<td>' + mark(d.ai, 'AI 판정') + '</td>'
       + '<td>' + mark(d.index, '색인') + '</td>'
       + '<td>' + mark(d.alert, '경보') + '</td>'
-      + '<td class="act">' + (!d.ai ? mark(false, '스컴 후처리')
-          : d.scum ? '<span class="st-ok">✓</span> <button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>재실행</button> '
-                     + '<button class="btn btn-sm btn-danger" data-unscum="' + d.date + '"' + (busy ? ' disabled' : '') + '>되돌리기</button>'
-          : !p.mask ? '<button class="btn btn-sm" data-page="mask" title="물 마스크가 없어 후처리를 못 합니다">마스크 만들기 →</button>'
-          : '<button class="btn btn-sm" data-scum="' + d.date + '"' + (busy ? ' disabled' : '') + '>보정</button>') + '</td>'
-      + '<td class="act">' + (d.raw && d.plan && d.plan.length > 1 && !d.index
-            ? btnAuto(d, busy) + ' ' : '')
-          + (next || '<span class="dim">' + esc(why) + '</span>') + '</td></tr>';
+      + '<td>' + (d.scum ? '<span class="st-ok" title="스컴 후처리 됨">✓</span>' : mark(false, '스컴 후처리')) + '</td>'
+      + '<td class="act dt-next" data-next="' + esc(d.date) + '">' + nextCell(d, p) + '</td>'
+      + '</tr>';
   });
   html += '</tbody></table>';
   box.innerHTML = html;
+  wireDates(box, p);
+  paintDatesState();
+}
+
+/* ── 진행 칸 — 도는 중 · 대기 중 · 다음에 할 것 ──────────────────── */
+function nextCell(d, p) {
+  var job = p.job || {};
+  if (job.state === 'running' && job.date === d.date) {
+    var n = (job.steps || []).length, i = job.step || 0;
+    var pct = n > 1 ? Math.round(Math.max(0, i - 1) / n * 100) : 0;
+    return '<div class="dt-run"><b>' + esc(job.label || '진행 중') + '</b>'
+      + '<span class="bar' + (n > 1 ? '' : ' ind') + '"><i style="width:' + (n > 1 ? pct : 30) + '%"></i></span></div>';
+  }
+  var qi = 0, q = p.queue || [];
+  for (var k = 0; k < q.length; k++) if (q[k].target === d.date) { qi = k + 1; break; }
+  if (qi) {
+    return '<div class="dt-wait"><b>대기 ' + qi + '번째</b>'
+      + '<button class="btn btn-sm" data-unq="' + esc(q[qi - 1].id) + '">빼기</button></div>';
+  }
+  if (!d.raw) return '<span class="dim">원본 없음</span>';
+
+  var plan = d.plan || [];
+  /* 단계 사슬은 단추의 title 로 — 줄마다 같은 사슬을 되풀이하면 표가 두 배로 길어진다 */
+  var chain = plan.map(function (k) { return STEP_NAME[k] || k; }).join(' → ');
+  var brief = plan.length === 1 ? STEP_NAME[plan[0]] || plan[0]
+            : plan.length + '단계 · ' + (STEP_NAME[plan[0]] || plan[0]) + '부터';
+  var block = plan.length ? whyNot(plan[0], d, p) : null;   /* 첫 단계가 막혔으면 시작도 못 한다 */
+  var main = !plan.length
+    ? '<a class="btn btn-sm" href="#now">현황</a><small class="dt-plan">모든 단계 완료</small>'
+    : block
+    ? '<button class="btn btn-sm" disabled title="' + esc(block) + '">전부 실행</button>'
+      + '<small class="dt-plan warn" title="' + esc(block) + '">' + esc(block) + '</small>'
+    : '<button class="btn btn-sm btn-go" data-auto="' + esc(d.date) + '" title="' + esc(chain) + '">전부 실행</button>'
+      + '<small class="dt-plan" title="' + esc(chain) + '">' + esc(brief) + '</small>';
+  return '<div class="dt-main">' + main
+    + '<button class="dt-more' + (DOPEN === d.date ? ' on' : '') + '" data-more="' + esc(d.date) + '" title="단계별 실행">⋯</button></div>'
+    + stepPanel(d, p);
+}
+
+/* ⋯ — 단계별 실행. 평소엔 접혀 있다 (다시 굽기·되돌리기는 자주 쓰는 길이 아니다) */
+function stepPanel(d, p) {
+  var order = ['sfm', 'build', 'rgbview', 'infer', 'index'];
+  var h = '<div class="dt-steps" data-steps="' + esc(d.date) + '"' + (DOPEN === d.date ? '' : ' hidden') + '>';
+  order.forEach(function (k) {
+    var why = whyNot(k, d, p);
+    var done = { sfm: d.sfm, build: d.bake, rgbview: d.rgbview, infer: d.ai, index: d.index }[k];
+    h += '<button class="btn btn-sm" data-run="' + k + '" data-date="' + esc(d.date) + '"'
+      + (why ? ' disabled title="' + esc(why) + '"' : done ? ' title="다시 굽기"' : '')
+      + '>' + esc(STEP_NAME[k]) + (done ? ' 다시' : '') + '</button>';
+  });
+  var wScum = whyNot('scum', d, p);
+  h += '<button class="btn btn-sm" data-scum="' + esc(d.date) + '"'
+    + (wScum ? ' disabled title="' + esc(wScum) + '"' : '') + '>스컴 ' + (d.scum ? '재실행' : '보정') + '</button>';
+  if (d.scum) h += '<button class="btn btn-sm btn-danger" data-unscum="' + esc(d.date) + '">스컴 되돌리기</button>';
+  if (d.index) h += '<a class="btn btn-sm" href="#now">현황 보기</a>';
+  return h + '</div>';
+}
+
+/* 표 위 상태줄 · 고른 개수 · 대기열 — 표를 다시 그리지 않고도 갱신된다 */
+function paintDatesState() {
+  var p = S.pipe; if (!p) return;
+  var job = p.job || {}, q = p.queue || [];
+  $('dates-state').innerHTML = job.state === 'running'
+    ? '<b class="run">' + esc(dlabel(job.date) + ' · ' + (job.label || '진행 중')) + '</b>'
+        + (q.length ? ' · <span class="dim">대기 ' + q.length + '</span>' : '')
+        + ' · <a href="#joblog" style="text-decoration:underline">로그</a>'
+    : job.state === 'error' ? '<b class="err">마지막 실행 실패</b> · <a href="#joblog" style="text-decoration:underline">로그</a>'
+    : '';
+  var sel = selDates();
+  if ($('dt-seln')) {
+    $('dt-seln').textContent = sel.length ? '선택 ' + sel.length + '일' : '선택 없음';
+    $('dt-go').disabled = !sel.length;
+    $('dt-none').disabled = !sel.length;
+    var all = p.dates.filter(function (d) { return d.raw; });
+    $('dt-all').checked = !!all.length && sel.length === all.length;
+    $('dt-qinfo').textContent = q.length ? '대기 ' + q.length + '개' : '';
+    $('dt-qclear').hidden = q.length < 2;
+  }
+}
+
+/* 진행 칸만 갈아 끼운다 — 내용이 같은 칸은 건드리지 않는다 (⋯ 가 닫히지 않게) */
+function tickDates() {
+  var p = S.pipe; if (!p) return;
+  var box = $('dates-body');
+  p.dates.forEach(function (d) {
+    var td = box.querySelector('[data-next="' + d.date + '"]');
+    if (!td) return;
+    var html = nextCell(d, p);
+    if (td.innerHTML === html) return;
+    td.innerHTML = html;
+    wireDates(td, p);
+  });
+  paintDatesState();
+}
+
+function selDates() {
+  var p = S.pipe;
+  return (p ? p.dates : []).filter(function (d) { return d.raw && DSEL[d.date]; })
+    .map(function (d) { return d.date; });
+}
+
+/* ── 배선 ────────────────────────────────────────────────────────── */
+function wireDates(box, p) {
   Array.prototype.forEach.call(box.querySelectorAll('[data-page]'), function (b) {
     on(b, 'click', function () { setPage(b.dataset.page); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-sel]'), function (c) {
+    on(c, 'change', function () {
+      DSEL[c.dataset.sel] = c.checked;
+      paintDatesState();
+    });
+  });
+  if ($('dt-all') && box.contains($('dt-all'))) {
+    on($('dt-all'), 'change', function () {
+      var want = $('dt-all').checked;
+      p.dates.forEach(function (d) { if (d.raw) DSEL[d.date] = want; });
+      Array.prototype.forEach.call(box.querySelectorAll('[data-sel]'), function (c) {
+        if (!c.disabled) c.checked = want;
+      });
+      paintDatesState();
+    });
+    on($('dt-none'), 'click', function () {
+      DSEL = {};
+      Array.prototype.forEach.call(box.querySelectorAll('[data-sel]'), function (c) { c.checked = false; });
+      paintDatesState();
+    });
+    on($('dt-go'), 'click', runSelected);
+    on($('dt-qclear'), 'click', clearQueue);
+  }
+  /* ⋯ — 한 번에 하나만 편다 */
+  Array.prototype.forEach.call(box.querySelectorAll('[data-more]'), function (b) {
+    on(b, 'click', function () {
+      var d = b.dataset.more;
+      DOPEN = DOPEN === d ? null : d;
+      Array.prototype.forEach.call($('dates-body').querySelectorAll('[data-steps]'), function (x) {
+        x.hidden = x.dataset.steps !== DOPEN;
+      });
+      Array.prototype.forEach.call($('dates-body').querySelectorAll('[data-more]'), function (x) {
+        x.classList.toggle('on', x.dataset.more === DOPEN);
+      });
+    });
+  });
+  /* 대기열에서 빼기 */
+  Array.prototype.forEach.call(box.querySelectorAll('[data-unq]'), function (b) {
+    on(b, 'click', function () {
+      post('api/jobs/cancel', { id: b.dataset.unq }).then(function (r) {
+        if (r && r.error) NURI.notify(r.error, { err: true });
+        loadPipeline().then(renderPipelinePage);
+        pollJobs();
+      });
+    });
   });
   /* 원클릭 — 없는 단계만 순서대로 (jobs.plan). 확인 창에 단계와 소요 시간을 다 적는다 */
   Array.prototype.forEach.call(box.querySelectorAll('[data-auto]'), function (b) {
@@ -141,35 +364,40 @@ function renderDates() {
       var date = b.dataset.auto;
       var d = p.dates.filter(function (x) { return x.date === date; })[0] || {};
       var steps = d.plan || [];
-      var lines = steps.map(function (k, i) { return (i + 1) + '. ' + ((p.notes || {})[k] || k); });
-      if (!p.mask && steps.indexOf('scum') < 0) lines.push('※ 물 마스크가 없어 스컴 후처리는 뺌 — 모델 › 물 마스킹에서 만든 뒤 「보정」');
-      NURI.ask({ title: ymd(date) + ' 전부 실행', lines: lines, ok: '시작' }).then(function (yes) {
+      var lines = steps.map(function (k, i) { return (i + 1) + '. ' + ((p.notes || {})[k] || STEP_NAME[k] || k); });
+      if (!p.mask && steps.indexOf('scum') < 0) lines.push('※ 물 마스크 없음 — 스컴 후처리 뺌');
+      if (!p.model && p.primary === 'ai') lines.push('※ AI 모델 없음 — AI 판정 뺌');
+      if (busyNow()) lines.push('※ 다른 작업 진행 중 — 대기열 맨 뒤');
+      NURI.ask({ title: ymd(date) + ' 전부 실행', lines: lines, ok: busyNow() ? '대기열에 넣기' : '시작' }).then(function (yes) {
         if (!yes) return;
-        post('api/run', { kind: 'auto', date: date }).then(function (r) {
+        post('api/run', { kind: 'auto', date: date, queue: true }).then(function (r) {
           if (r.error) NURI.notify(r.error, { err: true });
-          else NURI.notify(ymd(date) + ' 전부 실행 시작 · ' + steps.length + '단계', { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+          else NURI.notify(ymd(date) + (busyNow() ? ' 대기열 등록 · ' : ' 전부 실행 시작 · ') + steps.length + '단계',
+                           { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
           loadPipeline().then(renderPipelinePage);
           pollJobs();
         });
       });
     });
   });
+  /* 단계 하나 — ⋯ 안의 단추들 */
   Array.prototype.forEach.call(box.querySelectorAll('[data-run]'), function (b) {
     on(b, 'click', function () {
-      var kind = b.dataset.run, date = b.dataset.date;
-      var name = { sfm: 'SfM 자세', build: '합성', infer: 'AI 판정', index: '색인', rgbview: '보기용 RGB' }[kind];
+      var kind = b.dataset.run, date = b.dataset.date, name = STEP_NAME[kind] || kind;
       var why = {
         sfm: ['프레임 위치·자세 복원 (poses.npz) — 특징점 매칭 → 번들조정 → 확인용 NDCI 지도', '약 1분 (torch · GPU 있으면 GPU) · 끝나면 「합성」'],
         build: ['프레임 → 정사영상 · 지수 · 보기용 RGB', '수십 분 · GPU 권장'],
         infer: ['AI 판정', '1.5~3분'],
         index: ['색인 · 경보 재계산', '수 초'],
         rgbview: ['화소마다 사진 한 장 · 이음새 페더 · 밝기 맞춤 · 0.5 m — 수면 무늬가 산다', '3~5분 · 끝나면 「다시 색인」'],
-      }[kind];
-      NURI.ask({ title: ymd(date) + ' ' + name, lines: why, ok: name + ' 시작' }).then(function (yes) {
+      }[kind] || [];
+      if (busyNow()) why = why.concat(['※ 다른 작업 진행 중 — 대기열 맨 뒤']);
+      NURI.ask({ title: ymd(date) + ' ' + name, lines: why, ok: busyNow() ? '대기열에 넣기' : name + ' 시작' }).then(function (yes) {
         if (!yes) return;
-        post('api/run', { kind: kind, date: date }).then(function (r) {
+        post('api/run', { kind: kind, date: date, queue: true }).then(function (r) {
           if (r.error) NURI.notify(r.error, { err: true });
-          else NURI.notify(ymd(date) + ' ' + name + ' 시작', { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+          else NURI.notify(ymd(date) + ' ' + name + (busyNow() ? ' 대기열 등록' : ' 시작'),
+                           { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
           loadPipeline().then(renderPipelinePage);
           pollJobs();
         });
@@ -178,6 +406,53 @@ function renderDates() {
   });
   wireScum(box, function () { loadPipeline().then(renderPipelinePage); });
 }
+
+function busyNow() {
+  var p = S.pipe;
+  return !!(p && ((p.job && p.job.state === 'running') || (p.queue || []).length));
+}
+
+/* ── 선택 실행 — 여러 촬영일을 대기열에 순서대로 ────────────────────
+ * 서버는 한 번에 하나만 돌린다(산출이 같은 파일을 만진다). 사람은 밤에 걸어 두고
+ * 가고 싶다 — 그래서 「고르기」와 「돌리기」를 나눈다. */
+function runSelected() {
+  var p = S.pipe, sel = selDates();
+  if (!sel.length) return;
+  var rows = sel.map(function (dt) { return p.dates.filter(function (x) { return x.date === dt; })[0]; })
+                .filter(Boolean);
+  var todo = rows.filter(function (d) { return (d.plan || []).length; });
+  var skip = rows.length - todo.length;
+  if (!todo.length) {
+    NURI.notify('고른 촬영일은 모든 단계가 이미 있습니다 — 다시 구우려면 ⋯ 에서 단계를 고르십시오', { err: true });
+    return;
+  }
+  /* 오래된 날짜부터 — 표는 최신순이지만 굽기는 시간순이 읽기 좋다 */
+  todo = todo.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  var lines = todo.slice(0, 8).map(function (d) {
+    return ymd(d.date) + ' — ' + d.plan.map(function (k) { return STEP_NAME[k] || k; }).join(' → ');
+  });
+  if (todo.length > 8) lines.push('… 그 밖 ' + (todo.length - 8) + '일');
+  lines.push('순서대로 하나씩 · 앞이 끝나면 다음');
+  if (skip) lines.push('※ ' + skip + '일은 이미 다 됨 — 뺌');
+  if (!p.mask) lines.push('※ 물 마스크 없음 — 스컴 후처리 뺌');
+  if (!p.model && p.primary === 'ai') lines.push('※ AI 모델 없음 — AI 판정 뺌');
+  lines.push('중간에 하나가 실패해도 다음 촬영일은 계속');
+
+  NURI.ask({ title: '선택 ' + todo.length + '일 전부 실행', lines: lines, ok: '대기열에 넣기' }).then(function (yes) {
+    if (!yes) return;
+    post('api/run', { kind: 'auto', dates: todo.map(function (d) { return d.date; }) }).then(function (r) {
+      (r.errors || []).forEach(function (e) { NURI.notify(e, { err: true }); });
+      if ((r.queued || []).length) {
+        NURI.notify((r.queued || []).length + '일 실행 · 순서대로',
+                    { action: { label: '실행 로그', fn: function () { setPage('joblog'); } } });
+        DSEL = {};
+      }
+      loadPipeline().then(renderPipelinePage);   /* 되풀이 폴링도 여기서 다시 건다 */
+      pollJobs();
+    });
+  });
+}
+
 /* 촬영일 하나의 스컴 후처리 실행·되돌리기 — 촬영일 표와 후처리 화면이 같은 버튼을 쓴다 */
 function wireScum(box, after) {
   Array.prototype.forEach.call(box.querySelectorAll('[data-scum],[data-unscum]'), function (b) {
@@ -196,16 +471,6 @@ function wireScum(box, after) {
       });
     });
   });
-}
-function btnAuto(d, busy) {
-  var names = { sfm: 'SfM', build: '합성', infer: 'AI', index: '색인', scum: '스컴' };
-  return '<button class="btn btn-sm btn-go" data-auto="' + d.date + '"'
-    + (busy ? ' disabled title="다른 작업 진행 중"' : ' title="' + esc(d.plan.map(function (k) { return names[k] || k; }).join(' → ')) + '"')
-    + '>전부 실행</button>';
-}
-function btnRun(kind, date, label, busy, quiet) {
-  return '<button class="btn btn-sm' + (quiet ? '' : ' btn-go') + '" data-run="' + kind + '" data-date="' + date + '"'
-    + (busy ? ' disabled title="다른 작업 진행 중"' : '') + '>' + esc(label) + '</button>';
 }
 
 /* ── 산출 › 실행 로그 ─────────────────────────────────────────────── */

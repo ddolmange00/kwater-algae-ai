@@ -663,6 +663,8 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .job .acts { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 2px; }
 .job .acts .btn { height: 26px; font-size: 15px; padding: 0 9px; }
 .jobs-none { padding: 14px; font-size: 16px; color: var(--ink-3); text-align: center; }
+.job .st.wait { color: var(--ink-3); }
+.jobs-bulk { padding: 10px 12px 0; }
 
 /* ── 진행 창 — 오른쪽 아래 (jobsui.js:renderDock) ─────────────────
    레일 팝오버(.jobs-pop)와 **같은 창**이다 — 자리만 오른쪽 아래로 옮기고
@@ -713,6 +715,37 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .jobstate { font-size: 16px; color: var(--ink-2); }
 .jobstate b.run { color: var(--sky); } .jobstate b.ok { color: var(--ok); } .jobstate b.err { color: var(--danger); }
 .cmd { font-family: var(--font-mono); font-size: 15.5px; padding: 1px 5px; background: var(--sky-soft); border-radius: 3px; }
+
+/* ── 촬영일 표 — 고르기 · 진행 · ⋯ (pages.js:renderDates) ────────────
+   행마다 단추만 있던 표를 「고르고 → 대기열 → 그 자리에서 진행」으로 바꾼 것
+   (2026-08-31). 단계별 실행은 ⋯ 안으로 접는다. */
+.dt-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 8px 12px;
+  background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-box); }
+.dt-bar .grow { flex: 1; }
+.dt-bar b { font-size: 16px; }
+.dt-ck { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 15.5px; color: var(--ink-2); }
+.dt-ck input, .tbl.dt td.dt-c input { width: 17px; height: 17px; accent-color: var(--sky); cursor: pointer; }
+.tbl.dt th.dt-c, .tbl.dt td.dt-c { width: 34px; padding-left: 10px; padding-right: 0; }
+.tbl.dt td.dt-next { text-align: left; min-width: 220px; white-space: normal; }
+
+.dt-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dt-plan { flex: 0 1 auto; min-width: 0; font: 400 14.5px var(--font); color: var(--ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-plan.warn { color: var(--warn-deep); }
+.dt-more { border: 1px solid var(--line-2); background: var(--page); border-radius: 6px;
+  width: 30px; height: 26px; line-height: 1; cursor: pointer; color: var(--ink-3); font-size: 15px; }
+.dt-more:hover, .dt-more.on { border-color: var(--sky); color: var(--sky); }
+.dt-steps { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; padding-top: 8px;
+  border-top: 1px dashed var(--line-2); }
+.dt-steps .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+.dt-run, .dt-wait { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dt-run b, .dt-wait b { font: 700 15.5px var(--font); }
+.dt-run b { color: var(--sky); }
+.dt-wait b { color: var(--ink-3); }
+.dt-run .bar { flex: 1 1 100%; height: 4px; border-radius: 2px; background: var(--soft); overflow: hidden; }
+.dt-run .bar i { display: block; height: 100%; background: var(--sky); border-radius: 2px; transition: width .4s; }
+.dt-run .bar.ind i { width: 30%; animation: jind 1.4s ease-in-out infinite; }
 
 /* ── 좁은 화면 — 레일은 바닥으로, 사이드바는 가로 띠로 ──────────────── */
 @media (max-width: 960px) {

@@ -213,7 +213,7 @@ function renderSide() {
 function jobFor(kind) {
   var list = (window.JOBS && JOBS.list) || [];
   var mine = list.filter(function (j) {
-    if (kind === 'pipe') return ['build', 'infer', 'index', 'scum', 'restore', 'scum_all', 'mask_bake', 'mask_cut', 'mask_reset'].indexOf(j.kind) >= 0;
+    if (kind === 'pipe') return ['auto', 'sfm', 'build', 'rgbview', 'infer', 'index', 'scum', 'restore', 'scum_all', 'mask_bake', 'mask_cut', 'mask_reset'].indexOf(j.kind) >= 0;
     if (kind === 'label') return j.kind === 'pre' || j.kind === 'ai';
     return j.kind === kind;   /* train · pip */
   });
