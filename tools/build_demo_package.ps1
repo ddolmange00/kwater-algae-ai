@@ -53,8 +53,8 @@ if (Test-Path -LiteralPath $stage) {
     Remove-Item -LiteralPath $stage -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
-Copy-Tree (Join-Path $repo 'v8') $stage
-Copy-Tree (Join-Path $repo 'v9') $stage
+Copy-Tree (Join-Path $repo 'greenalgae') $stage
+Copy-Tree (Join-Path $repo 'web') $stage
 Copy-Tree (Join-Path $repo 'config') $stage
 Copy-Tree (Join-Path $repo 'packaging') $stage
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'docs') | Out-Null
@@ -84,10 +84,10 @@ $portableRegions = @'
       "algae": {},
       "raw": "data/raw_kwater/daecheong_hoenam_2022",
       "sfm": "sfm",
-      "out": "v8/out",
-      "data": "v8/data",
+      "out": "greenalgae/out",
+      "data": "greenalgae/data",
       "dataset": ["dataset", "dataset_pending", "dataset_archive"],
-      "fixed": "v8/scum/fixed/daecheong_hoenam"
+      "fixed": "greenalgae/scum/fixed/daecheong_hoenam"
     }
   ]
 }
@@ -95,7 +95,7 @@ $portableRegions = @'
 Set-Content -LiteralPath (Join-Path $stage 'config\regions.json') -Value $portableRegions -Encoding ASCII
 
 # 런타임/학습/산출 데이터는 스테이징에서만 제거한다.
-foreach ($rel in @('v8\data','v8\out','v8\cache','v8\reflect\cache','v9\_cache','packaging\cache')) {
+foreach ($rel in @('greenalgae\data','greenalgae\out','greenalgae\cache','greenalgae\reflect\cache','web\_cache','packaging\cache')) {
     $p = Join-Path $stage $rel
     if (Test-Path -LiteralPath $p) { Assert-Under $p $stage; Remove-Item -LiteralPath $p -Recurse -Force }
 }
@@ -103,7 +103,7 @@ Get-ChildItem -LiteralPath $stage -Directory -Force | Where-Object { $_.Name -li
 Get-ChildItem -LiteralPath $stage -Recurse -Directory -Force | Where-Object { $_.Name -in @('__pycache__','.pytest_cache','.git') } | Remove-Item -Recurse -Force
 Get-ChildItem -LiteralPath $stage -Recurse -File -Force | Where-Object {
     $_.Extension -in @('.pyc','.pyo','.npy','.npz','.tif','.tiff','.pt','.ckpt') -and
-    $_.FullName -notlike "*\v8\scum\fixed\*"
+    $_.FullName -notlike "*\greenalgae\scum\fixed\*"
 } | Remove-Item -Force
 
 Write-Host '[5/7] 모델 1개와 오프라인 설치 파일 배치'
@@ -116,7 +116,7 @@ Copy-Item -LiteralPath $pythonInstaller -Destination $offline
 Copy-Item -LiteralPath $lock -Destination $offline
 Copy-Item -Path (Join-Path $wheelCache '*.whl') -Destination (Join-Path $offline 'wheels') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'packaging\데모 설치.bat') -Destination (Join-Path $stage '데모 설치.bat')
-foreach ($rel in @('v8\data\ai\index','v8\data\ai\alerts','v8\data\ai\config','v8\data\ai\ops','v8\data\ai\members')) {
+foreach ($rel in @('greenalgae\data\ai\index','greenalgae\data\ai\alerts','greenalgae\data\ai\config','greenalgae\data\ai\ops','greenalgae\data\ai\members')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $stage $rel) | Out-Null
 }
 

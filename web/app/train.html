@@ -1,0 +1,202 @@
+<!-- 학습 마법사 — 녹조누리 「모델 › 학습」 판에 들어가는 조각.
+     greenalgae/learn/web_train/index.html 의 body 를 옮긴 것. 브랜드 머리(.wz-top)는 뺐다 —
+     정체성은 셸의 레일이 보이고, 「지금 판정이 쓰는 모델」 표시만 단계 레일로 옮겼다.
+     스크립트·스타일 링크 없음 (js/train/app.js · css/train.css 는 셸이 싣는다). -->
+<div class="wz-app">
+
+<!-- ══ 단계 — 탭이 아니다. 되돌아갈 수 없으므로 누를 수 없다 ══════ -->
+<nav class="wz-rail" aria-label="진행 단계">
+  <ol class="steps">
+    <li data-step="setup" class="on"><i>1</i><b>준비</b></li>
+    <li data-step="run"><i>2</i><b>학습</b></li>
+    <li data-step="done"><i>3</i><b>적용</b></li>
+  </ol>
+  <span class="wz-env" id="envLine">환경 확인 중…</span>
+  <span class="wz-model" id="activeModel" title="현재 판정에 적용된 모델">
+    <i></i><span id="activeName">모델 확인 중…</span>
+  </span>
+</nav>
+
+<main class="wz-main">
+
+<!-- ══════════ ① 준비 ══════════ -->
+<!-- 좌 설정 / 우 요약 판 (시안 B). 고르는 것은 왼쪽, 고른 결과와 「학습 시작」은 오른쪽 한 판.
+     행마다 학습|검증|시험 세 칸 — 클릭 순환을 외울 필요가 없다. -->
+<div id="setup" class="screen">
+  <div class="wz-page">
+    <div class="wz-two">
+
+      <div class="wz-left">
+        <section class="wz-sec">
+          <div class="wz-sech">
+            <h2>촬영일 분할</h2><span class="n" id="dateN"></span>
+            <span class="wz-sech-end"><span id="rootPick"></span><button class="btn btn-sm" id="autoSplit">자동 배분</button></span>
+          </div>
+          <table class="dtbl">
+            <thead><tr><th>촬영일</th><th class="num">캡처</th><th>라벨</th><th class="u">용도</th></tr></thead>
+            <tbody id="dateList"></tbody>
+          </table>
+          <div class="splitsum" id="splitSummary"></div>
+        </section>
+
+        <section class="wz-sec">
+          <div class="wz-sech"><h2>학습량 · 모델</h2></div>
+          <div class="presets" id="presets"></div>
+          <div class="two">
+            <label class="field"><span>구조</span>
+              <select id="arch">
+                <option value="unet" selected>U-Net (기본)</option>
+                <option value="unet_se">U-Net + SE</option>
+                <option value="attunet">Attention U-Net</option>
+              </select>
+            </label>
+            <label class="field"><span>이름</span>
+              <input id="runName" type="text" placeholder="자동">
+            </label>
+          </div>
+          <!-- 프리셋은 셋뿐이라 그 사이 값을 못 준다. 라벨이 4-클래스로 바뀌었으므로
+               클래스도 골라야 한다 — 2 로 두면 육지·그림자를 물로 접어 학습한다. -->
+          <div class="two">
+            <label class="field"><span>epoch</span>
+              <input id="epochs" type="number" min="1" max="500" step="1"
+                     placeholder="프리셋 값">
+            </label>
+            <label class="field"><span>클래스</span>
+              <select id="classes">
+                <option value="2" selected>2 — 녹조 유·무 (이진)</option>
+                <option value="4">4 — 물 · 녹조 · 육지 · 그림자</option>
+              </select>
+            </label>
+          </div>
+          <p class="mini" id="clsNote" hidden></p>
+        </section>
+      </div>
+
+      <aside class="wz-card">
+        <div class="hd"><span>이번 학습</span><span id="heroPreset"></span></div>
+        <div class="bd">
+        <span class="k">학습 캡처</span>
+        <div class="wz-big num" id="heroBig">—</div>
+        <div class="stack" id="heroStack"></div>
+        <div class="legend" id="heroTrio"></div>
+        <div class="rows" id="heroRows"></div>
+        <button id="startBtn" class="btn btn-go btn-lg" disabled>학습 시작 →</button>
+        <p class="tagline" id="heroTag" hidden></p>
+        <p class="errline" id="startErr"></p>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ ② 학습 ══════════ -->
+<div id="run" class="screen hidden">
+  <div class="wz-page">
+
+    <div class="wz-head">
+      <h1 id="runName2">—</h1>
+      <p><span id="runEpoch">에폭 0 / 0</span> · <span id="runElapsed"></span>
+         <span id="runEta"></span></p>
+    </div>
+
+    <div class="bar wz-prog"><i id="barFill"></i></div>
+
+    <div class="wz-cols">
+      <section class="wz-sec">
+        <div class="wz-sech">
+          <h2>검증 성적</h2>
+          <span class="wz-note">검증일 기준 · 매 에폭 채점</span>
+        </div>
+        <canvas id="chartIou" height="210"></canvas>
+        <div class="chartkey">
+          <span><i class="ln iou"></i>IoU</span>
+          <span><i class="ln dice"></i>Dice</span>
+          <span><i class="ln rec"></i>Recall</span>
+        </div>
+      </section>
+
+      <section class="wz-sec">
+        <div class="wz-sech">
+          <h2>손실</h2>
+          <span class="wz-note">BCE + Dice · 감소 시 정상 학습</span>
+        </div>
+        <canvas id="chartLoss" height="210"></canvas>
+      </section>
+    </div>
+
+    <section class="wz-sec">
+      <div class="wz-sech">
+        <h2>기록</h2>
+        <span class="wz-note">train.py 로그</span>
+      </div>
+      <pre id="log"></pre>
+    </section>
+
+  </div>
+
+  <div class="wz-bar">
+    <div class="wz-bar-l">
+      <span class="wz-big num" id="kIou">—</span>
+      <span class="wz-side" id="kIouEp"></span>
+      <span class="wz-cmp" id="runCmp"></span>
+    </div>
+    <ul class="wz-trio">
+      <li><span class="k">Dice</span><span class="v num" id="kDice">—</span></li>
+      <li><span class="k">임계 τ</span><span class="v num" id="kTau">—</span></li>
+      <li><span class="k">에폭당</span><span class="v num" id="kSec">—<small>초</small></span></li>
+    </ul>
+    <div class="wz-bar-r">
+      <span class="wz-tag" id="runState">준비</span>
+      <button id="stopBtn" class="btn btn-danger btn-lg">중지</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ ③ 적용 ══════════ -->
+<div id="done" class="screen hidden">
+  <div class="wz-page">
+
+    <div class="wz-head">
+      <h1 id="doneTitle">학습 완료</h1>
+      <p id="doneSub">—</p>
+    </div>
+
+    <section class="wz-sec">
+      <div class="wz-sech">
+        <h2>현재 모델과 비교</h2>
+        <span class="wz-note">시험일 성적 (학습 중 미사용 촬영일)</span>
+      </div>
+      <div id="compare"></div>
+    </section>
+
+    <div class="wz-cols">
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>이번 학습 성적</h2></div>
+        <div class="bignums" id="bigNums"></div>
+      </section>
+
+      <section class="wz-sec">
+        <div class="wz-sech"><h2>모델 목록</h2></div>
+        <div class="runlist" id="runList"></div>
+      </section>
+    </div>
+
+  </div>
+
+  <div class="wz-bar">
+    <div class="wz-bar-l">
+      <span class="wz-big num" id="doneBig">—</span>
+      <span class="wz-side" id="doneSide"></span>
+      <span class="wz-cmp" id="doneCmp"></span>
+    </div>
+    <div class="wz-bar-r">
+      <span class="wz-tag" id="doneTag" hidden></span>
+      <p class="okline" id="applyMsg"></p>
+      <button id="applyBtn" class="btn btn-go btn-lg">판정에 적용 →</button>
+    </div>
+  </div>
+</div>
+
+</main>
+</div>

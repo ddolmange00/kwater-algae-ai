@@ -3,13 +3,13 @@
 > ## ⚠️ 이 문서는 역할이 끝났다
 >
 > 팀원 라벨 zip 을 모으는 절차였고, 그 작업은 2026-08-06 에 끝났다
-> (`v8/learn/merge_relabel.py` 로 병합). 지금 이 repo 의 `main` 은 **학습셋**이라
+> (`greenalgae/learn/merge_relabel.py` 로 병합). 지금 이 repo 의 `main` 은 **학습셋**이라
 > 여기에 zip 을 올리면 루트에 수 GB 가 얹히고, 서버가 학습 전에 그걸 같이 내려받는다.
 >
 > **새 라벨이 오면 이렇게 한다:**
 > ```bash
-> python v8/learn/merge_relabel.py <받은 zip> ...          # 먼저 시험실행
-> python v8/learn/merge_relabel.py <받은 zip> ... --apply  # edit 반영 + -0.03 재라벨
+> python greenalgae/learn/merge_relabel.py <받은 zip> ...          # 먼저 시험실행
+> python greenalgae/learn/merge_relabel.py <받은 zip> ... --apply  # edit 반영 + -0.03 재라벨
 > python archive/v1/tools/make_dataset_card.py                     # 카드 갱신
 > python archive/v1/tools/upload_dataset_hf.py --data ./dataset --freeze-as <이전상태이름>
 > ```

@@ -1,0 +1,55 @@
+/* 녹조누리 토큰 — **이 파일은 색을 정하지 않는다.**
+ *
+ * 색과 글꼴은 공용 키트(greenalgae/webkit/tokens.css)에서 온다. 여기 있는 것은 이 화면의
+ * **어휘와 치수**뿐이다 — 날씨누리 짜임을 그대로 옮기느라 이름이 다르기 때문이다
+ * (키트의 --soft 를 여기서는 --sky-soft 라고 부른다).
+ *
+ *     <link href="/_kit/tokens.css">   ← 색·글꼴 (서울시립대 전용색)
+ *     <link href="css/tokens.css">     ← 이 파일 (어휘·치수)
+ *
+ * 2026-08-25 이전에는 이 파일이 팔레트를 통째로 갖고 있었다. 그래서 키트와 값이
+ * 두 벌이 됐고, 한쪽만 고치면 갈렸다 — 키트 머리말이 경고하던 바로 그 일이다.
+ *
+ * 짜임(간격·행 높이·모서리·컨테이너 폭)의 근거는 기상청 날씨누리 실측이다.
+ * 2026-08-24 에 www.weather.go.kr/w/index.do 와 그 스타일시트를 받아 뽑았다:
+ *   styles.css       Tailwind 빌드 (헤더·푸터) → 컨테이너 폭
+ *   common-ui.css    2021 레거시 컴포넌트      → 히어로 · 도넛 · 칩 · 슬라이더
+ *   basic.css        표 스타일                 → .table-col 격자
+ * 원본 CSS 조각은 web/docs/UI.md 에 있다.
+ *
+ * ⚠ 색·구간·기준선 중 **등급에 관한 것은 여기 없다.** 그것은 서버(greenalgae/service/grade.py)가
+ *   /api/config 로 내려보낸다 — 화면이 자기 눈금을 가지면 두 화면이 갈린다(SERVICE.md).
+ */
+
+:root {
+  /* ── 어휘 맞추기 — 키트의 이름을 이 화면의 이름으로 ─────────── */
+  --sky-soft:  var(--soft);      /* 섹션 헤더·탭바 배경 */
+  --tab-line:  var(--line-2);    /* 탭 테두리 */
+  --grid:      var(--line);      /* 표 격자 */
+
+  /* ── 경보 단계 넷 — greenalgae/service/alert/rules.py:LEVELS (3·2·1단계 · 확인) ──
+   * 「확인」은 경보가 아니라 상태다. 그래서 경고색이 아니라 학교 회색을 쓴다 —
+   * 넷 다 빨강 계열이면 무엇이 급한지 안 보인다.
+   * 넷 다 흰 글자를 얹으므로 색은 그만큼 낮아야 한다 — 앰버는 --warn 이 아니라
+   * 칠용 짝(--warn-deep)을 쓴다. */
+  --lv-확인: var(--uos-gray);
+  --lv-1단계: var(--warn-deep);
+  --lv-2단계: #D9531E;
+  --lv-3단계: var(--danger);
+
+  /* ── 치수 — 날씨누리 실측 ───────────────────────────────── */
+  --r-pill:     47px;    /* .maintab button — 키트 기본(40px)보다 둥글다 */
+  --h-tab:      50px;    /* .dfs-tab-head */
+  --h-tabbar:   60px;    /* .dfs-tab */
+  --w-lbl:      64px;    /* .item-lbl width:55px — 한글 4자가 들어가게 조금 넓혔다 */
+
+  /* 비행 이력·추이 표의 행 높이. 기상청은 .item-lbl li:nth-child(n) 으로 하나씩
+   * 하드코딩했는데(25/55/110/30/36/40/30/80/30px), 우리는 grid-template-rows 로
+   * 한 줄에 둔다 — 같은 그림에 깨지지 않는 구현이다. */
+  --row-h:      30px;
+  --row-icon:   56px;
+  --row-tall:   44px;
+}
+
+/* 야간 상황실 — 지면 뒤집기는 키트가 한다(:root[data-theme="dark"]).
+ * 위 어휘는 var() 로 묶여 있어 같은 줄에서 알아서 따라온다. */

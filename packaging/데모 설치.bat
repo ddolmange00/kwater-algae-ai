@@ -41,8 +41,8 @@ echo [4/4] 오프라인 패키지 설치 중... ^(CPU 기본판^)
 ".venv\Scripts\python.exe" -m pip install --no-index --find-links "%WHEELS%" -r "%LOCK%"
 if errorlevel 1 ( echo [오류] 오프라인 패키지 설치 실패 & pause & exit /b 1 )
 
-if not exist "v8\data\ai\members" mkdir "v8\data\ai\members"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "v9\create_shortcut.ps1" -Launcher "%CD%\녹조누리.bat" >nul 2>&1
+if not exist "greenalgae\data\ai\members" mkdir "greenalgae\data\ai\members"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "web\create_shortcut.ps1" -Launcher "%CD%\녹조누리.bat" >nul 2>&1
 ".venv\Scripts\python.exe" "packaging\verify_package.py" --installed
 if errorlevel 1 ( echo [오류] 설치 검증 실패 & pause & exit /b 1 )
 

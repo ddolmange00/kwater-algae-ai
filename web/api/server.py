@@ -1,0 +1,638 @@
+# -*- coding: utf-8 -*-
+"""HTTP — 라우팅만. 판정도 눈금도 여기서 만들지 않는다.
+
+    GET  /                      화면 (web/app) — 현장 · 산출 · 모델 · 설정 · 정보 전부 한 페이지
+    GET  /api/config            눈금 · 등급 · 레벨 · 촬영일 목록
+    GET  /api/series            모든 촬영일 요약 (비행 이력 · 추이)
+    GET  /api/status?date=      그 촬영일 전체
+    GET  /api/overlay?date=&method=&shore=   판정 PNG   (kind=rgb 면 원본 정사영상)
+    GET  /api/frames?date=      드론 원본 **사진** 목록 + 발자국 (합성 안 한 한 장 — api/frames.py)
+    GET  /api/frames/at?date=&lat=&lon=      그 지점을 찍은 프레임 (정면순) + 사진 속 화소
+    GET  /api/frame?date=&name=&kind=rgb|ai  사진 JPEG · 그 프레임의 AI 확률 PNG
+    GET  /api/rgbtile?date=&z=&x=&y=         보기용 RGB 타일 (map_rgb_view.tif · api/rgbtiles.py)
+    GET  /api/ops               인력 · 장비 · 지시
+    GET  /api/scum              스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황
+    GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
+    GET  /api/settings          경로 · 임계값 · 감시구역 (읽기)
+    GET  /api/models            runs/<이름>/best.json
+    GET  /api/jobs              돌고 있는 작업 전부 (전처리 · AI 사전 라벨 · 학습 · 산출)
+    GET  /api/regions           지역 목록 · 통계 · 활성 (config/regions.json)
+    GET  /api/setup             설치 상태 — 환경(파이썬·pip·GPU·디스크·인터넷) · 묶음별 설치 여부
+    GET  /api/audit?n=          작업 기록 (누가 언제 무엇을) — 모든 POST 가 X-Nuri-User 와 함께 남는다
+    GET  /api/member-photo?name=  data/<판정>/members/<이름>.(png|jpg|jpeg|webp) 프로필 사진
+    GET  /api/weather           기상청 실황 · 72시간 · 비행 적기 창 · 녹조 신호 (api/weather.py · ?refresh=1)
+    GET  /api/weather/flights   색인된 비행일마다 그날 기상(ASOS) + 판정 꼬리표
+    POST /api/weather           서비스키 · ASOS 지점 저장 {key, asos_stn}  →  config/weather.json
+    POST /api/weather/test      연결 시험 — 실황 한 번
+    POST /api/asset             장비 추가 · 변경 · 삭제 {id?, delete?}
+    GET  /api/sites             감시구역 (config/sites.json · 그룹 1~3)
+    POST /api/sites             감시구역 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
+    POST /api/ticket            출동 지시 생성 · 변경
+    POST /api/crew              인력 상태 보고
+    POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
+    POST /api/run               산출 작업 시작 {kind: build|infer|index|auto, date | dates[]}
+                                여럿이면 첫 번째만 돌고 나머지는 대기열 (web/api/jobs.py)
+    POST /api/queue/clear       대기열 비우기 (도는 것은 그대로)
+    POST /api/jobs/cancel       작업 중단 {id} — 산출은 대기 중인 것만
+    POST /api/regions           지역 목록 저장 {regions_root, active, regions[]}
+    POST /api/region/switch     활성 지역 바꾸고 서버 재시작 {id}  (진행 중 작업 있으면 거절)
+    POST /api/restart           서버 재시작 (경로를 고친 뒤)
+    POST /api/browse            OS 폴더 선택 창 → {path}
+    POST /api/setup/install     {group | packages[], variant} → pip 작업 (한 번에 하나)
+    POST /api/setup/verify      {packages[]} → 실제 import 시험
+
+    /api/label/…    → greenalgae/learn/webapp.dispatch     라벨링 (전처리 · 캡처 · 라벨 저장 · AI 사전 라벨)
+    /api/train/…    → greenalgae/learn/trainapp.dispatch   학습 (GPU · 분할 · 시작 · 중지 · 적용)
+    /api/viewer/…   → greenalgae/viewer/server.dispatch    진단 뷰어 (레이어 PNG)
+
+## 서버가 하나다 (2026-08-26)
+
+앱 넷(녹조누리 · 라벨링 · 학습 · 진단 뷰어)이 각자 서버였다. 현장 PC 에서는 .bat 넷을
+따로 더블클릭해야 했고, 학습을 걸어 두고 다른 창으로 오면 도는지 안 도는지 볼 곳이
+없었다. 이제 세 앱의 라우팅은 각 모듈의 `dispatch()` 로 남고 이 서버가 접두어로
+나눠 넘긴다. 경로 뒷부분·쿼리·본문은 독립 서버 시절과 같다 — 화면 JS 만
+`api/label/…` 로 부른다.
+
+## 사람이 쓸 수 있는 곳
+
+    ops/          인력 · 장비 · 출동 지시   — 상황실이 직접 바꾼다
+    라벨          dataset/<날짜>/*_label.npy — 라벨링 화면이 쓴다
+    스컴 후처리   greenalgae/out/<날짜>/ai.tif      — **판정 산출물을 고친다**
+
+마지막 것은 예외다. docs/SERVICE.md 는 *"판정을 사람이 고치지 못한다"* 고 못 박았는데,
+스컴 후처리는 **사람이 값을 정하는 것이 아니라 정해진 규칙을 다시 돌리는 것**이라
+그 원칙을 깨지 않는다 (가시광 흰색 ∩ 호수 − 도로 — `greenalgae/scum/detect.py`).
+되돌리기가 항상 가능하고(`ai_orig.tif`), 몇 번을 돌려도 결과가 같다.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import mimetypes
+import os
+import posixpath
+import re
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from greenalgae import regions, webkit
+from greenalgae.learn import trainapp, webapp
+from greenalgae.service import methods
+from greenalgae.service.ops import store
+from greenalgae.viewer import server as viewer
+from urllib.parse import unquote
+
+from web.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, scumview, setup, preview, trend, weather
+from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png
+
+# 색·글꼴은 greenalgae/webkit 한 벌을 쓴다 (greenalgae/webkit/tokens.css 머리말)
+KIT_DIR = webkit.DIR
+
+JSON = "application/json; charset=utf-8"
+WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 확인(채수)")
+STATUSES = ("대기", "진행", "완료")
+CREW_STATUS = ("대기", "이동", "작업", "복귀")
+MEMBER_DIR = os.path.join(DATA, "members")
+MEMBER_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+
+# 곁 화면 — 접두어 → 그 모듈의 dispatch
+MOUNTS = {"label": webapp.dispatch, "train": trainapp.dispatch, "viewer": viewer.dispatch}
+
+
+def now():
+    return datetime.datetime.now().replace(microsecond=0).isoformat() + KST
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "nuri/9.1"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass                                  # 콘솔은 산출 진행이 보여야 한다
+
+    # ── 보내기 ──────────────────────────────────────────────────
+    def _send(self, code, body, ctype=JSON, extra=None):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            try:
+                self.wfile.write(body)
+            except (ConnectionError, OSError):
+                pass                          # 화면이 먼저 끊어도 서버는 산다
+
+    def _json(self, code, obj):
+        return self._send(code, json.dumps(obj, ensure_ascii=False), JSON)
+
+    def _file(self, path, ctype=None, extra=None):
+        if not os.path.exists(path) or os.path.isdir(path):
+            return self._json(404, {"error": "not found"})
+        with open(path, "rb") as f:
+            body = f.read()
+        return self._send(200, body,
+                          ctype or (mimetypes.guess_type(path)[0] or "application/octet-stream"),
+                          extra)
+
+    def _static(self, name):
+        # 경로 탈출 방지 — APP_DIR 밖으로는 한 발도 못 나간다
+        rel = posixpath.normpath("/" + (name or "index.html")).lstrip("/")
+        # 공용 키트(greenalgae/webkit) 만 예외다 — 색·글꼴을 앱마다 따로 두면 갈린다.
+        if rel.startswith("_kit/"):
+            return self._kit(rel[len("_kit/"):])
+        p = os.path.normpath(os.path.join(APP_DIR, rel.replace("/", os.sep)))
+        if not p.startswith(os.path.normpath(APP_DIR) + os.sep) and p != os.path.normpath(APP_DIR):
+            return self._json(403, {"error": "denied"})
+        if os.path.isdir(p):
+            p = os.path.join(p, "index.html")
+        ctype = mimetypes.guess_type(p)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype.endswith("javascript"):
+            ctype += "; charset=utf-8"
+        return self._file(p, ctype)
+
+    def _kit(self, rel):
+        """greenalgae/webkit 아래 파일. 확장자를 못 박아 임의 파일 열람을 막는다."""
+        if not re.fullmatch(r"(font/)?[A-Za-z0-9_.-]+\.(css|woff2|txt)", rel or ""):
+            return self._json(404, {"error": "not found"})
+        p = os.path.normpath(os.path.join(KIT_DIR, rel.replace("/", os.sep)))
+        if not p.startswith(os.path.normpath(KIT_DIR) + os.sep):
+            return self._json(403, {"error": "denied"})
+        # 글꼴은 2MB 라 매번 다시 받으면 화면이 늦다 — 파일 이름이 곧 판이므로 오래 재운다
+        extra = ({"Cache-Control": "public, max-age=604800"}
+                 if rel.endswith(".woff2") else None)
+        return self._file(p, webkit.ctype(p), extra)
+
+    def _member_photo(self, name):
+        """사용자 이름과 파일명이 같은 사진만 내보낸다.
+
+        폴더를 열어 비교하므로 이름을 경로로 이어 붙이지 않는다. 사진이 없는
+        것은 정상적인 404이며 화면은 즉시 기본 사람 아이콘으로 돌아간다.
+        """
+        wanted = (name or "").strip().casefold()
+        if not wanted or len(wanted) > 20 or not os.path.isdir(MEMBER_DIR):
+            return self._json(404, {"error": "member photo not found"})
+        try:
+            names = os.listdir(MEMBER_DIR)
+        except OSError:
+            names = []
+        for fn in names:
+            stem, ext = os.path.splitext(fn)
+            if ext.lower() in MEMBER_EXTS and stem.casefold() == wanted:
+                return self._file(os.path.join(MEMBER_DIR, fn))
+        return self._json(404, {"error": "member photo not found"})
+
+    def _body_bytes(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        buf = b""
+        while len(buf) < n:
+            chunk = self.rfile.read(min(1 << 20, n - len(buf)))
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
+    def _body(self):
+        raw = self._body_bytes()
+        if not raw:
+            return {}
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return {}
+
+    # ── 곁 화면으로 넘기기 ──────────────────────────────────────
+    def _mount(self, method, path, q, body=None):
+        """`/api/<앱>/<rest>` → 그 모듈의 dispatch(req, method, '/api/<rest>', q, body)."""
+        m = re.match(r"/api/(label|train|viewer)(/.*)?$", path)
+        if not m:
+            return False
+        fn = MOUNTS[m.group(1)]
+        sub = "/api" + (m.group(2) or "/")
+        if body is None and method == "POST":
+            body = self._body_bytes()
+        if fn(self, method, sub, q, body):
+            return True
+        self._json(404, {"error": "not found"})
+        return True
+
+    # ── GET ─────────────────────────────────────────────────────
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        d = q.get("date", [""])[0]
+        try:
+            if not u.path.startswith("/api/"):
+                return self._static(u.path.lstrip("/"))
+            if self._mount("GET", u.path, q):
+                return
+
+            if u.path == "/api/config":
+                return self._json(200, dict(payload.config(),
+                                            works=list(WORKS),
+                                            ticket_status=list(STATUSES),
+                                            crew_status=list(CREW_STATUS),
+                                            now=now()))
+            if u.path == "/api/member-photo":
+                return self._member_photo(q.get("name", [""])[0])
+            if u.path == "/api/series":
+                return self._json(200, payload.series())
+            if u.path == "/api/trend":
+                return self._json(200, trend.compute())
+
+            if u.path == "/api/status":
+                src, dates = payload.source_of()
+                st = payload.status(d or (dates or [""])[0])
+                return self._json(200, st) if st else self._json(404, {"error": "no such date"})
+
+            if u.path == "/api/overlay":
+                return self._overlay(d, q)
+
+            # 드론 원본 사진 — 합성하지 않은 한 장 (web/api/frames.py 머리말)
+            if u.path == "/api/frames":
+                j = frames.listing(d) if d else None
+                return self._json(200, j) if j else self._json(404, {"error": "no poses"})
+            if u.path == "/api/frames/at":
+                try:
+                    lat, lon = float(q["lat"][0]), float(q["lon"][0])
+                except (KeyError, ValueError):
+                    return self._json(400, {"error": "lat · lon 필요"})
+                j = frames.at(d, lat, lon) if d else None
+                return self._json(200, j) if j else self._json(404, {"error": "no poses"})
+            if u.path == "/api/rgbtile":
+                try:
+                    z, x, y = (int(q[k][0]) for k in ("z", "x", "y"))
+                except (KeyError, ValueError):
+                    return self._json(400, {"error": "z · x · y 필요"})
+                data = rgbtiles.tile(d, z, x, y) if d else None
+                if data is None:
+                    return self._json(404, {"error": "no view raster"})
+                return self._send(200, data, "image/png", {"Cache-Control": "max-age=3600"})
+            if u.path == "/api/frame":
+                nm = q.get("name", [""])[0]
+                if not re.match(r"^IMG_\d+_\d\.tif$", nm):
+                    return self._json(400, {"error": "name"})
+                if q.get("kind", ["rgb"])[0] == "ai":
+                    data = frames.ai_png(d, nm)
+                    if not data:
+                        return self._json(404, {"error": "no ai cache"})
+                    return self._send(200, data, "image/png", {"Cache-Control": "max-age=3600"})
+                data = frames.jpg(d, nm)
+                if not data:
+                    return self._json(404, {"error": "no frame"})
+                return self._send(200, data, "image/jpeg", {"Cache-Control": "max-age=3600"})
+
+            if u.path == "/api/preview":
+                idx = payload.index_of(d)
+                if not idx:
+                    return self._json(404, {"error": "no index"})
+                f = lambda k, dv=None: (float(q[k][0]) if q.get(k) and q[k][0] != "" else dv)
+                data = preview.render(idx, (q.get("method") or [methods.PRIMARY])[0],
+                                      f("lat"), f("lon"), f("r", 250) or 250,
+                                      int(f("w", 480)), int(f("h", 300)))
+                if not data:
+                    return self._json(404, {"error": "no raster"})
+                return self._send(200, data, "image/jpeg")
+
+            if u.path == "/api/ops":
+                return self._json(200, {"crew": store.load("crew"),
+                                        "assets": store.load("assets"),
+                                        "tickets": store.load("tickets")})
+            if u.path == "/api/scum":
+                _, dates = payload.source_of()
+                return self._json(200, {
+                    "dates": jobs.scummable(dates, payload.index_of),
+                    "job": jobs.status()})
+            if u.path == "/api/scum/overlay":
+                r = scumview.overlay(d)
+                if not r:
+                    return self._json(404, {"error": "스컴 후처리 없음"})
+                return self._send(200, r[0], "image/png", {"X-Bounds": json.dumps(r[1])})
+            if u.path == "/api/scum/patches":
+                r = scumview.patches(d)
+                return self._json(200, r) if r else self._json(404, {"error": "스컴 후처리 없음 — 물 마스킹에서 「후처리에 적용」"})
+            if u.path == "/api/mask":
+                _, dates = payload.source_of()
+                return self._json(200, masks.status(jobs.scummable(dates, payload.index_of)))
+            if u.path == "/api/mask/preview":
+                data = masks.preview()
+                if not data:
+                    return self._json(404, {"error": "위성 배경 없음"})
+                return self._send(200, data, "image/jpeg")
+            if u.path == "/api/mask/editor":
+                # 편집기 — 배경이 없으면 생성한다 (15초). 저장은 이 서버의 POST /api/mask 로 돌아온다.
+                html = masks.editor_html((q.get("mode") or ["current"])[0], d or None)
+                return self._send(200, html, "text/html; charset=utf-8")
+            if u.path == "/api/pipeline":
+                return self._json(200, pipeline.dates())
+            if u.path == "/api/settings":
+                return self._json(200, pipeline.settings())
+            if u.path == "/api/models":
+                return self._json(200, pipeline.models())
+            if u.path == "/api/jobs":
+                return self._json(200, registry.all_jobs())
+            if u.path == "/api/regions":
+                return self._json(200, regions.listing(methods.PRIMARY))
+            if u.path == "/api/setup":
+                return self._json(200, setup.status(force=bool(q.get("force")), quick=bool(q.get("quick"))))
+            if u.path == "/api/sites":
+                return self._json(200, {"sites": store.load("sites")})
+            if u.path == "/api/audit":
+                return self._json(200, {"rows": audit.tail(int((q.get("n") or ["300"])[0]))})
+            if u.path == "/api/weather":
+                return self._json(200, dict(weather.status(refresh=bool(q.get("refresh"))), stations=weather.stations()))
+            if u.path == "/api/weather/flights":
+                _, dates = payload.source_of()
+                return self._json(200, weather.flights(list(dates)))
+            return self._json(404, {"error": "not found"})
+        except Exception as e:                       # 화면이 통째로 죽지 않게
+            import traceback
+            traceback.print_exc()
+            return self._json(500, {"error": str(e)})
+
+    def _overlay(self, date, q):
+        """구워 둔 PNG 를 그대로 낸다. **여기서 만들지 않는다.** 없으면 404 — 없는 그림을
+        지어내면 "여기는 녹조가 없다" 로 읽힌다 (`mapview.js:renderMapNote` 가 사유를 띄운다).
+        """
+        idx = payload.index_of(date)
+        if not idx:
+            return self._json(404, {"error": "no such date"})
+
+        hdr = {"X-Bounds": json.dumps(idx["bounds"])}
+        if q.get("kind", ["grade"])[0] == "rgb":
+            if not idx.get("rgb_png"):
+                return self._json(404, {"error": "no rgb"})
+            rb = idx.get("rgb_bounds") or idx["bounds"]
+            return self._file(index_png(date, "rgb"), "image/png",
+                              {"X-Bounds": json.dumps(rb)})
+
+        mid = q.get("method", [idx["primary"]])[0]
+        blk = (idx.get("methods") or {}).get(mid)
+        if not blk:
+            return self._json(404, {"error": "no such method"})
+        nm = (blk.get("png") or {}).get(q.get("shore", ["0"])[0])
+        if not nm:
+            return self._json(404, {"error": "no such shore"})
+        return self._file(os.path.join(INDEX_DIR, nm), "image/png", hdr)
+
+    # ── POST ────────────────────────────────────────────────────
+    def _user(self):
+        try:
+            return unquote(self.headers.get("X-Nuri-User") or "")
+        except Exception:
+            return ""
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        try:
+            if self._mount("POST", u.path, q):
+                audit.write(self._user(), u.path, None)
+                return
+            b = self._body()
+            audit.write(self._user(), u.path, b)
+            if u.path == "/api/ticket":
+                return self._json(200, self._ticket(b))
+            if u.path == "/api/scum":
+                d = b.get("date")
+                if not d:
+                    return self._json(400, {"error": "촬영일 필요"})
+                return self._json(200, jobs.start("restore" if b.get("restore") else "scum", d))
+            if u.path == "/api/mask":
+                return self._json(200, masks.save(b))
+            if u.path == "/api/mask/extent":
+                return self._json(200, masks.set_extent(b))
+            if u.path == "/api/mask/cut":
+                return self._json(200, masks.cut())
+            if u.path == "/api/mask/reset":
+                return self._json(200, masks.reset())
+            if u.path == "/api/mask/recut":
+                return self._json(200, masks.recut())
+            if u.path == "/api/mask/restore":
+                return self._json(200, masks.restore(str(b.get("which") or "last")))
+            if u.path == "/api/mask/bake":
+                return self._json(200, masks.bake(bool(b.get("force"))))
+            if u.path == "/api/mask/apply":
+                return self._json(200, masks.apply_all())
+            if u.path == "/api/scum/exclude":
+                # 오탐 가능성 → 「그 날만 제외」. 마스크는 안 건드리고 그 촬영일 후처리만 다시 (색인 포함)
+                from greenalgae.scum import excludes
+                d = b.get("date")
+                if not d:
+                    return self._json(400, {"error": "촬영일 필요"})
+                if b.get("remove"):
+                    ok = excludes.remove(d, str(b["remove"]))
+                    if not ok:
+                        return self._json(404, {"error": "그런 제외 없음"})
+                else:
+                    try:
+                        excludes.add(d, float(b["lat"]), float(b["lon"]), float(b.get("radius_m") or 12),
+                                     reason=str(b.get("reason") or "sediment"), note=str(b.get("note") or ""),
+                                     src=b.get("src"))
+                    except (KeyError, TypeError, ValueError):
+                        return self._json(400, {"error": "lat · lon · radius_m 필요"})
+                return self._json(200, dict(jobs.start("scum", d), excludes=excludes.for_date(d)))
+            if u.path == "/api/run":
+                # date 하나 · dates 여럿 — 여럿이면 첫 번째만 돌고 나머지는 대기열로
+                kind, d = b.get("kind"), b.get("date")
+                ds = [str(x) for x in (b.get("dates") or []) if x]
+                if kind not in jobs.KINDS and kind != "auto":
+                    return self._json(400, {"error": "kind(%s·auto) 필요" % "·".join(jobs.KINDS)})
+                if ds:
+                    return self._json(200, jobs.start_many(kind, ds))
+                if not d:
+                    return self._json(400, {"error": "date 또는 dates 필요"})
+                return self._json(200, jobs.start(kind, d, queue=bool(b.get("queue"))))
+            if u.path == "/api/queue/clear":
+                return self._json(200, dict(jobs.clear_queue(), **{"job": jobs.status()}))
+            if u.path == "/api/jobs/cancel":
+                return self._json(200, registry.cancel(str(b.get("id") or "")))
+            if u.path == "/api/regions":
+                return self._json(200, self._save_regions(b))
+            if u.path == "/api/region/switch":
+                return self._json(200, self._switch_region(str(b.get("id") or "")))
+            if u.path == "/api/restart":
+                if registry.all_jobs()["running"]:
+                    return self._json(409, {"error": "진행 중 작업 있음 · 끝난 뒤 재시작"})
+                restart_later()
+                return self._json(200, {"ok": True, "restart": True})
+            if u.path == "/api/browse":
+                return self._json(200, webapp.browse_folder())
+            if u.path == "/api/setup/install":
+                return self._json(200, setup.install(b))
+            if u.path == "/api/setup/verify":
+                return self._json(200, setup.verify(list(b.get("packages") or [])))
+            if u.path == "/api/crew":
+                return self._json(200, self._roster("crew", "C", b,
+                                                    ("name", "role", "people", "boat", "tel", "status", "memo", "lat", "lon")))
+            if u.path == "/api/asset":
+                return self._json(200, self._roster("assets", "A", b,
+                                                    ("name", "kind", "state", "memo", "lat", "lon")))
+            if u.path == "/api/weather":
+                r = weather.save_cfg(b)
+                return self._json(400 if r.get("error") else 200, r)
+            if u.path == "/api/weather/test":
+                return self._json(200, weather.test())
+            if u.path == "/api/sites":
+                if not b.get("delete"):
+                    try:
+                        b["lat"], b["lon"] = float(b.get("lat")), float(b.get("lon"))
+                        b["radius_m"] = int(float(b.get("radius_m") or 300))
+                        b["group"] = int(b.get("group") or 2)
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "위도 · 경도 · 반경 숫자 필요"})
+                    if b["group"] not in (1, 2, 3):
+                        return self._json(400, {"error": "그룹은 1 · 2 · 3"})
+                r = self._roster("sites", "S", b, ("name", "group", "lat", "lon", "radius_m", "memo"))
+                if isinstance(r, dict) and not r.get("error"):
+                    r["reindex"] = True             # 경보·반경 통계는 다음 색인부터
+                return self._json(200, r)
+            return self._json(404, {"error": "not found"})
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return self._json(500, {"error": str(e)})
+
+    # ── 지역 ────────────────────────────────────────────────────
+    def _save_regions(self, b):
+        if not b:
+            return {"error": "본문 없음 · JSON(UTF-8) 필요"}
+        cfg = regions.load()
+        new = {"regions_root": str(b.get("regions_root") or cfg.get("regions_root") or "regions"),
+               "active": str(b.get("active") or cfg["active"]),
+               "regions": b.get("regions") if isinstance(b.get("regions"), list) else cfg["regions"]}
+        err = regions.validate(new)
+        if err:
+            return {"error": err}
+        before = regions.active(cfg)
+        regions.save(new)
+        try:
+            os.makedirs(regions._abs(new["regions_root"]), exist_ok=True)   # 저장 폴더는 있어야 보인다
+        except OSError:
+            pass
+        after = regions.active(new)
+        for r in new["regions"]:
+            if r.get("mode", "auto") == "auto":
+                regions.scaffold(r, new)          # 자동 배치 지역은 폴더를 만들어 둔다
+        changed = any(before.get(k) != after.get(k) for k in ("id", "raw", "sfm", "out", "data", "dataset", "fixed"))
+        renamed = before.get("name") != after.get("name")      # 이름은 사이드바·상단 칩이 서버 상수로 읽는다
+        return {"ok": True, "restart_needed": changed or renamed,
+                "why": ("활성 지역의 경로가 바뀜 · 재시작해야 반영" if changed
+                        else "지역 이름이 바뀜 · 재시작해야 화면에 반영" if renamed else None)}
+
+    def _switch_region(self, rid):
+        if registry.all_jobs()["running"]:
+            return {"error": "진행 중 작업 있음 (전처리·학습·산출) · 끝난 뒤 전환"}
+        try:
+            regions.set_active(rid)
+        except ValueError as e:
+            return {"error": str(e)}
+        restart_later()
+        return {"ok": True, "restart": True, "id": rid}
+
+    def _roster(self, name, prefix, b, fields):
+        """인력·장비 — 추가 · 변경 · 삭제. 표본은 없다; 담당자가 직접 넣는다."""
+        if b.get("delete"):
+            if not b.get("id"):
+                return {"error": "id 필요"}
+            store.remove(name, b["id"])
+            return {"ok": True, "deleted": b["id"]}
+        row = {"id": b.get("id") or store.next_id(name, prefix)}
+        if not b.get("id"):
+            row["created_at"] = now()
+        row["updated_at"] = now()
+        if "status" in b:
+            row["reported_at"] = now()
+        for k in fields:
+            if k in b:
+                row[k] = b[k]
+        if not b.get("id") and not str(row.get("name") or "").strip():
+            return {"error": "이름 필요"}
+        return store.put(name, row)
+
+    def _ticket(self, b):
+        """지시 생성·변경. 대상 좌표는 **핫스팟에서 그대로 가져온다** —
+        사람이 지도를 보고 옮겨 적으면 판정과 지시가 다른 곳을 가리킨다."""
+        if b.get("id"):
+            row = {"id": b["id"], "updated_at": now()}
+            for k in ("status", "assignee", "work", "due", "memo"):
+                if k in b:
+                    row[k] = b[k]
+            if b.get("status") == "완료":
+                row["done_at"] = now()
+            return store.put("tickets", row)
+
+        _, dates = payload.source_of()
+        date = b.get("date") or (dates or [""])[0]
+        idx = payload.index_of(date) or {}
+        mid = b.get("method") or idx.get("primary")
+        blk = (idx.get("methods") or {}).get(mid, {})
+        src = None
+        if b.get("hotspot"):
+            src = next((h for h in blk.get("hotspots", []) if h["id"] == b["hotspot"]), None)
+        if src is None and b.get("lat") is None:
+            return {"error": "대상 없음 (hotspot 또는 lat/lon 필요)"}
+        row = {
+            "id": store.next_id("tickets", "T"),
+            "created_at": now(), "date": date, "method": mid,
+            "source": ("%s 핫스팟 %s" % (blk.get("short", mid), src["id"])) if src
+                      else "지도 지정",
+            "lat": src["lat"] if src else b["lat"],
+            "lon": src["lon"] if src else b["lon"],
+            "ha": src.get("ha") if src else None,
+            "grade": src.get("grade") if src else None,
+            "radius_m": src.get("radius_m") if src else None,
+            "work": b.get("work") or WORKS[0],
+            "assignee": b.get("assignee"), "due": b.get("due"),
+            "memo": b.get("memo", ""), "status": "대기",
+        }
+        return store.put("tickets", row)
+
+
+RESTART_CODE = 3
+
+
+def restart_later(delay=0.7):
+    """응답을 보낸 뒤 종료 코드 3 으로 나간다 — web/serve.py 의 감독 루프가 다시 띄운다.
+    경로가 import 시점 상수라 프로세스를 새로 여는 것이 유일하게 깨끗한 길이다."""
+    def go():
+        time.sleep(delay)
+        os._exit(RESTART_CODE)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def serve(port=PORT, host="127.0.0.1", open_browser=True, log=print):
+    src, dates = payload.source_of()
+    if src == "none":
+        log("  색인 없음 — 빈 상태로 뜹니다. 산출 › 촬영일 화면에서 산출 → 색인을 실행하십시오.")
+    else:
+        log("  자료원 — 색인 · 촬영일 %d일 (%s)" % (len(dates), ", ".join(dates[:5])))
+
+    url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
+    srv = None
+    for i in range(12):                      # 재시작 직후엔 앞 프로세스의 포트가 아직 안 풀렸을 수 있다
+        try:
+            srv = ThreadingHTTPServer((host, port), Handler)
+            break
+        except OSError as e:
+            if i == 11:
+                raise
+            log("  포트 %d 대기 중… (%s)" % (port, e))
+            time.sleep(0.5)
+    srv.daemon_threads = True
+    log("  녹조누리 — %s  · 지역 %s" % (url, regions.active()["name"]))
+    if open_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        log("\n  내립니다.  (돌고 있던 학습·산출도 같이 멈춥니다)")
+    finally:
+        srv.server_close()

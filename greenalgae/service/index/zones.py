@@ -1,0 +1,309 @@
+# -*- coding: utf-8 -*-
+"""어디로 사람을 보낼 것인가 — 핫스팟과 감시구역.
+
+구역을 미리 그어 두지 않았다. 대청호 회남수역의 공식 구역 경계를 아직 못 받았고,
+없는 경계를 지어내면 그 위에 쌓는 면적·경보가 전부 지어낸 값이 된다.
+대신 **판정에서 직접 뽑는다.**
+
+    핫스팟   짙음(등급 3) 이상이 붙어 있는 덩어리 → 하나가 출동 지시 하나
+    감시구역 취수탑처럼 "여기 오면 안 되는 곳" → 거리와 반경 안 상태
+
+구역 경계 자료가 들어오면 여기에 `zone_stats()` 를 더하면 된다 — 부르는 쪽(build.py)은
+목록만 받아 쓴다.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .. import grade
+from . import raster
+
+MIN_HA = 0.05          # 이보다 작은 덩어리는 지시로 안 만든다 (배 한 척 나갈 값이 아니다)
+SHORE_MIN_HA = 0.30    # 물가를 깎으면 사라지지만 이만큼 크면 받는다 (hotspots 머리말)
+TOP_N = 12
+NEAR_M = 800.0         # 감시구역에서 이 안쪽의 심각구역까지는 거리를 재서 알린다
+
+
+def _stat(v):
+    return {"p50": round(float(np.median(v)), 4),
+            "p90": round(float(np.percentile(v, 90)), 4),
+            "max": round(float(v.max()), 4)}
+
+
+# ── 핫스팟 ───────────────────────────────────────────────────────────
+def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA):
+    """짙음 이상 연결 덩어리 → 점수 큰 순 상위 TOP_N.
+
+    ## 물가를 깎되, 큰 것은 버리지 않는다
+
+    출동 좌표는 물가를 깎은 마스크(`water_op`)에서 뽑는다 — 물가 혼합화소 오탐으로
+    헛출동시키는 비용이 크기 때문이다(`grade.SHORE_M`). 그런데 **깎고 나서 아무것도
+    안 남는 덩어리를 통째로 버리면** 문제가 생긴다:
+
+        20220812  대응 대상 4.79 ha 인데 핫스팟 0곳
+
+    스컴이 물가를 따라 길게 붙은 날이 그렇다. 화면에는 빨갛게 4.79 ha 가 떠 있는데
+    「어디부터 갈까」 목록은 비어 있다 — 상황실이 가장 못 믿는 그림이다.
+
+    그래서 두 갈래로 받는다:
+
+        깎고도 min_ha 남는다        → 보통 대응 대상. 좌표는 **깎은 안쪽**에서
+        깎으면 사라지지만 크다      → shore_min_ha 이상이면 받되 `shore_only` 로 표시
+                                       (물가 띠에 걸쳐 있다는 뜻 — 나가기 전에 눈으로 본다)
+
+    작고 물가에만 있는 것은 여전히 버린다. 그것이 오탐일 확률이 가장 높고, 배 한 척
+    나갈 값도 아니다 — 대신 그런 것은 `suspects()` 가 따로 짚는다.
+    """
+    from scipy import ndimage
+
+    m = (g >= grade.ACT) & d["water"]          # 깎기 **전** 덩어리로 먼저 나눈다
+    if not m.any():
+        return []
+    lab, n = ndimage.label(m, structure=np.ones((3, 3), np.uint8))
+    if n == 0:
+        return []
+
+    px_ha = d["res"] ** 2 / 10000.0
+    min_px = int(round(min_ha / px_ha))
+    shore_min_px = int(round(shore_min_ha / px_ha))
+    sizes = np.bincount(lab.ravel())
+
+    cand = []
+    for i in np.argsort(sizes)[::-1]:
+        if i == 0 or sizes[i] < min(min_px, shore_min_px):
+            continue
+        sel = lab == i
+        inner = sel & water_op
+        inner_px = int(inner.sum())
+        if inner_px >= min_px:
+            cand.append((i, sel, inner, False))
+        elif sizes[i] >= shore_min_px:
+            cand.append((i, sel, inner, True))   # 물가에 걸쳤지만 크다
+        if len(cand) >= TOP_N:
+            break
+
+    out = []
+    for rank, (i, sel, inner, shore_only) in enumerate(cand, 1):
+        pick = inner if inner.any() else sel
+        rows, cols = np.nonzero(pick)
+        r0, c0 = _core_point(d, pick)
+        e, nn = raster.to_utm(d, [c0, cols.mean()], [r0, rows.mean()])
+        lon, lat = raster.to_lonlat(d, e, nn)
+        ha = raster.px_area_ha(d, int(sel.sum()))
+        out.append({
+            "id": "H%d" % rank,
+            "lat": round(float(lat[0]), 6), "lon": round(float(lon[0]), 6),
+            "ha": round(ha, 2),
+            "inner_ha": round(raster.px_area_ha(d, int(inner.sum())), 2),
+            "shore_only": bool(shore_only),
+            "radius_m": int(round((ha * 10000.0 / np.pi) ** 0.5)),
+            "grade": int(g[sel].max()),
+            "value": _stat(d["val"][sel]),
+            "count_median": int(np.median(d["count"][sel])),
+            "std_median": round(float(np.median(d["std"][sel])), 4),
+            "utm": [round(float(e[0]), 1), round(float(nn[0]), 1)],
+        })
+    return out
+
+
+# ── 감시구역 ─────────────────────────────────────────────────────────
+def sites(d, g, rows):
+    """지점별 반경 안 상태 + 심각구역까지의 거리."""
+    if not rows:
+        return []
+    se, sn = raster.from_lonlat(d, [r["lon"] for r in rows], [r["lat"] for r in rows])
+
+    sev = (g >= grade.SEVERE) & d["water"]
+    sr, sc = np.nonzero(sev)
+    if sr.size > 60000:                       # 거리 최소값만 필요하므로 솎아도 된다
+        k = np.linspace(0, sr.size - 1, 60000).astype(int)
+        sr, sc = sr[k], sc[k]
+    if sr.size:
+        se2, sn2 = raster.to_utm(d, sc, sr)
+
+    ys, xs = np.mgrid[0:d["shape"][0], 0:d["shape"][1]]
+    pe, pn = raster.to_utm(d, xs, ys)
+
+    out = []
+    for r, e0, n0 in zip(rows, se, sn):
+        rad = float(r.get("radius_m", 300))
+        near = ((pe - e0) ** 2 + (pn - n0) ** 2) <= rad * rad
+        m = near & d["water"]
+        item = dict(r)
+        # 반경 안 **수면**은 물 밴드가 정한다. 판정 영역(`water`)으로 세면 AI 처럼
+        # 녹조가 아닌 물에 값을 안 주는 판정에서 "반경 안 수면"이 녹조 면적이 된다.
+        item["water_ha"] = round(raster.px_area_ha(d, (near & d["wet"]).sum()), 2)
+        if m.sum() >= 50:
+            v = d["val"][m]
+            item["value"] = _stat(v)
+            item["grade"] = int(grade.classify(np.percentile(v, 90), d["method"]))
+            item["act_ha"] = round(raster.px_area_ha(d, (m & (g >= grade.ACT)).sum()), 2)
+            item["severe_ha"] = round(raster.px_area_ha(d, (m & (g >= grade.SEVERE)).sum()), 2)
+        else:
+            item["grade"] = None                # 반경 안에 물이 없다 = 판정할 것이 없다
+            item["act_ha"] = item["severe_ha"] = 0.0
+        if sr.size:
+            dist = float(np.sqrt(((se2 - e0) ** 2 + (sn2 - n0) ** 2).min()))
+            item["severe_m"] = int(round(dist)) if dist <= NEAR_M else None
+        else:
+            item["severe_m"] = None
+        out.append(item)
+    return out
+
+
+def _core_point(d, sel):
+    """덩어리의 **한복판** 화소 (row, col).
+
+    예전에는 「가장 짙은 화소」를 썼는데, 후처리가 심는 값이 상수(0.40)라 스컴
+    덩어리는 전체가 최댓값으로 평평하다. `argmax` 는 그런 평지에서 **처음 만난
+    화소**를 집으므로 말풍선이 늘 덩어리의 왼쪽 위 가장자리에 붙었다.
+
+    그래서 두 단계로 고른다:
+
+        ① 짙은 속살   그 덩어리 상위 20% 값만 남긴다 (옅은 꼬리를 떨어낸다)
+        ② 가장 깊은 곳 거리변환의 최댓값 — 그 속살에서 **테두리에서 가장 먼** 화소
+
+    ②가 핵심이다. 무게중심은 덩어리가 초승달이나 도넛이면 **바깥으로 나간다** —
+    배를 댈 곳이 아니게 된다. 거리변환의 최댓값은 언제나 덩어리 **안**이면서
+    한복판이라, 눈으로 봐도 가운데에 붙고 좌표로도 안전하다.
+    """
+    from scipy import ndimage
+
+    v = d["val"]
+    vals = v[sel]
+    core = sel
+    if vals.size >= 20:
+        thr = float(np.percentile(vals[np.isfinite(vals)], 80))
+        hi = sel & np.isfinite(v) & (v >= thr)
+        # 속살이 흩어져 몇 점만 남으면 원래 덩어리로 물러선다 (한복판이 뜻을 잃는다)
+        if hi.sum() >= max(9, int(sel.sum() * 0.05)):
+            core = hi
+    dt = ndimage.distance_transform_edt(core)
+    k = int(np.argmax(dt))
+    return int(k // core.shape[1]), int(k % core.shape[1])
+
+
+# ── 인원 투입 우선순위 ───────────────────────────────────────────────
+def prioritize(spots, method):
+    """핫스팟에 **우선순위**를 매긴다 — 짙음 정도와 면적을 같이 본다.
+
+    둘 중 하나만 보면 갈린다. 면적만 보면 넓고 옅은 물이 1순위가 되어 배가 헛나가고,
+    짙기만 보면 **한 뼘짜리 짙은 점이 1순위**가 되어 인원을 못 채운다. 상황실이 정하는
+    것은 「어디에 사람을 먼저 넣나」이므로 걷어낼 양(면적)에 짙기를 가중한다.
+
+        짙기 t   그 덩어리 **중앙값(p50)** 을 고정 눈금 구간에서 0~1 로
+        점수     ha × t          — 짙기로 가중한 면적
+
+    ## 왜 p90 이 아니라 p50 인가
+
+    처음에는 p90(상위 10%)으로 쟀는데 **거의 모든 덩어리가 t=1.00 으로 포화**됐다.
+    후처리가 심는 스컴 값이 상수 0.40(눈금 최상단 밖)이라, 덩어리의 top 10% 만
+    스컴이면 p90 이 0.40 이 되기 때문이다. 그러면 짙기 항이 죽고 점수가 사실상
+    면적 하나가 된다. 20220831 H2 가 그랬다 — 중앙값은 0.151(보통 언저리)인데
+    p90 이 0.40 이라 짙기 만점을 받았다.
+
+    중앙값은 **덩어리 전체가 얼마나 짙은가**를 잰다. 가장자리 한 조각이 짙다고
+    덩어리 전체가 짙어지지 않는다. 실제로 20220831 에서 H2(0.60)와 H3(0.97)의
+    순위가 뒤집힌다 — H3 은 속까지 고르게 짙고 H2 는 일부만 짙다.
+
+    ## 작은 것은 애초에 안 들어온다
+
+    「짙지만 아주 작은 것」이 위로 올라오는 일은 점수 이전에 막혀 있다 —
+    `hotspots()` 가 0.05 ha(물가에 걸친 것은 0.30 ha) 미만을 아예 안 뽑는다.
+    배 한 척 나갈 값이 아니기 때문이다.
+
+    대응 대상(짙음 0.10)이 t≈0.5, 심각(0.20)이 t≈0.7, 스컴 깃발(0.40)이 t=1.0 이라
+    **짙기가 순위를 최대 두 배까지 흔들고 나머지는 면적이 정한다.** 그 정도가 맞다 —
+    짙기는 순서만 믿을 수 있는 값이고(상대반사율 · docs/REFLECT.md), 인원은 면적을 따른다.
+    """
+    sc = grade.SCALES.get(method) or {}
+    lo, hi = sc.get("range", (0.0, 1.0))
+    span = float(hi - lo) or 1.0
+    for s in spots:
+        v = (s.get("value") or {})
+        med = v.get("p50")
+        t = 0.5 if med is None else min(1.0, max(0.0, (float(med) - lo) / span))
+        s["intensity"] = round(t, 3)
+        s["score"] = round(float(s.get("ha") or 0.0) * t, 3)
+    for rank, s in enumerate(sorted(spots, key=lambda x: -x["score"]), 1):
+        s["priority"] = rank
+    return spots
+
+
+# ── 오탐 의심 ────────────────────────────────────────────────────────
+SUSPECT_MAX_HA = 0.05      # 이보다 작아야 "면적이 좁다"
+SUSPECT_JUMP = 0.05        # 둘레와 지수 차이가 이만큼 이상이면 "불연속"
+SUSPECT_SHORE = 0.50       # 화소의 이만큼이 물가 띠 안이면 "물가"
+
+
+def suspects(d, scum, ndci, water_op, max_ha=SUSPECT_MAX_HA,
+             jump_t=SUSPECT_JUMP, shore_t=SUSPECT_SHORE):
+    """후처리가 채운 자리 중 **오탐이 의심되는 덩어리**.
+
+    스컴 후처리는 판정이 비워 둔 곳을 채우는 일이라, 물 마스크가 육지를 조금이라도
+    물고 있으면 그 육지가 그대로 심각으로 들어온다. 마스크는 사람이 그린 고정물이라
+    자동으로 고칠 수 없다 — 대신 **어디를 다시 봐야 하는지**를 짚어 준다.
+
+    세 가지가 겹칠 때만 의심한다 (하나만으로는 진짜 연안 스컴을 죽인다):
+
+        물가    화소의 절반 이상이 물가 띠 밖 (`water_op` 은 물가를 깎은 마스크)
+        좁음    면적이 max_ha 이하 — 진짜 스컴 덩어리는 이보다 크게 뭉친다
+        불연속  덩어리 안 지수 중앙값이 **둘레**와 jump_t 이상 차이
+
+    셋째가 핵심이다. 물 위에 뜬 진짜 스컴은 둘레도 녹조가 짙어 지수가 이어진다.
+    육지 조각은 둘레(물)와 값이 뚝 끊긴다.
+
+    지수는 후처리가 심은 깃발값이 아니라 **규칙식 NDCI**(`ndci`)로 잰다 — 심은 값은
+    상수라 안팎을 견줄 수가 없다.
+
+    이 목록은 **판정이 아니라 표시**다. 화면이 여기를 짚어 주고, 육지가 맞으면 사람이
+    물 마스크에서 지운다 (`greenalgae/scum/mask.py` 편집기 · 녹조누리 모델 › 스컴 후처리).
+    물인데 그 날만 퇴적물이었다면 날짜별 제외(`greenalgae/scum/excludes.py`)로 뺀다.
+    """
+    from scipy import ndimage
+
+    m = scum & d["valid"]
+    if not m.any():
+        return []
+    lab, n = ndimage.label(m, structure=np.ones((3, 3), np.uint8))
+    if n == 0:
+        return []
+
+    px_ha = d["res"] ** 2 / 10000.0
+    out = []
+    for i in range(1, n + 1):
+        sel = lab == i
+        npx = int(sel.sum())
+        ha = npx * px_ha
+        if ha > max_ha:
+            continue                                   # 크게 뭉친 것은 진짜로 본다
+        shore_frac = float((sel & ~water_op).sum()) / npx
+        if shore_frac < shore_t:
+            continue                                   # 개활수 한가운데면 마스크 탓이 아니다
+
+        ring = ndimage.binary_dilation(sel, iterations=5) & ~sel & d["valid"] & d["wet"]
+        if ring.sum() < 20:
+            continue                                   # 둘레를 못 재면 판단하지 않는다
+        vin = float(np.median(ndci[sel]))
+        vout = float(np.median(ndci[ring]))
+        jump = abs(vin - vout)
+        if jump < jump_t:
+            continue                                   # 둘레와 이어지면 진짜 연안 스컴
+
+        rows, cols = np.nonzero(sel)
+        e, nn = raster.to_utm(d, [cols.mean()], [rows.mean()])
+        lon, lat = raster.to_lonlat(d, e, nn)
+        out.append({
+            "id": "S%d" % (len(out) + 1),
+            "lat": round(float(lat[0]), 6), "lon": round(float(lon[0]), 6),
+            "ha": round(ha, 3),
+            "shore_frac": round(shore_frac, 2),
+            "jump": round(jump, 4),
+            "inside": round(vin, 4), "around": round(vout, 4),
+            "radius_m": max(int(round((ha * 10000.0 / np.pi) ** 0.5)), 8),
+        })
+    out.sort(key=lambda x: -x["jump"])
+    return out[:20]
+
+
+# ── 인원 투입 우선순위 ───────────────────────────────────────────────

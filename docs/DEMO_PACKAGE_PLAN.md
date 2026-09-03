@@ -19,7 +19,7 @@
 
 ## 2. 포함할 것
 
-- `v8/`, `v9/`, `config/`, `docs/` 배포용 문서
+- `greenalgae/`, `web/`, `config/`, `docs/` 배포용 문서
 - `녹조누리.bat`, `설치.bat`, `더미 데이터 생성.bat`
 - `녹조누리 실행.lnk` 생성기와 녹조누리 아이콘
 - 적용 모델 한 벌:
@@ -31,15 +31,15 @@
   - CPU 기본 wheel: torch, numpy, pillow, rasterio, opencv-python, pyproj, tifffile, imagecodecs, scipy, matplotlib
   - Visual C++ Runtime 확인·안내
 - 빈 폴더는 첫 실행이 만든다:
-  - `v8/data/ai/{index,alerts,config,ops,members}`
-  - `v8/out`, `v8/cache`, `v8/reflect/cache`, `sfm`
+  - `greenalgae/data/ai/{index,alerts,config,ops,members}`
+  - `greenalgae/out`, `greenalgae/cache`, `greenalgae/reflect/cache`, `sfm`
 
 ## 3. 제외할 것
 
 - `dataset*`, 라벨, 전처리 `*.npy`, Hugging Face 캐시
 - `runs/unet2` 이외의 모든·학습 실험
 - `last.pt`, `metrics.csv`, `dataset.json`
-- 원본 TIFF, `v8/out`, `sfm`, 판정 캐시, 색인·경보·출동 지시·담당자 데이터
+- 원본 TIFF, `greenalgae/out`, `sfm`, 판정 캐시, 색인·경보·출동 지시·담당자 데이터
 - `.git`, 테스트 산출물, 스크래치, 발표자료, 임시 파일
 - 개인 사진. `members` 폴더는 빈 상태로 배포한다.
 

@@ -1,0 +1,84 @@
+<!-- 진단 뷰어 — 녹조누리 판(#pane-viewer) 안에 들어가는 조각.
+     원본 greenalgae/viewer/web/index.html 의 body. 머리의 정체성(마크·제목·기관)은 셸의 레일이
+     보여 주므로 뺐고, 조작(촬영일·표시 방식)만 얇은 줄로 남겼다.
+     그림자 컨트롤(#base · #dates)도 뺐다 — js/viewer/app.js 가 드롭다운·칩을 직접 채운다. -->
+
+<header class="ins-top">
+  <span class="ins-field">
+    <label for="dSel">촬영일</label>
+    <button id="dPrev" class="ins-step" title="이전 촬영일">◀</button>
+    <select id="dSel" aria-label="촬영일 고르기"></select>
+    <button id="dNext" class="ins-step" title="다음 촬영일">▶</button>
+  </span>
+
+  <span class="ins-field">
+    <label>표시 방식</label>
+    <span id="mode" class="seg">
+      <button data-m="warp" class="on">4326 워핑</button>
+      <button data-m="maptool">map-tool</button>
+    </span>
+  </span>
+
+  <span class="ins-grow"></span>
+  <span class="ins-warn" title="이 화면의 색 눈금">당일 분위수 눈금 · 날짜 간 비교 불가</span>
+</header>
+
+<div class="ins-body">
+
+  <!-- ── 지도 — 주인공. 남는 높이를 전부 쓴다 ──────────────────── -->
+  <div class="ins-stage">
+    <div id="vw-map"><div id="swipe" hidden><i></i></div></div>
+    <div class="mapchips" id="baseChips"></div>
+
+    <!-- 판독 스트립 — 조작하면서 보는 자리. 대시보드 히어로가 아니다. -->
+    <div class="readout">
+      <span class="ro-k">중앙값</span>
+      <span class="ro-big num" id="roBig">—</span>
+      <span class="ro-sep"></span>
+      <span class="ro-item"><i>물가 편중</i><b class="num" id="roShore">—</b></span>
+      <span class="ro-item"><i>표시 화소</i><b class="num" id="roN">—</b></span>
+      <span class="ro-item"><i>물가 제외</i><b class="num" id="roCut">0 m</b></span>
+      <span class="ro-grow"></span>
+      <span class="ro-note" id="roNote"></span>
+    </div>
+  </div>
+
+  <!-- ── 조작 패널 — 얇게. 여기는 「무엇을 얹고 어떻게 볼까」다 ──── -->
+  <aside class="ins-side">
+
+    <section class="ins-sec">
+      <h2>레이어</h2>
+      <p class="note">중첩 순서: 목록 순</p>
+      <div id="layers" class="list"></div>
+    </section>
+
+    <section class="ins-sec">
+      <h2>분할 보기</h2>
+      <label class="chk" for="split">
+        <input type="checkbox" id="split">
+        <span>오른쪽에 드론 RGB</span>
+      </label>
+      <p class="note">중앙 선 드래그로 경계 이동 · 오른쪽은 <b>판정 없는 원본 색</b> (녹조 판정 대조용)</p>
+      <p class="note" id="split-src"></p>
+    </section>
+
+    <section class="ins-sec" id="shore-sec">
+      <h2>물가 제외 <b class="ins-v" id="shore-v">0 m</b></h2>
+      <input id="shore" type="range" min="0" max="30" step="5" value="0">
+      <p class="note">물가 화소는 물·육지 혼합으로 RedEdge 상승 · 오탐/실제 연안 녹조 판별용 ·
+        <b>기본 0 m (미적용)</b>, 편중은 하단 판독에 수치 표시</p>
+      <p class="note" id="shore-stat"></p>
+    </section>
+
+    <section class="ins-sec">
+      <h2>이 화면의 범위</h2>
+      <p class="note">판정 생성 없음 · <code>sfm/&lt;날짜&gt;/</code> 산출물 표시 전용</p>
+      <p class="note" id="mode-note"></p>
+    </section>
+
+    <div class="ins-foot">
+      <button id="fit" class="btn btn-block">범위 맞추기</button>
+      <p class="note" id="status">불러오는 중…</p>
+    </div>
+  </aside>
+</div>

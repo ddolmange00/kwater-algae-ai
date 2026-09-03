@@ -7,7 +7,7 @@
 겹친 값을 중앙값으로 합치면 소수 프레임에만 나타나는 태양반사(sun glint)가 통계적으로 지워진다.
 진짜 문제는 겹침이 아니라 **각 프레임을 지도 위 어디에 놓을지**였다.
 
-구현: [`v8/pose/mosaic.py`](../v8/pose/mosaic.py)
+구현: [`greenalgae/pose/mosaic.py`](../greenalgae/pose/mosaic.py)
 
 ---
 
@@ -24,7 +24,7 @@
 | 중복도 (5m 격자) | **평균 9겹 · 중앙 11겹 · 최대 18겹** · 1겹뿐인 면적 5.6% |
 
 > 원본에는 2019년 잔여 프레임 3장과 지상 패널 촬영이 섞여 있다. 안 거르면 GPS 범위가
-> 28 km로 튄다. `v8/learn/preprocess.py`와 같은 규칙(촬영시각 120초 갭)으로 분리한다.
+> 28 km로 튄다. `greenalgae/learn/preprocess.py`와 같은 규칙(촬영시각 120초 갭)으로 분리한다.
 
 ## 2. GPS + 자세 메타로 직접 붙이는 건 불가능하다
 
@@ -127,16 +127,16 @@ raw 5밴드 → 전처리 → 모델(이진) → 이진 × NDCI → _heat.npy  (
 
 ```bash
 # NDCI 지도 (모델 없이도 됨)
-python v8/pose/mosaic.py 20221013 --out ./mosaic --cell 1.0
+python greenalgae/pose/mosaic.py 20221013 --out ./mosaic --cell 1.0
 
 # 모델 결과 지도
-python v8/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221013 --out preds/v1 --tta
-python v8/pose/mosaic.py 20221013 --source heat --preds preds/v1
+python greenalgae/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221013 --out preds/v1 --tta
+python greenalgae/pose/mosaic.py 20221013 --source heat --preds preds/v1
 
 # 단계별 (매칭 결과는 캐시된다)
-python v8/pose/mosaic.py 20221013 --stage match     # matches.npz
-python v8/pose/mosaic.py 20221013 --stage solve     # poses.npz
-python v8/pose/mosaic.py 20221013 --stage render
+python greenalgae/pose/mosaic.py 20221013 --stage match     # matches.npz
+python greenalgae/pose/mosaic.py 20221013 --stage solve     # poses.npz
+python greenalgae/pose/mosaic.py 20221013 --stage render
 ```
 
 출력: `mosaic/<date>/<source>_median.tif` (GeoTIFF, EPSG:32652 UTM 52N) ·
@@ -174,11 +174,11 @@ python v8/pose/mosaic.py 20221013 --stage render
 ## 9. 외주 정사영상과의 대조
 
 `Analysis/All.tif`가 같은 구역의 Metashape 정사영상이라 독립 기준으로 쓸 수 있다.
-`v8/pose/mosaic.py` 가 이 대조를 자동화한다.
+`greenalgae/pose/mosaic.py` 가 이 대조를 자동화한다.
 
 ```bash
-python v8/pose/mosaic.py 20221013 --stage render --source ndwi     # 대조에 필요
-python v8/pose/mosaic.py 20221013 --png mosaic/20221013/check.png
+python greenalgae/pose/mosaic.py 20221013 --stage render --source ndwi     # 대조에 필요
+python greenalgae/pose/mosaic.py 20221013 --png mosaic/20221013/check.png
 ```
 
 측정 결과:
@@ -210,7 +210,7 @@ Metashape는 3차원 표면을 풀어서 이걸 처리한다.
 계단처럼 끊긴다. 질감이 강한 지점을 자동으로 골라 확대 컷도 붙인다.
 
 ```bash
-python v8/pose/mosaic.py <date> --stage render --source rgb    # 먼저 필요
+python greenalgae/pose/mosaic.py <date> --stage render --source rgb    # 먼저 필요
 python archive/v1/tools/mosaic_fig.py <date>                            # → mosaic/<date>/compare_All.png
 ```
 
@@ -262,7 +262,7 @@ NDCI도 어긋난다(물 화소 p90: dataset +0.142 vs All.tif +0.078). 기하�
 
 가중치로 못 고친다. 제대로 풀려면 카메라 자세 6dof + 지형을 함께 추정해야 한다(=진짜 SfM).
 
-## 11. 6dof SfM — 정확한 판 (`v8/pose/sfm.py`)
+## 11. 6dof SfM — 정확한 판 (`greenalgae/pose/sfm.py`)
 
 §10의 결론이 "평면 호모그래피로는 한계"였으므로, 카메라 자세 6자유도와 지형 3D 점을 함께
 푸는 쪽으로 갔다. 결과:
@@ -304,10 +304,10 @@ NDCI도 어긋난다(물 화소 p90: dataset +0.142 vs All.tif +0.078). 기하�
 ### 사용법
 
 ```bash
-python v8/pose/sfm.py 20221013 --out ./sfm --wgs84          # 전체
-python v8/pose/sfm.py 20221013 --stage track                # 트랙 캐시
-python v8/pose/sfm.py 20221013 --stage solve --max-iter 400 # 번들 (torch ~30 s GPU · ~50 s CPU · 옛 scipy 판 ~4분)
-python v8/pose/sfm.py 20221013 --stage render --source ndci --cell 1.0 --wgs84
+python greenalgae/pose/sfm.py 20221013 --out ./sfm --wgs84          # 전체
+python greenalgae/pose/sfm.py 20221013 --stage track                # 트랙 캐시
+python greenalgae/pose/sfm.py 20221013 --stage solve --max-iter 400 # 번들 (torch ~30 s GPU · ~50 s CPU · 옛 scipy 판 ~4분)
+python greenalgae/pose/sfm.py 20221013 --stage render --source ndci --cell 1.0 --wgs84
 ```
 
 출력: `sfm/<date>/<source>_sfm.tif` (EPSG:32652) · `_wgs84.tif` (EPSG:4326) · `_count.tif` · `.png`
@@ -321,7 +321,7 @@ EPSG:4326 이라 겹쳐 보려면 이쪽이 편하다.
 배경에 깔아야 호안선·마을·도로를 짚을 수 있다.
 
 ```bash
-python v8/pose/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
+python greenalgae/pose/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
 python archive/v1/tools/make_map.py 20221013                           # 연속 컬러바
 python archive/v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
 ```

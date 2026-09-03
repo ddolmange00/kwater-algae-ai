@@ -8,10 +8,10 @@
       "mode": "custom",
       "raw": "data/raw_kwater/daecheong_hoenam_2022",
       "sfm": "sfm",
-      "out": "v8/out",
-      "data": "v8/data",
+      "out": "greenalgae/out",
+      "data": "greenalgae/data",
       "dataset": ["dataset", "dataset_pending", "dataset_archive"],
-      "fixed": "v8/scum/fixed/daecheong_hoenam",
+      "fixed": "greenalgae/scum/fixed/daecheong_hoenam",
       "center": [36.436, 127.579],
       "zoom": 14,
     }

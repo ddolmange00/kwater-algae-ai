@@ -43,14 +43,14 @@ def main() -> None:
     if bad_dirs:
         fail("training dataset included: " + ", ".join(p.name for p in bad_dirs))
 
-    runtime_data = ROOT / "v8" / "data"
+    runtime_data = ROOT / "greenalgae" / "data"
     bad_data = []
     if runtime_data.exists():
         bad_data = [p for p in runtime_data.rglob("*") if p.is_file() and p.stat().st_size]
     if bad_data:
         fail("runtime/sample data included: " + ", ".join(str(p.relative_to(ROOT)) for p in bad_data[:10]))
 
-    members = ROOT / "v8" / "data" / "ai" / "members"
+    members = ROOT / "greenalgae" / "data" / "ai" / "members"
     if members.exists() and any(members.iterdir()):
         fail("members directory must be empty")
 

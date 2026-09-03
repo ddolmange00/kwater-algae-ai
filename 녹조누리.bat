@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-if not exist "v8\data\ai\members" mkdir "v8\data\ai\members"
+if not exist "greenalgae\data\ai\members" mkdir "greenalgae\data\ai\members"
 
 if /I "%~1"=="shortcut" (
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0v9\create_shortcut.ps1" -Launcher "%~f0"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0web\create_shortcut.ps1" -Launcher "%~f0"
   if errorlevel 1 (
     echo   [오류] 바탕화면 아이콘을 만들지 못했습니다.
   ) else (
@@ -15,7 +15,7 @@ if /I "%~1"=="shortcut" (
 )
 
 REM ────────────────────────────────────────────────────────────────
-REM  녹조누리 — 서버 하나 · 화면 하나 (v9)
+REM  녹조누리 — 서버 하나 · 화면 하나 (web)
 REM    녹조누리.bat          AI 판정                   :8014
 REM    녹조누리.bat ndci     규칙식 판정 (legacy)      :8015
 REM
@@ -41,7 +41,7 @@ if /I "%~1"=="ai"   set PRIMARY=--primary ai
 
 echo.
 echo   [1/2] 색인 — 새로 산출한 촬영일이 있으면 색인합니다
-"%PY%" v8\index.py %PRIMARY%
+"%PY%" greenalgae\index.py %PRIMARY%
 if errorlevel 1 (
   echo.
   echo   * 색인할 산출 결과가 없습니다. 빈 상태로 띄웁니다 ^(산출 › 촬영일에서 처리하십시오^).
@@ -49,7 +49,7 @@ if errorlevel 1 (
 
 echo.
 echo   [2/2] 녹조누리
-"%PY%" v9\serve.py %PRIMARY%
+"%PY%" web\serve.py %PRIMARY%
 
 if errorlevel 1 (
   echo.
