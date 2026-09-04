@@ -73,6 +73,32 @@ function initMap() {
   on($('site-add-cancel'), 'click', stopSiteAdd);
   on($('zin'), 'click', function () { map.zoomIn(); });
   on($('zout'), 'click', function () { map.zoomOut(); });
+
+  /* 전체화면 — 폰에서 지도가 320px 밖에 안 되어 분포를 읽을 수 없다 (2026-09-05).
+   *
+   * 브라우저 Fullscreen API 를 쓰지 않는다. iOS 사파리가 지원하지 않아 아이폰에서
+   * 아무 일도 안 일어나고, 현장에서 쓰는 화면이 바로 그 아이폰이다. 대신 CSS 로
+   * 화면을 덮는다 — 어디서나 같게 동작한다.
+   *
+   * Leaflet 은 컨테이너 크기가 바뀐 것을 스스로 모른다. 크기를 바꾼 뒤 반드시
+   * invalidateSize() 로 알려야 타일이 어긋나지 않는다 (482줄과 같은 이유). */
+  function setFull(on_) {
+    var box = document.querySelector('.mapbox');
+    if (!box) return;
+    box.classList.toggle('mapbox-full', on_);
+    document.body.classList.toggle('has-mapfull', on_);
+    var b = $('zfull');
+    if (b) { b.setAttribute('aria-pressed', on_ ? 'true' : 'false'); b.textContent = on_ ? '✕' : '⛶'; }
+    // 전환 애니메이션이 끝난 뒤에 재보정해야 타일이 잘리지 않는다
+    setTimeout(function () { if (map) map.invalidateSize(); }, 220);
+  }
+  on($('zfull'), 'click', function () {
+    setFull(!document.body.classList.contains('has-mapfull'));
+  });
+  // 전체화면에서 빠져나가는 길은 늘 열어 둔다 — 단추를 못 찾아도 Esc 로 나온다
+  on(document, 'keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('has-mapfull')) setFull(false);
+  });
   on($('fit-btn'), 'click', fitBounds);
   on($('q-btn'), 'click', doSearch);
   on($('q'), 'keydown', function (e) { if (e.key === 'Enter') doSearch(); });

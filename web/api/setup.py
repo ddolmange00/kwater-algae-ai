@@ -61,9 +61,13 @@ GROUPS = (
 IMPORT_NAME = {"opencv-python": "cv2", "pillow": "PIL", "huggingface_hub": "huggingface_hub",
                "opencv-python-headless": "cv2"}
 
-TORCH_INDEX = {"cu124": "https://download.pytorch.org/whl/cu124",
+TORCH_INDEX = {"cu128": "https://download.pytorch.org/whl/cu128",
+               "cu126": "https://download.pytorch.org/whl/cu126",
+               "cu124": "https://download.pytorch.org/whl/cu124",
                "cu121": "https://download.pytorch.org/whl/cu121",
                "cpu": "https://download.pytorch.org/whl/cpu"}
+# 2026-09-05 — cu126·cu128 을 더했다. Blackwell(RTX 50 계열)은 cu124 로는 안 돈다.
+# 실측: RTX 5070 Ti Laptop 은 torch 2.11.0+cu128 에서만 cuda True 였다.
 
 # 구성 — 화면의 「전부 · 라벨링만 · 판정·산출만」
 PROFILES = (
@@ -150,12 +154,15 @@ def gpu():
         m = re.search(r"(\d+)", parts[2])
         vram = round(int(m.group(1)) / 1024, 1) if m else None
     rc2, head = _run(["nvidia-smi"])
-    m = re.search(r"CUDA Version:\s*([\d.]+)", head or "")
+    # 드라이버 610 계열은 머리글을 "CUDA UMD Version:" 으로 찍는다 (실측 2026-09-05).
+    # 예전 정규식은 그것을 못 읽어 GPU 가 있는데도 CPU 판을 권했다.
+    m = re.search(r"CUDA(?:\s+UMD)?\s+Version:\s*([\d.]+)", head or "")
     cuda = m.group(1) if m else None
     variant = "cpu"
     try:
         v = float(cuda) if cuda else 0
-        variant = "cu124" if v >= 12.4 else "cu121" if v >= 12.1 else "cpu"
+        variant = ("cu128" if v >= 12.8 else "cu126" if v >= 12.6
+                   else "cu124" if v >= 12.4 else "cu121" if v >= 12.1 else "cpu")
     except ValueError:
         pass
     return {"present": True, "name": name, "driver": driver, "vram_gb": vram, "cuda": cuda, "variant": variant,
@@ -213,6 +220,15 @@ def status(force=False, quick=False):
 
 
 # ── 설치 — pip 를 작업 러너로 (한 번에 하나 · 로그 스트리밍 · 레일 「진행」에 표시) ───
+def _installed_variant():
+    """지금 깔린 torch 가 어느 판인가 — "2.14.0+cpu" → "cpu", "2.11.0+cu128" → "cu128".
+    로컬 버전 꼬리표가 없으면(PyPI 기본 판) "cpu" 로 본다."""
+    v = installed_version("torch")
+    if not v:
+        return None
+    return v.split("+")[1] if "+" in v else "cpu"
+
+
 def install(body):
     gid = body.get("group")
     pkgs = body.get("packages")
@@ -234,6 +250,12 @@ def install(body):
     if any(_norm(s)[0] == "torch" for s in specs) and variant in TORCH_INDEX:
         args += ["--index-url", TORCH_INDEX[variant]]
         label += " (" + variant + ")"
+        # ★ --upgrade 만으로는 판이 안 바뀐다 (2026-09-05 실측).
+        #   PyPI 의 CPU 판(2.14.0)이 CUDA 인덱스의 최신(2.6.0+cu124)보다 버전이 높아서
+        #   pip 이 "이미 최신"으로 보고 아무것도 안 한다 — 작업은 "끝"으로 뜨는데 그대로 CPU 다.
+        #   판을 바꾸는 것은 올리는 것이 아니라 갈아 끼우는 것이므로 강제 재설치가 맞다.
+        if _installed_variant() != variant:
+            args += ["--force-reinstall", "--no-cache-dir"]
     _CACHE["env"] = None
     return jobs.start_cmd("pip", label, gid, _pip_cmd(args))
 

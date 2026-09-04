@@ -41,6 +41,13 @@ import time
 
 import numpy as np
 
+# 이 파일은 sfm.py 가 `sys.path` 에 이 폴더를 끼우고 최상위 `mosaic` 로 임포트한다.
+# 그래서 패키지 상대임포트(`from .. import flight`)가 안 된다 — 뿌리를 직접 얹는다.
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from greenalgae import flight as _flight            # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))   # greenalgae/learn/ → 저장소 루트
 
@@ -59,7 +66,7 @@ DEFAULT_RAW = _default_raw()
 SEED = 0                   # RANSAC/LMEDS 는 OpenCV 전역 RNG 를 쓴다. 고정하지 않으면 같은
                            #   입력이라도 실행할 때마다 inlier 집합이 미세하게 달라져 포즈가
                            #   재현되지 않는다. 매칭/초기화 진입점마다 cv2.setRNGSeed(SEED).
-MIN_FLIGHT_ALT = 300.0     # 이보다 낮은 GPS 고도는 지상 촬영으로 본다 (비행 중앙 ~478m)
+MIN_FLIGHT_ALT = _flight.MIN_FLIGHT_ALT   # 문턱은 flight.py 가 갖는다 (두 벌 방지)
 PIXEL_PITCH_MM = 3.75e-3   # RedEdge-M 화소 피치
 EPSG_UTM52N = 32652
 
@@ -155,15 +162,10 @@ def list_flight_frames(raw, date, band="Green"):
             fr.append(m)
     if not fr:
         raise SystemExit(f"촬영시각을 읽을 수 있는 프레임이 없다: {date}")
-    fr.sort(key=lambda r: r["t"])
-
-    # 정상 비행 중에도 120초 이상 촬영 공백이 생긴다(2022-08-12 실측).
-    # 가장 큰 시간 덩어리만 남기지 않고 GPS 비행 고도 조건만 적용한다.
-    main = [m for m in fr if m["alt"] >= MIN_FLIGHT_ALT]
-    dropped = len(fr) - len(main)
-    print(f"[프레임] 전체 {len(fr)} → 비행 고도 충족 {len(main)}장 "
-          f"(저고도 {dropped}장 제외)")
-    return main
+    # ★ 선별 규칙은 greenalgae/flight.py 한 곳에만 있다 (2026-09-05).
+    #   굽기 쪽 capture.py 도 같은 함수를 부른다 — 한쪽만 고쳐서 어긋나는 일을 막는다.
+    main = _flight.select(fr, date)
+    return _flight.fill_calibration(main, raw, date, read_frame_meta)
 
 
 # ══════════════════════════════════════════════════════════════════════

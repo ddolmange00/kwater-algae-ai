@@ -71,3 +71,53 @@
   .sec { break-inside: avoid; }
   #map { height: 380px; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   2026-09-05 — 폰 보정 · 지도 전체화면
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── 안전영역 ──────────────────────────────────────────────────────────
+   index.html 이 `viewport-fit=cover` 를 켜 두었다. 화면을 노치 밑까지 쓰겠다는
+   뜻인데, 그러면 **잘리는 것을 우리가 막아야 한다.** env(safe-area-inset-*) 처리가
+   한 곳도 없어서 아이폰에서 레일이 노치에, 아래 내용이 홈 인디케이터에 가렸다. */
+@media (max-width: 960px) {
+  .sh-rail { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  .main    { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .container { padding-left: max(10px, env(safe-area-inset-left, 0px));
+               padding-right: max(10px, env(safe-area-inset-right, 0px)); }
+}
+
+/* ── 터치 대상 ────────────────────────────────────────────────────────
+   손가락은 마우스 포인터가 아니다. 22~30px 단추는 눌러도 옆이 눌린다.
+   포인터가 거친 기기에서만 키운다 — 데스크톱 밀도는 그대로 둔다. */
+@media (pointer: coarse) {
+  .map-tools button { width: 44px; height: 44px; font-size: 20px; }
+  .util-tabs button, .sh-top .util-tabs button { height: 40px; }
+  .chip { min-height: 38px; display: inline-flex; align-items: center; }
+  .btn, .btn-sm { min-height: 36px; }
+  .al-card .foot .btn { height: 36px; }
+}
+
+/* ── 지도 전체화면 ────────────────────────────────────────────────────
+   Fullscreen API 를 안 쓰는 이유는 mapview.js 주석에 적었다 (iOS 미지원).
+   position: fixed 로 화면을 덮되, 안전영역만큼 안으로 물린다. */
+.mapbox-full {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: env(safe-area-inset-left, 0px);
+  z-index: 1200;                 /* 지도 오버레이(모달 400대)보다 위, 알림보다 아래 */
+  margin: 0;
+  border-radius: 0;
+  background: var(--page);
+}
+.mapbox-full #map { height: 100% !important; }
+/* 전체화면 동안 뒤가 스크롤되면 손가락이 지도를 못 잡는다 */
+body.has-mapfull { overflow: hidden; }
+/* 나가는 단추는 늘 손에 닿는 자리에 */
+.mapbox-full .map-tools { z-index: 2; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mapbox { transition: none; }
+}

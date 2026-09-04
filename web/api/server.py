@@ -83,7 +83,8 @@ from greenalgae.service.ops import store
 from greenalgae.viewer import server as viewer
 from urllib.parse import unquote
 
-from web.api import audit, frames, jobs, payload, pipeline, registry, rgbtiles, setup, preview, trend, weather
+from web.api import (audit, frames, intake, jobs, payload, pipeline, registry, rgbtiles,
+                     setup, preview, trend, weather)
 from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 greenalgae/webkit 한 벌을 쓴다 (greenalgae/webkit/tokens.css 머리말)
@@ -254,6 +255,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._overlay(d, q)
 
             # 드론 원본 사진 — 합성하지 않은 한 장 (web/api/frames.py 머리말)
+            if u.path == "/api/raw/check":
+                # 원본이 제대로 들어갔나 — 밴드별 장수 · 5밴드 일치 · 촬영 고도
+                return self._json(200, intake.check(d))
             if u.path == "/api/frames":
                 j = frames.listing(d) if d else None
                 return self._json(200, j) if j else self._json(404, {"error": "no poses"})
@@ -398,7 +402,32 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return ""
 
+    def _csrf_ok(self):
+        """교차출처 POST 차단 — 127.0.0.1 바인드는 CSRF 를 못 막는다. 담당자가 브라우저로
+        악성 페이지를 여는 순간 그 페이지의 form/fetch 가 이 서버로 POST 를 쏠 수 있다
+        (실증: text/plain 단순요청은 preflight 없이 도달한다). 이 서버의 POST 는
+        `/api/setup/install`·`/api/restart`·`/api/run`·`/api/browse` 처럼 PC 를
+        조작하는 것들이라 그 한 방이 그대로 통한다.
+
+        - Origin 은 브라우저가 교차출처 POST 에 강제로 붙이는 헤더라 페이지가 위조할 수
+          없다. 자기 Host 와 다르면 자른다. curl·스크립트는 Origin 이 없어 그대로 통과.
+        - 기본 바인드(127.0.0.1)에서는 Host 도 루프백만 받는다 — DNS 리바인딩
+          (evil.com 을 127.0.0.1 로 풀리게 하는 수법)까지 막는다.
+        """
+        host = (self.headers.get("Host") or "").strip()
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and origin.lower() not in ("null",):
+            if origin.split("//", 1)[-1] != host:
+                return False
+        if self.server.server_address[0] == "127.0.0.1":
+            name = host.rsplit(":", 1)[0].lower()
+            if name not in ("127.0.0.1", "localhost"):
+                return False
+        return not (origin.lower() == "null")
+
     def do_POST(self):
+        if not self._csrf_ok():
+            return self._json(403, {"error": "교차출처 요청 거부 (CSRF 가드)"})
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
@@ -407,6 +436,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             b = self._body()
             audit.write(self._user(), u.path, b)
+            if u.path == "/api/raw/prepare":
+                # 밴드 폴더 다섯을 만들고 탐색기로 연다. 업로드는 하지 않는다 —
+                # 촬영일 하나가 수 GB 라 HTTP 로 한 번 더 복사할 이유가 없다.
+                return self._json(200, intake.prepare(b.get("date")))
             if u.path == "/api/ticket":
                 return self._json(200, self._ticket(b))
             if u.path == "/api/run":
