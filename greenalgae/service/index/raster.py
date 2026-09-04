@@ -65,10 +65,32 @@ def native(date, method=methods.PRIMARY):
         "method": method,
         "val": val, "std": std, "count": cnt,
         "water": (water > 0.5) & valid, "wet": wet, "valid": valid,
+        # 스컴은 **면적을 더하지 않고 자리만 알린다** (2026-09-05). 판정에 심어 보니
+        # 24 일 통틀어 1.3 ha 밖에 안 늘었다 — 스컴이 나는 자리는 AI 가 이미 녹조로
+        # 그리고 있었다. 그래도 「이 구역에 스컴이 떴다」는 수거·방제 우선순위를 바꾸므로
+        # 구역마다 그 넓이를 적어 화면이 보여 줄 수 있게 한다 (index/zones.py).
+        "scum": scum_native(date, val.shape),
         "T": T, "crs": crs, "res": abs(T.a),
         "shape": val.shape,
         "lake_gated": lake is not None,
     }
+
+
+def scum_native(date, shape):
+    """그 날 `scum.tif` 를 이 격자 위 bool 로. 없으면 None — 있는 대로 돈다."""
+    import os
+
+    import rasterio
+    from greenalgae import paths
+    p = os.path.join(paths.out_dir(date), "scum.tif") if hasattr(paths, "out_dir")         else os.path.join(paths.OUT_DIR, date, "scum.tif")
+    if not os.path.exists(p):
+        return None
+    try:
+        with rasterio.open(p) as s:
+            a = s.read(1)
+    except OSError:
+        return None
+    return (a > 0) if a.shape == shape else None
 
 
 def lake_native(T, shape):

@@ -103,6 +103,13 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA):
             "std_median": round(float(np.median(d["std"][sel])), 4),
             "utm": [round(float(e[0]), 1), round(float(nn[0]), 1)],
         })
+        # 스컴 — 넓이를 더하지 않고 **자리만 알린다**. 수면에 뜬 집적이라 같은 면적이라도
+        # 수거·방제가 먼저 갈 곳이다. 마스크가 없는 날은 조용히 빠진다(키 자체가 없다).
+        if d.get("scum") is not None:
+            sc_px = int((sel & d["scum"]).sum())
+            if sc_px:
+                out[-1]["scum_ha"] = round(raster.px_area_ha(d, sc_px), 2)
+                out[-1]["scum_share"] = round(sc_px / max(int(sel.sum()), 1), 3)
     return out
 
 
