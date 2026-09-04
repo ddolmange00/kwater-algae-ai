@@ -89,8 +89,17 @@ function initMap() {
     document.body.classList.toggle('has-mapfull', on_);
     var b = $('zfull');
     if (b) { b.setAttribute('aria-pressed', on_ ? 'true' : 'false'); b.textContent = on_ ? '✕' : '⛶'; }
-    // 전환 애니메이션이 끝난 뒤에 재보정해야 타일이 잘리지 않는다
-    setTimeout(function () { if (map) map.invalidateSize(); }, 220);
+    /* Leaflet 은 컨테이너가 커진 것을 스스로 모른다. 한 번만 부르면 브라우저가
+     * 레이아웃을 아직 안 잡은 순간에 맞아 **예전 높이(320px)로 계산이 남는다** —
+     * 그러면 아래쪽 타일과 핫스팟이 통째로 안 보인다(실측 2026-09-05).
+     * 다음 프레임과 전환 후 두 번 부른다. 중심은 유지되므로 두 번 불러도 안전하다. */
+    var fix = function () {
+      if (!map) return;
+      map.invalidateSize({ animate: false });
+      drawMarkers();                 // 표식은 다시 그려도 같은 결과다 — 빠진 채 남지 않게
+    };
+    requestAnimationFrame(fix);
+    setTimeout(fix, 260);
   }
   on($('zfull'), 'click', function () {
     setFull(!document.body.classList.contains('has-mapfull'));

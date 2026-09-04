@@ -120,4 +120,22 @@
 /* 전체화면 동안 뒤가 스크롤되면 손가락이 지도를 못 잡는다 */
 body.has-mapfull { overflow: hidden; }
 /* 나가는 단추는 늘 손에 닿는 자리에 */
-.nr .mapbox.mapbox-full .map-tools { z-index: 2; }
+/* 전체화면에서는 도구를 **위**로 올린다 — 폰 브라우저의 아래 주소창·툴바가
+   화면 밑을 덮어 나가는 단추가 가렸다 (실측 2026-09-05). 안전영역만큼 더 내린다.
+   z-index 는 원래대로 500 이다. 2 로 낮췄던 것이 잘못이었다 — 지도 위 요소는
+   Leaflet 창(350~460) 보다 위에 있어야 한다. */
+.nr .mapbox.mapbox-full .map-tools {
+  z-index: 500;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  right: calc(10px + env(safe-area-inset-right, 0px));
+}
+/* 왼쪽 위 판정 칩과 겹치지 않게 칩은 그 아래로 */
+.nr .mapbox.mapbox-full .chips {
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  max-width: calc(100% - 76px);
+}
+.nr .mapbox.mapbox-full .map-stamp {
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
