@@ -19,9 +19,11 @@ import re
 
 import numpy as np
 
+from greenalgae import flight
+
 PIXEL_PITCH_MM = 0.00375      # MicaSense RedEdge 화소 피치
-PANEL_GAP_SEC = 120.0         # 이보다 벌어지면 다른 덩어리(지상패널·다른 날) 로 본다
-MIN_FLIGHT_ALT = 300.0        # 이보다 낮으면 비행 본체가 아니다
+# 선별 문턱은 flight.py 가 갖는다 — 여기 두면 또 두 벌이 된다.
+MIN_FLIGHT_ALT = flight.MIN_FLIGHT_ALT
 
 
 def _dms(v):
@@ -93,23 +95,12 @@ def list_flight_frames(raw, date, band="Green"):
             fr.append(m)
     if not fr:
         raise SystemExit(f"촬영시각을 읽을 수 있는 프레임이 없다: {date}")
-    fr.sort(key=lambda r: r["t"])
-
-    # 촬영시각 갭으로 덩어리 분리 → 가장 큰 덩어리만 비행으로 본다 (make_algae_labels.drop_panels 규칙)
-    runs, cur = [], [fr[0]]
-    for a, b in zip(fr, fr[1:]):
-        if b["t"] - a["t"] > PANEL_GAP_SEC:
-            runs.append(cur)
-            cur = []
-        cur.append(b)
-    runs.append(cur)
-    main = max(runs, key=len)
-    dropped = sum(len(r) for r in runs) - len(main)
-
-    main = [m for m in main if m["alt"] >= MIN_FLIGHT_ALT]
-    print(f"[프레임] 전체 {len(fr)} → 비행 본체 {len(main)}장 "
-          f"(시간상 동떨어진 캡처 {dropped}장 제외)")
-    return main
+    # ★ 선별 규칙은 greenalgae/flight.py 한 곳에만 있다 (2026-09-05).
+    #   예전에는 여기서 촬영시각 갭으로 잘랐는데, 자세를 푸는 mosaic.py 는 고도로 잘랐다.
+    #   두 목록이 갈리면 poses.npz 의 프레임 번호가 굽기 쪽 목록을 벗어난다
+    #   (20220812: 자세 219장 vs 굽기 140장 → IndexError). 규칙을 하나로 모아 막는다.
+    main = flight.select(fr, date)
+    return flight.fill_calibration(main, raw, date, read_frame_meta)
 
 def camera_model(meta):
     """XMP → (K, dist). dist 는 OpenCV 순서 (k1,k2,p1,p2,k3)."""

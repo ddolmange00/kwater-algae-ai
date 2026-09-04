@@ -127,8 +127,12 @@ def dates_in(root):
             continue
         mt = max((os.path.getmtime(f) for f in (ls or xs)), default=0)
         algae, tag = ALGAE.get(d, (None, ""))
+        # 라벨 스키마를 여기서 같이 읽는다 — 학습 시작이 클래스 수를 이 값으로 정하고,
+        # 화면도 「이 날은 몇 클래스 라벨인가」를 보여줄 수 있어야 한다.
+        schema = codes.schema_of(p)
         out.append({"date": d, "root": root, "captures": len(xs), "labeled": len(ls),
                     "ready": len(ls) > 0, "mtime": mt,
+                    "label_schema": schema, "classes": SCHEMA_CLASSES.get(schema),
                     "algae": algae, "algae_tag": tag})
     return out
 
@@ -137,6 +141,32 @@ def _schema_of_dates(root):
     """[(촬영일, 스키마)] — `_meta.json` 의 label_schema. 표시가 없으면 옛 2-클래스."""
     return [(d["date"], codes.schema_of(os.path.join(root, d["date"])))
             for d in dates_in(root) if d["ready"]]
+
+
+SCHEMA_CLASSES = {codes.SCHEMA_OLD: 2, codes.SCHEMA_V2: 3, codes.SCHEMA: 4}
+
+
+def classes_in(root, dates=None):
+    """학습에 들어갈 촬영일의 라벨 스키마를 확인하고 클래스 수를 돌려준다.
+
+    값만 보고는 2/3/4 클래스를 안전하게 구분할 수 없으므로 `_meta.json` 만 믿는다.
+    서로 다른 스키마가 섞인 채 학습하면 같은 숫자의 의미가 달라지므로 시작을 막는다.
+
+    2026-09-05 — 이것이 없어서 화면이 클래스 수를 안 보내면 `classes = ... or 2` 로
+    떨어졌다. **4클래스 라벨셋에 2클래스 학습이 시작되어 육지·그림자가 뭉개진다.**
+    """
+    wanted = set(dates or [])
+    rows = [(d, s) for d, s in _schema_of_dates(root) if not wanted or d in wanted]
+    if not rows:
+        raise RuntimeError("학습 가능한 라벨 촬영일이 없습니다")
+    unknown = sorted({s for _, s in rows if s not in SCHEMA_CLASSES})
+    if unknown:
+        raise RuntimeError("알 수 없는 라벨 스키마: " + ", ".join(unknown))
+    schemas = sorted({s for _, s in rows})
+    if len(schemas) != 1:
+        detail = ", ".join("%s=%s" % (d, s) for d, s in rows)
+        raise RuntimeError("라벨 스키마가 섞여 있어 학습할 수 없습니다: " + detail)
+    return SCHEMA_CLASSES[schemas[0]], schemas[0]
 
 
 def runs_list():
@@ -342,8 +372,11 @@ def start(body):
     epochs = max(1, min(int(body.get("epochs") or pre["epochs"]), 500))
     patience = max(0, min(int(body.get("patience") or pre["patience"]), epochs))
 
-    # 클래스 수 — 안 주면 이진(옛 동작). 라벨이 4-클래스여도 2 로 두면 「녹조/그 외」로 학습된다.
-    classes = int(body.get("classes") or 2)
+    # 클래스 수 — **라벨셋이 정한다.** 화면이 값을 보내면 그것을 쓰되, 없으면 2 로
+    # 떨어지던 옛 동작은 폐기했다(2026-09-05): 4-클래스 라벨셋에 2-클래스 학습이
+    # 시작되어 육지·그림자가 「그 외」로 뭉개졌다. 이제 라벨의 `_meta.json` 을 읽는다.
+    detected, schema = classes_in(root)
+    classes = int(body["classes"]) if body.get("classes") else detected
     if classes not in (2, 3, 4):
         raise RuntimeError("클래스는 2 · 3 · 4 중 하나")
     if classes >= 3:
@@ -371,7 +404,10 @@ def start(body):
             raise RuntimeError("이진에는 가중치 하나만 준다")
         cmd += ["--pos-weight", *["%g" % x for x in pw]]
     JOB["cur"] = Job(cmd, out_dir, epochs, name)
-    return {"ok": True, "name": name, "out": out_dir}
+    # 무엇으로 학습을 시작했는지 부르는 쪽이 확인할 수 있게 같이 돌려준다 —
+    # 클래스 수가 라벨 스키마와 어긋나면 여기서 드러난다.
+    return {"ok": True, "name": name, "out": out_dir,
+            "classes": classes, "label_schema": schema}
 
 
 def apply_model(name):

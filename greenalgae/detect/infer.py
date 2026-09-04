@@ -89,6 +89,10 @@ class Model:
         self.dev = "cuda" if torch.cuda.is_available() else "cpu"
         ck = torch.load(ckpt, map_location=self.dev, weights_only=False)
         self.out_ch = out_ch_of(ck)          # 1 = 녹조 이진 · 4 = 물·녹조·육지·그림자
+        # 이진 모델의 출력은 1채널이지만 클래스는 둘이다(녹조/그 외). 학습·라벨 쪽은
+        # 「클래스 수」로 말하므로 그 이름으로도 읽을 수 있게 둔다 — 두 값을 각각
+        # 계산하면 언젠가 갈린다.
+        self.classes = 2 if self.out_ch == 1 else self.out_ch
         self.net = get_model(ck["arch"], 5, ck["base"], out_ch=self.out_ch).to(self.dev).eval()
         self.net.load_state_dict(ck["model"])
         self.mean = np.asarray(ck["mean"], np.float32).reshape(5, 1, 1)
