@@ -207,11 +207,8 @@ function jobFinished(j) {
   } else if (ok && j.page === 'train') {
     act = { label: '모델 목록', fn: function () { setPage('models'); } };
   } else if (ok && j.page === 'dates') {
-    act = { label: j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? '현황 보기' : '촬영일 보기',
-            fn: function () { setPage(j.kind === 'index' || j.kind === 'scum' || j.kind === 'restore' ? 'now' : 'dates'); } };
-  } else if (ok && j.page === 'mask') {
-    act = { label: j.kind === 'scum_all' ? '현황 보기' : '물 마스킹',
-            fn: function () { setPage(j.kind === 'scum_all' ? 'now' : 'mask'); } };
+    act = { label: j.kind === 'index' ? '현황 보기' : '촬영일 보기',
+            fn: function () { setPage(j.kind === 'index' ? 'now' : 'dates'); } };
   } else if (ok && j.page === 'wizard') {
     act = { label: '설치 마법사', fn: function () { setPage('wizard'); } };
   } else if (!ok) {
@@ -221,13 +218,11 @@ function jobFinished(j) {
   showToast(what + (ok ? ' 완료' : j.state === 'stopped' ? ' 중지됨' : ' 실패' + (j.msg ? ' · ' + j.msg : '')), act, !ok && j.state !== 'stopped');
 
   /* 산출물이 바뀌었으면 보고 있던 화면도 새로 읽는다 */
-  if (['build', 'infer', 'index', 'scum', 'restore', 'scum_all', 'mask_reset'].indexOf(j.kind) >= 0) {
+  if (['build', 'infer', 'index'].indexOf(j.kind) >= 0) {
     reloadAfterJob();
     if (S.tab === 'dates' || S.tab === 'joblog') loadPipeline().then(renderPipelinePage);
   }
-  if (['scum', 'restore', 'scum_all', 'mask_bake', 'mask_cut', 'mask_reset'].indexOf(j.kind) >= 0 && S.tab === 'mask') {
-    loadMask().then(renderMask);
-  }
+
   if (j.kind === 'train') {
     S.models = null;
     if (S.tab === 'models') loadModels().then(renderModels);

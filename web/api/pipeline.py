@@ -11,7 +11,6 @@
     AI    greenalgae/out/<날짜>/ai.tif                        detect/infer.py
     색인  greenalgae/data/<판정>/index/<날짜>.json             index.py
     경보  greenalgae/data/<판정>/alerts/<날짜>.json            index.py (rules)
-    스컴  greenalgae/out/<날짜>/ai_orig.tif (보정 흔적)        scum/apply.py
 
     전처리 dataset*/<날짜>/IMG_*_x.npy                learn/preprocess.py (라벨링 화면)
            라벨링 재료지만 SfM 의 확인용 지도도 이것을 읽는다 — web/api/jobs.py:dataset_caps
@@ -66,12 +65,11 @@ def dates():
             "ai": os.path.exists(os.path.join(o, "ai.tif")),
             "index": d in idx,
             "alert": os.path.exists(paths.alert_json(d)),
-            "scum": os.path.exists(os.path.join(o, "ai_orig.tif")),
             "pre": jobs.dataset_caps(d)[1],                  # 전처리 캡처 장수 (SfM render 의 전제)
             "plan": jobs.plan(d) if d in raw else [],        # 원클릭이 돌릴 단계
         })
     return {"dates": rows, "primary": paths.PRIMARY, "job": jobs.status(),
-            "mask": jobs.has_mask(), "model": jobs.has_model(), "ckpt": _rel(jobs.active_ckpt()),
+            "model": jobs.has_model(), "ckpt": _rel(jobs.active_ckpt()),
             "queue": jobs.queued(), "notes": jobs.STEP_NOTE}
 
 
@@ -166,8 +164,6 @@ def settings():
              os.path.exists(os.path.join(paths.CONFIG_DIR, "sites.json")), ""),
             ("모델", "runs", os.path.isdir(os.path.join(ROOT, "runs")), "ALGAE_CKPT"),
             ("판정 모델", rel(active_ckpt()), os.path.exists(active_ckpt()), "runs/active.txt"),
-            ("스컴 고정마스크", rel(os.path.join(paths.FIXED_DIR, paths.REGION)),
-             os.path.isdir(os.path.join(paths.FIXED_DIR, paths.REGION)), "ALGAE_REGION"),
         ],
         "grade": {
             "act": grade.ACT, "severe": grade.SEVERE, "shore_m": grade.SHORE_M,
@@ -178,8 +174,6 @@ def settings():
         "alert": {"levels": list(rules.LEVELS), "thresholds": thresholds,
                   "where": "greenalgae/service/alert/rules.py",
                   "rebuild": "python greenalgae/index.py --all"},
-        "scum": {"white": paths.SCUM_WHITE, "value": paths.SCUM_VALUE, "region": paths.REGION,
-                 "where": "greenalgae/paths.py"},
         "sites": _sites(),
         "python": jobs.python(),
     }

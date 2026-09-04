@@ -11,7 +11,6 @@
     GET  /api/frame?date=&name=&kind=rgb|ai  사진 JPEG · 그 프레임의 AI 확률 PNG
     GET  /api/rgbtile?date=&z=&x=&y=         보기용 RGB 타일 (map_rgb_view.tif · api/rgbtiles.py)
     GET  /api/ops               인력 · 장비 · 지시
-    GET  /api/scum              스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황
     GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
     GET  /api/settings          경로 · 임계값 · 감시구역 (읽기)
     GET  /api/models            runs/<이름>/best.json
@@ -29,7 +28,6 @@
     POST /api/sites             감시구역 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
-    POST /api/scum              스컴 후처리 시작 (`restore: true` 면 되돌리기)
     POST /api/run               산출 작업 시작 {kind: build|infer|index|auto, date | dates[]}
                                 여럿이면 첫 번째만 돌고 나머지는 대기열 (web/api/jobs.py)
     POST /api/queue/clear       대기열 비우기 (도는 것은 그대로)
@@ -57,12 +55,10 @@
 
     ops/          인력 · 장비 · 출동 지시   — 상황실이 직접 바꾼다
     라벨          dataset/<날짜>/*_label.npy — 라벨링 화면이 쓴다
-    스컴 후처리   greenalgae/out/<날짜>/ai.tif      — **판정 산출물을 고친다**
 
-마지막 것은 예외다. docs/SERVICE.md 는 *"판정을 사람이 고치지 못한다"* 고 못 박았는데,
-스컴 후처리는 **사람이 값을 정하는 것이 아니라 정해진 규칙을 다시 돌리는 것**이라
-그 원칙을 깨지 않는다 (가시광 흰색 ∩ 호수 − 도로 — `greenalgae/scum/detect.py`).
-되돌리기가 항상 가능하고(`ai_orig.tif`), 몇 번을 돌려도 결과가 같다.
+판정 산출물은 사람이 고치지 못한다 (docs/SERVICE.md). 2026-09-04 에 스컴 후처리와
+물 마스킹 화면을 걷어내면서 그 예외도 없어졌다 — 4-클래스 모델이 물·육지·그림자를
+직접 가르므로 「물 마스크로 흰 스컴을 되찾는」 보정이 필요 없다.
 """
 from __future__ import annotations
 
@@ -85,7 +81,7 @@ from greenalgae.service.ops import store
 from greenalgae.viewer import server as viewer
 from urllib.parse import unquote
 
-from web.api import audit, frames, jobs, masks, payload, pipeline, registry, rgbtiles, scumview, setup, preview, trend, weather
+from web.api import audit, frames, jobs, payload, pipeline, registry, rgbtiles, setup, preview, trend, weather
 from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png
 
 # 색·글꼴은 greenalgae/webkit 한 벌을 쓴다 (greenalgae/webkit/tokens.css 머리말)
@@ -305,31 +301,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"crew": store.load("crew"),
                                         "assets": store.load("assets"),
                                         "tickets": store.load("tickets")})
-            if u.path == "/api/scum":
-                _, dates = payload.source_of()
-                return self._json(200, {
-                    "dates": jobs.scummable(dates, payload.index_of),
-                    "job": jobs.status()})
-            if u.path == "/api/scum/overlay":
-                r = scumview.overlay(d)
-                if not r:
-                    return self._json(404, {"error": "스컴 후처리 없음"})
-                return self._send(200, r[0], "image/png", {"X-Bounds": json.dumps(r[1])})
-            if u.path == "/api/scum/patches":
-                r = scumview.patches(d)
-                return self._json(200, r) if r else self._json(404, {"error": "스컴 후처리 없음 — 물 마스킹에서 「후처리에 적용」"})
-            if u.path == "/api/mask":
-                _, dates = payload.source_of()
-                return self._json(200, masks.status(jobs.scummable(dates, payload.index_of)))
-            if u.path == "/api/mask/preview":
-                data = masks.preview()
-                if not data:
-                    return self._json(404, {"error": "위성 배경 없음"})
-                return self._send(200, data, "image/jpeg")
-            if u.path == "/api/mask/editor":
-                # 편집기 — 배경이 없으면 생성한다 (15초). 저장은 이 서버의 POST /api/mask 로 돌아온다.
-                html = masks.editor_html((q.get("mode") or ["current"])[0], d or None)
-                return self._send(200, html, "text/html; charset=utf-8")
             if u.path == "/api/pipeline":
                 return self._json(200, pipeline.dates())
             if u.path == "/api/settings":
@@ -400,45 +371,6 @@ class Handler(BaseHTTPRequestHandler):
             audit.write(self._user(), u.path, b)
             if u.path == "/api/ticket":
                 return self._json(200, self._ticket(b))
-            if u.path == "/api/scum":
-                d = b.get("date")
-                if not d:
-                    return self._json(400, {"error": "촬영일 필요"})
-                return self._json(200, jobs.start("restore" if b.get("restore") else "scum", d))
-            if u.path == "/api/mask":
-                return self._json(200, masks.save(b))
-            if u.path == "/api/mask/extent":
-                return self._json(200, masks.set_extent(b))
-            if u.path == "/api/mask/cut":
-                return self._json(200, masks.cut())
-            if u.path == "/api/mask/reset":
-                return self._json(200, masks.reset())
-            if u.path == "/api/mask/recut":
-                return self._json(200, masks.recut())
-            if u.path == "/api/mask/restore":
-                return self._json(200, masks.restore(str(b.get("which") or "last")))
-            if u.path == "/api/mask/bake":
-                return self._json(200, masks.bake(bool(b.get("force"))))
-            if u.path == "/api/mask/apply":
-                return self._json(200, masks.apply_all())
-            if u.path == "/api/scum/exclude":
-                # 오탐 가능성 → 「그 날만 제외」. 마스크는 안 건드리고 그 촬영일 후처리만 다시 (색인 포함)
-                from greenalgae.scum import excludes
-                d = b.get("date")
-                if not d:
-                    return self._json(400, {"error": "촬영일 필요"})
-                if b.get("remove"):
-                    ok = excludes.remove(d, str(b["remove"]))
-                    if not ok:
-                        return self._json(404, {"error": "그런 제외 없음"})
-                else:
-                    try:
-                        excludes.add(d, float(b["lat"]), float(b["lon"]), float(b.get("radius_m") or 12),
-                                     reason=str(b.get("reason") or "sediment"), note=str(b.get("note") or ""),
-                                     src=b.get("src"))
-                    except (KeyError, TypeError, ValueError):
-                        return self._json(400, {"error": "lat · lon · radius_m 필요"})
-                return self._json(200, dict(jobs.start("scum", d), excludes=excludes.for_date(d)))
             if u.path == "/api/run":
                 # date 하나 · dates 여럿 — 여럿이면 첫 번째만 돌고 나머지는 대기열로
                 kind, d = b.get("kind"), b.get("date")

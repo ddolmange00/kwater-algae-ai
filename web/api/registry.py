@@ -3,7 +3,7 @@
 
     전처리 · AI 사전 라벨    greenalgae/learn/webapp.py   (_jobs · _aijobs)
     학습                     greenalgae/learn/trainapp.py (JOB)
-    산출 · AI 판정 · 색인 · 스컴   web/api/jobs.py  (_JOB)
+    산출 · AI 판정 · 색인        web/api/jobs.py  (_JOB)
 
 앱이 넷이던 때는 작업이 네 서버에 흩어져 있어서, 학습을 걸어 두고 녹조누리로 오면
 학습이 도는지 화면 어디에도 없었다. 서버를 하나로 합친 뒤에는 작업이 **원래부터 한
@@ -25,7 +25,7 @@ from web.api import jobs
 def _page(kind):
     """끝나면 어디로 가나 — 산출 작업은 촬영일 표, 마스크·설치는 제 화면."""
     return ("wizard" if kind == "pip"
-            else "mask" if kind in ("mask_bake", "mask_cut", "mask_reset", "scum_all") else "dates")
+            else "dates")
 
 
 def _pipeline():

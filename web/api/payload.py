@@ -75,9 +75,7 @@ def status(date):
     ev = alerts_of(date)
     rank = {l: i for i, l in enumerate(rules.LEVELS)}
     top = max(ev, key=lambda e: rank.get(e["level"], -1)) if ev else None
-    from greenalgae.scum import excludes
     return dict(idx, alerts=ev, alert_top=top,
-                excludes=excludes.for_date(date),          # 그 날만 뺀 자리 (greenalgae/scum/excludes.py)
                 region=idx.get("region", REGION_LABEL))
 
 

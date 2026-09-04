@@ -27,8 +27,6 @@ def summarize(path, body):
     g = lambda *ks: " ".join(str(b[k]) for k in ks if b.get(k) not in (None, ""))   # noqa: E731
     if path == "/api/run":
         return "산출 실행", g("kind", "date")
-    if path == "/api/scum":
-        return ("스컴 되돌리기" if b.get("restore") else "스컴 보정"), g("date")
     if path == "/api/ticket":
         return ("지시 변경" if b.get("id") else "지시 작성"), g("id", "status", "work", "hotspot")
     if path == "/api/crew":

@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-"""오래 걸리는 작업 — 산출 · AI 판정 · 색인 · 스컴 후처리.
+"""오래 걸리는 작업 — 산출 · AI 판정 · 색인.
 
 화면이 눌러서 시작하고, 진행을 물어보고, 끝나면 색인이 새로 구워져 있게 한다.
 
 ## 왜 화면에 붙였나
 
-예전에는 스컴 후처리만 화면에서 돌릴 수 있었고, 산출(`greenalgae/build.py`)·AI 판정
 (`greenalgae/detect/infer.py`)·색인(`greenalgae/index.py`)은 명령창이었다. 현장 PC 에서는 촬영일
 폴더를 넣은 사람이 그 자리에서 산출까지 돌려야 한다 — 명령창을 따로 열게 하면
 그 순간에 안 돌린다. 그래서 넷을 같은 자리(사이드바 「산출 › 촬영일」)에서 돌린다.
@@ -19,8 +18,6 @@
     rgbview   greenalgae/compose/rgbview.py <날짜>   ①' 보기용 RGB 만 다시 (기존 산출물에 없을 때 · 3~5분)
     infer     greenalgae/detect/infer.py <날짜>     ② AI 판정
     index     greenalgae/index.py <날짜>            ③ 색인 · 경보
-    scum      greenalgae/scum/apply.py <날짜>       ④ 스컴 후처리 (색인 재빌드 포함)
-    restore   greenalgae/scum/apply.py <날짜> --restore
 
 로직을 여기로 옮기지 않는다 — 명령창으로 돌린 결과와 화면으로 돌린 결과가 갈리면
 안 되기 때문이다 (학습앱이 `train.py` 를 하위 프로세스로 부르는 것과 같은 태도).
@@ -28,9 +25,9 @@
 
 ## 원클릭 (`auto`) — 없는 단계만 골라 순서대로 (2026-08-27)
 
-    plan(date)   →  ["sfm", "build", "infer", "index", "scum"] 중 필요한 것
+    plan(date)   →  ["sfm", "build", "infer", "index"] 중 필요한 것
                     sfm 이 없으면 sfm 부터 · 앞 단계를 새로 하면 뒤 단계도 다시
-                    AI 판정은 **모델이 있을 때만** · 스컴 후처리는 **물 마스크가 있을 때만** 끼운다
+                    AI 판정은 **모델이 있을 때만** 끼운다
     start(kind, date)  같은 러너에서 하위 프로세스를 차례로 — 하나가 실패하면 그 날짜는 거기서 멈춘다
 
 ## 한 번에 하나 · 나머지는 대기열 (2026-08-31)
@@ -54,7 +51,7 @@
 
 AI 모델이 없는 PC 에서 「AI 판정」을 누르면 예전에는 `torch.load` 가 파일 없음으로
 죽어 로그 맨 아래에 파이썬 역추적이 남았다. 무엇을 해야 하는지는 거기 없다. 지금은
-전제(원본 폴더 · SfM · 합성 · 모델 · 물 마스크)를 먼저 보고, 없으면 **무엇이 없고
+전제(원본 폴더 · SfM · 합성 · 모델)를 먼저 보고, 없으면 **무엇이 없고
 어디로 가야 하는지**를 한 줄로 돌려준다.
 """
 from __future__ import annotations
@@ -74,17 +71,14 @@ KINDS = {
     "rgbview": ("보기용 RGB",     ("greenalgae", "compose", "rgbview.py")),
     "infer":   ("AI 판정",       ("greenalgae", "detect", "infer.py")),
     "index":   ("색인",          ("greenalgae", "index.py")),
-    "scum":    ("스컴 보정",     ("greenalgae", "scum", "apply.py")),
-    "restore": ("스컴 되돌리기", ("greenalgae", "scum", "apply.py")),
 }
 
-AUTO_ORDER = ("sfm", "build", "infer", "index", "scum")
+AUTO_ORDER = ("sfm", "build", "infer", "index")
 STEP_NOTE = {                                    # 화면 확인 창에 쓰는 소요 시간
     "sfm":   "SfM 자세 — 특징점 매칭 · 번들조정 · 확인용 지도 (약 1분 · GPU 있으면 GPU, 없어도 비슷)",
     "build": "합성 — 정사영상 · 지수 · 보기용 RGB (수십 분)",
     "infer": "AI 판정 (1.5~3분 · GPU)",
     "index": "색인 · 경보 (수 초)",
-    "scum":  "스컴 후처리 — 물 마스크로 흰 스컴 되찾기 (수 초 ~ 1분)",
 }
 
 _MAX_LOG = 400
@@ -126,11 +120,6 @@ def active_ckpt():
 def has_model():
     """AI 판정을 돌릴 체크포인트가 실제로 있나 — 없으면 판정 단계를 아예 안 끼운다."""
     return os.path.exists(active_ckpt())
-
-
-def has_mask():
-    """활성 지역의 물 마스크가 있나 — 스컴 후처리의 전제."""
-    return os.path.exists(paths.mask_tif("lake"))
 
 
 _CAPS = {}          # (폴더, 날짜) → (폴더 mtime, 캡처 수) — /api/pipeline 이 1.5초마다 물어본다
@@ -234,7 +223,6 @@ def _have(date):
         "build": os.path.exists(os.path.join(o, "score.tif")),
         "infer": os.path.exists(os.path.join(o, "ai.tif")),
         "index": os.path.exists(paths.index_json(date)),
-        "scum":  os.path.exists(os.path.join(o, "ai_orig.tif")),
     }
 
 
@@ -258,21 +246,13 @@ def why_not(kind, date):
         return "%s — 합성이 없습니다 (먼저 「합성」)" % date
     if kind == "infer" and not has_model():
         return "AI 모델이 없습니다 — 모델 › 학습에서 만든 뒤 실행 (또는 모델 › 모델 목록에서 「판정에 적용」)"
-    if kind == "scum":
-        if not h["infer"]:
-            return "%s — AI 판정이 없습니다 (먼저 「AI 판정」)" % date
-        if not has_mask():
-            return "물 마스크가 없습니다 — 모델 › 물 마스킹에서 만든 뒤 「보정」"
-    if kind == "restore" and not h["scum"]:
-        return "%s — 되돌릴 후처리 흔적(ai_orig.tif)이 없습니다" % date
     return None
 
 
 def plan(date):
     """원클릭이 돌릴 단계 — 없는 것만, 순서대로. 앞 단계를 새로 하면 그 뒤도 다시 한다.
 
-    돌릴 수 없는 단계(모델 없음 · 물 마스크 없음)는 **빼고** 짠다 — 화면이 그 사유를
-    표 위 안내줄로 따로 알린다.
+    돌릴 수 없는 단계(모델 없음)는 **빼고** 짠다 — 화면이 그 사유를 표 위 안내줄로 알린다.
     """
     have = _have(date)
     steps, redo = [], False
@@ -282,9 +262,6 @@ def plan(date):
         if redo or not have[k]:
             steps.append(k); redo = True
     steps.append("index")                              # 색인은 늘 다시 — 수 초다
-    if paths.PRIMARY == "ai" and has_mask() and has_model() and (redo or not have["scum"]):
-        if have["infer"] or "infer" in steps:
-            steps.append("scum")
     return steps
 
 
@@ -461,24 +438,3 @@ def _run():
                 _CUR[0] = None
                 return
             _install_locked(_QUEUE.pop(0))
-
-
-def scummable(dates, index_of):
-    """스컴을 돌릴 수 있는 촬영일 — **AI 판정이 있어야 한다.**
-
-    후처리는 `ai.tif` 의 흰 구멍을 채우는 일이라, AI 판정 산출물이 아직 없는 날에는
-    채울 대상이 없다. 화면이 그 사유를 그대로 보여 준다.
-    """
-    from web.paths import OUT_DIR
-    out = []
-    for d in dates:
-        idx = index_of(d) or {}
-        has_ai = os.path.exists(os.path.join(OUT_DIR, d, "ai.tif"))
-        done = os.path.exists(os.path.join(OUT_DIR, d, "ai_orig.tif"))
-        out.append({
-            "date": d,
-            "can": has_ai,
-            "done": done,
-            "why": None if has_ai else "AI 판정 미산출 (산출 › 촬영일 에서 실행)",
-        })
-    return out

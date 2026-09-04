@@ -141,7 +141,7 @@
             <div id="hot-list"></div>
           </section>
 
-          <!-- 오탐 가능성 — 스컴 후처리가 채운 자리 중 물가·좁음·둘레 불연속이 겹친 것. 판정이 아니라 표시 -->
+          <!-- 오탐 가능성 — 물가·좁음·둘레 불연속이 겹친 자리. 판정이 아니라 표시 -->
           <section class="sec" id="sus-sec" style="margin-top:20px" hidden>
             <div class="sec-head">
               <h2>오탐 가능성</h2>
@@ -203,22 +203,6 @@
       <section class="sec"><div class="sec-head"><h2>경보</h2>
         <div class="right"><span class="sub" id="alert-when"></span></div></div>
         <div id="alert-list"></div></section>
-    </div>
-
-    <!-- ══ 현장 › 스컴 — 후처리가 찾은 스컴(흰 스컴 · 조류 매트)만 ══════ -->
-    <div class="tabpane nr" id="pane-scum" hidden>
-      <section class="sec">
-        <div class="sec-head"><h2>스컴</h2><span class="sub">후처리가 되찾은 자리만 · 흰 스컴 · 조류 매트</span>
-          <div class="right"><select id="scum-date" class="sel"></select></div></div>
-        <div class="sc-main">
-          <div class="sc-map-wrap"><div id="scum-map"></div>
-            <div class="sc-legend"><span><i style="background:#FFE600"></i>흰 스컴</span><span><i style="background:#33FF66"></i>조류 매트</span><span class="dim" id="scum-cap"></span></div></div>
-          <div class="sc-side">
-            <div class="sc-sum" id="scum-sum"></div>
-            <div class="sc-list" id="scum-list"></div>
-          </div>
-        </div>
-      </section>
     </div>
 
     <!-- ══ 현장 › 대응 ═══════════════════════════════════════════════ -->
@@ -306,14 +290,6 @@
       <section class="sec" style="margin-top:18px">
         <div class="sec-head"><h2>모델 목록</h2><span class="sub" id="models-sub"></span></div>
         <div class="tblwrap" id="models-body"></div>
-      </section>
-    </div>
-
-    <!-- ══ 모델 › 물 마스킹 — 위성에서 자르고, 사람이 2차 수정한다 ═══════ -->
-    <div class="tabpane nr st-page" id="pane-mask" hidden>
-      <section class="sec" style="margin-top:18px">
-        <div class="sec-head"><h2>물 마스킹</h2><span class="sub" id="mask-sub"></span></div>
-        <div class="tblwrap" id="mask-body"></div>
       </section>
     </div>
 

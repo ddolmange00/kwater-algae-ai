@@ -421,13 +421,6 @@
   font-size: 14px; font-weight: 400; color: var(--uos-gray-light);
 }
 
-/* 스컴 후처리 로그 — greenalgae/scum/apply.py 가 그대로 남기는 줄 */
-#scum-log {
-  max-height: 260px; overflow: auto; margin: 12px 0 0; padding: 12px 14px;
-  background: var(--soft); border: 1px solid var(--grid); border-radius: var(--r-box);
-  font: 400 15px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
-  color: var(--ink-2); white-space: pre-wrap;
-}
 
 /* ══ base.css 에서 옮겨 온 것 — 섹션 머리 · 표본 · 로딩 · 빈 상태 · 단추 ══════ */
 /* ── 섹션 ─────────────────────────────────────────────────────────── */

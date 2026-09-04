@@ -54,7 +54,7 @@ function renderHotList() {
 /* ── 오탐 가능성 — 판정이 아니라 표시 ───────────────────────────────
  * 후처리가 채운 덩어리 중 물가 ∧ 좁음 ∧ 둘레 지수 불연속이 겹친 것 (zones.suspects).
  * 고치는 자리가 둘: 마스크가 육지를 문 것이면 「2차 수정」(모든 날), 물인데 그 날만 퇴적물이면
- * 「그 날만 제외」(excludes.json). 둘째를 마스크로 빼면 다음 촬영일의 진짜 스컴이 영영 안 잡힌다. */
+ * 오탐 자리를 사람이 확인하는 곳이다. */
 function renderSuspects() {
   var sec = $('sus-sec'), box = $('sus-list'), st = S.st;
   if (!sec) return;
@@ -73,7 +73,7 @@ function renderSuspects() {
         + ' <span class="dim">(안 ' + (+u.inside).toFixed(2) + ' · 밖 ' + (+u.around).toFixed(2) + ')</span></span>'
         + '<span class="acts"><button class="btn btn-sm" data-look="' + esc(u.id) + '">지도</button>'
         + '<button class="btn btn-sm" data-excl="' + esc(u.id) + '">그 날만 제외</button>'
-        + '<button class="btn btn-sm" data-mask>마스크에서 빼기</button></span></div>';
+        + '</span></div>';
     }).join('') + '</div>';
   }
   if (ex.length) {
@@ -82,7 +82,6 @@ function renderSuspects() {
         + ' <button class="x" data-unex="' + esc(e.id) + '" title="해제">×</button></span>';
     }).join('') + '</div>';
   }
-  html += '<div class="sus-note">육지를 문 것 → <b>마스크에서 빼기</b>(모든 촬영일) · 물인데 그 날만 퇴적물 → <b>그 날만 제외</b>(다음 촬영일 진짜 스컴은 그대로) · 제외/해제 시 그 날 후처리·색인 자동 재실행</div>';
   box.innerHTML = html;
 
   var find = function (id) { return rows.filter(function (u) { return u.id === id; })[0]; };
@@ -94,27 +93,14 @@ function renderSuspects() {
       var u = find(b.dataset.excl); if (!u) return;
       NURI.ask({ title: ymd(S.date) + ' · ' + u.id + ' 그 날만 제외', lines: ['반경 ' + Math.max(u.radius_m || 12, 12) + ' m 원 · 이 촬영일 후처리에서만 제외', '마스크 유지 · 그 날 후처리 + 색인 재실행 (수 초)'], ok: '제외' }).then(function (yes) {
         if (!yes) return;
-        post('api/scum/exclude', { date: S.date, lat: u.lat, lon: u.lon, radius_m: Math.max(u.radius_m || 12, 12), src: u.id }).then(function (r) {
-          if (r.error) return NURI.notify(r.error, { err: true });
-          NURI.notify(u.id + ' 제외 · 후처리 재실행 중'); pollJobs();
-        });
       });
     });
   });
   Array.prototype.forEach.call(box.querySelectorAll('[data-unex]'), function (b) {
     on(b, 'click', function () {
-      post('api/scum/exclude', { date: S.date, remove: b.dataset.unex }).then(function (r) {
-        if (r.error) return NURI.notify(r.error, { err: true });
-        NURI.notify(b.dataset.unex + ' 해제 · 후처리 재실행 중'); pollJobs();
-      });
     });
   });
-  Array.prototype.forEach.call(box.querySelectorAll('[data-mask]'), function (b) {
-    on(b, 'click', function () {
-      window.open('api/mask/editor?mode=current', '_blank');
-      NURI.notify('2차 수정 창 열림 · 그 자리를 육지로 지우고 저장 → 물 마스킹에서 「후처리에 적용」');
-    });
-  });
+
 }
 
 /* ── 모달 ────────────────────────────────────────────────────────── */

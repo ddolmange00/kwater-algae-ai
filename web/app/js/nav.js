@@ -50,7 +50,6 @@ var NAV = [
   { id: 'field', label: '현장', icon: 'waves', groups: [
     { title: '대응', items: [
       { id: 'now',   label: '현황', icon: 'map' },
-      { id: 'scum',  label: '스컴', icon: 'waves' },
       { id: 'alert', label: '경보', icon: 'bell', hot: true,
         count: function () { return (S.st && S.st.alerts) ? S.st.alerts.length : 0; } },
       { id: 'ops',   label: '대응', icon: 'flag',
@@ -82,9 +81,6 @@ var NAV = [
       { id: 'train',  label: '학습', icon: 'play', app: 'TRAIN', job: 'train' },
       { id: 'models', label: '모델 목록', icon: 'cube',
         count: function () { return S.models ? S.models.models.length : 0; } },
-    ] },
-    { title: '후처리', items: [
-      { id: 'mask', label: '물 마스킹', icon: 'map', job: 'pipe' },
     ] },
     /* 진단 뷰어(viewer)는 2026-08-26 메뉴에서 뺐다 — 코드(js/viewer · css/viewer.css · /api/viewer)는 둔다.
        다시 넣으려면 아래 한 줄: { title: '검토', items: [{ id: 'viewer', label: '진단 뷰어', icon: 'eye', app: 'VIEWER' }] } */
@@ -213,7 +209,7 @@ function renderSide() {
 function jobFor(kind) {
   var list = (window.JOBS && JOBS.list) || [];
   var mine = list.filter(function (j) {
-    if (kind === 'pipe') return ['auto', 'sfm', 'build', 'rgbview', 'infer', 'index', 'scum', 'restore', 'scum_all', 'mask_bake', 'mask_cut', 'mask_reset'].indexOf(j.kind) >= 0;
+    if (kind === 'pipe') return ['auto', 'sfm', 'build', 'rgbview', 'infer', 'index'].indexOf(j.kind) >= 0;
     if (kind === 'label') return j.kind === 'pre' || j.kind === 'ai';
     return j.kind === kind;   /* train · pip */
   });

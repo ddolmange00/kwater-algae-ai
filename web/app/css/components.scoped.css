@@ -388,13 +388,6 @@
 }
 
 
-.nr #scum-log {
-  max-height: 260px; overflow: auto; margin: 12px 0 0; padding: 12px 14px;
-  background: var(--soft); border: 1px solid var(--grid); border-radius: var(--r-box);
-  font: 400 15px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
-  color: var(--ink-2); white-space: pre-wrap;
-}
-
 
 
 .nr .sec { margin-top: 26px; }
