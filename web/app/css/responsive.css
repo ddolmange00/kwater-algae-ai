@@ -5,38 +5,38 @@
  * 값이 갈라진다(greenalgae 이 `ctlHTML`/`bindCtl` 한 벌로 푼 문제와 같다). */
 
 @media (max-width: 1100px) {
-  .top2 { grid-template-columns: minmax(0, 1fr) 380px; }
-  #map { height: 500px; }
+  .nr .top2 { grid-template-columns: minmax(0, 1fr) 380px; }
+  .nr #map { height: 500px; }
 }
 
 @media (max-width: 960px) {
-  .top2 { grid-template-columns: 1fr; gap: 14px; }
-  #map { height: 380px; }
+  .nr .top2 { grid-template-columns: 1fr; gap: 14px; }
+  .nr #map { height: 380px; }
 
   /* 휴대폰에서는 **큰 숫자가 먼저**다. 현장에서 화면을 켜는 이유는 지도를 보려는
    * 것이 아니라 「오늘 몇 ha 인가」를 알려는 것이고, 지도는 그 다음이다. */
-  .col-info { order: -1; }
+  .nr .col-info { order: -1; }
 
-  .place h2 { font-size: 21px; }
-  .datenav select { max-width: 140px; }
+  .nr .place h2 { font-size: 21px; }
+  .nr .datenav select { max-width: 140px; }
   .alert-badge { flex: none; font-size: 16px; height: 28px; padding: 0 10px; }
-  .sec-head .right { width: 100%; justify-content: flex-end; }
+  .nr .sec-head .right { width: 100%; justify-content: flex-end; }
 
   /* 히어로를 조금 줄인다 — 50px 이 휴대폰에서 두 줄로 접히지 않게 */
-  .hero-val { font-size: 42px; line-height: 56px; }
-  .hero-side { font-size: 21px; line-height: 56px; }
-  .hero-cmp { font-size: 22px; }
+  .nr .hero-val { font-size: 42px; line-height: 56px; }
+  .nr .hero-side { font-size: 21px; line-height: 56px; }
+  .nr .hero-cmp { font-size: 22px; }
 
   .util-tabs button { padding: 0 12px; font-size: 16px; }
 
-  .sec-head h2 { font-size: 22px; }
-  .kv { grid-template-columns: 1fr; }
-  .kv dt { border-bottom: 0; }
+  .nr .sec-head h2 { font-size: 22px; }
+  .nr .kv { grid-template-columns: 1fr; }
+  .nr .kv dt { border-bottom: 0; }
 
   /* 라벨 열을 좁힌다 (원본도 모바일에서 줄인다) */
   :root { --w-lbl: 56px; }
-  .fcol.data { min-width: 78px; }
-  .fcol .c { font-size: 16px; }
+  .nr .fcol.data { min-width: 78px; }
+  .nr .fcol .c { font-size: 16px; }
 
   .q-row { padding: 12px 0 6px; }
   .q-ring { width: 66px; height: 66px; }
@@ -44,23 +44,23 @@
   .q-pop { width: min(250px, 86vw); }
 
   /* 안내가 지도를 가리면 지도가 쓸모없어진다 — 좁은 화면에서는 지도 밑으로 내린다 */
-  .map-note {
+  .nr .map-note {
     position: static; max-width: none; margin: 0; border-radius: 0;
     border-top: 1px solid var(--grid); box-shadow: none; font-size: 15px;
     background: var(--sky-soft); color: var(--ink-2);
   }
-  .chip { padding: 8px 9px; font-size: 15.5px; }
+  .nr .chip { padding: 8px 9px; font-size: 15.5px; }
 }
 
 @media (max-width: 560px) {
   .container { padding: 0 10px; }
-  #map { height: 320px; }
-  .hero-val { font-size: 38px; }
-  .searchbar button.ghost { display: none; }
-  .trio .lbl { font-size: 16.5px; }
+  .nr #map { height: 320px; }
+  .nr .hero-val { font-size: 38px; }
+  .nr .searchbar button.ghost { display: none; }
+  .nr .trio .lbl { font-size: 16.5px; }
   .foot-links a { font-size: 15px; padding: 6px 10px; }
-  .card { padding: 10px 12px; gap: 9px; }
-  .card .n { font-size: 18px; }
+  .nr .card { padding: 10px 12px; gap: 9px; }
+  .nr .card .n { font-size: 18px; }
 }
 
 /* 인쇄 — 상황실이 회의에 종이로 들고 간다 */
@@ -68,8 +68,8 @@
   .searchbar, .chips, .map-tools, .viewbtns, .datenav, .theme-btn,
   footer .foot-links { display: none !important; }
   body { background: #fff; color: #000; }
-  .sec { break-inside: avoid; }
-  #map { height: 380px; }
+  .nr .sec { break-inside: avoid; }
+  .nr #map { height: 380px; }
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -91,17 +91,21 @@
    손가락은 마우스 포인터가 아니다. 22~30px 단추는 눌러도 옆이 눌린다.
    포인터가 거친 기기에서만 키운다 — 데스크톱 밀도는 그대로 둔다. */
 @media (pointer: coarse) {
-  .map-tools button { width: 44px; height: 44px; font-size: 20px; }
+  .nr .map-tools button { width: 44px; height: 44px; font-size: 20px; }
   .util-tabs button, .sh-top .util-tabs button { height: 40px; }
-  .chip { min-height: 38px; display: inline-flex; align-items: center; }
-  .btn, .btn-sm { min-height: 36px; }
+  .nr .chip { min-height: 38px; display: inline-flex; align-items: center; }
+  .nr .btn, .nr .btn-sm { min-height: 36px; }
   .al-card .foot .btn { height: 36px; }
 }
 
 /* ── 지도 전체화면 ────────────────────────────────────────────────────
    Fullscreen API 를 안 쓰는 이유는 mapview.js 주석에 적었다 (iOS 미지원).
-   position: fixed 로 화면을 덮되, 안전영역만큼 안으로 물린다. */
-.mapbox-full {
+   position: fixed 로 화면을 덮되, 안전영역만큼 안으로 물린다.
+
+   ★ 선택자를 `.nr .mapbox.mapbox-full` 로 쓴다 (2026-09-05). `.mapbox-full` (0,1,0) 만
+     쓰면 `components.scoped.css` 의 `.nr .mapbox { position: relative }` (0,2,0) 에
+     특이도로 져서 **클래스는 붙는데 화면은 그대로**였다 — 단추가 안 먹히는 것처럼 보였다. */
+.nr .mapbox.mapbox-full {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
   right: env(safe-area-inset-right, 0px);
@@ -112,12 +116,8 @@
   border-radius: 0;
   background: var(--page);
 }
-.mapbox-full #map { height: 100% !important; }
+.nr .mapbox.mapbox-full #map { height: 100% !important; }
 /* 전체화면 동안 뒤가 스크롤되면 손가락이 지도를 못 잡는다 */
 body.has-mapfull { overflow: hidden; }
 /* 나가는 단추는 늘 손에 닿는 자리에 */
-.mapbox-full .map-tools { z-index: 2; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .mapbox { transition: none; }
-}
+.nr .mapbox.mapbox-full .map-tools { z-index: 2; }
