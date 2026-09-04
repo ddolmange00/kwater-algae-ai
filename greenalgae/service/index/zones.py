@@ -5,7 +5,7 @@
 없는 경계를 지어내면 그 위에 쌓는 면적·경보가 전부 지어낸 값이 된다.
 대신 **판정에서 직접 뽑는다.**
 
-    핫스팟   짙음(등급 3) 이상이 붙어 있는 덩어리 → 하나가 출동 지시 하나
+    핫스팟   짙음(등급 3) 이상을 **봉우리별로** 나눈 구역 → 하나가 출동 지시 하나
     감시구역 취수탑처럼 "여기 오면 안 되는 곳" → 거리와 반경 안 상태
 
 구역 경계 자료가 들어오면 여기에 `zone_stats()` 를 더하면 된다 — 부르는 쪽(build.py)은
@@ -21,6 +21,7 @@ from . import raster
 MIN_HA = 0.05          # 이보다 작은 덩어리는 지시로 안 만든다 (배 한 척 나갈 값이 아니다)
 SHORE_MIN_HA = 0.30    # 물가를 깎으면 사라지지만 이만큼 크면 받는다 (hotspots 머리말)
 TOP_N = 12
+SEED_SEP_M = 120.0    # 봉우리 씨앗 최소 간격 (hotspots 머리말) — 넓히면 덩어리가 커진다
 NEAR_M = 800.0         # 감시구역에서 이 안쪽의 심각구역까지는 거리를 재서 알린다
 
 
@@ -31,8 +32,76 @@ def _stat(v):
 
 
 # ── 핫스팟 ───────────────────────────────────────────────────────────
-def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA):
-    """짙음 이상 연결 덩어리 → 점수 큰 순 상위 TOP_N.
+def _split_by_peaks(d, g, sep_m):
+    """짙음 영역을 **봉우리별로** 나눈다. 씨앗이 없으면 (0, 연결 성분) 으로 물러선다.
+
+    반환 (씨앗수, 라벨). 라벨 0 은 배경.
+    """
+    from scipy import ndimage
+
+    ok = d["water"] & np.isfinite(d["val"])
+    act = (g >= grade.ACT) & ok
+    if not act.any():
+        return 0, np.zeros(act.shape, np.int32)
+    cc, n_cc = ndimage.label(act, structure=np.ones((3, 3), np.uint8))
+    if n_cc == 0:
+        return 0, cc.astype(np.int32)
+
+    sev = (g >= grade.SEVERE) & ok
+    if not sev.any():
+        return 0, cc.astype(np.int32)          # 심각이 없는 날은 나눌 봉우리가 없다
+
+    res = d["res"]
+    v = np.where(ok, np.nan_to_num(d["val"], nan=-9.0), -9.0)
+    sm = ndimage.gaussian_filter(v, sigma=max(2.0, 5.0 / res))
+    k = max(3, int(round(sep_m / res)) | 1)               # 홀수 창
+    peak = (sm >= ndimage.maximum_filter(sm, size=k) - 1e-9) & sev
+    seed, n_seed = ndimage.label(peak, structure=np.ones((3, 3), np.uint8))
+    if n_seed == 0:
+        return 0, cc.astype(np.int32)
+
+    # 가장 가까운 씨앗에 나눠 준다. 다만 **연결 성분을 넘어 합치지는 않는다** —
+    # 호수 반대편의 티끌이 먼 씨앗에 붙어 면적과 좌표를 끌고 가면 안 된다.
+    idx = ndimage.distance_transform_edt(seed == 0, return_distances=False,
+                                         return_indices=True)
+    part = seed[tuple(idx)]
+    pair = np.where(act, cc.astype(np.int64) * (n_seed + 1) + part, 0)
+    uniq, lab = np.unique(pair, return_inverse=True)
+    lab = lab.reshape(pair.shape).astype(np.int32)
+    if uniq[0] == 0:
+        lab[pair == 0] = 0                                # 배경은 0 을 지킨다
+    else:
+        lab += 1
+        lab[pair == 0] = 0
+    return int(n_seed), lab
+
+
+def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEED_SEP_M):
+    """짙음 이상을 **봉우리별로** 나눈 구역 → 점수 큰 순 상위 TOP_N.
+
+    ## 왜 연결 성분이 아닌가
+
+    2026-09-05 이전에는 「짙음 이상이 붙어 있으면 한 덩어리」(8-이웃 연결 성분)였다.
+    그러면 넓게 퍼진 날과 물가에 길게 붙은 날이 **통째로 한 곳**이 된다:
+
+        20230904  8곳 · 최대 46.1 ha   ← 46 ha 원 하나가 빨강 지대를 다 먹는다
+        20220831  9곳 · 최대  4.1 ha   ← 긴 물가 띠가 원 하나
+
+    출동 지시로는 못 쓴다. 「46 ha 에 가라」는 좌표가 아니다. 사람이 배를 대는 것은
+    덩어리의 무게중심이 아니라 **가장 진한 자리**다. 그래서 봉우리를 씨앗으로 잡는다.
+
+        ① 지수를 살짝 흐리고 국소 최대를 찾되 최소 간격 `sep_m`(기본 120 m)
+        ② 씨앗은 **심각 이상**인 곳에서만 인정한다 (짙음 봉우리까지 세면 잘게 부서진다)
+        ③ 짙음 영역을 가장 가까운 씨앗에 나눠 준다 — 단 연결 성분은 넘지 않는다
+
+    심각이 하나도 없는 날은 ②에서 씨앗이 안 나오므로 예전처럼 연결 성분으로 물러선다.
+
+        20230904  12곳 · 최대  5.1 ha
+        20220831  10곳 · 최대  1.7 ha
+        20230831   4곳 · 최대  2.7 ha   (자잘한 것이 오히려 정리된다)
+
+    간격을 200 m 로 넓히면 20220831 이 10곳 → 7곳으로 줄어든다. 넓힐수록 덩어리가
+    커지므로, 「배 한 척이 한 번에 훑는 폭」이 바뀌면 `SEED_SEP_M` 을 고친다.
 
     ## 물가를 깎되, 큰 것은 버리지 않는다
 
@@ -54,13 +123,8 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA):
     작고 물가에만 있는 것은 여전히 버린다. 그것이 오탐일 확률이 가장 높고, 배 한 척
     나갈 값도 아니다 — 대신 그런 것은 `suspects()` 가 따로 짚는다.
     """
-    from scipy import ndimage
-
-    m = (g >= grade.ACT) & d["water"]          # 깎기 **전** 덩어리로 먼저 나눈다
-    if not m.any():
-        return []
-    lab, n = ndimage.label(m, structure=np.ones((3, 3), np.uint8))
-    if n == 0:
+    n_seed, lab = _split_by_peaks(d, g, sep_m)
+    if not lab.any():
         return []
 
     px_ha = d["res"] ** 2 / 10000.0
@@ -96,6 +160,7 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA):
             "ha": round(ha, 2),
             "inner_ha": round(raster.px_area_ha(d, int(inner.sum())), 2),
             "shore_only": bool(shore_only),
+            "seeded": bool(n_seed),
             "radius_m": int(round((ha * 10000.0 / np.pi) ** 0.5)),
             "grade": int(g[sel].max()),
             "value": _stat(d["val"][sel]),

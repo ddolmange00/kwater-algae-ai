@@ -106,9 +106,12 @@ def evaluate(idx):
     # 줄 안다 — 20220831 실측: 눈금을 넘은 구역 5곳 중 3곳만 카드였다.
     rest = over[HOT_MAX:]
     if rest:
-        out.append(_ev("1단계", "hot_rest", "그 외 구역 %d곳" % len(rest),
-                       "합 %.1f ha · 가장 큰 것 %.1f ha · 카드는 큰 순 %d개까지"
-                       % (sum(h["ha"] for h in rest), rest[0]["ha"], HOT_MAX),
+        # 남은 것 중 **가장 높은 급**으로 매긴다. 1단계로 고정하면 2단계급 구역이
+        # 섞여 있을 때 과소평가가 된다 (20230904 실측: 남은 6곳에 점수 2.3 짜리가 있다).
+        lv = "2단계" if rest[0]["score"] >= HOT_SCORE_2 else "1단계"
+        out.append(_ev(lv, "hot_rest", "그 외 구역 %d곳" % len(rest),
+                       "합 %.1f ha · 가장 큰 것 %.1f ha(점수 %.1f) · 카드는 큰 순 %d개까지"
+                       % (sum(h["ha"] for h in rest), rest[0]["ha"], rest[0]["score"], HOT_MAX),
                        {"lat": rest[0]["lat"], "lon": rest[0]["lon"], "id": rest[0]["id"]},
                        hotspot=rest[0]["id"]))
 
