@@ -244,7 +244,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/series":
                 return self._json(200, payload.series())
             if u.path == "/api/trend":
-                return self._json(200, trend.compute())
+                # 날짜를 넘긴다 — 안 넘기면 어느 촬영일을 보고 있든 최신 것만 나온다
+                return self._json(200, trend.compute(d))
 
             if u.path == "/api/status":
                 src, dates = payload.source_of()

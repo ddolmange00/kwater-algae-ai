@@ -253,7 +253,15 @@ function renderTrend() {
  * 자료는 /api/trend (web/api/trend.py) 하나. 통계는 비행마다 잰 값 그대로(날짜가 열),
  * 예측은 그 값으로 내린 판단(중기예보 결 — 실측 셋 | 오늘 | 예상 셋) 이다. 현황 아래
  * 「전망」은 예측 화면의 요약이다. 판 마크업은 여기서 만든다 (index.html 은 다른 손이 고치는 중). */
-function loadTrend() { return get('api/trend').then(function (t) { S.trend = t; return t; }); }
+/* 보고 있는 촬영일을 넘긴다 (2026-09-05). 안 넘기면 서버가 언제나 마지막 촬영일로
+ * 답해서, 날짜를 옮겨도 예측·도달·지속이 한 글자도 안 바뀌었다. 날짜가 바뀌면
+ * 받아 둔 값도 버려야 한다 — 안 그러면 첫 번째 날짜 것이 계속 붙어 있는다. */
+function loadTrend() {
+  var d = S.date || '';
+  if (S.trend && S.trendFor === d) return Promise.resolve(S.trend);
+  return get('api/trend' + (d ? '?date=' + encodeURIComponent(d) : ''))
+    .then(function (t) { S.trend = t; S.trendFor = d; return t; });
+}
 
 /* 구역 표식 — 넓이가 곧 크기. 바깥 원 = 짙음이상, 속 원 = 심각. 색은 그날 최고 등급 */
 function blobGlyph(act, severe, maxAct, color, dashed, size) {
@@ -324,7 +332,9 @@ function adviceTiles(t, extra) {
  * 둘 다 통계·예측 화면의 요약이다. 같은 표 부품(kg)을 쓴다. */
 function renderForecast() {
   var t = S.trend;
-  if (!t) { loadTrend().then(renderForecast); return; }
+  // 받아 둔 것이 **다른 촬영일 것**이면 그리지 말고 다시 받는다 — 날짜를 옮겼는데
+  // 예측만 옛 날짜 것으로 남아 있으면 어느 쪽이 맞는지 화면에서 가릴 수 없다.
+  if (!t || S.trendFor !== (S.date || '')) { loadTrend().then(renderForecast); return; }
   var hotSec = $('hot-list') && $('hot-list').closest('section'), siteSec = $('site-tbl') && $('site-tbl').closest('section');
   var L = $('now-stats');
   if (!L && hotSec) { L = el('section', 'sec'); L.id = 'now-stats'; hotSec.insertAdjacentElement('afterend', L); }
