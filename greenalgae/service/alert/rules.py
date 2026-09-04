@@ -116,9 +116,18 @@ def evaluate(idx):
     #   20220812   4.9 ha ·  7.0 %   20220831  4.3 ha · 5.5 %   20230831  0.9 ha · 0.8 %
     water = float(idx.get("water_ha") or 0) or 1e-6
     if sev >= SEVERE_HA_3 or sev / water * 100 >= SEVERE_PCT_3:
+        # 「지금 출동」이라면 **어디로** 가는지 같이 줘야 한다. 이 규칙은 물 전체를
+        # 재는 것이라 제 자리가 없으므로, 그날 가장 진한 구역을 목적지로 빌린다
+        # (심각 등급 우선, 없으면 점수 1위). 화면의 「지도」 단추가 그리로 간다.
+        go = next((h for h in hots if h.get("grade", 0) >= 4), None) or (hots[0] if hots else None)
+        # 카드가 두 줄에서 잘리므로 **갈 곳이 먼저**다. 기준은 맨 뒤 — 잘려도 된다.
+        head = "가장 진한 곳 %.1f ha · " % go["ha"] if go else ""
+        kw = {"hotspot": go["id"]} if go else {}
         out.append(_ev("3단계", "severe_wide", "심각 %.1f ha" % sev,
-                       "물 전체의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
-                       % (sev / water * 100, SEVERE_HA_3, SEVERE_PCT_3)))
+                       "%s물 전체의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
+                       % (head, sev / water * 100, SEVERE_HA_3, SEVERE_PCT_3),
+                       {"lat": go["lat"], "lon": go["lon"], "id": go["id"]} if go else None,
+                       **kw))
     if sev >= SEVERE_HA or sev / judged * 100 >= SEVERE_PCT:
         out.append(_ev("2단계", "severe_area", "심각 %.1f ha" % sev,
                        "판정된 물의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
