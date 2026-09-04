@@ -82,13 +82,31 @@ function initMap() {
    *
    * Leaflet 은 컨테이너 크기가 바뀐 것을 스스로 모른다. 크기를 바꾼 뒤 반드시
    * invalidateSize() 로 알려야 타일이 어긋나지 않는다 (482줄과 같은 이유). */
+  /* 펼침 ↔ 접기 아이콘. ✕ 는 「닫기(내용을 버린다)」로 읽혀 지도를 끄는 것처럼 보인다 —
+   * 여기서 하는 일은 크기를 되돌리는 것이므로 네 귀퉁이 화살표로 방향을 보여 준다.
+   * 나머지 화면이 쓰는 것과 같은 결(stroke 1.8 · 둥근 끝)이다 (js/nav.js:ico). */
+  function mapIcon(paths) {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
+      + ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + paths + '</svg>';
+  }
+  var ICO_EXPAND = mapIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/>'
+    + '<path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>');
+  var ICO_SHRINK = mapIcon('<path d="M3 8h3a2 2 0 0 0 2-2V3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/>'
+    + '<path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/>');
+
   function setFull(on_) {
     var box = document.querySelector('.mapbox');
     if (!box) return;
     box.classList.toggle('mapbox-full', on_);
     document.body.classList.toggle('has-mapfull', on_);
     var b = $('zfull');
-    if (b) { b.setAttribute('aria-pressed', on_ ? 'true' : 'false'); b.textContent = on_ ? '✕' : '⛶'; }
+    if (b) {
+      b.setAttribute('aria-pressed', on_ ? 'true' : 'false');
+      b.setAttribute('aria-label', on_ ? '전체화면 나가기' : '지도 전체화면');
+      b.title = on_ ? '전체화면 나가기 (Esc)' : '전체화면';
+      b.innerHTML = on_ ? ICO_SHRINK : ICO_EXPAND;
+    }
     /* Leaflet 은 컨테이너가 커진 것을 스스로 모른다. 한 번만 부르면 브라우저가
      * 레이아웃을 아직 안 잡은 순간에 맞아 **예전 높이(320px)로 계산이 남는다** —
      * 그러면 아래쪽 타일과 핫스팟이 통째로 안 보인다(실측 2026-09-05).
@@ -101,6 +119,7 @@ function initMap() {
     requestAnimationFrame(fix);
     setTimeout(fix, 260);
   }
+  if ($('zfull')) $('zfull').innerHTML = ICO_EXPAND;      // 처음 상태
   on($('zfull'), 'click', function () {
     setFull(!document.body.classList.contains('has-mapfull'));
   });

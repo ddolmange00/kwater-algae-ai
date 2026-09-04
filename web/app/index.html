@@ -130,8 +130,9 @@
             <div class="map-tools">
               <button id="zin"  title="확대" aria-label="확대">＋</button>
               <button id="zout" title="축소" aria-label="축소">－</button>
-              <!-- 전체화면 — 폰에서 지도가 320px 밖에 안 되어 분포를 읽기 어렵다 -->
-              <button id="zfull" title="전체화면" aria-label="지도 전체화면" aria-pressed="false">⛶</button>
+              <!-- 전체화면 — 폰에서 지도가 320px 밖에 안 되어 분포를 읽기 어렵다.
+                   아이콘은 mapview.js 가 상태에 맞춰 갈아 끼운다 (펼침 ↔ 접기). -->
+              <button id="zfull" title="전체화면" aria-label="지도 전체화면" aria-pressed="false"></button>
             </div>
           </div>
           <div class="legend" id="legend" hidden></div>
