@@ -32,6 +32,22 @@ def ndci_from_refl(x_raw: np.ndarray) -> np.ndarray:
 
 
 ALGAE_CH = 1          # 다클래스 출력에서 「녹조」 채널 (greenalgae/learn/codes.py · LABEL_ALGAE)
+LAND_CH = 2           # 「육지」 채널. 물·녹조·그림자는 다 수면이라, 수면 = 1 − p(육지)
+
+
+@torch.no_grad()
+def _forward_wet(model, x):
+    """다클래스 출력 → **수면 확률 (B,1,H,W)** = 1 − p(육지).
+
+    4클래스 모델이 물·녹조·그림자를 스스로 가르므로, 정사영상 단계에서 NDWI 물마스크를
+    다시 씌울 이유가 없다. 이진 모델은 육지를 배운 적이 없어 판단을 못 하므로 NaN 을 내고,
+    부르는 쪽이 옛 방식(규칙식 water)으로 물러선다.
+    """
+    out = model(x).float()
+    if out.shape[1] <= 1:
+        return torch.full_like(out, float("nan"))
+    p = torch.softmax(out, 1)
+    return 1.0 - p[:, LAND_CH:LAND_CH + 1]
 
 
 @torch.no_grad()
@@ -46,6 +62,28 @@ def _forward(model, x):
     if out.shape[1] > 1:
         return torch.softmax(out, 1)[:, ALGAE_CH:ALGAE_CH + 1]
     return torch.sigmoid(out)
+
+
+@torch.no_grad()
+def _forward_tta_wet(model, x, tta: bool):
+    """수면 확률용 TTA — _forward_tta 와 같은 방식, 부르는 함수만 다르다."""
+    if not tta:
+        return _forward_wet(model, x)
+    ps = []
+    for fh in (False, True):
+        for fv in (False, True):
+            xt = x
+            if fh:
+                xt = torch.flip(xt, dims=[3])
+            if fv:
+                xt = torch.flip(xt, dims=[2])
+            p = _forward_wet(model, xt)
+            if fh:
+                p = torch.flip(p, dims=[3])
+            if fv:
+                p = torch.flip(p, dims=[2])
+            ps.append(p)
+    return torch.stack(ps).mean(0)
 
 
 @torch.no_grad()
@@ -83,11 +121,15 @@ def _starts(n: int, tile: int, step: int):
 
 
 @torch.no_grad()
-def predict(model, x, tta: bool, tile: int, overlap: int) -> np.ndarray:
-    """x: (1,5,H,W) 표준화 완료. 반환: prob (H,W) numpy."""
+def predict(model, x, tta: bool, tile: int, overlap: int, what: str = "algae") -> np.ndarray:
+    """x: (1,5,H,W) 표준화 완료. 반환: prob (H,W) numpy.
+
+    what="algae" 녹조 확률 · what="wet" 수면 확률(1 − 육지). 이진 모델의 "wet" 은 NaN.
+    """
+    fwd = _forward_tta if what == "algae" else _forward_tta_wet
     _, _, H, W = x.shape
     if not tile:
-        return _forward_tta(model, x, tta)[0, 0].cpu().numpy()
+        return fwd(model, x, tta)[0, 0].cpu().numpy()
 
     dev = x.device
     ph, pw = max(0, tile - H), max(0, tile - W)
@@ -100,7 +142,7 @@ def predict(model, x, tta: bool, tile: int, overlap: int) -> np.ndarray:
     win = _window(tile, dev)
     for y in _starts(Hp, tile, step):
         for xx in _starts(Wp, tile, step):
-            p = _forward_tta(model, x[:, :, y:y + tile, xx:xx + tile], tta)
+            p = fwd(model, x[:, :, y:y + tile, xx:xx + tile], tta)
             acc_p[y:y + tile, xx:xx + tile] += p[0, 0] * win
             acc_w[y:y + tile, xx:xx + tile] += win
     return (acc_p / acc_w.clamp_min(1e-6))[:H, :W].cpu().numpy()

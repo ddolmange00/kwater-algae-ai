@@ -111,6 +111,11 @@ class Model:
     def _cached(self, name):
         return os.path.join(self.cache_dir, name + ".npy") if self.cache_dir else None
 
+    @property
+    def knows_land(self):
+        """4클래스 모델만 육지를 배웠다 — 이진 모델은 수면 판단을 못 한다."""
+        return self.out_ch > 1
+
     def prob(self, arr, name=None):
         """(5,H,W) v1 반사율 → 확률 (H,W). 밴드가 하나라도 비면 그 화소는 NaN."""
         fin = np.isfinite(arr).all(0)
@@ -134,6 +139,29 @@ class Model:
                 np.save(cp, np.clip(p * 255.0 + 0.5, 0, 255).astype(np.uint8))
         return np.where(fin, p, np.nan)
 
+    def wet(self, arr, name=None):
+        """(5,H,W) → **수면 확률** (H,W) = 1 − p(육지). 이진 모델이면 전부 NaN.
+
+        정사영상 단계에서 NDWI 물마스크를 대신한다 — 스컴을 육지로 버리지 않으려면
+        물/육지 판단도 모델이 해야 한다 (docs/DESIGN.md 4클래스).
+        """
+        fin = np.isfinite(arr).all(0)
+        if not self.knows_land:
+            return np.full(fin.shape, np.nan, np.float32)
+        cp = self._cached(name + "__wet") if name else None
+        if cp and os.path.exists(cp):
+            try:
+                return np.where(fin, np.load(cp).astype(np.float32) / 255.0, np.nan)
+            except Exception:
+                pass
+        x = np.where(np.isfinite(arr), arr, 0.0).astype(np.float32)
+        xt = self.torch.from_numpy((x - self.mean) / self.std)[None].to(self.dev)
+        p = tiling.predict(self.net, xt, self.tta, self.tile, self.overlap, what="wet")
+        if cp:
+            os.makedirs(os.path.dirname(cp), exist_ok=True)
+            np.save(cp, np.clip(p * 255.0 + 0.5, 0, 255).astype(np.uint8))
+        return np.where(fin, p, np.nan)
+
 
 class AiEngine:
     """`ortho.mosaic(engine=…)` 규약 — `engine(arr, name) → ((k,h,w), None)`, `n_out`.
@@ -142,28 +170,35 @@ class AiEngine:
     합성이 프레임을 두 번 읽으므로(1차 + clip 2차) 캐시가 없으면 모델도 두 번 돈다.
     """
 
-    n_out = 1
-    out_names = ["ai_prob"]
-    scores = ({"id": "ai_prob", "file": "ai_prob.tif", "band": "ai_prob",
+    SC_PROB = {"id": "ai_prob", "file": "ai_prob.tif", "band": "ai_prob",
                "label": "모델 확률", "unit": "",
-               "note": "v1 1차 U-Net 이 낸 녹조 확률을 겹침 평균한 것 (0~1)"},)
+               "note": "U-Net 이 낸 녹조 확률을 겹침 평균한 것 (0~1)"}
+    SC_WET = {"id": "ai_wet", "file": "ai_wet.tif", "band": "ai_wet",
+              "label": "모델 수면 확률", "unit": "",
+              "note": "4클래스 모델의 1 − p(육지). NDWI 물마스크를 대신한다 (0~1)"}
 
     def __init__(self, model, log=print):
         self.m = model
         self.log = log
         self._n = 0
         self._t0 = time.time()
+        # 4클래스면 수면 확률도 같이 합성한다 — 이진 모델은 예전 그대로 한 장
+        self.scores = (self.SC_PROB, self.SC_WET) if model.knows_land else (self.SC_PROB,)
+        self.n_out = len(self.scores)
+        self.out_names = [x["id"] for x in self.scores]
 
     def __call__(self, arr, name=None):
         p = self.m.prob(arr, name)
+        if self.n_out > 1:
+            p = np.stack([p, self.m.wet(arr, name)])
         self._n += 1
         if self._n % 50 == 0:
             self.log("      추론 %d장 (새로 %d · 캐시 %d) %.0fs"
                      % (self._n, self.m.n_run, self.m.n_hit, time.time() - self._t0))
-        return p[None], None
+        return (p if p.ndim == 3 else p[None]), None
 
     def describe(self):
-        return "0:ai_prob (%s)" % self.m.run
+        return " · ".join("%d:%s" % (i, x["id"]) for i, x in enumerate(self.scores)) + " (%s)" % self.m.run
 
 
 # ── ① 확률 합성 ──────────────────────────────────────────────────────
@@ -203,13 +238,20 @@ def bake(date, model, out_root=SRC_OUT, sfm_dir=SFM_DIR, log=print):
 
     prob = np.asarray(mo["score"], np.float32)
     std = np.asarray(mo["score_std"], np.float32)
+    wet = None
     if prob.ndim == 3:
+        if prob.shape[0] > 1:
+            wet = prob[1]                      # 모델이 낸 수면 확률 (1 − 육지)
         prob, std = prob[0], std[0]
     cov = mo["cov"]
-    raster.write(paths.prob_tif(date, out_root),
-                 [np.where(cov, prob, np.nan), std, mo["count"],
-                  mo["water"].astype(np.float32), cov.astype(np.float32)],
-                 ["ai_prob", "score_std", "count", "water", "alpha"],
+    bands = [np.where(cov, prob, np.nan), std, mo["count"],
+             mo["water"].astype(np.float32), cov.astype(np.float32)]
+    names = ["ai_prob", "score_std", "count", "water", "alpha"]
+    if wet is not None:
+        # 규칙식 water 는 견줘 볼 수 있게 남기고, 모델 수면을 한 밴드 더 붙인다
+        bands.append(np.where(cov, wet, np.nan))
+        names.append("ai_wet")
+    raster.write(paths.prob_tif(date, out_root), bands, names,
                  e0, n1, res, nodata=float("nan"))
 
     meta = {"date": date, "res": res, "plane_z": z, "used": int(mo["used"]),
@@ -245,6 +287,12 @@ def gate(date, tau, out_root=SRC_OUT, log=print):
 
     prob = a[0]
     ndci, std, cnt, water, alpha = b
+    # 4클래스 모델이 수면을 스스로 가르면 그것을 쓴다 — NDWI 물마스크가 스컴을 육지로
+    # 버리는 것이 이 파이프라인의 원래 실패였다 (docs/MAPPING.md · 23~35쪽 근거).
+    src_water = "규칙식 NDWI"
+    if a.shape[0] >= 6 and np.isfinite(a[5]).any():
+        water = np.where(np.isfinite(a[5]), (a[5] > 0.5).astype(np.float32), water)
+        src_water = "모델 (1 − p 육지)"
     on = np.isfinite(prob) & (prob > tau)
     ai = np.where(on & np.isfinite(ndci), ndci, np.nan).astype(np.float32)
 
@@ -261,6 +309,7 @@ def gate(date, tau, out_root=SRC_OUT, log=print):
     n_rule = int((wet & np.isfinite(ndci) & (ndci > -0.03)).sum())
     both = int((on & wet & (ndci > -0.03)).sum())
     uni = n_on + n_rule - both
+    log("      수면 판단 — %s" % src_water)
     log("      수면 %.1f ha · 모델 녹조 %.1f ha (%.1f%%) · 규칙식(NDCI>−0.03) %.1f ha (%.1f%%)"
         % (n_wet * px_ha, n_on * px_ha, 100.0 * n_on / max(n_wet, 1),
            n_rule * px_ha, 100.0 * n_rule / max(n_wet, 1)))
@@ -270,7 +319,7 @@ def gate(date, tau, out_root=SRC_OUT, log=print):
     if v.size:
         log("      모델이 녹조라 한 곳의 NDCI  p50 %+.4f · p90 %+.4f"
             % (np.median(v), np.percentile(v, 90)))
-    return {"tau": float(tau), "water_ha": round(n_wet * px_ha, 2),
+    return {"tau": float(tau), "water_src": src_water, "water_ha": round(n_wet * px_ha, 2),
             "ai_ha": round(n_on * px_ha, 2), "rule_ha": round(n_rule * px_ha, 2),
             "both_ha": round(both * px_ha, 2), "iou": round(both / max(uni, 1), 3)}
 
