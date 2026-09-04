@@ -367,15 +367,14 @@ function drawMarkers() {
                      fixVal(h.value && h.value.p50, sc) + (h.shore_only ? ' · 물가' : '')),
       }).addTo(gHot).on('click', function () { openHotspot(h); });
     });
-    /* 오탐 가능성 — AI 판정일 때만 (후처리가 채운 자리) · 제외된 원은 회색 */
+    /* 다시 볼 곳 — AI 판정일 때만. 출동 대상이 아니라 점선 원으로 얕게 얹는다
+       (구역 원과 섞이면 안 된다). 「그 날만 제외」는 스컴과 함께 없어졌다. */
     if (S.method === 'ai' && S.st) {
       (S.st.suspects || []).forEach(function (u) {
         L.circle([u.lat, u.lon], { radius: Math.max(u.radius_m || 8, 10), color: '#8E44AD', weight: 2, dashArray: '4 3', fillColor: '#8E44AD', fillOpacity: 0.15 }).addTo(gHot)
-          .bindTooltip('오탐 가능성 ' + u.id + ' · ' + (+u.ha).toFixed(3) + ' ha · 둘레 차 ' + (+u.jump).toFixed(2), { direction: 'top' });
-      });
-      (S.st.excludes || []).forEach(function (e) {
-        L.circle([e.lat, e.lon], { radius: e.radius_m || 12, color: '#7C8794', weight: 2, dashArray: '2 4', fillColor: '#7C8794', fillOpacity: 0.25 }).addTo(gHot)
-          .bindTooltip('그 날만 제외 ' + e.id, { direction: 'top' });
+          .bindTooltip('다시 볼 곳 ' + u.id + ' · ' + (+u.ha).toFixed(2) + ' ha · 물가 '
+            + Math.round((u.shore_frac || 0) * 100) + '%'
+            + (u.jump == null ? '' : ' · 둘레 차 ' + (+u.jump).toFixed(2)), { direction: 'top' });
       });
     }
   }

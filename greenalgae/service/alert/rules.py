@@ -45,7 +45,7 @@ ACT_HA = 20.0              # 전체 짙음+심각 면적
 ACT_PCT = 10.0             # 또는 판정된 물의 이 %
 HOT_SCORE_2 = 1.0          # 구역 하나의 점수(ha × 짙기 t · zones.py:prioritize) — 2단계
 HOT_SCORE_1 = 0.3          # 1단계. 합이 문턱을 못 넘어도 구역 하나가 짙고 크면 울린다
-HOT_MAX = 3                # 구역 카드는 큰 순 이만큼까지
+HOT_MAX = 6                # 구역 카드는 큰 순 이만큼까지 (넘치면 「그 외 N곳」으로 남긴다)
 SURGE_PCT = 50.0           # 직전 비행 대비 증가율
 SURGE_HA = 1.0             # 다만 절대 증가가 이 미만이면 안 울린다 (작은 값의 큰 비율)
 PREV_MAX_DAYS = 30         # 직전 비행이 이보다 오래됐으면 증감을 견주지 않는다 (1년 전과 비교는 뜻이 없다)
@@ -93,13 +93,24 @@ def evaluate(idx):
     # 옛 색인(score 없음)은 건너뛴다 — 다시 구우면 생긴다.
     hots = [h for h in (p.get("hotspots") or []) if h.get("score") is not None]
     hots.sort(key=lambda h: -h["score"])
-    for h in [h for h in hots if h["score"] >= HOT_SCORE_1][:HOT_MAX]:
+    over = [h for h in hots if h["score"] >= HOT_SCORE_1]
+    for h in over[:HOT_MAX]:
         lv = "2단계" if h["score"] >= HOT_SCORE_2 else "1단계"
         gname = "심각" if h.get("grade", 0) >= 4 else "짙음"
         out.append(_ev(lv, "hot_score", "%s 구역 %.1f ha" % (gname, h["ha"]),
                        "짙기 %.2f · 점수 %.1f · 기준 %.1f" % (h.get("intensity", 0), h["score"],
                                                           HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1),
                        {"lat": h["lat"], "lon": h["lon"], "id": h["id"]}, hotspot=h["id"]))
+
+    # 잘린 구역은 **잘렸다고 말한다.** 화면에 흔적이 없으면 상황실은 목록이 전부인
+    # 줄 안다 — 20220831 실측: 눈금을 넘은 구역 5곳 중 3곳만 카드였다.
+    rest = over[HOT_MAX:]
+    if rest:
+        out.append(_ev("1단계", "hot_rest", "그 외 구역 %d곳" % len(rest),
+                       "합 %.1f ha · 가장 큰 것 %.1f ha · 카드는 큰 순 %d개까지"
+                       % (sum(h["ha"] for h in rest), rest[0]["ha"], HOT_MAX),
+                       {"lat": rest[0]["lat"], "lon": rest[0]["lon"], "id": rest[0]["id"]},
+                       hotspot=rest[0]["id"]))
 
     # ── 면적 — 절대값 또는 판정된 물의 비율 (촬영 범위 보정) ──────────
     judged = float(p.get("judged_ha") or idx.get("water_ha") or 0) or 1e-6

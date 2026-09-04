@@ -216,27 +216,19 @@ def _compare(ds, gs, a, b):
     return out
 
 
-# ── 오탐 의심 ────────────────────────────────────────────────────────
-def _suspects(date, d0, ds):
-    """스컴 후처리가 채운 자리 중 다시 봐야 할 곳 (`zones.suspects`).
+# ── 다시 볼 곳 ───────────────────────────────────────────────────────
+def _suspects(d0, g0, ds):
+    """구역 목록이 버린 물가 잔챙이 (`zones.suspects`).
 
-    후처리를 안 돌린 날은 `scum.tif` 가 없다 — 그때는 빈 목록이다 (없는 것을 지어내지
-    않는다). 지수는 **규칙식 NDCI** 로 잰다: 후처리가 심은 값은 상수라 둘레와 견줄 수
-    없기 때문이다. 규칙식이 그 날 빠졌으면 주 판정 값으로 물러선다.
+    2026-09-04 이전에는 스컴 후처리가 채운 자리를 되짚었다. 후처리를 걷어내면서
+    `scum.tif` 가 없어져 이 목록이 통째로 비었는데, 버려지는 덩어리는 그대로였다 —
+    그래서 **버리는 쪽**(짙음이상이지만 물가에만 있고 작은 것)을 짚도록 다시 걸었다.
+
+    지수는 규칙식 NDCI 로 잰다 (안팎을 같은 자로). 그 날 규칙식이 없으면 주 판정 값.
     """
-    from greenalgae.paths import scum_tif
-
-    p = scum_tif(date)
-    if not os.path.exists(p):
-        return []
     try:
-        import rasterio
-        with rasterio.open(p) as s:
-            scum = s.read(1) > 0
-        if scum.shape != d0["shape"]:
-            return []
         ndci = (ds.get("ndci") or d0)["val"]
-        return zones.suspects(d0, scum, ndci, raster.erode_water(d0, grade.SHORE_M))
+        return zones.suspects(d0, g0, ndci, raster.erode_water(d0, grade.SHORE_M))
     except Exception:                       # 표시일 뿐이라 여기서 색인을 죽이지 않는다
         return []
 
@@ -278,7 +270,7 @@ def build_one(date, log=print):
     d0 = ds[prim]
     idx = {
         "date": date,
-        "suspects": _suspects(date, d0, ds),
+        "suspects": _suspects(d0, gs[prim], ds),
         "flight": flight_time(date),
         "scale": "fixed",                      # 앱이 "그날 기준" 과 헷갈리지 않게
         "res_m": round(d0["res"], 3),

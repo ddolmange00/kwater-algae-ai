@@ -51,56 +51,42 @@ function renderHotList() {
   });
 }
 
-/* ── 오탐 가능성 — 판정이 아니라 표시 ───────────────────────────────
- * 후처리가 채운 덩어리 중 물가 ∧ 좁음 ∧ 둘레 지수 불연속이 겹친 것 (zones.suspects).
- * 고치는 자리가 둘: 마스크가 육지를 문 것이면 「2차 수정」(모든 날), 물인데 그 날만 퇴적물이면
- * 오탐 자리를 사람이 확인하는 곳이다. */
+/* ── 다시 볼 곳 — 판정이 아니라 표시 ────────────────────────────────
+ * 짙음이상인데 물가에만 있고 작아서 출동 목록에서 뺀 덩어리 (zones.suspects).
+ * 버렸다는 것을 남기는 자리다 — 여기서 고칠 것은 없고, 눌러서 눈으로 본다.
+ * 「그 날만 제외」는 스컴 후처리와 함께 없어졌다 (2026-09-04). */
 function renderSuspects() {
   var sec = $('sus-sec'), box = $('sus-list'), st = S.st;
   if (!sec) return;
-  var rows = (st && st.suspects) || [], ex = (st && st.excludes) || [];
-  var show = (rows.length || ex.length) && S.method === 'ai';
+  var rows = (st && st.suspects) || [];
+  var show = rows.length && S.method === 'ai';
   sec.hidden = !show;
   if (!show) return;
-  $('sus-count').textContent = rows.length + '건' + (ex.length ? ' · 제외 ' + ex.length : '');
-  var busy = false;
-  var html = '';
-  if (rows.length) {
-    html += '<div class="sus-rows">' + rows.map(function (u) {
-      return '<div class="sus-row" data-s="' + esc(u.id) + '">'
-        + '<span class="id">' + esc(u.id) + '</span>'
-        + '<span class="body"><b>' + (+u.ha).toFixed(3) + ' ha</b> · 물가 ' + Math.round((u.shore_frac || 0) * 100) + '% · 둘레와 지수 차 ' + (+u.jump).toFixed(2)
-        + ' <span class="dim">(안 ' + (+u.inside).toFixed(2) + ' · 밖 ' + (+u.around).toFixed(2) + ')</span></span>'
-        + '<span class="acts"><button class="btn btn-sm" data-look="' + esc(u.id) + '">지도</button>'
-        + '<button class="btn btn-sm" data-excl="' + esc(u.id) + '">그 날만 제외</button>'
-        + '</span></div>';
-    }).join('') + '</div>';
-  }
-  if (ex.length) {
-    html += '<div class="sus-ex"><span class="h">이 날 제외 중</span>' + ex.map(function (e) {
-      return '<span class="chip">' + esc(e.id) + ' · ' + (+e.radius_m).toFixed(0) + ' m' + (e.src ? ' · ' + esc(e.src) : '')
-        + ' <button class="x" data-unex="' + esc(e.id) + '" title="해제">×</button></span>';
-    }).join('') + '</div>';
-  }
-  box.innerHTML = html;
+  var sum = rows.reduce(function (a, u) { return a + (+u.ha || 0); }, 0);
+  $('sus-count').textContent = rows.length + '곳 · 합 ' + sum.toFixed(2) + ' ha';
+  box.innerHTML = '<div class="sus-rows">' + rows.map(function (u) {
+    /* 둘레를 못 재면 jump 가 없다 — 없는 값을 0.00 으로 지어내지 않는다 */
+    var jp = u.jump == null ? '<span class="dim">둘레 못 잼</span>'
+      : '둘레와 지수 차 ' + (+u.jump).toFixed(2)
+        + ' <span class="dim">(안 ' + (+u.inside).toFixed(2) + ' · 밖 ' + (+u.around).toFixed(2) + ')</span>';
+    return '<div class="sus-row" data-s="' + esc(u.id) + '">'
+      + '<span class="id">' + esc(u.id) + '</span>'
+      + '<span class="body"><b>' + (+u.ha).toFixed(2) + ' ha</b> · 물가 '
+      + Math.round((u.shore_frac || 0) * 100) + '% · ' + jp + '</span>'
+      + '<span class="acts"><button class="btn btn-sm" data-look="' + esc(u.id) + '">지도</button></span>'
+      + '</div>';
+  }).join('') + '</div>'
+    + '<p class="tbl-note">※ 출동 대상이 아닙니다 — 물가 ' + 10 + ' m 를 깎으면 남지 않고 '
+    + '0.30 ha 도 안 돼 구역 목록에서 뺀 것입니다. 물가 혼합화소 오탐일 수 있어 '
+    + '<b>눈으로 한 번 보라</b>는 표시입니다.</p>';
 
   var find = function (id) { return rows.filter(function (u) { return u.id === id; })[0]; };
   Array.prototype.forEach.call(box.querySelectorAll('[data-look]'), function (b) {
-    on(b, 'click', function () { var u = find(b.dataset.look); if (u && window.map) { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 17)); } });
-  });
-  Array.prototype.forEach.call(box.querySelectorAll('[data-excl]'), function (b) {
     on(b, 'click', function () {
-      var u = find(b.dataset.excl); if (!u) return;
-      NURI.ask({ title: ymd(S.date) + ' · ' + u.id + ' 그 날만 제외', lines: ['반경 ' + Math.max(u.radius_m || 12, 12) + ' m 원 · 이 촬영일 후처리에서만 제외', '마스크 유지 · 그 날 후처리 + 색인 재실행 (수 초)'], ok: '제외' }).then(function (yes) {
-        if (!yes) return;
-      });
+      var u = find(b.dataset.look);
+      if (u && window.map) { map.setView([u.lat, u.lon], Math.max(map.getZoom(), 17)); }
     });
   });
-  Array.prototype.forEach.call(box.querySelectorAll('[data-unex]'), function (b) {
-    on(b, 'click', function () {
-    });
-  });
-
 }
 
 /* ── 모달 ────────────────────────────────────────────────────────── */

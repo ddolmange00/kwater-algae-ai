@@ -229,40 +229,48 @@ def prioritize(spots, method):
         s["priority"] = rank
     return spots
 
+# ── 다시 볼 곳 ───────────────────────────────────────────────────────
+SUSPECT_JUMP = 0.05        # 둘레와 지수 차이가 이만큼이면 "불연속" — 순위에만 쓴다
+SUSPECT_SHORE = 0.50       # 화소의 이만큼이 물가 띠 밖이면 "물가"
+SUSPECT_MAX = 20
 
-# ── 오탐 의심 ────────────────────────────────────────────────────────
-SUSPECT_MAX_HA = 0.05      # 이보다 작아야 "면적이 좁다"
-SUSPECT_JUMP = 0.05        # 둘레와 지수 차이가 이만큼 이상이면 "불연속"
-SUSPECT_SHORE = 0.50       # 화소의 이만큼이 물가 띠 안이면 "물가"
 
-
-def suspects(d, scum, ndci, water_op, max_ha=SUSPECT_MAX_HA,
+def suspects(d, g, ndci, water_op, min_ha=MIN_HA, max_ha=SHORE_MIN_HA,
              jump_t=SUSPECT_JUMP, shore_t=SUSPECT_SHORE):
-    """후처리가 채운 자리 중 **오탐이 의심되는 덩어리**.
+    """`hotspots()` 가 **버린** 짙음이상 덩어리 — 버렸다는 것을 남긴다.
 
-    스컴 후처리는 판정이 비워 둔 곳을 채우는 일이라, 물 마스크가 육지를 조금이라도
-    물고 있으면 그 육지가 그대로 심각으로 들어온다. 마스크는 사람이 그린 고정물이라
-    자동으로 고칠 수 없다 — 대신 **어디를 다시 봐야 하는지**를 짚어 준다.
+    ## 왜 다시 만들었나
 
-    세 가지가 겹칠 때만 의심한다 (하나만으로는 진짜 연안 스컴을 죽인다):
+    원래 이 함수는 스컴 후처리가 채운 자리를 되짚었다. 4-클래스 모델이 물·육지를
+    직접 가르면서 후처리를 걷어냈고(2026-09-04), 그러자 이 목록이 통째로 비었다 —
+    그런데 **버려지는 덩어리는 그대로 있었다.**
+
+        20230831  짙음이상 0.05 ha 이상 14개 → 화면에 남은 구역 4곳
+                  나머지 10개는 아무 데도 안 나온다
+
+    `hotspots()` 가 그것들을 버리는 이유는 맞다. 물가 10 m 를 깎으면 아무것도 안
+    남고 0.30 ha 도 안 되는 것은 물가 혼합화소 오탐일 확률이 가장 높고, 배 한 척
+    나갈 값도 아니다. 하지만 **없던 일로 하는 것**과 **작아서 안 보낸다고 말하는 것**은
+    다르다. 화면이 조용하면 상황실은 판정을 안 믿게 된다.
+
+    ## 무엇을 짚나
 
         물가    화소의 절반 이상이 물가 띠 밖 (`water_op` 은 물가를 깎은 마스크)
-        좁음    면적이 max_ha 이하 — 진짜 스컴 덩어리는 이보다 크게 뭉친다
-        불연속  덩어리 안 지수 중앙값이 **둘레**와 jump_t 이상 차이
+        작음    min_ha 이상 max_ha 미만 — 화소 몇 개짜리 티끌은 세지 않는다
+        불연속  덩어리 안 지수 중앙값이 **둘레**와 얼마나 끊기나 → `jump`
 
-    셋째가 핵심이다. 물 위에 뜬 진짜 스컴은 둘레도 녹조가 짙어 지수가 이어진다.
-    육지 조각은 둘레(물)와 값이 뚝 끊긴다.
+    앞의 둘은 거르는 조건이고 `jump` 는 **거르지 않는다** — 순위를 매기는 데만 쓴다.
+    셋째까지 조건으로 걸면 원래 목적(버린 것을 남긴다)이 다시 사라진다. 물 위에 뜬
+    진짜 연안 스컴은 둘레도 짙어 `jump` 가 작고, 육지 조각은 뚝 끊겨 크다.
 
-    지수는 후처리가 심은 깃발값이 아니라 **규칙식 NDCI**(`ndci`)로 잰다 — 심은 값은
-    상수라 안팎을 견줄 수가 없다.
+    지수는 규칙식 NDCI(`ndci`)로 잰다 — 안팎을 같은 자로 견주기 위해서다.
 
-    이 목록은 **판정이 아니라 표시**다. 화면이 여기를 짚어 주고, 육지가 맞으면 사람이
-    물 마스크에서 지운다 (`greenalgae/scum/mask.py` 편집기 · 녹조누리 모델 › 스컴 후처리).
-    물인데 그 날만 퇴적물이었다면 날짜별 제외(`greenalgae/scum/excludes.py`)로 뺀다.
+    이 목록은 **판정이 아니라 표시**다. 출동 대상이 아니고, 「여기도 짙게 나왔지만
+    물가라 안 보냈다」를 말한다. 큰 것부터 세므로 id 는 큰 순이다.
     """
     from scipy import ndimage
 
-    m = scum & d["valid"]
+    m = (g >= grade.ACT) & d["water"]
     if not m.any():
         return []
     lab, n = ndimage.label(m, structure=np.ones((3, 3), np.uint8))
@@ -270,40 +278,42 @@ def suspects(d, scum, ndci, water_op, max_ha=SUSPECT_MAX_HA,
         return []
 
     px_ha = d["res"] ** 2 / 10000.0
+    min_px = int(round(min_ha / px_ha))
+    max_px = int(round(max_ha / px_ha))
+    sizes = np.bincount(lab.ravel())
+
     out = []
-    for i in range(1, n + 1):
+    for i in np.argsort(sizes)[::-1]:
+        if i == 0 or sizes[i] < min_px or sizes[i] >= max_px:
+            continue
         sel = lab == i
-        npx = int(sel.sum())
-        ha = npx * px_ha
-        if ha > max_ha:
-            continue                                   # 크게 뭉친 것은 진짜로 본다
+        npx = int(sizes[i])
         shore_frac = float((sel & ~water_op).sum()) / npx
         if shore_frac < shore_t:
-            continue                                   # 개활수 한가운데면 마스크 탓이 아니다
+            continue                                   # 개활수 한가운데면 여기 것이 아니다
 
         ring = ndimage.binary_dilation(sel, iterations=5) & ~sel & d["valid"] & d["wet"]
-        if ring.sum() < 20:
-            continue                                   # 둘레를 못 재면 판단하지 않는다
-        vin = float(np.median(ndci[sel]))
-        vout = float(np.median(ndci[ring]))
-        jump = abs(vin - vout)
-        if jump < jump_t:
-            continue                                   # 둘레와 이어지면 진짜 연안 스컴
+        if ring.sum() >= 20:
+            vin = float(np.median(ndci[sel]))
+            vout = float(np.median(ndci[ring]))
+            jump = abs(vin - vout)
+        else:
+            vin = vout = jump = None                   # 둘레를 못 재면 비워 둔다
 
         rows, cols = np.nonzero(sel)
         e, nn = raster.to_utm(d, [cols.mean()], [rows.mean()])
         lon, lat = raster.to_lonlat(d, e, nn)
+        ha = npx * px_ha
         out.append({
             "id": "S%d" % (len(out) + 1),
             "lat": round(float(lat[0]), 6), "lon": round(float(lon[0]), 6),
             "ha": round(ha, 3),
             "shore_frac": round(shore_frac, 2),
-            "jump": round(jump, 4),
-            "inside": round(vin, 4), "around": round(vout, 4),
+            "jump": None if jump is None else round(jump, 4),
+            "inside": None if vin is None else round(vin, 4),
+            "around": None if vout is None else round(vout, 4),
             "radius_m": max(int(round((ha * 10000.0 / np.pi) ** 0.5)), 8),
         })
-    out.sort(key=lambda x: -x["jump"])
-    return out[:20]
-
-
-# ── 인원 투입 우선순위 ───────────────────────────────────────────────
+        if len(out) >= SUSPECT_MAX:
+            break
+    return out
