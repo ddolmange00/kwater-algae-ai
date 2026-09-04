@@ -39,6 +39,13 @@ set PRIMARY=
 if /I "%~1"=="ndci" set PRIMARY=--primary ndci
 if /I "%~1"=="ai"   set PRIMARY=--primary ai
 
+set PORT=8014
+if /I "%~1"=="ndci" set PORT=8015
+
+echo.
+echo   [0/2] 남아 있는 서버 정리
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0web\stop_stale.ps1" -Root "%~dp0." -Port %PORT%
+
 echo.
 echo   [1/2] 색인 — 새로 산출한 촬영일이 있으면 색인합니다
 "%PY%" greenalgae\index.py %PRIMARY%
