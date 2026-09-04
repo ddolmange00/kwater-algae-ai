@@ -642,6 +642,81 @@ function renderModels() {
   });
 }
 
+/* ── 모델 › 결과 비교 — 같은 촬영일을 모델끼리 나란히 ─────────────────
+ * 판정을 다시 돌리면 색인이 덮인다. 그래서 색인이 끝날 때마다 그 요약을 모델 이름
+ * 아래로도 남겨 둔다 (greenalgae/service/index/bymodel.py). 여기는 그것을 읽어
+ * **촬영일 한 줄에 모델을 옆으로** 편다 — 같은 날을 두 모델이 어떻게 달리 봤는지가
+ * 한눈에 보여야 고르기 쉽다. */
+var CMP_F = [
+  { k: 'act_ha',      label: '대응 대상' },   /* 짙음 이상 — 사람이 움직이는 면적 */
+  { k: 'severe_ha',   label: '심각' },
+  { k: 'shore_share', label: '물가 비중' },   /* 높으면 물가 오탐을 의심한다 */
+];
+
+function loadCompare() { return get('api/compare').then(function (r) { S.cmp = r; return r; }); }
+
+function renderCompare() {
+  var box = $('cmp-body'), c = S.cmp;
+  if (!box) return;
+  if (!c || !c.models.length) {
+    $('cmp-sub').textContent = '';
+    box.innerHTML = '<div class="empty"><b>견줄 것이 없습니다</b>'
+      + '모델을 「판정에 적용」한 뒤 산출 › 촬영일에서 AI 판정·색인을 돌리면 '
+      + '그 결과가 모델 이름으로 쌓입니다. 모델을 바꿔 다시 돌리면 옆에 나란히 붙습니다.</div>';
+    return;
+  }
+  $('cmp-sub').textContent = '모델 ' + c.models.length + ' · 촬영일 ' + c.rows.length;
+
+  var h = '<table class="tbl cmp"><thead><tr><th rowspan="2">촬영일</th>';
+  c.models.forEach(function (m) { h += '<th colspan="' + CMP_F.length + '">' + esc(m) + '</th>'; });
+  h += '</tr><tr>';
+  c.models.forEach(function () {
+    CMP_F.forEach(function (f) { h += '<th class="sub">' + f.label + '</th>'; });
+  });
+  h += '</tr></thead><tbody>';
+
+  c.rows.forEach(function (r) {
+    /* 그 촬영일에서 가장 큰 값에 표시 — 어느 모델이 더 많이 잡았는지가 비교의 핵심이다 */
+    var best = {};
+    CMP_F.forEach(function (f) {
+      var v = c.models.map(function (m) { return (r.by[m] || {})[f.k]; })
+                      .filter(function (x) { return typeof x === 'number'; });
+      best[f.k] = v.length ? Math.max.apply(null, v) : null;
+    });
+    h += '<tr><td><b>' + ymd(r.date) + '</b></td>';
+    c.models.forEach(function (m) {
+      var b = r.by[m];
+      CMP_F.forEach(function (f) {
+        if (!b || b[f.k] === undefined || b[f.k] === null) { h += '<td class="dim">–</td>'; return; }
+        var v = b[f.k], top = (best[f.k] !== null && v === best[f.k] && c.models.length > 1);
+        h += '<td' + (top ? ' class="st-ok"' : '') + '>' + esc(String(v)) + '</td>';
+      });
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+
+  /* 판정 지도 — 모델별 썸네일을 한 줄에 */
+  var withPng = c.rows.filter(function (r) {
+    return c.models.some(function (m) { return (r.by[m] || {}).png; });
+  });
+  if (withPng.length) {
+    h += '<div class="cmp-shots">';
+    withPng.slice(0, 6).forEach(function (r) {
+      h += '<div class="cmp-row"><b>' + ymd(r.date) + '</b><div class="cmp-imgs">';
+      c.models.forEach(function (m) {
+        if (!(r.by[m] || {}).png) return;
+        h += '<figure><img loading="lazy" src="api/compare/png?model=' + encodeURIComponent(m)
+           + '&date=' + encodeURIComponent(r.date) + '" alt="' + esc(m) + '">'
+           + '<figcaption>' + esc(m) + '</figcaption></figure>';
+      });
+      h += '</div></div>';
+    });
+    h += '</div>';
+  }
+  box.innerHTML = h;
+}
+
 /* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */
 function renderRules() {
   var box = $('rules-body'), st = S.settings;
@@ -1504,6 +1579,7 @@ PAGES.joblog.leave = PAGES.dates.leave;
 PAGES.methods.enter = function () {
   Promise.all([loadSettings(), S.models ? Promise.resolve() : loadModels().catch(function () {})]).then(renderMethods);
 };
+PAGES.compare.enter = function () { loadCompare().then(renderCompare); };
 PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadModels()).then(renderModels); };
 PAGES.rules.enter = function () { loadSettings().then(renderRules); };
 PAGES.paths.enter = function () { loadSettings().then(renderPaths); };

@@ -430,3 +430,14 @@
 .nr .btn-sm { height: 28px; padding: 0 10px; font-size: 15.5px; }
 
 
+.nr .tbl.cmp th.sub { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.nr .tbl.cmp th[colspan] { border-left: 1px solid var(--grid); }
+.nr .tbl.cmp td { font-variant-numeric: tabular-nums; text-align: right; }
+.nr .tbl.cmp td:first-child { text-align: left; }
+.nr .cmp-shots { margin-top: 18px; display: grid; gap: 14px; }
+.nr .cmp-row > b { display: block; margin-bottom: 6px; font-size: 16px; }
+.nr .cmp-imgs { display: flex; gap: 10px; flex-wrap: wrap; }
+.nr .cmp-imgs figure { margin: 0; width: 220px; }
+.nr .cmp-imgs img { width: 100%; border: 1px solid var(--grid); border-radius: 4px; background: var(--soft); }
+.nr .cmp-imgs figcaption { margin-top: 4px; font-size: 14px; color: var(--ink-2); text-align: center; }
+

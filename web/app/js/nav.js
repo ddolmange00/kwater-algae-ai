@@ -81,6 +81,7 @@ var NAV = [
       { id: 'train',  label: '학습', icon: 'play', app: 'TRAIN', job: 'train' },
       { id: 'models', label: '모델 목록', icon: 'cube',
         count: function () { return S.models ? S.models.models.length : 0; } },
+      { id: 'compare', label: '결과 비교', icon: 'bars' },
     ] },
     /* 진단 뷰어(viewer)는 2026-08-26 메뉴에서 뺐다 — 코드(js/viewer · css/viewer.css · /api/viewer)는 둔다.
        다시 넣으려면 아래 한 줄: { title: '검토', items: [{ id: 'viewer', label: '진단 뷰어', icon: 'eye', app: 'VIEWER' }] } */

@@ -374,6 +374,15 @@ def run(dates, log=print):
     for r in link_prev(keep):
         with open(index_json(r["date"]), "w", encoding="utf-8") as f:
             json.dump(r, f, ensure_ascii=False, indent=1)
+    # 이번에 새로 구운 촬영일은 **지금 걸린 모델 이름 아래로도** 남긴다.
+    # 모델을 바꿔 가며 돌려도 앞의 결과가 안 덮이고, 나란히 견줄 수 있다
+    # (greenalgae/service/index/bymodel.py · 화면은 모델 › 결과 비교).
+    from greenalgae.service.index import bymodel
+    for d in built:
+        try:
+            bymodel.snapshot(d, log=log)
+        except OSError as e:
+            log("    모델별 보관 실패 %s — %s" % (d, e))
     return [r["date"] for r in keep]
 
 

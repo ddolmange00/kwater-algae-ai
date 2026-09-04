@@ -11,6 +11,7 @@
     GET  /api/frame?date=&name=&kind=rgb|ai  사진 JPEG · 그 프레임의 AI 확률 PNG
     GET  /api/rgbtile?date=&z=&x=&y=         보기용 RGB 타일 (map_rgb_view.tif · api/rgbtiles.py)
     GET  /api/ops               인력 · 장비 · 지시
+    GET  /api/compare           모델별 판정 결과 견주기
     GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
     GET  /api/settings          경로 · 임계값 · 감시구역 (읽기)
     GET  /api/models            runs/<이름>/best.json
@@ -301,6 +302,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"crew": store.load("crew"),
                                         "assets": store.load("assets"),
                                         "tickets": store.load("tickets")})
+            if u.path == "/api/compare":
+                # 모델별 판정 결과 — 색인이 촬영일마다 남긴 요약을 모델 축으로 모은다
+                from greenalgae.service.index import bymodel
+                return self._json(200, bymodel.compare())
+            if u.path == "/api/compare/png":
+                from greenalgae.service.index import bymodel
+                p2 = bymodel.png_path((q.get("model") or [""])[0], d)
+                if not p2:
+                    return self._json(404, {"error": "그 모델의 그림 없음"})
+                with open(p2, "rb") as fh:
+                    return self._send(200, fh.read(), "image/png")
             if u.path == "/api/pipeline":
                 return self._json(200, pipeline.dates())
             if u.path == "/api/settings":
