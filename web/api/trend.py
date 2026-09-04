@@ -203,17 +203,34 @@ def _frequent(rows, cur, link_m=300.0):
 
 
 # ── 전체 ─────────────────────────────────────────────────────────────
-def compute():
+def compute(date=None):
+    """그 촬영일 기준의 추이·예측. `date` 를 안 주면 마지막 촬영일.
+
+    2026-09-05 — 예전에는 인자가 없어 **언제나 `rows[-1]`(최신)** 만 봤다. 화면에서
+    날짜를 옮겨도 예측·도달·지속이 한 글자도 안 바뀌었고, 그 사실이 화면에 적혀
+    있지도 않아 「예측이 고장났다」로 보였다. 조용히 틀린 값을 보여 주던 부류다.
+
+    고른 날짜 **뒤의 촬영일은 쓰지 않는다**(`hist`). 8월 12일을 보면서 9월 자료로
+    예측하면 「미래를 보고 예측」이 되어 숫자가 뜻을 잃는다.
+    """
     rows = _rows()
     out = {"n": len(rows), "latest": rows[-1]["date"] if rows else None, "max_days": rules.PREV_MAX_DAYS,
            "rate": None, "forecast": None, "reach": None, "persist": [], "frequent": [], "yoy": None,
            "advice": [], "verdict": None, "flights": []}
     if not rows:
         return out
-    cur = rows[-1]
+    i = len(rows) - 1
+    if date:
+        for k, r in enumerate(rows):
+            if r["date"] == str(date):
+                i = k
+                break
+    cur = rows[i]
+    hist = rows[:i + 1]          # 그 촬영일까지 — 예측·지속·작년대비가 보는 범위
+    out["asof"] = cur["date"]    # 무엇을 기준으로 낸 값인가 (화면이 밝힐 수 있게)
     out["cur"] = {"date": cur["date"], "act": cur["act"], "severe": cur["severe"]}
     out["series"] = [{"date": r["date"], "act": r["act"], "severe": r["severe"], "grade_max": r["grade_max"],
-                      "alert": r["alert"], "alert_n": r["alert_n"]} for r in rows[-8:]]
+                      "alert": r["alert"], "alert_n": r["alert_n"]} for r in hist[-8:]]
     out["flights"] = [{"date": r["date"], "water": r["water"], "judged": r["judged"], "grade_ha": r["grade_ha"],
                        "act": r["act"], "severe": r["severe"], "alert": r["alert"], "alert_n": r["alert_n"],
                        "grade_max": r["grade_max"],
@@ -223,7 +240,7 @@ def compute():
                       for r in rows]
 
     chain = [cur]
-    for r in reversed(rows[:-1]):
+    for r in reversed(hist[:-1]):
         if _days(r["date"], chain[0]["date"]) <= rules.PREV_MAX_DAYS:
             chain.insert(0, r)
         else:
@@ -236,7 +253,7 @@ def compute():
                        "act": round((cur["act"] - prev["act"]) / dd, 2),
                        "severe": round((cur["severe"] - prev["severe"]) / dd, 2)}
     else:
-        out["rate_why"] = "%d일 안 직전 비행 없음" % rules.PREV_MAX_DAYS if len(rows) >= 2 else "비행 1회"
+        out["rate_why"] = "%d일 안 직전 비행 없음" % rules.PREV_MAX_DAYS if len(hist) >= 2 else "비행 1회"
 
     out["forecast"] = _forecast(chain, cur)
     if not out["forecast"]:
@@ -294,7 +311,7 @@ def compute():
     # 작년 이맘때
     cd = _d(cur["date"])
     best = None
-    for r in rows[:-1]:
+    for r in hist[:-1]:
         rd = _d(r["date"])
         if rd.year >= cd.year:
             continue
@@ -310,7 +327,7 @@ def compute():
         out["yoy"] = {"date": r["date"], "act": r["act"], "severe": r["severe"],
                       "d_act": round(cur["act"] - r["act"], 1), "d_severe": round(cur["severe"] - r["severe"], 1)}
 
-    out["frequent"] = _frequent(rows, cur)
+    out["frequent"] = _frequent(hist, cur)
     out["verdict"] = _verdict(cur, out, chain)
     out["advice"] = _advice(cur, out)
     return out
