@@ -441,3 +441,10 @@
 .nr .cmp-imgs img { width: 100%; border: 1px solid var(--grid); border-radius: 4px; background: var(--soft); }
 .nr .cmp-imgs figcaption { margin-top: 4px; font-size: 14px; color: var(--ink-2); text-align: center; }
 
+
+.nr .plan-h { margin: 18px 0 8px; font-size: 17px; font-weight: 700; }
+.nr #plan-body .tbl td.num { font-family: var(--font-mono); font-size: 15px; }
+.nr #plan-body .mini { margin-top: 10px; color: var(--ink-2); line-height: 1.6; }
+.nr .sec-head .inline { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px;
+  font-size: 15px; color: var(--ink-2); }
+

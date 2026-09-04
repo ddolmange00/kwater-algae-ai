@@ -479,3 +479,10 @@
 .cmp-imgs figure { margin: 0; width: 220px; }
 .cmp-imgs img { width: 100%; border: 1px solid var(--grid); border-radius: 4px; background: var(--soft); }
 .cmp-imgs figcaption { margin-top: 4px; font-size: 14px; color: var(--ink-2); text-align: center; }
+
+/* ── 자리 효율 (pages.js:renderPlan) ─────────────────────────────── */
+.plan-h { margin: 18px 0 8px; font-size: 17px; font-weight: 700; }
+#plan-body .tbl td.num { font-family: var(--font-mono); font-size: 15px; }
+#plan-body .mini { margin-top: 10px; color: var(--ink-2); line-height: 1.6; }
+.sec-head .inline { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px;
+  font-size: 15px; color: var(--ink-2); }

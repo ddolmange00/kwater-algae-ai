@@ -333,6 +333,21 @@
           <div class="right"><button class="btn btn-go btn-sm" id="site-add">지도에서 추가</button></div></div>
         <div class="tblwrap" id="sites-body"></div>
       </section>
+
+      <!-- 자리 효율 — 지난 촬영일로 「거기 뒀다면 무엇을 잡았을까」를 되짚는다 -->
+      <section class="sec">
+        <div class="sec-head"><h2>자리 효율</h2>
+          <span class="sub" id="plan-sub"></span>
+          <div class="right">
+            <label class="inline">반경
+              <select id="plan-r" class="sel">
+                <option>200</option><option selected>300</option>
+                <option>500</option><option>800</option>
+              </select> m</label>
+            <button class="btn btn-sm" id="plan-csv">CSV 내보내기</button>
+          </div></div>
+        <div class="tblwrap" id="plan-body"></div>
+      </section>
     </div>
     <div class="tabpane nr st-page" id="pane-audit" hidden>
       <section class="sec" style="margin-top:18px">

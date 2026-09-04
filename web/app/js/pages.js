@@ -717,6 +717,83 @@ function renderCompare() {
   box.innerHTML = h;
 }
 
+/* ── 자리 효율 — 감시구역을 거기 뒀다면 무엇을 잡았을까 ────────────────
+ * 감시구역은 3단계 경보의 기준점인데(rules.py:site_severe), 어디에 둬야 잘 잡히는지는
+ * 놓아 보기 전엔 알 수가 없었다. 지난 촬영일을 되짚어 담긴 면적과 「몇 번 3단계였을까」를
+ * 센다. 서버는 greenalgae/service/index/siteplan.py.
+ *
+ * ⚠ 지난 날에 맞는 자리가 다음에도 맞는 보장은 없다 — 녹조는 옮겨 다닌다. 화면에도 적는다. */
+function planR() { var e = $('plan-r'); return e ? parseInt(e.value, 10) || 300 : 300; }
+
+function loadPlan() {
+  return get('api/siteplan?r=' + planR() + '&n=5').then(function (r) { S.plan = r; return r; });
+}
+
+function renderPlan() {
+  var box = $('plan-body'), p = S.plan;
+  if (!box) return;
+  if (!p) { box.innerHTML = '<div class="empty">재는 중…</div>'; return; }
+  var nd = (p.dates || []).length;
+  $('plan-sub').textContent = '지난 ' + nd + '개 촬영일 기준 · 반경 ' + p.radius_m + ' m';
+  if (!nd) {
+    box.innerHTML = '<div class="empty"><b>견줄 촬영일이 없습니다</b>'
+      + '산출 › 촬영일에서 판정·색인을 먼저 돌리십시오.</div>';
+    return;
+  }
+
+  var h = '';
+  /* ① 등록된 구역 — 촬영일별로 접어서 요약 한 줄씩 */
+  var byName = {};
+  (p.sites || []).forEach(function (r) { (byName[r.name || '(이름없음)'] = byName[r.name || '(이름없음)'] || []).push(r); });
+  var names = Object.keys(byName);
+  if (names.length) {
+    h += '<table class="tbl"><thead><tr><th>감시구역</th><th>3단계</th>'
+       + '<th>심각 합계</th><th>가장 가까웠던 심각</th></tr></thead><tbody>';
+    names.forEach(function (n) {
+      var rs = byName[n];
+      var l3 = rs.filter(function (x) { return x.level3; }).length;
+      var sev = rs.reduce(function (a, x) { return a + (x.severe_ha || 0); }, 0);
+      var near = rs.map(function (x) { return x.nearest_severe_m; })
+                   .filter(function (x) { return x !== null && x !== undefined; });
+      h += '<tr><td><b>' + esc(n) + '</b></td>'
+         + '<td>' + l3 + ' / ' + rs.length + '일</td>'
+         + '<td>' + sev.toFixed(2) + ' ha</td>'
+         + '<td>' + (near.length ? Math.min.apply(null, near) + ' m' : '–') + '</td></tr>';
+    });
+    h += '</tbody></table>';
+  } else {
+    h += '<div class="callout">등록된 감시구역이 없습니다 — 위에서 지도로 추가하면 '
+       + '그 자리가 지난 촬영일에 무엇을 잡았을지 여기에 나옵니다.</div>';
+  }
+
+  /* ② 후보 — 새로 놓을 수 있다면 */
+  if ((p.suggest || []).length) {
+    h += '<h3 class="plan-h">지난 촬영일이 가장 많이 몰린 자리</h3>'
+       + '<table class="tbl"><thead><tr><th>#</th><th>좌표</th>'
+       + '<th>심각 합계</th><th>3단계</th><th></th></tr></thead><tbody>';
+    p.suggest.forEach(function (s, i) {
+      h += '<tr><td>' + (i + 1) + '</td>'
+         + '<td class="num">' + s.lat.toFixed(6) + ', ' + s.lon.toFixed(6) + '</td>'
+         + '<td>' + s.severe_ha_sum.toFixed(2) + ' ha</td>'
+         + '<td>' + s.level3_days + ' / ' + s.n_dates + '일</td>'
+         + '<td><a class="btn btn-sm" href="api/siteplan.csv?lat=' + s.lat + '&lon=' + s.lon
+         + '&r=' + p.radius_m + '&name=' + encodeURIComponent('후보' + (i + 1)) + '">CSV</a></td></tr>';
+    });
+    h += '</tbody></table>';
+  }
+  h += '<p class="mini">※ 지난 촬영일 기준입니다 — 녹조는 바람·수온을 따라 옮겨 다니므로 '
+     + '다음에도 같은 자리가 맞는다는 뜻은 아닙니다. 촬영일이 적을수록 더 그렇습니다 '
+     + '(지금 ' + nd + '일). 취수탑처럼 자리가 정해진 것은 <b>반경을 정하는 데</b> 쓰십시오.</p>';
+  box.innerHTML = h;
+}
+
+function wirePlan() {
+  var sel = $('plan-r');
+  if (sel) sel.onchange = function () { S.plan = null; renderPlan(); loadPlan().then(renderPlan); };
+  var b = $('plan-csv');
+  if (b) b.onclick = function () { window.location = 'api/siteplan.csv?r=' + planR(); };
+}
+
 /* ── 설정 › 판정·경보 기준 ───────────────────────────────────────── */
 function renderRules() {
   var box = $('rules-body'), st = S.settings;
@@ -1584,7 +1661,10 @@ PAGES.models.enter = function () { (S.models ? Promise.resolve(S.models) : loadM
 PAGES.rules.enter = function () { loadSettings().then(renderRules); };
 PAGES.paths.enter = function () { loadSettings().then(renderPaths); };
 PAGES.regions.enter = function () { loadRegions().then(renderRegions); };
-PAGES.sites.enter = function () { loadSites().then(renderSitesCfg); };
+PAGES.sites.enter = function () {
+  loadSites().then(renderSitesCfg);
+  wirePlan(); renderPlan(); loadPlan().then(renderPlan);   /* 재는 데 몇 초 걸린다 */
+};
 PAGES.crew.enter = function () { loadOps().then(renderCrewCfg); };
 PAGES.audit.enter = function () { renderAudit(); on($('audit-refresh'), 'click', renderAudit); };
 ['g-start', 'g-field', 'g-make', 'g-model', 'g-setup', 'g-trouble'].forEach(function (id) {
