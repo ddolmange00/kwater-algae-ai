@@ -12,6 +12,7 @@
     GET  /api/rgbtile?date=&z=&x=&y=         보기용 RGB 타일 (map_rgb_view.tif · api/rgbtiles.py)
     GET  /api/ops               인력 · 장비 · 지시
     GET  /api/compare           모델별 판정 결과 견주기
+    GET  /api/siteplan          감시구역 자리 효율 (·csv 로 내보내기)
     GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
     GET  /api/settings          경로 · 임계값 · 감시구역 (읽기)
     GET  /api/models            runs/<이름>/best.json
@@ -302,6 +303,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"crew": store.load("crew"),
                                         "assets": store.load("assets"),
                                         "tickets": store.load("tickets")})
+            if u.path == "/api/siteplan":
+                # 감시구역을 그 자리에 뒀다면 무엇을 잡았을까 — 지난 촬영일로 되짚는다
+                from greenalgae.service.index import siteplan
+                r_m = float((q.get("r") or [siteplan.R_DEFAULT])[0])
+                lat, lon = (q.get("lat") or [""])[0], (q.get("lon") or [""])[0]
+                if lat and lon:
+                    return self._json(200, siteplan.summarize(float(lat), float(lon), r_m))
+                return self._json(200, {
+                    "radius_m": r_m,
+                    "sites": siteplan.sites_report(r_m=r_m),
+                    "suggest": siteplan.suggest(r_m, n=int((q.get("n") or [5])[0])),
+                    "dates": siteplan._dates()})
+            if u.path == "/api/siteplan.csv":
+                from greenalgae.service.index import siteplan
+                r_m = float((q.get("r") or [siteplan.R_DEFAULT])[0])
+                lat, lon = (q.get("lat") or [""])[0], (q.get("lon") or [""])[0]
+                if lat and lon:
+                    rows = [dict(c, name=(q.get("name") or [""])[0], lat=float(lat),
+                                 lon=float(lon), radius_m=r_m)
+                            for c in siteplan.coverage(float(lat), float(lon), r_m)]
+                else:
+                    rows = siteplan.sites_report(r_m=r_m)
+                body = siteplan.to_csv(rows).encode("utf-8")
+                return self._send(200, body, "text/csv; charset=utf-8",
+                                  {"Content-Disposition": 'attachment; filename="siteplan.csv"'})
             if u.path == "/api/compare":
                 # 모델별 판정 결과 — 색인이 촬영일마다 남긴 요약을 모델 축으로 모은다
                 from greenalgae.service.index import bymodel
