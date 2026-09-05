@@ -131,3 +131,9 @@
   .nr #fp-why, .nr #fp-body, .nr #kg-body { min-width: 0; overflow-x: auto; }
 }
 
+/* 상단 줄이 좁아지면 — 로고를 줄이고, 그래도 모자라면 접는다.
+   경보 알약과 지역 칩이 먼저다. 로고는 푸터에도 있으므로 여기서 사라져도 잃는 것이 없다. */
+@media (max-width: 1180px) { .nr-brand { gap: 10px; } .nr-brand img { height: 19px; max-width: 104px; } }
+@media (max-width: 900px)  { .nr-brand a:first-child { display: none; } }
+@media (max-width: 760px)  { .nr-brand { display: none; } }
+

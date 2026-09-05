@@ -356,6 +356,9 @@
 }
 .mo-foot .go { background: var(--sky); color: var(--on-accent); }
 .mo-foot .no { border: 1px solid var(--tab-line); color: var(--ink-2); }
+/* 지우기 — 저장 옆이 아니라 **왼쪽 끝**에 둔다 (detail.js:openTicket) */
+.mo-foot .danger { border: 1px solid var(--danger); color: var(--danger); background: none; }
+.mo-foot .danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .mo-field { margin-top: 12px; }
 .mo-field label { display: block; font-size: 16px; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
 .mo-field select, .mo-field input, .mo-field textarea {

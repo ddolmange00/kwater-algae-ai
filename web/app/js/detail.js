@@ -239,10 +239,31 @@ function openTicket(t) {
     + '<div class="mo-field"><label for="tk-memo2">메모</label>'
     + '<textarea id="tk-memo2">' + esc(t.memo || '') + '</textarea></div>'
     + '<p class="mo-msg" id="tk-msg2"></p></div>'
-    + '<div class="mo-foot"><button class="no" onclick="closeModal()">닫기</button>'
+    /* 지우기는 **왼쪽 끝**에 둔다 — 저장 옆에 두면 잘못 누른다.
+       잘못 발행한 지시를 「완료」로 덮으면 한 적 없는 작업이 한 것으로 남는다. */
+    + '<div class="mo-foot"><button class="danger" id="tk-del">지우기</button>'
+    + '<span style="flex:1"></span>'
+    + '<button class="no" onclick="closeModal()">닫기</button>'
     + '<button class="go" id="tk-up">저장</button></div>');
 
   if (t.lat != null) focusHotspot({ lat: t.lat, lon: t.lon });
+
+  on($('tk-del'), 'click', function () {
+    NURI.ask({ title: esc(t.id) + ' 지시를 지웁니다',
+               lines: [(t.work || '작업 미정') + (t.ha == null ? '' : ' · ' + ha(t.ha) + ' ha'),
+                       '되돌릴 수 없습니다 · 작업 기록에는 남습니다'],
+               ok: '지우기' }).then(function (yes) {
+      if (!yes) return;
+      $('tk-msg2').textContent = '지우는 중…';
+      post('api/ticket', { id: t.id, delete: true }).then(function (r) {
+        if (r.error) throw new Error(r.error);
+        return loadOps().then(function () { renderOps(); closeModal(); });
+      }).catch(function (e) {
+        $('tk-msg2').style.color = 'var(--danger)';
+        $('tk-msg2').textContent = String(e.message || e);
+      });
+    });
+  });
 
   on($('tk-up'), 'click', function () {
     var btn = this;

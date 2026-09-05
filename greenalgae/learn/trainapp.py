@@ -342,8 +342,17 @@ def start(body):
     epochs = max(1, min(int(body.get("epochs") or pre["epochs"]), 500))
     patience = max(0, min(int(body.get("patience") or pre["patience"]), epochs))
 
-    # 클래스 수 — 안 주면 이진(옛 동작). 라벨이 4-클래스여도 2 로 두면 「녹조/그 외」로 학습된다.
-    classes = int(body.get("classes") or 2)
+    # 클래스 수 — 안 주면 **라벨이 정한다.**
+    #
+    # 예전에는 안 주면 2(이진)로 떨어졌다. 화면은 늘 값을 보내므로 평소에는 안 드러나지만,
+    # 스크립트나 옛 화면이 부르면 **4-클래스 라벨에 2-클래스 학습이 걸린다** — 육지와
+    # 그림자가 「그 외」로 뭉개져, 어두운 물을 녹조 아님으로 배우는 모델이 나온다.
+    # 라벨 스키마가 답을 갖고 있으므로 그것을 기본값으로 쓴다.
+    classes = body.get("classes")
+    if classes in (None, ""):
+        sch = {x[1] for x in _schema_of_dates(root)}
+        classes = 2 if sch == {codes.SCHEMA_OLD} else codes.N_CLASS
+    classes = int(classes)
     if classes not in (2, 3, 4):
         raise RuntimeError("클래스는 2 · 3 · 4 중 하나")
     if classes >= 3:

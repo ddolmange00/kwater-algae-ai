@@ -592,8 +592,18 @@ class Handler(BaseHTTPRequestHandler):
         return store.put(name, row)
 
     def _ticket(self, b):
-        """지시 생성·변경. 대상 좌표는 **핫스팟에서 그대로 가져온다** —
-        사람이 지도를 보고 옮겨 적으면 판정과 지시가 다른 곳을 가리킨다."""
+        """지시 생성·변경·삭제. 대상 좌표는 **핫스팟에서 그대로 가져온다** —
+        사람이 지도를 보고 옮겨 적으면 판정과 지시가 다른 곳을 가리킨다.
+
+        삭제는 인력·장비·감시구역과 같은 규약이다 — `{id, delete: true}`.
+        잘못 발행한 지시를 「완료」로 덮어 두면 **한 적 없는 작업이 한 것으로 남는다.**
+        작업 기록(audit)에는 지운 사실이 남으므로 흔적이 사라지지는 않는다.
+        """
+        if b.get("delete"):
+            if not b.get("id"):
+                return {"error": "id 필요"}
+            store.remove("tickets", b["id"])
+            return {"ok": True, "deleted": b["id"]}
         if b.get("id"):
             row = {"id": b["id"], "updated_at": now()}
             for k in ("status", "assignee", "work", "due", "memo"):
@@ -608,16 +618,30 @@ class Handler(BaseHTTPRequestHandler):
         idx = payload.index_of(date) or {}
         mid = b.get("method") or idx.get("primary")
         blk = (idx.get("methods") or {}).get(mid, {})
+        # 대상은 **구역이거나 묶음**이다. 화면의 대응 대상 목록은 묶은 뒤 목록을 쓰므로
+        # 붙어 있는 구역은 `C1` 같은 묶음 id 로 온다 — 원본 구역만 찾으면 「대상 없음」이
+        # 되어 **묶인 곳에는 지시를 낼 수 없다.** 둘 다 받는다.
         src = None
         if b.get("hotspot"):
-            src = next((h for h in blk.get("hotspots", []) if h["id"] == b["hotspot"]), None)
+            hid = b["hotspot"]
+            src = next((h for h in blk.get("hotspots", []) if h["id"] == hid), None)
+            if src is None:
+                from greenalgae.service.alert import rules as _rules
+                for c in clusters.merge(blk.get("hotspots") or [], _rules.cluster_k()):
+                    if c["id"] == hid:
+                        src = c
+                        break
         if src is None and b.get("lat") is None:
             return {"error": "대상 없음 (hotspot 또는 lat/lon 필요)"}
         row = {
             "id": store.next_id("tickets", "T"),
             "created_at": now(), "date": date, "method": mid,
-            "source": ("%s 핫스팟 %s" % (blk.get("short", mid), src["id"])) if src
-                      else "지도 지정",
+            # 묶음이면 몇 곳이 묶였는지 남긴다 — 배가 한 자리만 가는 게 아니다
+            "source": (("%s 구역 %s%s" % (blk.get("short", mid), src["id"],
+                                        (" (%d곳: %s)" % (src["n_zone"], ", ".join(src["members"])))
+                                        if (src.get("n_zone") or 1) > 1 else ""))
+                       if src else "지도 지정"),
+            "zones": src.get("members") if src else None,
             "lat": src["lat"] if src else b["lat"],
             "lon": src["lon"] if src else b["lon"],
             "ha": src.get("ha") if src else None,
