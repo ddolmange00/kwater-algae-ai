@@ -256,6 +256,9 @@ function renderTrend() {
 /* 보고 있는 촬영일을 넘긴다 (2026-09-05). 안 넘기면 서버가 언제나 마지막 촬영일로
  * 답해서, 날짜를 옮겨도 예측·도달·지속이 한 글자도 안 바뀌었다. 날짜가 바뀌면
  * 받아 둔 값도 버려야 한다 — 안 그러면 첫 번째 날짜 것이 계속 붙어 있는다. */
+/* 이 값이 어느 촬영일 기준인가. 서버가 `asof` 로 알려 준다 — 없으면 옛 동작(최신). */
+function asOf(t) { return (t && (t.asof || t.latest)) || ''; }
+
 function loadTrend() {
   var d = S.date || '';
   if (S.trend && S.trendFor === d) return Promise.resolve(S.trend);
@@ -307,7 +310,7 @@ function horizonCard(h, i, fc, maxAct, sc) {
     + '<span class="fc-a"><span class="dim">' + (fc.model === 'exp' ? fc.level + ' % 구간' : '단순 연장') + '</span></span></div>';
 }
 function timeline(t, past, future) {
-  var rows = (t.series || []).slice(-past), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '', fc = t.forecast;
+  var rows = (t.series || []).slice(-past), sc = scaleOf(), yr = asOf(t).slice(0, 4), fc = t.forecast;
   var hs = fc ? fc.horizons.slice(0, future) : [];
   var maxAct = Math.max.apply(null, rows.map(function (r) { return r.act; }).concat(hs.filter(function (h) { return h.usable; }).map(function (h) { return h.act.mid; }), [0.1]));
   var html = rows.map(function (r, i) { return flightCard(r, maxAct, sc, yr, i === rows.length - 1); }).join('');
@@ -342,7 +345,7 @@ function renderForecast() {
     var head = '<div class="kg-sec"><h2>최근 비행 · 예상</h2><a href="#stats" class="fc-more">통계 ' + ico('chev') + '</a></div>';
     if (!t.n) { L.innerHTML = head + '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 전처리·산출하면 채워집니다</div>'; }
     else {
-      var past = (t.series || []).slice(-3), fc = t.forecast, h0 = fc && fc.horizons[0], yr = t.latest.slice(0, 4);
+      var past = (t.series || []).slice(-3), fc = t.forecast, h0 = fc && fc.horizons[0], yr = asOf(t).slice(0, 4);
       var cols = past.map(function (r) { return { kind: 'real', r: r }; }); if (h0) cols.push({ kind: 'fore', h: h0 });
       var n = cols.length, LBL = 86, wrap = el('div', 'kg-wrap'); L.innerHTML = head; L.appendChild(wrap);
       var cw = kgCols(wrap, n, LBL), sty = ' style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)"';
@@ -478,7 +481,7 @@ function daysBetween(a, b) {
 function renderStatsGrid() {
   var t = S.trend, sum = $('kg-sum'), det = $('kg-detail');
   if (!t || !sum) return;
-  var rows = statsRows(t), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '', n = rows.length;
+  var rows = statsRows(t), sc = scaleOf(), yr = asOf(t).slice(0, 4), n = rows.length;
   $('sgt-sub').textContent = n ? n + '회' : '';
   $('sgt-top').textContent = t.latest ? ymd(rows[0] ? rows[0].date : t.latest) + ' ~ ' + ymd(t.latest) : '';
   if (!n) { sum.innerHTML = det.innerHTML = '<div class="empty"><b>비행 없음</b>' + (t.n ? '기간을 넓히십시오' : '산출 › 촬영일에서 전처리·산출하면 채워집니다') + '</div>'; return; }
@@ -561,7 +564,11 @@ function renderForecastPage() {
   var t = S.trend;
   if (!t) return;
   var v = t.verdict, fc = t.forecast, sc = scaleOf();
-  $('fp-sub').textContent = t.latest ? ymd(t.latest) + ' 비행 기준' : '';
+  /* 「무엇을 기준으로 낸 값인가」를 밝힌다. 예전에는 늘 최신 비행을 적었는데, 서버가
+     날짜별로 답하게 된 뒤로는(2026-09-05) 8월을 보면서 「10월 비행 기준」이라 적혔다. */
+  $('fp-sub').textContent = t.asof
+    ? ymd(t.asof) + ' 비행 기준' + (t.latest && t.latest !== t.asof ? ' · 최신은 ' + ymd(t.latest) : '')
+    : '';
   var box = $('fp-verdict');
   if (!t.n) { box.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 전처리·산출하면 채워집니다</div>'; $('fp-grid').innerHTML = $('fp-why').innerHTML = $('fp-model').innerHTML = $('fp-todo').innerHTML = ''; return; }
   var d = v ? (VD[v.level] || VD.unknown) : VD.unknown, h0 = fc && fc.horizons[0], us = h0 && h0.usable;
@@ -578,7 +585,7 @@ function renderForecastPage() {
   /* 실측 + 예상 표 */
   var grid = $('fp-grid'), past = (t.series || []).slice(-4), hs = fc ? fc.horizons : [];
   var cols = past.map(function (r) { return { kind: 'real', r: r }; }).concat(hs.map(function (h) { return { kind: 'fore', h: h }; }));
-  var n = cols.length, LBL = 104, cw = kgCols(grid, n, LBL), yr = t.latest ? t.latest.slice(0, 4) : '';
+  var n = cols.length, LBL = 104, cw = kgCols(grid, n, LBL), yr = asOf(t).slice(0, 4);
   var sty = ' style="grid-template-columns:' + LBL + 'px repeat(' + n + ',' + cw + 'px)"';
   var todayAt = past.length;
   var cell = function (c, fnReal, fnFore, cls) { return { html: c.kind === 'real' ? fnReal(c.r) : fnFore(c.h), cls: (cls || '') + (c.kind === 'fore' ? ' fore' : '') }; };
