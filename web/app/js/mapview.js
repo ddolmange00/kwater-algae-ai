@@ -73,6 +73,10 @@ function initMap() {
   on($('site-add-cancel'), 'click', stopSiteAdd);
   on($('zin'), 'click', function () { map.zoomIn(); });
   on($('zout'), 'click', function () { map.zoomOut(); });
+  on($('zfull'), 'click', function () { toggleMapFull(); });
+  on(document, 'keydown', function (e) {
+    if (e.key === 'Escape' && document.querySelector('.mapbox.mapbox-full')) toggleMapFull(false);
+  });
   on($('fit-btn'), 'click', fitBounds);
   on($('q-btn'), 'click', doSearch);
   on($('q'), 'keydown', function (e) { if (e.key === 'Enter') doSearch(); });
@@ -510,6 +514,24 @@ function renderLegend() {
           + (b.clusters || b.hotspots || []).filter(function (h) { return h.is_scum; }).length + '곳</span>'
         : '');
   box.style.paddingBottom = '26px';
+}
+
+/* 지도 크게 — CSS 로 덮는다 (components.css:.mapbox-full 주석에 이유).
+ *
+ * `invalidateSize()` 를 **두 번** 부른다. 한 번만 부르면 예전 높이(폰 320px)로
+ * 계산이 남아 아래쪽 타일과 번호가 통째로 안 보인다 — CSS 전이가 끝나기 전에
+ * 재 버리기 때문이다. 다음 프레임과 260 ms 뒤에 각각 잰다. */
+function toggleMapFull(want) {
+  var box = document.querySelector('#map') && document.querySelector('#map').parentNode;
+  if (!box) return;
+  var on_ = want == null ? !box.classList.contains('mapbox-full') : !!want;
+  box.classList.toggle('mapbox-full', on_);
+  document.body.classList.toggle('map-full-on', on_);
+  var b = $('zfull');
+  if (b) b.title = on_ ? '지도 되돌리기 (Esc)' : '지도 크게 (Esc 로 되돌림)';
+  if (!window.map) return;
+  requestAnimationFrame(function () { map.invalidateSize(); });
+  setTimeout(function () { map.invalidateSize(); }, 260);
 }
 
 function focusHotspot(h) {

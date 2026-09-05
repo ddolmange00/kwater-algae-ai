@@ -7,7 +7,9 @@
 <meta name="theme-color" content="#004094">
 <title>녹조누리</title>
 <link rel="icon" type="image/png" href="img/nokjonuri-icon.png">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<!-- 지도 라이브러리는 **로컬 사본**이다 (web/app/vendor/leaflet · 1.9.4).
+     CDN 에서 받으면 LTE 가 끊긴 현장에서 지도 CSS 가 통째로 없어 화면이 무너진다. -->
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <!-- 색·글꼴은 한 벌이다 (greenalgae/webkit) — 여기가 먼저다 -->
 <link rel="stylesheet" href="/_kit/tokens.css">
 <link rel="stylesheet" href="css/tokens.css">
@@ -128,6 +130,13 @@
             <div class="map-tools">
               <button id="zin"  title="확대" aria-label="확대">＋</button>
               <button id="zout" title="축소" aria-label="축소">－</button>
+              <!-- 아이콘은 네 귀퉁이 화살표다. ✕ 는 「내용을 버리고 닫는다」로 읽혀
+                   지도를 끄는 것처럼 보이는데, 여기서 하는 일은 크기를 되돌리는 것이다. -->
+              <button id="zfull" title="지도 크게 (Esc 로 되돌림)" aria-label="지도 크게">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                     stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+              </button>
             </div>
           </div>
           <div class="legend" id="legend" hidden></div>
@@ -458,7 +467,7 @@
   <div class="sheet" id="modal-card" role="dialog" aria-modal="true"></div>
 </div></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/util.js"></script>
 <script src="js/dialog.js"></script>
 <script src="js/state.js"></script>

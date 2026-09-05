@@ -71,6 +71,15 @@
 
 
 .nr .mapbox { position: relative; border: 1px solid var(--grid); border-radius: var(--r-box); overflow: hidden; }
+
+
+.nr .mapbox.mapbox-full { position: fixed; z-index: 900; border-radius: 0; border: 0;
+  top: env(safe-area-inset-top); right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+.nr .mapbox.mapbox-full #map { height: 100% !important; }
+
+.nr .mapbox.mapbox-full .map-tools { top: 10px; bottom: auto; }
+.nr .mapbox.mapbox-full .map-stamp { bottom: calc(10px + env(safe-area-inset-bottom)); }
 .nr #map { height: 560px; background: var(--sky-soft); }
 .nr .leaflet-container { font: inherit; }
 

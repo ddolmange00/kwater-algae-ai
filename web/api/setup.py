@@ -19,7 +19,14 @@
 ## torch 판
 
 GPU 가 있으면 CUDA 판, 없으면 CPU 판. `nvidia-smi` 가 알려 주는 CUDA 버전으로 고른다:
-12.4 이상 → cu124 · 12.1 이상 → cu121 · 그 밖 → cpu. 사람이 바꿀 수 있다.
+12.8 이상 → cu128 · 12.6 → cu126 · 12.4 → cu124 · 12.1 → cu121 · 그 밖 → cpu.
+사람이 바꿀 수 있다.
+
+**드라이버가 머리글을 두 가지로 찍는다.** 610 계열부터 `CUDA UMD Version:` 으로도
+적어서, `CUDA Version:` 만 찾으면 GPU 가 있는데도 CPU 판을 권한다. 둘 다 본다.
+
+**Blackwell(RTX 50 계열)은 cu124 로 안 돈다** — cu128 이 있어야 `cuda True` 가 된다.
+그래서 표를 12.8 까지 늘렸다.
 """
 from __future__ import annotations
 
@@ -61,7 +68,9 @@ GROUPS = (
 IMPORT_NAME = {"opencv-python": "cv2", "pillow": "PIL", "huggingface_hub": "huggingface_hub",
                "opencv-python-headless": "cv2"}
 
-TORCH_INDEX = {"cu124": "https://download.pytorch.org/whl/cu124",
+TORCH_INDEX = {"cu128": "https://download.pytorch.org/whl/cu128",
+               "cu126": "https://download.pytorch.org/whl/cu126",
+               "cu124": "https://download.pytorch.org/whl/cu124",
                "cu121": "https://download.pytorch.org/whl/cu121",
                "cpu": "https://download.pytorch.org/whl/cpu"}
 
@@ -150,12 +159,14 @@ def gpu():
         m = re.search(r"(\d+)", parts[2])
         vram = round(int(m.group(1)) / 1024, 1) if m else None
     rc2, head = _run(["nvidia-smi"])
-    m = re.search(r"CUDA Version:\s*([\d.]+)", head or "")
+    # 드라이버에 따라 `CUDA Version:` 또는 `CUDA UMD Version:` 으로 찍는다 (머리말).
+    m = re.search(r"CUDA(?:\s+UMD)?\s+Version:\s*([\d.]+)", head or "")
     cuda = m.group(1) if m else None
     variant = "cpu"
     try:
         v = float(cuda) if cuda else 0
-        variant = "cu124" if v >= 12.4 else "cu121" if v >= 12.1 else "cpu"
+        variant = ("cu128" if v >= 12.8 else "cu126" if v >= 12.6
+                   else "cu124" if v >= 12.4 else "cu121" if v >= 12.1 else "cpu")
     except ValueError:
         pass
     return {"present": True, "name": name, "driver": driver, "vram_gb": vram, "cuda": cuda, "variant": variant,

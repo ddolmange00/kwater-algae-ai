@@ -83,6 +83,19 @@
 
 /* ══ 지도 ══════════════════════════════════════════════════════════ */
 .mapbox { position: relative; border: 1px solid var(--grid); border-radius: var(--r-box); overflow: hidden; }
+
+/* 지도 크게 — **Fullscreen API 를 안 쓴다.** iOS 사파리가 지원하지 않아 아이폰에서는
+   아무 일도 안 일어나는데, 현장에서 쓰는 화면이 바로 그 아이폰이다. CSS 로 덮는다.
+   선택자가 `.nr .mapbox.mapbox-full` (0,3,0) 인 것이 중요하다 — `.mapbox-full` 만
+   쓰면 위의 `.nr .mapbox { position: relative }` (0,2,0)에 져서 클래스는 붙는데
+   화면은 그대로다. */
+.mapbox.mapbox-full { position: fixed; z-index: 900; border-radius: 0; border: 0;
+  top: env(safe-area-inset-top); right: env(safe-area-inset-right);
+  bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); }
+.mapbox.mapbox-full #map { height: 100% !important; }
+/* 도구를 **위로** 올린다 — 폰 브라우저의 아래 툴바가 나가는 단추를 덮는다 */
+.mapbox.mapbox-full .map-tools { top: 10px; bottom: auto; }
+.mapbox.mapbox-full .map-stamp { bottom: calc(10px + env(safe-area-inset-bottom)); }
 #map { height: 560px; background: var(--sky-soft); }
 .leaflet-container { font: inherit; }
 

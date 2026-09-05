@@ -2,41 +2,48 @@
  *
  * 현장에서 배를 띄우는 사람은 휴대폰으로 본다. 상황실은 데스크톱이다.
  * 두 화면이 **같은 DOM** 을 쓰고 CSS 로만 갈린다 — 조작부를 두 벌 만들면
- * 값이 갈라진다(greenalgae 이 `ctlHTML`/`bindCtl` 한 벌로 푼 문제와 같다). */
+ * 값이 갈라진다(greenalgae 이 `ctlHTML`/`bindCtl` 한 벌로 푼 문제와 같다).
+ *
+ * ⚠ **판 안쪽을 겨냥한 선택자는 `.nr` 를 붙인다.** components.css 는
+ * cssscope.py 가 `.nr` 아래로 가두는데 이 파일은 스코프 밖이라, 맨몸으로 두면
+ * 특이도에서 진다 — 390px 폰에서도 `.nr .top2`(0,2,0)가 이겨 오른쪽 칸이
+ * 440px 로 고정된 채 겹쳤다(실측: grid-template-columns 가 `0px 440px`).
+ * 셸 소속(.sh-rail · .container · .main · .al-card · .util-tabs)은 스코프 밖이라
+ * 그대로 둔다. */
 
 @media (max-width: 1100px) {
-  .top2 { grid-template-columns: minmax(0, 1fr) 380px; }
-  #map { height: 500px; }
+  .nr .top2 { grid-template-columns: minmax(0, 1fr) 380px; }
+  .nr #map { height: 500px; }
 }
 
 @media (max-width: 960px) {
-  .top2 { grid-template-columns: 1fr; gap: 14px; }
-  #map { height: 380px; }
+  .nr .top2 { grid-template-columns: 1fr; gap: 14px; }
+  .nr #map { height: 380px; }
 
   /* 휴대폰에서는 **큰 숫자가 먼저**다. 현장에서 화면을 켜는 이유는 지도를 보려는
    * 것이 아니라 「오늘 몇 ha 인가」를 알려는 것이고, 지도는 그 다음이다. */
-  .col-info { order: -1; }
+  .nr .col-info { order: -1; }
 
-  .place h2 { font-size: 21px; }
-  .datenav select { max-width: 140px; }
+  .nr .place h2 { font-size: 21px; }
+  .nr .datenav select { max-width: 140px; }
   .alert-badge { flex: none; font-size: 16px; height: 28px; padding: 0 10px; }
-  .sec-head .right { width: 100%; justify-content: flex-end; }
+  .nr .sec-head .right { width: 100%; justify-content: flex-end; }
 
   /* 히어로를 조금 줄인다 — 50px 이 휴대폰에서 두 줄로 접히지 않게 */
-  .hero-val { font-size: 42px; line-height: 56px; }
-  .hero-side { font-size: 21px; line-height: 56px; }
-  .hero-cmp { font-size: 22px; }
+  .nr .hero-val { font-size: 42px; line-height: 56px; }
+  .nr .hero-side { font-size: 21px; line-height: 56px; }
+  .nr .hero-cmp { font-size: 22px; }
 
   .util-tabs button { padding: 0 12px; font-size: 16px; }
 
-  .sec-head h2 { font-size: 22px; }
-  .kv { grid-template-columns: 1fr; }
-  .kv dt { border-bottom: 0; }
+  .nr .sec-head h2 { font-size: 22px; }
+  .nr .kv { grid-template-columns: 1fr; }
+  .nr .kv dt { border-bottom: 0; }
 
   /* 라벨 열을 좁힌다 (원본도 모바일에서 줄인다) */
   :root { --w-lbl: 56px; }
-  .fcol.data { min-width: 78px; }
-  .fcol .c { font-size: 16px; }
+  .nr .fcol.data { min-width: 78px; }
+  .nr .fcol .c { font-size: 16px; }
 
   .q-row { padding: 12px 0 6px; }
   .q-ring { width: 66px; height: 66px; }
@@ -44,23 +51,23 @@
   .q-pop { width: min(250px, 86vw); }
 
   /* 안내가 지도를 가리면 지도가 쓸모없어진다 — 좁은 화면에서는 지도 밑으로 내린다 */
-  .map-note {
+  .nr .map-note {
     position: static; max-width: none; margin: 0; border-radius: 0;
     border-top: 1px solid var(--grid); box-shadow: none; font-size: 15px;
     background: var(--sky-soft); color: var(--ink-2);
   }
-  .chip { padding: 8px 9px; font-size: 15.5px; }
+  .nr .chip { padding: 8px 9px; font-size: 15.5px; }
 }
 
 @media (max-width: 560px) {
   .container { padding: 0 10px; }
-  #map { height: 320px; }
-  .hero-val { font-size: 38px; }
-  .searchbar button.ghost { display: none; }
-  .trio .lbl { font-size: 16.5px; }
+  .nr #map { height: 320px; }
+  .nr .hero-val { font-size: 38px; }
+  .nr .searchbar button.ghost { display: none; }
+  .nr .trio .lbl { font-size: 16.5px; }
   .foot-links a { font-size: 15px; padding: 6px 10px; }
-  .card { padding: 10px 12px; gap: 9px; }
-  .card .n { font-size: 18px; }
+  .nr .card { padding: 10px 12px; gap: 9px; }
+  .nr .card .n { font-size: 18px; }
 }
 
 /* 인쇄 — 상황실이 회의에 종이로 들고 간다 */
@@ -68,6 +75,26 @@
   .searchbar, .chips, .map-tools, .viewbtns, .datenav, .theme-btn,
   footer .foot-links { display: none !important; }
   body { background: #fff; color: #000; }
-  .sec { break-inside: avoid; }
-  #map { height: 380px; }
+  .nr .sec { break-inside: avoid; }
+  .nr #map { height: 380px; }
 }
+
+/* ── 노치·홈 인디케이터 ─────────────────────────────────────────────
+ * index.html 이 `viewport-fit=cover` 로 화면을 노치 밑까지 쓰겠다고 선언해 놓고
+ * 잘리는 것을 막는 코드가 없었다 — 아이폰에서 왼쪽 레일이 노치에, 아래 내용이
+ * 홈 인디케이터에 가린다. 값이 0 인 기기에서는 아무 일도 안 일어난다. */
+.sh-rail { padding-top: env(safe-area-inset-top);
+           padding-bottom: env(safe-area-inset-bottom);
+           padding-left: env(safe-area-inset-left); }
+.sh-side { padding-bottom: env(safe-area-inset-bottom); }
+.main { padding-right: env(safe-area-inset-right); }
+.nr .container { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+/* ── 손가락으로 누르는 곳 ───────────────────────────────────────────
+ * 마우스가 없는 기기에서만 키운다 — 데스크톱 밀도는 그대로 둔다. */
+@media (pointer: coarse) {
+  .nr .btn, .nr .chip, .nr .tbl-seg button, .util-tabs button { min-height: 44px; }
+  .nr .btn-sm { min-height: 36px; }
+  .sh-nav a, .sh-rail-mark { min-height: 44px; }
+}
+
