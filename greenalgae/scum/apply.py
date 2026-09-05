@@ -90,18 +90,46 @@ def inputs(date):
     return rgb, valid, water, ref
 
 
-def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True):
-    """흰 스컴 · 조류 매트 · 날짜별 제외 → {"scum", "mat", "ex", "all"} (전부 bool (H,W)).
+def _model_water(date, shape):
+    """4-클래스 모델이 낸 수면 (ai.tif 의 water 밴드). 없으면 전부 False."""
+    import tifffile
 
-    `all = (scum ∪ mat) − ex` 가 판정에 심는 것이다. 나눠 돌려주는 것은 델타 표가
-    흰 스컴과 매트를 따로 보여야 해서다 — 마스크를 깎으면 먼저 죽는 쪽이 매트다.
+    p = paths.ai_tif(date)
+    if not os.path.exists(p):
+        return np.zeros(shape, bool)
+    a = tifffile.imread(p)
+    w = np.asarray(a[..., 3], np.float32) > 0.5
+    return w if w.shape == shape else np.zeros(shape, bool)
+
+
+def _prob(date, shape):
+    """모델 녹조 확률 (ai_prob.tif). 없으면 None — find 가 확률 조건을 건너뛴다."""
+    import tifffile
+
+    p = paths.prob_tif(date)
+    if not os.path.exists(p):
+        return None
+    a = np.asarray(tifffile.imread(p), np.float32)
+    a = a[..., 0] if a.ndim == 3 else a
+    return a if a.shape == shape else None
+
+
+def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True):
+    """수면 집적 · 날짜별 제외 → {"scum", "mat", "ex", "all"} (전부 bool (H,W)).
+
+    ## 2026-09-05 — 기준이 바뀌었다
+
+    옛 기준은 가시광 흰색이었고 흰 스컴(`find`)과 매트(`find_mat`)를 색으로 갈랐다.
+    새 기준은 **물마스크 두 장의 차**(모델은 수면 · NDWI 는 육지)라 색을 안 쓰고,
+    그래서 둘이 한 규칙에 걸린다 — `mat` 은 이제 늘 빈 판이다 (자리는 지킨다,
+    델타 표가 열 이름을 쓴다). 근거는 `detect.find` 머리말.
+
+    `white` · `exg` 는 옛 기준의 손잡이라 **더 이상 안 먹는다.** 지우지 않는 것은
+    부르는 쪽(CLI · delta.py)의 서명을 깨지 않기 위해서다.
     """
-    scum = detect.find(rgb, valid, lake=lake,
-                       white_t=paths.SCUM_WHITE if white is None else white)
-    # 매트 — 흰 스컴과 같은 이유로 빠지지만 희지 않고 진한 초록이라 규칙이 다르다.
-    m = (detect.find_mat(rgb, valid, water, lake=lake,
-                         exg_t=paths.SCUM_EXG if exg is None else exg)
-         if mat else np.zeros_like(scum))
+    scum = detect.find(_model_water(date, valid.shape), water, prob=_prob(date, valid.shape),
+                       valid=valid, lake=lake)
+    m = np.zeros_like(scum)
     # 날짜별 제외 — 물인데 그 날만 퇴적물·부유물이었던 자리. 마스크는 건드리지 않는다
     # (`greenalgae/scum/excludes.py` 머리말). 원본 판정에서 늘 다시 적용하므로 지우면 돌아온다.
     ex = excludes.mask_for(date, ref)

@@ -86,12 +86,18 @@ function renderTrio() {
   var b = blk(), sc = scaleOf(), box = clear($('trio'));
   var rows = [
     { lbl: '물 면적', val: ha(b.water_ha), unit: 'ha',
-      tip: 'NDWI > 0 물 화소 면적' },
+      tip: '4-클래스 모델이 수면이라 한 화소 면적' },
     { lbl: '최고 지수', val: fixVal(b.value && b.value.max, sc), unit: sc.method === 'chla' ? 'µg/L' : '',
       tip: '물 화소 안 최댓값 (고정 눈금)' },
     { lbl: '물가 편중', val: pct(b.shore_share), unit: '',
       tip: '대응 대상 중 물가 ' + S.cfg.shore_m + ' m 이내 비율' },
   ];
+  /* 수면 집적(스컴) — 잰 날만 세운다. 규칙식이 안 구워진 날은 잴 수가 없어 null 이고,
+     그때 0 을 적으면 「스컴이 없었다」로 읽힌다 (greenalgae/scum/detect.py:find). */
+  if (S.st && S.st.scum_ha != null) {
+    rows.push({ lbl: '수면 집적', val: ha(S.st.scum_ha), unit: 'ha',
+      tip: '수면에 뜬 짙은 집적(스컴·매트) — 모델은 수면이라 하고 NDWI 는 육지라 한 곳' });
+  }
   rows.forEach(function (r) {
     var li = el('li');
     li.title = r.tip;

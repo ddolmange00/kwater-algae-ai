@@ -4,7 +4,7 @@
 왜 지수를 안 쓰는지는 `scum/__init__.py`. 여기는 그 규칙 한 벌이다. 계산은 순수하다 —
 파일도 경로도 모르고 배열만 받는다 (부르는 쪽은 `apply.py` · `mask.py` · `formula.py`).
 
-    find()      찾기 — 가시광 흰색 ∩ 호수
+    find()      찾기 — 모델 물 ∧ ¬NDWI 물 ∧ 모델이 녹조 (NIR 튐)
     overlay()   심기 — 판정이 비워 둔 흰 구멍만 채운다
 """
 from __future__ import annotations
@@ -26,80 +26,78 @@ def whiteness(rgb, valid):
         S[..., c] = np.clip((ch - lo) / (hi - lo + 1e-6), 0, 1)
     return S, S.min(axis=2)
 
-
-def find(rgb, valid, lake=None, judged=None, white_t=0.60, erode=3, min_px=60):
-    """RGB(H,W,3+) → 짙은 스컴 이진 마스크(H,W).
-
-        ① 가시광 흰색      white ≥ white_t
-        ② 호수영역 안      ∩ lake            (주면. 육지·둑·도로·다리를 배제한다)
-        ③ 얇은 것 정리     재구성 열기        (가는 선·작은 밝은 잡티)
-        ④ 이미 잡은 곳 빼기 − judged         (주면. 판정이 이미 그린 곳은 더할 게 없다)
-        ⑤ 잡티 제거        min_px 미만 덩어리
-
-    도로 마스크는 없다. 예전엔 「도로·다리가 스컴과 같은 흰색」이라 따로 그렸는데, 실측
-    (회남)에서 도로 마스크 5.75 ha 중 물 마스크 **안**에 남는 것이 0.05 ha, ③의 침식
-    3px 까지 치면 0.009 ha 였다 — 물 마스크가 이미 다 하고 있었다. 육지는 물 마스크
-    밖, 그 한 규칙이면 된다. 다리도 물 마스크에서 지우면 된다 (수역이 두 조각 나도
-    검출은 화소 단위라 상관없다).
-
-    ③의 **재구성** 열기(침식 → 원본을 틀 삼아 되불림)를 쓰는 이유: 그냥 침식하면 스컴
-    덩어리까지 깎여 면적이 줄어든다. 씨앗만 침식으로 고르고 원래 모양을 되살리면
-    "얇은 것은 지우되 두꺼운 것은 온전히" 가 된다.
-    """
-    from scipy.ndimage import (binary_erosion, binary_opening, binary_propagation,
-                               find_objects, label)
-
-    _, white = whiteness(rgb, valid)
-    wm = valid & (white >= white_t)                       # ①
-    if lake is not None:                                  # ②
-        wm &= lake
-    wm = binary_propagation(binary_erosion(wm, iterations=erode), mask=wm)   # ③
-    if judged is not None:                                # ④
-        wm &= ~judged
-    wm = binary_opening(wm, iterations=1)
-
-    lab, n = label(wm)                                    # ⑤
-    keep = np.zeros(n + 1, bool)
-    for i, sl in enumerate(find_objects(lab), 1):
-        if sl is not None and (lab[sl] == i).sum() >= min_px:
-            keep[i] = True
-    return keep[lab]
+SCUM_PROB = 0.50       # 모델 녹조 확률 문턱 (find 머리말 · 실측 근거)
+SCUM_MIN_PX = 60       # 이보다 작은 덩어리는 잡티
 
 
-def find_mat(rgb, valid, water, lake=None, exg_t=0.22, min_px=200):
-    """RGB(H,W,3+) → **조류 매트**(진한 초록 수면집적) 이진 마스크(H,W).
+def find(water_model, water_ndwi, prob=None, valid=None, lake=None,
+         prob_t=SCUM_PROB, min_px=SCUM_MIN_PX):
+    """수면에 뜬 짙은 집적(흰 스컴 · 조류 매트) → 이진 마스크(H,W).
 
-    흰 스컴과 매트는 판정에서 **같은 이유로, 반대쪽으로** 빠진다. 둘 다 NIR 이 튀어
-    물마스크(NDWI)가 '육지'로 밀어내는데, 흰 스컴은 가시광이 다 밝아 희고 매트는
-    Green 만 밝아 **진한 초록**이다. 그래서 `find` 의 흰색 임계로는 매트가 안 걸린다 —
-    희지 않기 때문이다. 규칙 한 벌을 따로 둔다.
+    ## 기준을 다시 잡은 이유 (2026-09-05)
 
-        ① 물마스크가 뺀 곳   ∩ ¬water        ← 여기가 핵심. NIR 이 튄 수면 부유물이 모인다
-        ② 호수영역 안        ∩ lake          (주면. 육지 배제)
-        ③ 진한 초록          ExG ≥ exg_t     ← 물가식생·얕은곳을 여기서 가른다
-        ④ 잡티 제거          열기 + min_px 미만 덩어리
+    옛 기준은 **가시광 흰색**이었다 — `min(R,G,B)` 를 촬영일마다 2~98 % 로 늘여
+    0.60 이상. 두 군데가 무너진다.
 
-    ①이 왜 되는가: 물마스크가 뺀 곳은 '호수 안인데 물이 아니라고 한 곳' 이다. 매트·
-    물가식생·얕은곳이 다 여기 있다. 셋을 가르는 것이 ③다 — 매트가 훨씬 진한 초록이다
-    (20220812 실측: 매트 ExG 0.29 · 물가 0.12).
+        자가 날마다 바뀐다   스트레치가 그 날 장면의 밝기 폭에 맞춰지므로 「0.60」이
+                             날마다 다른 것을 뜻한다. 실측: 흰정도 0.7~0.85 구간이
+                             20230904 는 43.1 ha, 20220812 는 0.81 ha 였다.
+        흰색이 안 갈린다     호수 전체가 녹조인 날은 물 자체가 밝아 스컴과 안 갈린다.
+                             20230904 실측 — 스컴 후보 0.79 · 보통 물 0.69.
 
-    `min_px` 가 `find`(60)보다 큰 것은 매트가 덩어리로 뜨기 때문이다. 작게 두면 물가
-    풀 몇 포기가 같이 걸린다.
+    ## 새 기준 — 물마스크 두 장의 차
 
-    ExG(excess green)는 `2G − R − B`. 스트레치는 `whiteness` 와 같은 자를 쓴다 —
-    촬영일마다 다시 잡는 이유도 같다(굽기가 상대반사율이다).
+    스컴의 물리는 하나다: **NIR 이 맑은 물의 몇 배로 튄다.** 그래서 NDWI 는 「육지」라
+    밀어낸다. 옛날에는 그것이 판정을 죽이는 병이었지만(`__init__.py`), 2026-09-04 부터
+    물 마스크를 **4-클래스 모델**이 낸다. 모델은 그 자리를 수면으로 본다.
+
+        스컴 = 모델이 수면이라 한 곳  water_model
+                ∧ NDWI 는 아니라 한 곳 ¬water_ndwi     ← 여기가 NIR 튐이다
+                ∧ 모델이 녹조라 한 곳  prob ≥ prob_t   ← 물가 잡음을 뗀다
+                ∧ 물 마스크 안        lake            (주면. 육지·둑·다리 배제)
+                ∧ 잡티 제거           min_px
+
+    두 물마스크의 **차**를 보는 것이 핵심이다. 흰색이라는 상대적인 자 대신, 같은 자리를
+    두 방식이 다르게 본다는 **사실**을 쓴다 — 자가 필요 없다.
+
+    실측 (4일 · prob_t 0.50):
+
+        촬영일      스컴 ha   확률중앙   NDCI중앙   이미 심각
+        20220812     4.97      0.98     +0.574      90 %
+        20220831     1.17      0.96     +0.499     100 %
+        20230831     0.08      0.78     +0.382      99 %
+        20230904     1.57      1.00     +0.440      92 %
+
+    NDCI 가 +0.38~0.57 로 심각 문턱(0.2)을 훌쩍 넘고 확률도 0.78~1.00 이다. **아주
+    확실한 집합**이다. `prob_t` 를 0 으로 두면 20230831 이 0.13 ha 로 늘면서 심각
+    비율이 59 % 로 떨어진다 — 물가 한 줄이 섞이기 때문이다. 0.5 가 그 선이다.
+
+    ## 흰 스컴과 매트를 나누지 않는다
+
+    옛 코드는 `find`(흰색)와 `find_mat`(진한 초록)을 따로 뒀다. 둘을 가르던 것은 색인데,
+    새 기준은 색을 안 쓴다 — 둘 다 「NIR 이 튀어 NDWI 가 밀어낸 수면 집적」이라 **같은
+    규칙 하나에 걸린다.** 나눌 이유가 없어졌다.
+
+    ## 이것은 판정을 고치는 것이 아니다
+
+    이 집합은 이미 모델 물 안이므로 **판정에 들어와 있고 90~100 % 가 이미 심각**이다.
+    옛 후처리처럼 값을 심을 것이 없다(`overlay` 머리말). 쓸모는 **세어서 보여주는 것** —
+    「그날 수면 집적이 몇 ha 였나」는 현장이 묻는 숫자다.
     """
     from scipy.ndimage import binary_opening, find_objects, label
 
-    S, _ = whiteness(rgb, valid)
-    exg = 2 * S[..., 1] - S[..., 0] - S[..., 2]           # ③ 초록 우세도
-    cand = valid & ~water                                  # ①
-    if lake is not None:                                   # ②
-        cand &= lake
-    cand &= exg >= exg_t
-    cand = binary_opening(cand, iterations=1)              # ④
+    m = np.asarray(water_model, bool) & ~np.asarray(water_ndwi, bool)
+    if valid is not None:
+        m &= np.asarray(valid, bool)
+    if lake is not None:
+        m &= np.asarray(lake, bool)
+    if prob is not None:
+        m &= np.nan_to_num(np.asarray(prob, np.float32), nan=0.0) >= prob_t
+    if not m.any():
+        return m
 
-    lab, n = label(cand)
+    m = binary_opening(m, iterations=1)
+    lab, n = label(m)
     keep = np.zeros(n + 1, bool)
     for i, sl in enumerate(find_objects(lab), 1):
         if sl is not None and (lab[sl] == i).sum() >= min_px:

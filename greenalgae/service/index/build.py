@@ -22,7 +22,7 @@ import numpy as np
 from .. import grade, methods
 from ..ops import store
 from greenalgae.paths import (ALERT_DIR, INDEX_DIR, KST, OUT_DIR, RAW_ROOT, SRC, bakeable_dates,
-                      ensure, index_json, index_png)
+                      ensure, index_json, index_png, prob_tif)
 from . import raster, zones
 
 MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 진단 뷰어 기본(2000)보다 줄였다
@@ -216,6 +216,38 @@ def _compare(ds, gs, a, b):
     return out
 
 
+# ── 수면 집적 (스컴) ─────────────────────────────────────────────────
+def _scum_ha(date, d0, ds):
+    """그날 수면에 뜬 짙은 집적이 몇 ha 였나 (`greenalgae/scum/detect.find`).
+
+    기준은 **물마스크 두 장의 차**다 — 모델은 수면이라 하고 NDWI 는 육지라 한 곳.
+    거기가 NIR 이 튄 자리, 곧 스컴·매트다. 규칙과 실측 근거는 detect.find 머리말.
+
+    규칙식(ndci)이 그 날 안 구워졌으면 NDWI 판이 없으므로 None 을 낸다 — 없는 것을
+    0 으로 적으면 「스컴이 없었다」로 읽힌다.
+    """
+    nd = ds.get("ndci")
+    if nd is None or nd["water"].shape != d0["water"].shape:
+        return None
+    prob = None
+    pp = prob_tif(date)
+    if os.path.exists(pp):
+        try:
+            import rasterio
+            with rasterio.open(pp) as s:
+                a = s.read(1).astype("float32")
+            if a.shape == d0["water"].shape:
+                prob = a
+        except Exception:
+            prob = None
+    try:
+        from greenalgae.scum import detect as scum_detect
+        m = scum_detect.find(d0["water"], nd["water"], prob=prob, valid=d0["valid"])
+    except Exception:
+        return None
+    return round(raster.px_area_ha(d0, int(m.sum())), 2)
+
+
 # ── 다시 볼 곳 ───────────────────────────────────────────────────────
 def _suspects(d0, g0, ds):
     """구역 목록이 버린 물가 잔챙이 (`zones.suspects`).
@@ -271,6 +303,7 @@ def build_one(date, log=print):
     idx = {
         "date": date,
         "suspects": _suspects(d0, gs[prim], ds),
+        "scum_ha": _scum_ha(date, d0, ds),
         "flight": flight_time(date),
         "scale": "fixed",                      # 앱이 "그날 기준" 과 헷갈리지 않게
         "res_m": round(d0["res"], 3),
