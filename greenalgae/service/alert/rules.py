@@ -44,9 +44,30 @@ SEVERE_HA = 3.0            # 전체 심각 면적
 SEVERE_PCT = 3.0           # 또는 판정된 물의 이 % — 촬영 범위가 반이면 합도 반이라, 비율로도 본다
 ACT_HA = 20.0              # 전체 짙음+심각 면적
 ACT_PCT = 10.0             # 또는 판정된 물의 이 %
-HOT_SCORE_2 = 1.0          # 구역 하나의 점수(ha × 짙기 t · zones.py:prioritize) — 2단계
-HOT_SCORE_1 = 0.3          # 1단계. 합이 문턱을 못 넘어도 구역 하나가 짙고 크면 울린다
+HOT_SCORE_2 = 0.8          # 구역 하나의 점수(ha × 짙기^1.5 · zones.py:prioritize) — 2단계
+SCUM_SEVERE_HA = 1.0       # 스컴 구역이 이만큼 걷어낼 양이 되면 3단계 (아래 근거)
+HOT_SCORE_1 = 0.25         # 1단계. 합이 문턱을 못 넘어도 구역 하나가 짙고 크면 울린다
 HOT_MAX = 6                # 구역 카드는 큰 순 이만큼까지 (넘치면 「그 외 N곳」으로 남긴다)
+
+
+def _scum3(h):
+    """이 구역이 **스컴 3단계**인가 — 뜬 것을 이만큼 걷어낼 수 있으면 지금 나간다.
+
+    「모든 스컴 구역」으로 두면 20220831 에 3단계가 10건이 된다 — 열 곳을 동시에
+    출동시킬 수는 없으므로 「지금 출동」이 뜻을 잃는다. 걷어낼 양으로 문턱을 둔다.
+
+    실측 (스컴 면적 기준 · 3단계 건수):
+
+        기준        20220812  20220831  20230831  20230904
+        전부              5        10         0         3
+        ≥ 0.5 ha          3         2         0         3
+        ≥ 1.0 ha          2         0         0         3     ← 이것
+        ≥ 2.0 ha          1         0         0         2
+
+    20220831 은 스컴이 열 곳이지만 하나하나가 0.14~0.87 ha 로 잘아서 0건이 된다 —
+    배를 낼 값이 아니라는 뜻이고, 그 날은 2단계로 남는다.
+    """
+    return bool(h.get("is_scum")) and (h.get("scum_ha") or 0) >= SCUM_SEVERE_HA
 
 
 def cluster_k():
@@ -113,10 +134,13 @@ def evaluate(idx):
     # 몇 곳인지 못 센다. 낱개는 그대로다 (clusters.merge 머리말).
     hots = [h for h in (p.get("hotspots") or []) if h.get("score") is not None]
     hots = clusters.merge(hots, cluster_k())
-    hots.sort(key=lambda h: -h["score"])
-    over = [h for h in hots if h["score"] >= HOT_SCORE_1]
+    # 카드를 고르는 순서는 **번호와 같아야** 한다. 점수순으로 자르면 스컴 3위가 잘리고
+    # 비스컴 5·6위가 남아, 지도에는 3번이 있는데 경보에는 없는 일이 생긴다.
+    hots.sort(key=lambda h: h.get("priority") or 999)
+    # 스컴은 점수가 낮아도 들어온다 — 걷어낼 양이 있으면 그 자체로 출동이다.
+    over = [h for h in hots if h["score"] >= HOT_SCORE_1 or _scum3(h)]
     for h in over[:HOT_MAX]:
-        lv = "2단계" if h["score"] >= HOT_SCORE_2 else "1단계"
+        lv = "3단계" if _scum3(h) else ("2단계" if h["score"] >= HOT_SCORE_2 else "1단계")
         gname = "심각" if h.get("grade", 0) >= 4 else "짙음"
         n = h.get("n_zone") or 1
         # 번호는 **뱃지가 말한다** (`no`) — 제목에 또 쓰면 「1번 1번」이 된다.
@@ -126,9 +150,10 @@ def evaluate(idx):
         title = kind + (("%s 구역 %d곳 묶음 %.1f ha" % (gname, n, h["ha"])) if n > 1
                         else ("%s 구역 %.1f ha" % (gname, h["ha"])))
         out.append(_ev(lv, "hot_score", title,
-                       "짙기 %.2f · 점수 %.1f · 기준 %.1f%s%s"
+                       "짙기 %.2f · 점수 %.1f · 기준 %s%s%s"
                        % (h.get("intensity", 0), h["score"],
-                          HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1,
+                          ("걷어낼 %.0f ha" % SCUM_SEVERE_HA) if lv == "3단계"
+                          else ("%.2f" % (HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1)),
                           (" · 수면 집적 %.1f ha" % h["scum_ha"]) if h.get("scum_ha") else "",
                           " · " + ", ".join(h["members"]) if n > 1 else ""),
                        {"lat": h["lat"], "lon": h["lon"], "id": h["id"]},

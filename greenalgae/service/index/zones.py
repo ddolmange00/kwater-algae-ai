@@ -23,6 +23,7 @@ SHORE_MIN_HA = 0.30    # 물가를 깎으면 사라지지만 이만큼 크면 �
 TOP_N = 12
 SEED_SEP_M = 120.0    # 봉우리 씨앗 최소 간격 (hotspots 머리말) — 넓히면 덩어리가 커진다
 SCUM_HOT_SHARE = 0.40  # 구역 면적의 이만큼이 수면 집적이면 「스컴 구역」 (hotspots 머리말)
+INTENSITY_POW = 1.5    # 점수 = ha × 짙기^이것 (prioritize 머리말 · 1.0 이면 옛 식)
 NEAR_M = 800.0         # 감시구역에서 이 안쪽의 심각구역까지는 거리를 재서 알린다
 
 
@@ -287,7 +288,22 @@ def prioritize(spots, method):
     것은 「어디에 사람을 먼저 넣나」이므로 걷어낼 양(면적)에 짙기를 가중한다.
 
         짙기 t   그 덩어리 **중앙값(p50)** 을 고정 눈금 구간에서 0~1 로
-        점수     ha × t          — 짙기로 가중한 면적
+        점수     ha × t^1.5      — 짙기로 가중한 면적 (INTENSITY_POW)
+        정렬     **스컴 먼저**, 그 다음 점수
+
+    ## 왜 짙기에 1.5 승을 씌우나 (2026-09-05)
+
+    t 가 0.5~1.0 좁은 구간에 몰려 있어, 선형(t^1)이면 짙기가 순위를 최대 2배밖에
+    못 흔든다. 면적은 그 날 2.5~9.3 ha 로 3.7배가 벌어지므로 **사실상 면적이 정한다.**
+    1.5 승이면 지렛대가 2.8배가 되어 면적과 엇비슷해진다.
+
+    실측 (5일 · 같은 층 80쌍 중 「작은데 진한 것」이 이기는 비율):
+
+        t^1.0   5 %      t^1.5   8 %      t^2.0  10 %      t^3.0  12 %
+
+    3 승까지 키워도 12 % 뿐이다 — 면적 차가 큰 쌍은 어떤 지수로도 안 뒤집힌다.
+    1.5 가 가성비 지점이라 거기서 멈춘다. 점수가 깎이는 만큼 경보 눈금도 같이
+    내렸다 (`alert/rules.py:HOT_SCORE_2`).
 
     ## 왜 p90 이 아니라 p50 인가
 
@@ -319,8 +335,11 @@ def prioritize(spots, method):
         med = v.get("p50")
         t = 0.5 if med is None else min(1.0, max(0.0, (float(med) - lo) / span))
         s["intensity"] = round(t, 3)
-        s["score"] = round(float(s.get("ha") or 0.0) * t, 3)
-    for rank, s in enumerate(sorted(spots, key=lambda x: -x["score"]), 1):
+        s["score"] = round(float(s.get("ha") or 0.0) * (t ** INTENSITY_POW), 3)
+    # 스컴이 **먼저**다. 뜬 것은 걷어내면 없어지고 풀린 것은 걷어낼 수가 없다 —
+    # 배도 장비도 달라서 한 줄로 견줄 값이 아니다. 층을 나누고, 층 안에서만 점수로 센다.
+    for rank, s in enumerate(sorted(spots, key=lambda x: (0 if x.get("is_scum") else 1,
+                                                          -x["score"])), 1):
         s["priority"] = rank
     return spots
 

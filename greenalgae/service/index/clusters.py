@@ -32,6 +32,8 @@
 """
 from __future__ import annotations
 
+from . import zones
+
 DEFAULT_K = 1.0        # 원이 실제로 겹칠 때만 묶는다 (2026-09-05 · 아래 표에서 되돌림)
 MIN_K, MAX_K = 0.0, 2.5    # 0 = 묶지 않음 (구역 하나가 곧 한 건)
 
@@ -128,7 +130,7 @@ def merge(hots, k=DEFAULT_K):
             "span_lat": round(clat, 6), "span_lon": round(clon, 6),
             "grade": max((h.get("grade") or 0) for h in ms),
             "intensity": round(inten, 3),
-            "score": round(ha * inten, 3),
+            "score": round(ha * (inten ** zones.INTENSITY_POW), 3),
             "value": lead.get("value"),
             "count_median": min((h.get("count_median") or 0) for h in ms),
             "shore_only": all(h.get("shore_only") for h in ms),
@@ -139,8 +141,8 @@ def merge(hots, k=DEFAULT_K):
             "n_zone": len(ms),
             "lead": lead.get("id"),
         })
-    # 점수 순으로 다시 매긴다 — 화면이 그 순서로 읽는다
-    out.sort(key=lambda h: -(h.get("score") or 0))
+    # 스컴 먼저, 그 다음 점수 — 원본 구역과 같은 규칙이다 (zones.prioritize 머리말)
+    out.sort(key=lambda h: (0 if h.get("is_scum") else 1, -(h.get("score") or 0)))
     for i, h in enumerate(out, 1):
         h["priority"] = i
     return out
