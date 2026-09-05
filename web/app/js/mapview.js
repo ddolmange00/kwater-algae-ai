@@ -399,8 +399,9 @@ function drawMarkers() {
           dashArray: n > 1 ? '10 6' : null }).addTo(gHot);
       }
       var pr = h.priority || 0;
-      /* 자세한 것은 눌러서 본다 — 지도에는 번호만. 마우스를 올리면 한 줄로 알려 준다. */
-      L.marker([h.lat, h.lon], {
+      /* 번호는 **원 중앙**에 — 묶인 덩이는 감싸는 원의 중심이다 (lead 에 두면 원 가장자리에
+         붙어 무엇을 가리키는지 안 보인다). 출동 좌표는 눌렀을 때 lead 로 간다. */
+      L.marker([clat, clon], {
         icon: hotNum(pr || hotNo(h.id), (h.is_scum ? 'scum' : (h.grade >= S.cfg.severe ? 'severe' : ''))),
         zIndexOffset: h.is_scum ? 1000 : 0,
       }).addTo(gHot)

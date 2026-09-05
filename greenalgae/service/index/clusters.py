@@ -49,11 +49,17 @@ def group(hots, k=DEFAULT_K):
             a = par[a]
         return a
 
+    # 스컴과 스컴이 아닌 구역은 **섞지 않는다.** 뜬 것은 걷어내고 풀린 것은 지켜보므로
+    # 배와 장비가 다르다 — 한 건으로 묶으면 어느 쪽 장비를 보낼지 정할 수가 없다.
+    # 안 잰 날(None)은 서로 같은 값이라 예전처럼 묶인다.
+    kind = [h.get("is_scum") for h in hots]
     for i in range(n):
         ui, ri = hots[i].get("utm"), hots[i].get("radius_m") or 0
         if not ui:
             continue
         for j in range(i + 1, n):
+            if kind[i] != kind[j]:
+                continue
             uj, rj = hots[j].get("utm"), hots[j].get("radius_m") or 0
             if not uj:
                 continue
@@ -79,6 +85,7 @@ def merge(hots, k=DEFAULT_K):
 
         id        C1, C2 … (합 면적 큰 순)
         lat·lon   덩이 안에서 **점수가 가장 높은** 구역의 좌표 — 먼저 댈 자리
+                  (지도의 번호는 여기가 아니라 span 중앙에 놓는다)
         radius_m  구역들을 **감싸는** 반경 (면적에서 뽑지 않는다 — 아래)
         span_lat·span_lon  감싸는 원의 중심 · 그리는 쪽이 쓴다 (출동 좌표와 다르다)
         ha        합 · scum_ha 합 · grade 최댓값
