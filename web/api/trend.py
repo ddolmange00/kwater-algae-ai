@@ -53,8 +53,35 @@ def _add(s, n):
     return (_d(s) + datetime.timedelta(days=n)).strftime("%Y%m%d")
 
 
+_ROWS_CACHE = {"stamp": None, "rows": None}
+
+
 def _rows():
-    """비행마다 한 줄 — 화면 카드가 쓰는 등급·경보는 payload.series 와 같은 값이다."""
+    """비행마다 한 줄 — 화면 카드가 쓰는 등급·경보는 payload.series 와 같은 값이다.
+
+    **한 요청 안에서 두 번 불린다** — `compute()` 가 한 번, 그 안의 `curve()` 가 또 한 번.
+    색인 24 일을 두 번 읽으면 `/api/trend` 가 2.2 초가 된다(실측 2026-09-05 ·
+    `/api/series` 는 0.55 초). 색인 파일이 바뀌면 자동으로 버린다 — 산출을 새로 돌린 뒤
+    옛 값을 보여 주는 일이 없어야 한다.
+    """
+    stamp = payload.index_stamp() if hasattr(payload, "index_stamp") else _index_stamp()
+    if _ROWS_CACHE["stamp"] == stamp and _ROWS_CACHE["rows"] is not None:
+        return _ROWS_CACHE["rows"]
+    rows = _rows_build()
+    _ROWS_CACHE.update(stamp=stamp, rows=rows)
+    return rows
+
+
+def _index_stamp():
+    """색인 폴더의 상태 지문 — 파일 수와 가장 최근 수정시각."""
+    import glob
+    import os
+    from web.paths import INDEX_DIR
+    fs = glob.glob(os.path.join(INDEX_DIR, "*.json"))
+    return (len(fs), max((os.path.getmtime(f) for f in fs), default=0))
+
+
+def _rows_build():
     meta = {r["date"]: r for r in payload.series()["series"]}
     rows = []
     for d in sorted(payload.source_of()[1]):
@@ -122,6 +149,9 @@ def _forecast(chain, cur, fn=None, cmeta=None):
     fc = {"model": (cmeta or {}).get("model"), "n": len(pts), "level": LEVEL,
           "step": steps[0], "mae_ha": mae, "tested": (cmeta or {}).get("tested"),
           "scores": (cmeta or {}).get("scores"),
+          # 기상을 실제로 썼나 — 화면이 「무엇으로 예측했나」를 밝힐 수 있게 같이 넘긴다.
+          # (`curve()` 의 meta 에만 두면 화면까지 안 온다 — 실측 2026-09-05)
+          "weather": (cmeta or {}).get("weather"),
           "basis": [r["date"] for r in pts], "horizons": [], "stats": {}}
     for k in ("act", "severe"):
         fc["stats"][k] = {"growth_pct_day": (cmeta or {}).get("growth_pct_day") if k == "act" else None,
@@ -478,6 +508,101 @@ def _advice(cur, t):
 
 
 # ── 확산 예측 곡선 — 임의 경과일의 면적 (예측 지도가 쓴다) ─────────────
+# ── 기상을 쓰는 예측 후보 (2026-09-05) ───────────────────────────────
+#
+# 「기상까지 넣어 학습한 예측모델」을 얹되, **얹는 방식이 중요하다.** 지금 이 수역의
+# 학습 표본은 비행 24 회 · 시험 가능한 사례 20 건이다. 기상 변수만 다섯(기온·강수·
+# 풍속·일조·운량)이라 그대로 회귀에 넣으면 자유도가 표본을 잡아먹어 **지금보다 더
+# 못 맞힌다**(과적합).
+#
+# 그래서 기상 모형을 「후보 중 하나」로 넣고, 기존 후보들과 **같은 백테스트로 겨루게**
+# 한다. 이기면 쓰이고 지면 안 쓰인다 — 과적합 방지가 절차에 들어 있다. 촬영일이
+# 늘수록 시험 사례가 늘어(13 → 20 건, 9/7 → 10/12) 선택이 저절로 날카로워진다.
+#
+# 후보는 **자유모수 1 개짜리**만 둔다. 원점을 지나는 기울기 하나씩이라 표본 20 건에서
+# 견딜 수 있는 크기다. 변수는 녹조 생리에서 근거가 뚜렷한 셋으로 좁혔다:
+#
+#     기온   따뜻할수록 는다 (수온 대리값 — 기상청은 담수 수온을 안 준다)
+#     바람   잔잔할수록 표면에 뜬다 (강풍은 흩는다)
+#     일조   빛이 많을수록 는다
+#
+# 기상 자료가 없으면(서비스키 미설정) 이 후보들은 **아예 만들어지지 않는다** —
+# 없는 값을 0 으로 채워 넣으면 「바람 0 m/s」가 잔잔한 날로 둔갑한다.
+WX_FEATURES = (
+    ("temp", "t_avg", "기온", 1.0),      # 높을수록 ↑
+    ("calm", "ws_avg", "바람", -1.0),    # 낮을수록 ↑ (부호 반대)
+    ("sun", "sun_hr", "일조", 1.0),      # 많을수록 ↑
+)
+
+
+_WX_CACHE = {"key": None, "at": 0.0, "rows": {}}
+_WX_TTL = 600.0          # 10분 — 지난 비행일의 기상은 안 바뀐다 (오늘치만 늦게 채워진다)
+
+
+def _weather_rows(dates):
+    """{날짜: 일자료}. 서비스키가 없거나 실패하면 **빈 dict** — 부르는 쪽이 없는 대로 돈다.
+
+    화면이 날짜를 옮길 때마다 `/api/trend` 가 불리는데, 그때마다 기상을 다시 물으면
+    응답이 3 초로 늘어난다(실측 2026-09-05 · 키가 없어 실패하는 경우에도 그랬다).
+    지난 비행일의 일자료는 변하지 않으므로 짧게 재운다.
+    """
+    import time
+    key = tuple(sorted(dates))
+    now = time.time()
+    if _WX_CACHE["key"] == key and (now - _WX_CACHE["at"]) < _WX_TTL:
+        return _WX_CACHE["rows"]
+    try:
+        from web.api import weather
+        r = weather.flights(list(dates))
+        rows = {} if r.get("error") else {d: v for d, v in (r.get("flights") or {}).items() if v}
+    except Exception:
+        rows = {}
+    _WX_CACHE.update(key=key, at=now, rows=rows)
+    return rows
+
+
+def _add_weather_cands(out, ps, tt, wx):
+    """관측 사이의 **하루 변화량**을 기상 한 변수로 설명해 본다 (모수 1 개).
+
+        Δact/일 ≈ b × (x − x̄)        b = 최소제곱 기울기 (원점 통과)
+
+    x̄ 를 빼는 것은 절편을 없애기 위해서다 — 모수를 하나로 유지한다. 구간이 둘 미만이면
+    기울기를 정할 수 없어 만들지 않는다.
+    """
+    if not wx or len(ps) < 3:
+        return
+    segs = []
+    for a, b in zip(ps, ps[1:]):
+        wa, wb = wx.get(a["date"]), wx.get(b["date"])
+        gap = _days(a["date"], b["date"])
+        if not wa or not wb or gap <= 0:
+            return                       # 한 구간이라도 비면 이 날짜 묶음은 기상 후보 없음
+        segs.append((wa, wb, gap, (b["act"] - a["act"]) / gap, (b["severe"] - a["severe"]) / gap))
+    if len(segs) < 2:
+        return
+    last, wlast = ps[-1], wx.get(ps[-1]["date"])
+    if not wlast:
+        return
+    for name, key, label, sign in WX_FEATURES:
+        xs = [(wa.get(key), wb.get(key)) for wa, wb, _, _, _ in segs]
+        if any(a is None or b is None for a, b in xs):
+            continue
+        v = [(a + b) / 2.0 for a, b in xs]          # 구간의 평균 기상
+        xbar = sum(v) / len(v)
+        cx = [x - xbar for x in v]
+        den = sum(x * x for x in cx)
+        if den <= 1e-9:
+            continue
+        ba = sum(x * s[3] for x, s in zip(cx, segs)) / den
+        bs = sum(x * s[4] for x, s in zip(cx, segs)) / den
+        xl = wlast.get(key)
+        if xl is None:
+            continue
+        da, ds = ba * (xl - xbar), bs * (xl - xbar)
+        out["wx_" + name] = (lambda n, L=last, da=da, ds=ds:
+                             (max(0.0, L["act"] + da * n), max(0.0, L["severe"] + ds * n)))
+
+
 def curve(date=None):
     """`(cur, fn, meta)` — `fn(days)` 이 그 날로부터 +days 뒤 (act_ha, severe_ha) 를 준다.
 
@@ -491,6 +616,7 @@ def curve(date=None):
     rows = _rows()
     if not rows:
         return None, None, {"why": "비행 없음"}
+    wx = _weather_rows([r["date"] for r in rows])
     cur = rows[-1] if not date else next((r for r in rows if r["date"] == date), rows[-1])
     chain = [cur]
     for r in reversed(rows[:rows.index(cur)]):
@@ -522,6 +648,7 @@ def curve(date=None):
         out = {}
         tt = [_days(ps[0]["date"], r["date"]) for r in ps]
         last = ps[-1]
+        _add_weather_cands(out, ps, tt, wx)
 
         out["flat"] = lambda n, L=last: (L["act"], L["severe"])          # 안 변한다
 
@@ -595,7 +722,13 @@ def curve(date=None):
     def fn(n, f=base_fn):
         return _cap(*f(n))
 
+    # 기상을 실제로 썼나 — 화면이 「무엇으로 예측했나」를 밝힐 수 있게 남긴다.
+    wx_used = [k for k in scored if k.startswith("wx_")]
     meta = {"model": pick, "n": len(pts), "mae_ha": mae, "tested": tested,
+            "weather": {"available": bool(wx),
+                        "candidates": wx_used,
+                        "picked": pick.startswith("wx_"),
+                        "why": None if wx else "기상 서비스키가 없어 기상 후보를 만들지 못했다"},
             "scores": {k: round(v, 2) for k, v in scored.items()},
             "growth_pct_day": None, "r2": None}
     if pick == "exp" and len(pts) >= 3:
