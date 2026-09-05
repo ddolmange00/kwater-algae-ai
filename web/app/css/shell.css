@@ -1220,3 +1220,9 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .lg-scum i { width: 10px; height: 10px; border-radius: 50%; background: rgba(124, 77, 255, .45);
   border: 2px solid #7C4DFF; }
 
+
+/* 경보는 두 갈래 — 일자(수역 전체)가 위, 구역(출동할 곳)이 아래. */
+.al-grp + .al-grp { margin-top: 18px; }
+.al-grp > h3 { margin: 0 0 8px; font-size: 15.5px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.al-grp > h3 small { font-weight: 400; font-size: 13px; color: var(--ink-3); }
+.al-grp > h3 .n { margin-left: auto; font-size: 13px; color: var(--ink-2); background: var(--tab-off); border-radius: 10px; padding: 1px 9px; }
