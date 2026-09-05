@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import mimetypes
 import os
 import posixpath
@@ -95,6 +96,17 @@ JSON = "application/json; charset=utf-8"
 # 확장자 → 형식. mimetypes 는 기계마다 답이 달라(윈도우=레지스트리 · 리눅스=/etc/mime.types)
 # 화면이 꼭 필요로 하는 것만 여기서 못 박는다.
 STATIC_TYPES = {".webmanifest": "application/manifest+json"}
+
+
+def _finite(o):
+    """NaN·Infinity 를 None 으로 바꾼 사본. `_json` 이 무효 JSON 을 만났을 때만 쓴다."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_finite(v) for v in o]
+    return o
 
 WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 확인(채수)")
 STATUSES = ("대기", "진행", "완료")
@@ -135,7 +147,16 @@ class Handler(BaseHTTPRequestHandler):
                 pass                          # 화면이 먼저 끊어도 서버는 산다
 
     def _json(self, code, obj):
-        return self._send(code, json.dumps(obj, ensure_ascii=False), JSON)
+        # `allow_nan=False` 로 먼저 시도한다. 파이썬 json 은 기본값이 True 라 NaN·Infinity 를
+        # 그대로 내보내는데 그것은 **유효한 JSON 이 아니다** — 브라우저의 response.json() 이
+        # 던지고, 그 화면의 초기화가 통째로 죽는다 (실측 2026-09-05: 반사율이 깨진 캡처
+        # 하나 때문에 라벨링 화면이 빈 회색으로 남았다. 20230814·20230816 은 전 캡처).
+        # 정상 응답은 한 번에 끝나고, 비유한값이 섞인 응답만 훑어서 null 로 바꾼다.
+        try:
+            body = json.dumps(obj, ensure_ascii=False, allow_nan=False)
+        except ValueError:
+            body = json.dumps(_finite(obj), ensure_ascii=False, allow_nan=False)
+        return self._send(code, body, JSON)
 
     def _file(self, path, ctype=None, extra=None):
         if not os.path.exists(path) or os.path.isdir(path):
