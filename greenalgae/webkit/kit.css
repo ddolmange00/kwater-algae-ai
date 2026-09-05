@@ -14,7 +14,7 @@
 html, body { margin: 0; padding: 0; }
 body {
   background: var(--page); color: var(--ink);
-  font: 400 15px/1.55 var(--font);
+  font: 400 18px/1.55 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 h1, h2, h3, h4, h5, p, dl, dd, figure { margin: 0; }
@@ -36,31 +36,31 @@ table { border-collapse: collapse; width: 100%; }
 .appbar {
   display: flex; align-items: center; gap: 14px;
   padding: 10px 16px; background: var(--page);
-  border-bottom: 2px solid var(--brand);
+
 }
 .appbar-mark {
   width: 36px; height: 36px; border-radius: 6px; flex: none;
   background: var(--brand);   /* 평면이다 — 그라데이션 마크는 생성형 화면의 표식이 됐다 */
   display: grid; place-items: center; color: #fff;
 }
-.appbar-t { font-size: 19px; font-weight: 800; letter-spacing: -.03em; color: var(--brand); }
-.appbar-s { font-size: 12.5px; color: var(--ink-3); margin-top: 1px; }
+.appbar-t { font-size: 23px; font-weight: 800; letter-spacing: -.03em; color: var(--brand); }
+.appbar-s { font-size: 15.5px; color: var(--ink-3); margin-top: 1px; }
 .appbar-mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .appbar-end { display: flex; align-items: center; gap: 8px; }
-.appbar-org { text-align: right; font-size: 12px; color: var(--ink-3); line-height: 1.4; }
-.appbar-org b { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 700; }
+.appbar-org { text-align: right; font-size: 15px; color: var(--ink-3); line-height: 1.4; }
+.appbar-org b { display: block; font-size: 15.5px; color: var(--ink-2); font-weight: 700; }
 
 /* 단계 — 학습앱 「① 준비 ② 학습 ③ 적용」 */
 .steps { display: flex; align-items: center; gap: 6px; }
 .step {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 5px 12px 5px 6px; border-radius: var(--r-pill);
-  font-size: 13.5px; font-weight: 600; color: var(--ink-3);
+  font-size: 16.5px; font-weight: 600; color: var(--ink-3);
 }
 .step i {
   width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
   background: var(--tab-off); color: var(--ink-2);
-  font: 700 11px/1 var(--font-num); font-style: normal;
+  font: 700 14px/1 var(--font-num); font-style: normal;
 }
 .step.on { background: var(--sky); color: var(--on-accent); }
 .step.on i { background: rgba(255, 255, 255, .28); color: #fff; }
@@ -75,7 +75,7 @@ table { border-collapse: collapse; width: 100%; }
 .panel > .panel-h {
   padding: 11px 14px; background: var(--soft);
   border-bottom: 1px solid var(--line);
-  font-size: 14.5px; font-weight: 700;
+  font-size: 17.5px; font-weight: 700;
   border-radius: var(--r-box) var(--r-box) 0 0;
 }
 .panel > .panel-b { padding: 14px; }
@@ -83,35 +83,35 @@ table { border-collapse: collapse; width: 100%; }
 /* 섹션 머리 — 굵은 밑줄 하나. 날씨누리 문법 */
 .sec-head {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding-bottom: 9px; border-bottom: 2px solid var(--ink);
+  padding-bottom: 9px;
 }
-.sec-head h2 { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
-.sec-head .sub { font-size: 12.5px; color: var(--ink-3); }
+.sec-head h2 { font-size: 23px; font-weight: 800; letter-spacing: -.02em; }
+.sec-head .sub { font-size: 15.5px; color: var(--ink-3); }
 .sec-head .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .sec { margin-top: 22px; }
 
 /* ── 표 — 날씨누리 .table-col ─────────────────────────────────────
  * border-top:3px solid 한 줄이 「관공서 표」 느낌의 8할이다. */
-.tbl { border-top: 3px solid var(--ink); background: var(--card); }
+.tbl {background: var(--card); }
 .tbl th, .tbl td {
   padding: 10px 6px; text-align: center; border-left: 1px solid var(--line);
 }
 .tbl th {
   border-bottom: 1px solid var(--ink); background: var(--soft);
-  font-size: 14px; font-weight: 700;
+  font-size: 17px; font-weight: 700;
 }
 .tbl td {
   border-bottom: 1px solid var(--line);
-  font-size: 14px; font-family: var(--font-num);
+  font-size: 17px; font-family: var(--font-num);
 }
 .tbl th:first-child, .tbl td:first-child { border-left: 0; }
 .tbl .lbl { background: var(--soft); font-weight: 600; font-family: var(--font); }
 .tbl .up { color: var(--up); }  .tbl .down { color: var(--down); }
-.tbl-note { margin-top: 7px; font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+.tbl-note { margin-top: 7px; font-size: 15.5px; color: var(--ink-3); line-height: 1.6; }
 
 /* 정의 목록 */
-.kv { display: grid; grid-template-columns: 140px 1fr; border-top: 2px solid var(--ink); }
-.kv dt, .kv dd { padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.kv { display: grid; grid-template-columns: 140px 1fr;}
+.kv dt, .kv dd { padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 16.5px; }
 .kv dt { background: var(--soft); font-weight: 600; }
 .kv dd { color: var(--ink-2); word-break: break-all; }
 
@@ -120,7 +120,7 @@ table { border-collapse: collapse; width: 100%; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 36px; padding: 0 14px; border-radius: var(--r-chip);
   border: 1px solid var(--line-2); background: var(--card); color: var(--ink);
-  font-size: 14px; font-weight: 600; white-space: nowrap;
+  font-size: 17px; font-weight: 600; white-space: nowrap;
   transition: background .12s, border-color .12s;
 }
 .btn:hover:not(:disabled) { border-color: var(--sky); color: var(--sky); }
@@ -129,8 +129,8 @@ table { border-collapse: collapse; width: 100%; }
 .btn-go:hover:not(:disabled) { background: var(--sky-deep); border-color: var(--sky-deep); color: var(--on-accent); }
 .btn-danger { border-color: var(--danger); color: var(--danger); }
 .btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
-.btn-lg { height: 44px; padding: 0 20px; font-size: 15.5px; font-weight: 700; }
-.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn-lg { height: 44px; padding: 0 20px; font-size: 18.5px; font-weight: 700; }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 15.5px; }
 .btn-block { display: flex; width: 100%; }
 
 /* 분절 선택 (세그먼트) */
@@ -138,7 +138,7 @@ table { border-collapse: collapse; width: 100%; }
 .seg button {
   height: 30px; padding: 0 12px; border-radius: var(--r-chip);
   border: 1px solid var(--line-2); background: var(--card);
-  font-size: 13px; color: var(--ink-2);
+  font-size: 16px; color: var(--ink-2);
 }
 .seg button.on {
   background: var(--sky); border-color: var(--sky);
@@ -148,7 +148,7 @@ table { border-collapse: collapse; width: 100%; }
 /* 칩 — 지도 위에 얹는 것. 활성 표시가 **1px 흰 밑줄**인 게 날씨누리 문법 */
 .chip {
   position: relative; padding: 9px 11px; border-radius: var(--r-chip);
-  background: rgba(0, 0, 0, .7); color: #fff; font: 500 13.5px/14px var(--font);
+  background: rgba(0, 0, 0, .7); color: #fff; font: 500 16.5px/14px var(--font);
 }
 .chip.on { background: var(--sky); font-weight: 700; }
 .chip.on::after {
@@ -160,7 +160,7 @@ table { border-collapse: collapse; width: 100%; }
 /* ── 배지 ────────────────────────────────────────────────────────── */
 .badge {
   display: inline-block; padding: 2px 8px; border-radius: 3px;
-  font-size: 11.5px; font-weight: 700; line-height: 1.5;
+  font-size: 14.5px; font-weight: 700; line-height: 1.5;
   background: var(--soft); color: var(--ink-2);
 }
 .badge-go   { background: var(--sky);    color: var(--on-accent); }
@@ -176,13 +176,13 @@ table { border-collapse: collapse; width: 100%; }
 .field { display: block; }
 .field > label {
   display: block; margin-bottom: 4px;
-  font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+  font-size: 15.5px; font-weight: 600; color: var(--ink-2);
 }
 .field input[type="text"], .field input[type="number"],
 .field select, .field textarea, .inp {
   width: 100%; height: 36px; padding: 0 10px;
   border: 1px solid var(--line-2); border-radius: var(--r-chip);
-  background: var(--card); color: var(--ink); font: 400 14px var(--font);
+  background: var(--card); color: var(--ink); font: 400 17px var(--font);
 }
 .field textarea { height: 72px; padding: 8px 10px; resize: vertical; line-height: 1.6; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--sky); }
@@ -194,19 +194,19 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--sky); ma
 /* ── 안내·상태 ───────────────────────────────────────────────────── */
 .callout {
   margin: 12px 0; padding: 11px 14px; border-left: 4px solid var(--sky);
-  background: var(--soft); font-size: 13.5px; line-height: 1.7; color: var(--ink-2);
+  background: var(--soft); font-size: 16.5px; line-height: 1.7; color: var(--ink-2);
 }
 .callout.warn   { border-left-color: var(--warn); }
 .callout.danger { border-left-color: var(--danger); }
 .callout b { color: var(--ink); }
 
 .empty {
-  padding: 28px 20px; text-align: center; color: var(--ink-3); font-size: 13.5px;
+  padding: 28px 20px; text-align: center; color: var(--ink-3); font-size: 16.5px;
   border: 1px dashed var(--line); border-radius: var(--r-box); background: var(--card);
   line-height: 1.7;
 }
-.empty b { display: block; color: var(--ink-2); font-size: 14.5px; margin-bottom: 5px; }
-.loading { padding: 48px 0; text-align: center; color: var(--ink-3); font-size: 14px; }
+.empty b { display: block; color: var(--ink-2); font-size: 17.5px; margin-bottom: 5px; }
+.loading { padding: 48px 0; text-align: center; color: var(--ink-3); font-size: 17px; }
 
 /* 진행바 */
 .bar { height: 6px; border-radius: 3px; background: var(--tab-off); overflow: hidden; }
@@ -216,7 +216,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--sky); ma
  * **상자가 아니라 선으로 나눈다.** 줄마다 테두리·모서리를 두르면 화면이 카드 더미가
  * 되고, 그것이 요즘 생성형 화면의 인상이다. 공공기관 목록의 문법은 위 2px 선 하나와
  * 줄 사이 1px 선이다 — 고른 줄은 왼쪽 3px 띠로 표시한다. */
-.rows { display: grid; gap: 0; border-top: 2px solid var(--ink); }
+.rows { display: grid; gap: 0;}
 .row {
   display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
   padding: 11px 10px; border: 0; border-bottom: 1px solid var(--line);
@@ -224,16 +224,16 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--sky); ma
 }
 .row:hover { background: var(--soft); }
 .row.on { background: var(--sky-dim); box-shadow: inset 3px 0 0 var(--sky); }
-.row .t { display: block; font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; }
-.row .d { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
-.row .n { margin-left: auto; font: 700 16px var(--font-num); text-align: right; }
-.row .n small { display: block; font: 400 11px var(--font); color: var(--ink-3); }
+.row .t { display: block; font-size: 17.5px; font-weight: 700; letter-spacing: -.01em; }
+.row .d { display: block; margin-top: 2px; font-size: 15.5px; color: var(--ink-2); line-height: 1.55; }
+.row .n { margin-left: auto; font: 700 20px var(--font-num); text-align: right; }
+.row .n small { display: block; font: 400 14px var(--font); color: var(--ink-3); }
 
 /* ── 푸터 ────────────────────────────────────────────────────────── */
 .appfoot {
   margin-top: 28px; padding: 16px; background: var(--page-2);
   border-top: 1px solid var(--line);
-  text-align: center; font-size: 12px; color: var(--ink-3); line-height: 1.75;
+  text-align: center; font-size: 15px; color: var(--ink-3); line-height: 1.75;
 }
 .appfoot b { color: var(--ink-2); }
 
