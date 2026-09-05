@@ -32,7 +32,7 @@
 """
 from __future__ import annotations
 
-DEFAULT_K = 1.3
+DEFAULT_K = 1.0        # 원이 실제로 겹칠 때만 묶는다 (2026-09-05 · 아래 표에서 되돌림)
 MIN_K, MAX_K = 0.0, 2.5    # 0 = 묶지 않음 (구역 하나가 곧 한 건)
 
 

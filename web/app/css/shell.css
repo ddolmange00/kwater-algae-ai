@@ -483,6 +483,15 @@
 .sus-ex .chip .x { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; padding: 0 2px; }
 .sus-note { margin-top: 10px; font-size: 14.5px; color: var(--ink-3); line-height: 1.6; }
 .sus-note b { color: var(--ink-2); }
+/* 구역 번호 — 지도에는 「어디부터 갈까」만 놓는다 (mapview.js:hotNum) */
+.hotnum { width: 26px; height: 26px; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; cursor: pointer;
+  font: 800 14px/1 var(--font-num); color: #10151C;
+  background: #FFFFFF; border: 2px solid #10151C;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .45); }
+.hotnum.severe { background: var(--danger, #E52B27); border-color: #7A1210; color: #fff; }
+.hotnum.scum { background: #7C4DFF; border-color: #3B1C93; color: #fff; }
+
 /* 스컴 구역 말풍선 — 등급 색(빨강·주황)과 다른 보라로 한눈에 갈린다 */
 .bubble.scum { background: rgba(124, 77, 255, .20); border-color: rgba(124, 77, 255, .85);
   border-width: 2px; color: #3B1C93; font-weight: 800; }

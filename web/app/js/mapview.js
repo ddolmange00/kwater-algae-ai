@@ -344,6 +344,17 @@ function drawOverlay() {
    자홍(#E83E8C)은 심각 빨강과 붙어 보여서 옮겼다 (2026-09-05). */
 var SCUM_C = '#7C4DFF';
 
+/* 구역 표시는 **번호 하나**다. 말풍선(면적·짙기·집적률)을 원마다 띄우면 서로
+   겹쳐 아무것도 안 읽힌다 — 숫자는 「어디부터 갈까」만 말하고, 나머지는 아래
+   대응 대상 카드가 말한다. 색은 스컴이면 보라, 아니면 등급 색. */
+function hotNum(n, cls) {
+  return L.divIcon({
+    className: 'leaflet-div-icon plain',
+    iconSize: [26, 26], iconAnchor: [13, 13],
+    html: '<div class="hotnum ' + cls + '">' + n + '</div>',
+  });
+}
+
 function bubble(cls, top, bottom) {
   return L.divIcon({
     className: 'leaflet-div-icon plain',
@@ -387,17 +398,17 @@ function drawMarkers() {
           fillColor: c, fillOpacity: n > 1 ? 0.16 : 0.28,
           dashArray: n > 1 ? '10 6' : null }).addTo(gHot);
       }
-      var pr = h.priority;
+      var pr = h.priority || 0;
+      /* 자세한 것은 눌러서 본다 — 지도에는 번호만. 마우스를 올리면 한 줄로 알려 준다. */
       L.marker([h.lat, h.lon], {
-        icon: bubble((h.is_scum ? 'scum ' : '')
-                     + (h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
-                     (h.is_scum ? '스컴 · ' : '') + (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ')
-                       + ha(h.ha) + 'ha' + (n > 1 ? ' · ' + n + '곳' : ''),
-                     fixVal(h.value && h.value.p50, sc)
-                       + (h.is_scum ? ' · 집적 ' + Math.round(h.scum_share * 100) + '%' : '')
-                       + (h.shore_only ? ' · 물가' : '')),
+        icon: hotNum(pr || hotNo(h.id), (h.is_scum ? 'scum' : (h.grade >= S.cfg.severe ? 'severe' : ''))),
         zIndexOffset: h.is_scum ? 1000 : 0,
-      }).addTo(gHot).on('click', function () { openHotspot(h); });
+      }).addTo(gHot)
+        .bindTooltip((pr ? pr + '순위 · ' : '') + ha(h.ha) + ' ha'
+          + (n > 1 ? ' · ' + n + '곳 묶음' : '')
+          + (h.is_scum ? ' · 스컴 ' + Math.round(h.scum_share * 100) + '%' : '')
+          + (h.shore_only ? ' · 물가' : ''), { direction: 'top', offset: [0, -12] })
+        .on('click', function () { openHotspot(h); });
     });
     /* 다시 볼 곳 — AI 판정일 때만. 출동 대상이 아니라 점선 원으로 얕게 얹는다
        (구역 원과 섞이면 안 된다). 「그 날만 제외」는 스컴과 함께 없어졌다. */
