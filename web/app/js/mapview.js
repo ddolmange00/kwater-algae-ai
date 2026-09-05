@@ -358,31 +358,17 @@ function drawMarkers() {
   if (!b) return;
 
   if (S.spots) {
-    /* 묶음 외곽 — 붙어 있는 구역을 한 건으로 본다는 표시. 개별 원은 그대로 안에 남는다
-       (배는 구역마다 가야 한다). 점선이라 판정 원과 안 섞인다. */
-    (b.clusters || []).forEach(function (c) {
-      if ((c.n_zone || 1) < 2) return;
-      var ms = (b.hotspots || []).filter(function (h) { return (c.members || []).indexOf(h.id) >= 0; });
-      if (!ms.length) return;
-      var la = ms.reduce(function (a, h) { return a + h.lat; }, 0) / ms.length;
-      var lo = ms.reduce(function (a, h) { return a + h.lon; }, 0) / ms.length;
-      var R = 0;
-      ms.forEach(function (h) {
-        var dy = (h.lat - la) * 111320, dx = (h.lon - lo) * 111320 * Math.cos(la * Math.PI / 180);
-        R = Math.max(R, Math.sqrt(dx * dx + dy * dy) + (h.radius_m || 30));
-      });
-      L.circle([la, lo], { radius: R, color: '#F5F7FA', weight: 2, dashArray: '8 6',
-        fill: false, opacity: 0.85, interactive: false }).addTo(gHot);
-    });
-
-    /* 스컴 구역을 **먼저 그리지 않는다** — 나중에 그려야 위에 온다.
-       뜬 것은 걷어내야 하므로 지도에서 가장 먼저 눈에 띄어야 한다. */
-    var hs = (b.hotspots || []).slice().sort(function (x, y) {
-      return (x.is_scum ? 1 : 0) - (y.is_scum ? 1 : 0);
+    /* **묶은 것만** 그린다 — 개별 구역까지 다 그리면 원과 말풍선이 겹쳐 못 읽는다.
+       묶인 덩이는 하나의 원 하나의 말풍선이고, 낱개는 그 구역 그대로다
+       (greenalgae/service/index/clusters.py:merge). 개별 좌표는 대응 대상 목록에서
+       카드를 눌러 본다. */
+    var hs = (b.clusters || b.hotspots || []).slice().sort(function (x, y) {
+      return (x.is_scum ? 1 : 0) - (y.is_scum ? 1 : 0);   /* 스컴을 나중에 = 위에 */
     });
     hs.forEach(function (h) {
       var c = gradeHex(h.grade, sc, S.cfg.ramp);
       var r = Math.max(h.radius_m || 30, 25);
+      var n = h.n_zone || 1;
       if (h.is_scum) {
         /* 보라 겹띠 — 바깥에 옅은 후광, 안쪽에 굵은 실선. 채움도 보라로 바꾼다.
            등급 색을 잃지만, 스컴은 「등급이 뭐든 먼저 간다」가 맞다 (걷어내는 일이라
@@ -392,14 +378,15 @@ function drawMarkers() {
         L.circle([h.lat, h.lon], { radius: r, color: SCUM_C, weight: 4,
           fillColor: SCUM_C, fillOpacity: 0.42 }).addTo(gHot);
       } else {
-        L.circle([h.lat, h.lon], { radius: r, color: c, weight: 2,
-          fillColor: c, fillOpacity: 0.28 }).addTo(gHot);
+        L.circle([h.lat, h.lon], { radius: r, color: c, weight: n > 1 ? 3 : 2,
+          fillColor: c, fillOpacity: 0.28, dashArray: n > 1 ? '10 6' : null }).addTo(gHot);
       }
       var pr = h.priority;
       L.marker([h.lat, h.lon], {
         icon: bubble((h.is_scum ? 'scum ' : '')
                      + (h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
-                     (h.is_scum ? '스컴 · ' : '') + (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ') + ha(h.ha) + 'ha',
+                     (h.is_scum ? '스컴 · ' : '') + (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ')
+                       + ha(h.ha) + 'ha' + (n > 1 ? ' · ' + n + '곳' : ''),
                      fixVal(h.value && h.value.p50, sc)
                        + (h.is_scum ? ' · 집적 ' + Math.round(h.scum_share * 100) + '%' : '')
                        + (h.shore_only ? ' · 물가' : '')),
@@ -498,10 +485,11 @@ function renderLegend() {
     + '<span style="margin-left:6px;white-space:nowrap">' + esc(methodSpec().short)
     + (sc.method === 'chla' ? ' µg/L' : '') + ' · 고정 눈금</span>'
     /* 스컴 구역이 있는 날만 범례에 세운다 — 없는 날 띄우면 「없음」을 못 읽는다 */
-    + (((b.hotspots || []).filter(function (h) { return h.is_scum; }).length)
+    /* 지도에 그린 것과 같은 수를 센다 — 묶은 뒤 기준이다 */
+    + (((b.clusters || b.hotspots || []).filter(function (h) { return h.is_scum; }).length)
         ? '<span class="lg-scum" title="구역 면적의 40 % 이상이 수면 집적 — 먼저 걷어낼 곳">'
-          + '<i></i>스컴 구역 '
-          + (b.hotspots || []).filter(function (h) { return h.is_scum; }).length + '곳</span>'
+          + '<i></i>스컴 '
+          + (b.clusters || b.hotspots || []).filter(function (h) { return h.is_scum; }).length + '곳</span>'
         : '');
   box.style.paddingBottom = '26px';
 }
@@ -514,7 +502,9 @@ function doSearch() {
   var q = ($('q').value || '').trim();
   if (!q) return;
   var b = blk(); if (!b) return;
-  var all = (b.hotspots || []).map(function (h) { return { n: hotNo(h.id), lat: h.lat, lon: h.lon }; })
+  /* 찾기는 묶기 전 구역도 받는다 — 「H7」로 찾는 사람이 있다 */
+  var all = ((b.clusters || []).concat(b.hotspots || []))
+    .map(function (h) { return { n: hotNo(h.id), lat: h.lat, lon: h.lon }; })
     .concat((S.sitesCfg || []).map(function (s) { return { n: s.name, lat: s.lat, lon: s.lon }; }));
   var hit = all.filter(function (x) { return x.n.indexOf(q) >= 0; })[0];
   if (hit) map.setView([hit.lat, hit.lon], 16);
