@@ -30,7 +30,8 @@ from greenalgae.service.alert import rules
 from web.api import payload
 
 WINDOW = 6            # 예측에 쓰는 최근 비행 수
-LEVEL = 80            # 예측구간 (%)
+LEVEL = 80            # 예측구간 (%) — 지금은 과거 평균오차 폭을 쓴다(_forecast)
+FORECAST_MAX_DAYS = 7  # 예측 지평 — 비행 간격이 불규칙해 그 너머는 창작이다
 # t 분포 90 % 분위 (양측 80 %) — 자유도 1..10, 그 위는 1.34 로 본다
 _T90 = {1: 3.078, 2: 1.886, 3: 1.638, 4: 1.533, 5: 1.476, 6: 1.440, 7: 1.415, 8: 1.397, 9: 1.383, 10: 1.372}
 DIRS = ("북", "북동", "동", "남동", "남", "남서", "서", "북서")
@@ -101,54 +102,49 @@ def _predict(fit, t):
     return y - half, y, y + half
 
 
-def _forecast(chain, cur):
+def _forecast(chain, cur, fn=None, cmeta=None):
+    """예측 카드가 쓰는 모양 — **지도와 같은 모형**으로 만든다.
+
+    예전에는 이 함수가 자기 회귀(로그-선형)를 따로 돌렸다. 그래서 한 화면에서 위 카드는
+    "70.7~113.0 ha", 아래 지도는 "49.6 ha" 를 말하는 일이 생겼다 — 같은 날 같은 자료로
+    두 숫자가 갈리면 상황실은 둘 다 안 믿는다. 이제 `curve()` 가 **과거로 시험해 고른**
+    모형 하나를 둘 다 쓴다.
+
+    폭(lo~hi)은 회귀의 예측구간이 아니라 **그 모형이 과거에 실제로 틀린 폭**(평균절대오차)
+    이다. 근거가 관측이라 설명하기 쉽고, 표본이 적을 때 예측구간이 터무니없이 벌어지는
+    문제도 없다.
+    """
     pts = chain[-WINDOW:]
-    if len(pts) < 2:
+    if len(pts) < 2 or fn is None:
         return None
-    ts = [_days(pts[0]["date"], r["date"]) for r in pts]
-    gaps = [ts[i + 1] - ts[i] for i in range(len(ts) - 1)]
-    h = max(3, min(14, int(round(sorted(gaps)[len(gaps) // 2]))))
-    t_last = ts[-1]
-    fc = {"model": "exp" if len(pts) >= 3 else "simple", "n": len(pts), "level": LEVEL, "step": h,
+    mae = cmeta.get("mae_ha") if cmeta else None
+    steps = [d for d in (2, 4, 7) if d <= FORECAST_MAX_DAYS]
+    fc = {"model": (cmeta or {}).get("model"), "n": len(pts), "level": LEVEL,
+          "step": steps[0], "mae_ha": mae, "tested": (cmeta or {}).get("tested"),
+          "scores": (cmeta or {}).get("scores"),
           "basis": [r["date"] for r in pts], "horizons": [], "stats": {}}
-    fits = {}
     for k in ("act", "severe"):
-        ys = [math.log(r[k] + 0.5) for r in pts]
-        fits[k] = _ols(ts, ys)
-        f = fits[k]
-        growth = (math.exp(f["b"]) - 1) * 100          # 하루 성장률 %
-        fc["stats"][k] = {"growth_pct_day": round(growth, 1), "r2": round(f["r2"], 2),
-                          "significant": bool(f["n"] >= 3 and abs(f["t_b"]) >= _t90(f["n"] - 2))}
-    for m in (1, 2, 3):
-        t = t_last + h * m
-        row = {"days": h * m, "date": _add(cur["date"], h * m)}
-        ok = True
-        for k in ("act", "severe"):
-            f = fits[k]
-            if len(pts) >= 3:
-                lo, mid, hi = _predict(f, t)
-                lo, mid, hi = (max(0.0, math.exp(v) - 0.5) for v in (lo, mid, hi))
-            else:
-                d = (pts[-1][k] - pts[-2][k]) / max(gaps[-1], 1) * h * m
-                mid = max(0.0, pts[-1][k] + d)
-                lo, hi = sorted([max(0.0, pts[-1][k] + d * 0.5), max(0.0, pts[-1][k] + d * 1.5)])
-            row[k] = {"lo": round(lo, 1), "mid": round(mid, 1), "hi": round(hi, 1)}
-            if k == "act" and ((hi - lo) > 3 * max(mid, 1.0) or m * h > 3 * max(gaps)):
-                ok = False
-        if len(pts) < 3 and m > 1:
-            ok = False                                   # 단순 연장은 한 걸음만 — 그 너머는 지어내는 것
-        row["usable"] = ok
+        fc["stats"][k] = {"growth_pct_day": (cmeta or {}).get("growth_pct_day") if k == "act" else None,
+                          "r2": (cmeta or {}).get("r2") if k == "act" else None,
+                          "significant": bool(mae is not None and mae < max(cur[k] * 0.3, 1.0))}
+    for h in steps:
+        a, sv = fn(h)
+        row = {"days": h, "date": _add(cur["date"], h), "usable": True}
+        for k, mid in (("act", a), ("severe", sv)):
+            w = mae if mae is not None else max(mid * 0.3, 0.5)
+            row[k] = {"lo": round(max(0.0, mid - w), 1), "mid": round(mid, 1), "hi": round(mid + w, 1)}
         fc["horizons"].append(row)
     first = fc["horizons"][0]
     dmid = first["act"]["mid"] - cur["act"]
     fc["dir"] = "up" if dmid > max(0.5, cur["act"] * 0.05) else "down" if dmid < -max(0.5, cur["act"] * 0.05) else "flat"
-    n, r2 = len(pts), fc["stats"]["act"]["r2"]
-    fc["confidence"] = "high" if n >= 5 and r2 >= 0.8 else "mid" if n >= 3 and r2 >= 0.6 else "low"
-    fc["conf_text"] = ("비행 %d회 · R² %.2f" % (n, r2)) if n >= 3 else "비행 2회 · 단순 연장"
+    n, t = len(pts), (cmeta or {}).get("tested") or 0
+    rel = (mae / cur["act"]) if (mae is not None and cur["act"] > 0) else None
+    fc["confidence"] = ("high" if (t >= 5 and rel is not None and rel <= 0.1)
+                        else "mid" if (t >= 3 and rel is not None and rel <= 0.3) else "low")
+    fc["conf_text"] = ("지난 비행 %d회 시험 · 평균 오차 %.1f ha" % (t, mae)) if (t and mae is not None)         else "비행 %d회 · 시험할 과거 없음" % n
     return fc
 
 
-# ── 자리 ─────────────────────────────────────────────────────────────
 def _dist(a, b):
     dy = (a["lat"] - b["lat"]) * 111000.0
     dx = (a["lon"] - b["lon"]) * 111000.0 * math.cos(math.radians(a["lat"]))
@@ -208,10 +204,10 @@ def compute(date=None):
 
     2026-09-05 — 예전에는 인자가 없어 **언제나 `rows[-1]`(최신)** 만 봤다. 화면에서
     날짜를 옮겨도 예측·도달·지속이 한 글자도 안 바뀌었고, 그 사실이 화면에 적혀
-    있지도 않아 「예측이 고장났다」로 보였다. 조용히 틀린 값을 보여 주던 부류다.
+    있지도 않아 「예측이 고장났다」로 보였다.
 
-    고른 날짜 **뒤의 촬영일은 쓰지 않는다**(`hist`). 8월 12일을 보면서 9월 자료로
-    예측하면 「미래를 보고 예측」이 되어 숫자가 뜻을 잃는다.
+    고른 날짜 **뒤의 촬영일은 쓰지 않는다**(`hist`). 8월을 보면서 9월 자료로 예측하면
+    「미래를 보고 예측」이 되어 숫자가 뜻을 잃는다.
     """
     rows = _rows()
     out = {"n": len(rows), "latest": rows[-1]["date"] if rows else None, "max_days": rules.PREV_MAX_DAYS,
@@ -255,7 +251,8 @@ def compute(date=None):
     else:
         out["rate_why"] = "%d일 안 직전 비행 없음" % rules.PREV_MAX_DAYS if len(hist) >= 2 else "비행 1회"
 
-    out["forecast"] = _forecast(chain, cur)
+    _crow, _fn, _cmeta = curve(cur["date"])
+    out["forecast"] = _forecast(chain, cur, _fn, _cmeta)
     if not out["forecast"]:
         out["forecast_why"] = "%d일 안 비행 %d회 · 2회부터" % (rules.PREV_MAX_DAYS, len(chain))
 
@@ -342,36 +339,71 @@ def _verdict(cur, t, chain):
         return {"level": "unknown", "text": "판단 보류", "sub": "%d일 안 직전 비행이 없다" % rules.PREV_MAX_DAYS,
                 "horizon": "다음 비행", "confidence": "none", "why": why}
     horizon = "다음 비행(+%d일)" % fc["step"] if fc else "다음 비행"
-    if fc and fc["model"] == "exp":
-        g = fc["stats"]["act"]
-        sig = g["significant"]
-        why.append("짙음이상 하루 %+.1f %% 성장%s" % (g["growth_pct_day"], " · 유의" if sig else ""))
-        if g["growth_pct_day"] > 2:
-            score += 2 if sig else 1
-        elif g["growth_pct_day"] < -2:
-            score -= 2 if sig else 1
-        gs = fc["stats"]["severe"]
-        if gs["growth_pct_day"] > 2:
+    # 점수의 주축은 **과거로 시험해 고른 모형**이 말하는 변화다. 예전에는 직전 두 비행의
+    # 증가율로 점수를 매겼는데, 바로 그 방법이 백테스트에서 가장 많이 틀렸다(회남 실측:
+    # 직전 증가율 연장 4.51 ha · 유지 2.70 ha). 가장 안 맞는 근거로 판정을 내리면
+    # 카드의 문장과 아래 숫자·지도가 서로 다른 말을 하게 된다.
+    if fc and fc.get("horizons"):
+        # **문장이 말하는 지평으로 점수를 낸다** (2026-09-05). 머리글은 「다음 비행(+2일)」
+        # 이라 적으면서 점수는 마지막 지평(+7일)으로 냈다. 그래서 같은 화면에서
+        # `forecast.dir`(첫 지평 기준)은 「그대로」인데 판정은 「더 심해진다」가 됐다 —
+        # 실측 20230907: +2일 40.1 ha(현재 39.6, +0.5) 인데 +7일 48.4 로 「worse2」.
+        # 두 지평이 섞이면 카드의 문장과 바로 아래 숫자가 서로 다른 말을 한다.
+        last = fc["horizons"][0]
+        dmid = last["act"]["mid"] - cur["act"]
+        why.append("과거로 시험해 고른 모형: %s%s" %
+                   ({"flat": "변화 없음(유지)", "rate": "직전 증가율 연장",
+                     "rate50": "직전 증가율의 절반", "rate25": "직전 증가율의 1/4",
+                     "mean_rate": "시즌 평균 증가율", "linear": "직선 회귀",
+                     "exp": "지수 성장"}.get(fc.get("model"), fc.get("model") or "—"),
+                    (" · 평균 오차 %.1f ha" % fc["mae_ha"]) if fc.get("mae_ha") is not None else ""))
+        why.append("그 모형의 +%d일 짙음이상 %+.1f ha" % (last["days"], dmid))
+        if dmid > max(1.0, cur["act"] * 0.10):
+            score += 2
+        elif dmid > 0.5:
             score += 1
-            why.append("심각 하루 %+.1f %%" % gs["growth_pct_day"])
-    else:
-        if r["act"] > 0:
-            strong = r["act"] * r["days"] >= max(1.0, cur["act"] * 0.25)
-            score += 2 if strong else 1
-        elif r["act"] < 0:
-            score -= 2 if -r["act"] * r["days"] >= max(1.0, cur["act"] * 0.25) else 1
-        why.append("%d일간 짙음이상 %+.1f ha/일" % (r["days"], r["act"]))
-        if r["severe"] > 0:
+        elif dmid < -max(1.0, cur["act"] * 0.10):
+            score -= 2
+        elif dmid < -0.5:
+            score -= 1
+    # 관측된 변화율은 **근거로만** 적는다 (점수는 위 모형이 정한다)
+    why.append("직전 %d일간 관측 %+.1f ha/일%s" %
+               (r["days"], r["act"], " · 심각 %+.1f" % r["severe"] if r["severe"] else ""))
+    # 구역의 변화 — **커진 것만 보지 않는다** (2026-09-05). 예전에는 `delta > 0` 인 구역이
+    # 하나라도 있으면 +1 이었다. 실측 20230907: H3 가 **0.04 ha** 커진 것이 판정을 올렸는데,
+    # 같은 날 H2 는 −42.2 ha · H5 는 −44.1 ha 로 줄고 있었다. 커진 쪽만 세면 판정이 늘
+    # 「심해진다」로 기운다. 그리고 잡음 크기의 변화(0.04 ha)는 신호가 아니다.
+    #   · 셀 값어치가 있는 변화 = 0.5 ha 이상이거나 그 구역의 10 % 이상
+    #   · 커진 것과 줄어든 것을 **합쳐서** 본다
+    def _big(x):
+        d = x.get("delta")
+        return d is not None and abs(d) >= max(0.5, 0.10 * (x.get("ha") or 0))
+    moved = [x for x in ps if x["runs"] >= 2 and _big(x)]
+    grow = [x for x in moved if x["delta"] > 0]
+    drop = [x for x in moved if x["delta"] < 0]
+    if grow or drop:
+        net = sum(x["delta"] for x in moved)
+        if net > 0:
             score += 1
-            why.append("심각 %+.1f ha/일" % r["severe"])
-    grow = [x for x in ps if x["runs"] >= 2 and (x.get("delta") or 0) > 0]
-    if grow:
-        x = max(grow, key=lambda x: x["delta"])
-        score += 1
-        why.append("%s번 구역 %d비행째 커지는 중 · +%.1f ha" % (x["id"].lstrip("H"), x["runs"], x["delta"]))
+            x = max(grow, key=lambda x: x["delta"])
+            why.append("%s번 구역 %d비행째 커지는 중 · +%.1f ha (구역 합계 %+.1f ha)"
+                       % (x["id"].lstrip("H"), x["runs"], x["delta"], net))
+        elif net < 0:
+            score -= 1
+            x = min(drop, key=lambda x: x["delta"])
+            why.append("%s번 구역이 줄어드는 중 · %.1f ha (구역 합계 %+.1f ha)"
+                       % (x["id"].lstrip("H"), x["delta"], net))
+    # 성수기는 **계절 사전지식**이지 이번 주에 대한 증거가 아니다 — 근거로 적되 점수는
+    # 주지 않는다. 매년 7~9월에 자동으로 +1 이 붙으면 판정이 늘 「심해진다」로 기운다.
     month = int(cur["date"][4:6])
     if month in (7, 8, 9):
-        why.append("%d월 — 해마다 녹조가 가장 짙은 철" % month)
+        why.append("%d월 — 해마다 녹조가 가장 짙은 철 (계절 참고 · 점수 없음)" % month)
+    # 과거로 검증한 모형이 「면적은 그대로」라고, 그것도 **작은 오차로** 말하면 그 말이
+    # 약한 신호(성수기·한 구역이 커지는 중)보다 무겁다. 그런 날 "더 심해진다"고 적으면
+    # 아래 숫자·지도(둘 다 그대로)와 화면에서 어긋난다 — 상황실은 둘 다 안 믿게 된다.
+    flat_model = bool(fc and fc.get("dir") == "flat" and fc.get("confidence") == "high")
+    if flat_model and score < 3:
+        score = min(score, 0)
     if score >= 3:
         level, text = "worse2", "더 심해질 가능성이 높다"
     elif score >= 1:
@@ -380,8 +412,11 @@ def _verdict(cur, t, chain):
         level, text = "better", "나아질 듯하다"
     else:
         level, text = "same", "비슷할 듯하다"
+    sub = None
+    if flat_model:
+        sub = "면적은 비슷할 것으로 봅니다 — 지난 비행으로 검증한 결과입니다"
     conf = fc["confidence"] if fc else "low"
-    return {"level": level, "text": text, "horizon": horizon, "confidence": conf,
+    return {"level": level, "text": text, "sub": sub, "horizon": horizon, "confidence": conf,
             "conf_text": fc["conf_text"] if fc else "", "why": why}
 
 
@@ -392,11 +427,15 @@ def _advice(cur, t):
     top = max(ev, key=lambda e: rank.get(e["level"], -1)) if ev else None
     ps = t.get("persist") or []
     big = max(ps, key=lambda x: x["ha"]) if ps else None
-    where = (" — " + big["where"]["text"]) if big else ""
+    # 좌표·방향은 **그 경보의 대상**을 따른다. big(최대 지속 덩어리)으로 채우면
+    # "지금 출동" 문구는 취수탑 경보인데 「지도에서 보기」는 반대편 덩어리로 간다.
+    tgt = (top or {}).get("target")
+    where = "" if tgt else ((" — " + big["where"]["text"]) if big else "")
+    hot = tgt or big
     if top and top["level"] == "3단계":
-        adv.append({"kind": "go", "title": "지금 출동", "text": top["title"] + where, "level": "3단계", "hot": big})
+        adv.append({"kind": "go", "title": "지금 출동", "text": top["title"] + where, "level": "3단계", "hot": hot})
     elif top and top["level"] == "2단계":
-        adv.append({"kind": "plan", "title": "오늘 안에 계획", "text": top["title"] + where, "level": "2단계", "hot": big})
+        adv.append({"kind": "plan", "title": "오늘 안에 계획", "text": top["title"] + where, "level": "2단계", "hot": hot})
     elif top and top["level"] == "1단계":
         adv.append({"kind": "watch", "title": "지켜봄", "text": top["title"], "level": "1단계"})
     else:
@@ -421,7 +460,11 @@ def _advice(cur, t):
     if cur["sites"]:
         if any(x["state"] == "already" for x in sites):
             x = next(x for x in sites if x["state"] == "already")
-            adv.append({"kind": "site", "title": "감시구역", "text": "%d m 안 · 취수 확인" % x["m"], "level": "3단계"})
+            # severe_m ≤ SITE_NEAR_M 는 rules 의 **2단계**(site_near) 조건이다 — 여기서
+            # 3단계로 적으면 같은 사실이 경보 화면(2단계 주황)과 권고 타일(3단계 빨강)에서
+            # 다르게 보인다. 단계 라벨은 규칙과 같은 자를 쓴다.
+            adv.append({"kind": "site", "title": "감시구역",
+                        "text": "구역 경계까지 %d m · 접근 감시" % x["m"], "level": "2단계"})
         elif any(x["state"] == "days" for x in sites):
             x = min((x for x in sites if x["state"] == "days"), key=lambda x: x["days"])
             adv.append({"kind": "site", "title": "감시구역", "text": "%d일 뒤 %d m 안 접근 예상" % (x["days"], x["thr"])})
@@ -432,3 +475,137 @@ def _advice(cur, t):
                     % (x["where"]["text"].replace(" · 기준점에서", ""), x["total"], x["flights"], x["mean_ha"]),
                     "lat": x["lat"], "lon": x["lon"]})
     return adv
+
+
+# ── 확산 예측 곡선 — 임의 경과일의 면적 (예측 지도가 쓴다) ─────────────
+def curve(date=None):
+    """`(cur, fn, meta)` — `fn(days)` 이 그 날로부터 +days 뒤 (act_ha, severe_ha) 를 준다.
+
+    화면의 예측 카드는 걸음(step)이 정해진 세 지점만 쓰지만, 예측 **지도**는 슬라이더를
+    끌 때마다 임의의 경과일을 물어본다. 같은 회귀를 두 번 짜면 카드와 지도가 갈리므로
+    (`_forecast` 와 같은 fit) 여기서 한 번만 만들고 둘 다 이걸 부른다.
+
+    비행이 3회 이상이면 로그-선형 회귀의 기울기를, 2회면 직전 구간의 단순 증가율을 쓴다.
+    비행이 1회뿐이면 fn 은 늘 현재값을 준다 — **모르면 안 늘린다**(지어내지 않는다).
+    """
+    rows = _rows()
+    if not rows:
+        return None, None, {"why": "비행 없음"}
+    cur = rows[-1] if not date else next((r for r in rows if r["date"] == date), rows[-1])
+    chain = [cur]
+    for r in reversed(rows[:rows.index(cur)]):
+        if _days(r["date"], chain[0]["date"]) <= rules.PREV_MAX_DAYS:
+            chain.insert(0, r)
+        else:
+            break
+    pts = chain[-WINDOW:]
+    # 수면보다 넓어질 수는 없다 — 회귀는 그것을 모른다. 상한을 씌우지 않으면 112 ha 수역에
+    # "대응 대상 271 ha" 가 나온다(실측 20230904 단순 연장). 심각도 대응 대상을 못 넘는다.
+    cap = float(cur.get("water") or cur.get("judged") or 0) or None
+
+    def _cap(a, sv):
+        if cap:
+            a = min(a, cap)
+        return a, min(sv, a)
+
+    if len(pts) < 2:
+        return cur, (lambda n: _cap(cur["act"], cur["severe"])), {"model": "none", "why": "직전 비행 없음 — 늘리지 않는다", "cap_ha": cap}
+
+    # ── 모형을 **과거로 시험해서 고른다** ─────────────────────────────
+    # 예전에는 "비행 3회 이상이면 무조건 지수 성장"이었다. 그런데 어느 모형이 맞는지는
+    # 수역과 시기가 정한다 — 초기에는 지수처럼, 포화기에는 평평하게 는다. 그래서 후보
+    # 셋을 두고 **가진 비행으로 실제 예측을 시켜 본 뒤**(한 걸음씩 뒤로 물러나며 다음
+    # 비행을 맞혀 본다) 오차가 가장 작은 것을 쓴다. 화면에는 그 오차를 같이 띄운다 —
+    # 예측을 "얼마나 믿을지"는 근거 없이 말할 수 없다.
+    def _cands(ps):
+        """관측 목록 → {이름: fn(days)->(act,severe)}. days 는 마지막 관측 이후 경과일."""
+        out = {}
+        tt = [_days(ps[0]["date"], r["date"]) for r in ps]
+        last = ps[-1]
+
+        out["flat"] = lambda n, L=last: (L["act"], L["severe"])          # 안 변한다
+
+        if len(ps) >= 2:
+            gap = max(tt[-1] - tt[-2], 1)
+            rate = {k: (ps[-1][k] - ps[-2][k]) / gap for k in ("act", "severe")}
+            # 증가율을 **그대로** 잇는 것과 **깎아서** 잇는 것을 같이 겨루게 한다.
+            # 관측이 드물면 직전 구간의 기울기에는 잡음이 크게 섞인다 — 그것을 그대로
+            # 밀면 과녁을 크게 지나친다(백테스트: 그대로 4.51 ha · 유지 2.70 ha).
+            # 그래서 "유지" 쪽으로 당긴 중간값들을 후보에 넣고, 어느 쪽이 실제로 덜
+            # 틀렸는지 과거가 고르게 한다 (수축추정 · shrinkage).
+            for w, nm in ((1.0, "rate"), (0.5, "rate50"), (0.25, "rate25")):
+                out[nm] = (lambda n, r=rate, L=last, w=w:
+                           tuple(max(0.0, L[k] + r[k] * w * n) for k in ("act", "severe")))
+            if len(ps) >= 3:
+                span = max(tt[-1] - tt[0], 1)
+                mrate = {k: (ps[-1][k] - ps[0][k]) / span for k in ("act", "severe")}
+                out["mean_rate"] = (lambda n, r=mrate, L=last:
+                                    tuple(max(0.0, L[k] + r[k] * n) for k in ("act", "severe")))
+
+        if len(ps) >= 3:
+            lin = {k: _ols(tt, [r[k] for r in ps]) for k in ("act", "severe")}
+            out["linear"] = lambda n, f=lin, t=tt[-1]: tuple(
+                max(0.0, f[k]["a"] + f[k]["b"] * (t + n)) for k in ("act", "severe"))
+            ex = {k: _ols(tt, [math.log(r[k] + 0.5) for r in ps]) for k in ("act", "severe")}
+            out["exp"] = lambda n, f=ex, t=tt[-1]: tuple(
+                max(0.0, math.exp(min(f[k]["a"] + f[k]["b"] * (t + n), 12.0)) - 0.5) for k in ("act", "severe"))
+        return out
+
+    # 시험 대상은 **이 수역의 지난 비행 전부**다. 지금 체인(30일 안 연속 비행)만 쓰면
+    # 회남처럼 한 해에 두 번 뜬 시즌에서는 시험할 과거가 0 회다 — 작년 시즌이 같은 수역
+    # 같은 계절의 가장 좋은 시험 자료인데 버릴 이유가 없다. 시즌을 끊어(30일 넘게 비면
+    # 다른 시즌으로 본다) 각 시즌 안에서 「앞의 비행들로 다음 비행을 맞혀 보기」를 한다.
+    # 시험도 **기준일까지만** 한다 (2026-09-05). 그 뒤 비행까지 넣으면 「미래를 보고
+    # 고른 모형」이 되어, 과거 날짜를 열어 볼 때 그때는 알 수 없던 정보로 예측하게 된다.
+    past = rows[:rows.index(cur) + 1]
+    seasons, run = [], [past[0]]
+    for r in past[1:]:
+        if _days(run[-1]["date"], r["date"]) <= rules.PREV_MAX_DAYS:
+            run.append(r)
+        else:
+            seasons.append(run); run = [r]
+    seasons.append(run)
+
+    err, tested = {}, 0
+    for season in seasons:
+        for j in range(2, len(season)):
+            tr, tgt = season[max(0, j - WINDOW):j], season[j]
+            ahead = _days(tr[-1]["date"], tgt["date"])
+            if ahead <= 0 or ahead > rules.PREV_MAX_DAYS:
+                continue
+            tested += 1
+            for name, f in _cands(tr).items():
+                try:
+                    pa, _ = f(ahead)
+                except (ValueError, OverflowError):
+                    continue
+                err.setdefault(name, []).append(abs(pa - tgt["act"]))
+
+    cands = _cands(pts)
+    if err:
+        scored = {k: sum(v) / len(v) for k, v in err.items() if k in cands}
+        pick = min(scored, key=scored.get) if scored else ("exp" if "exp" in cands else "rate")
+        mae = round(scored.get(pick, 0.0), 2)
+    else:                                   # 시험할 과거가 없다 — 자료가 적을수록 보수적으로
+        pick = "rate" if "rate" in cands else "flat"
+        mae, scored = None, {}
+
+    base_fn = cands[pick]
+
+    def fn(n, f=base_fn):
+        return _cap(*f(n))
+
+    meta = {"model": pick, "n": len(pts), "mae_ha": mae, "tested": tested,
+            "scores": {k: round(v, 2) for k, v in scored.items()},
+            "growth_pct_day": None, "r2": None}
+    if pick == "exp" and len(pts) >= 3:
+        f = _ols([_days(pts[0]["date"], r["date"]) for r in pts],
+                 [math.log(r["act"] + 0.5) for r in pts])
+        meta["growth_pct_day"] = round((math.exp(f["b"]) - 1) * 100, 1)
+        meta["r2"] = round(f["r2"], 2)
+    elif pick == "linear" and len(pts) >= 3:
+        f = _ols([_days(pts[0]["date"], r["date"]) for r in pts], [r["act"] for r in pts])
+        meta["r2"] = round(f["r2"], 2)
+    meta["basis"] = [r["date"] for r in pts]
+    meta["cap_ha"] = cap
+    return cur, fn, meta
