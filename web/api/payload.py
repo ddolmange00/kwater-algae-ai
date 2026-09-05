@@ -102,6 +102,7 @@ def series():
             "grade_max": max((i for i, v in enumerate(gh) if v >= 0.5), default=0),
             "grade": b.get("grade"),                     # 그 날 등급 — 색인이 정한 값 (p90) · 화면은 이것 하나
             "suspects": len(idx.get("suspects") or []),
+            "scum": idx.get("scum"),          # 수면 집적 — 없으면 None (안 잰 날)
             "value": b["value"],
             "shore_share": b["shore_share"],
             "count_median": idx["quality"]["count_median"],

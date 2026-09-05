@@ -60,6 +60,8 @@ var NAV = [
         count: function () { return S.cfg ? (S.cfg.dates || []).length : 0; } },
     ] },
     { title: '분석', items: [
+      { id: 'scum',     label: '스컴', icon: 'waves',
+        count: function () { return (S.st && S.st.scum) ? Math.round(S.st.scum.ha) : 0; } },
       { id: 'stats',    label: '통계', icon: 'bars' },
       { id: 'forecast', label: '예측', icon: 'sun' },
       { id: 'wx', label: '날씨', icon: 'cloud' },

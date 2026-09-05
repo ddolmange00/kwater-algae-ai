@@ -217,35 +217,53 @@ def _compare(ds, gs, a, b):
 
 
 # ── 수면 집적 (스컴) ─────────────────────────────────────────────────
-def _scum_ha(date, d0, ds):
-    """그날 수면에 뜬 짙은 집적이 몇 ha 였나 (`greenalgae/scum/detect.find`).
+SCUM_RGBA = (232, 62, 140, 210)      # 그림 색 — 등급 눈금(파랑~빨강)과 안 겹치게 자홍
 
-    기준은 **물마스크 두 장의 차**다 — 모델은 수면이라 하고 NDWI 는 육지라 한 곳.
-    거기가 NIR 이 튄 자리, 곧 스컴·매트다. 규칙과 실측 근거는 detect.find 머리말.
 
-    규칙식(ndci)이 그 날 안 구워졌으면 NDWI 판이 없으므로 None 을 낸다 — 없는 것을
-    0 으로 적으면 「스컴이 없었다」로 읽힌다.
+def _scum(date, d0, ds, log=print):
+    """그날 수면에 뜬 짙은 집적 — 면적과 그림 (`greenalgae/scum/detect.find`).
+
+    AI 가 녹조라 한 화소 안에서만 고른다. 육지·그림자·맑은 물은 모델이 이미 뺐다.
+    RedEdge 는 굽기에 밴드가 없어 NDCI 로 되살린다(detect.reg_from_ndci).
+
+    규칙식(ndci)이나 RGB 굽기가 없으면 None — 없는 것을 0 으로 적으면 「스컴이
+    없었다」로 읽힌다.
     """
     nd = ds.get("ndci")
-    if nd is None or nd["water"].shape != d0["water"].shape:
+    if nd is None or nd["val"].shape != d0["val"].shape:
         return None
-    prob = None
-    pp = prob_tif(date)
-    if os.path.exists(pp):
-        try:
-            import rasterio
-            with rasterio.open(pp) as s:
-                a = s.read(1).astype("float32")
-            if a.shape == d0["water"].shape:
-                prob = a
-        except Exception:
-            prob = None
+    rgb_p = os.path.join(OUT_DIR, date, "map_rgb.tif")
+    if not os.path.exists(rgb_p):
+        return None
     try:
+        import rasterio
+        with rasterio.open(rgb_p) as s:
+            a = s.read().astype(np.float32)
+        if a.shape[1:] != d0["val"].shape:
+            return None
         from greenalgae.scum import detect as scum_detect
-        m = scum_detect.find(d0["water"], nd["water"], prob=prob, valid=d0["valid"])
-    except Exception:
+        algae = np.isfinite(d0["val"]) & d0["valid"]
+        m = scum_detect.find(algae, a[0], a[1], nd["val"], valid=d0["valid"])
+    except Exception as e:                  # 표시일 뿐이라 여기서 색인을 죽이지 않는다
+        log("    스컴 건너뜀 — %s" % e)
         return None
-    return round(raster.px_area_ha(d0, int(m.sum())), 2)
+
+    ha = round(raster.px_area_ha(d0, int(m.sum())), 2)
+    aha = round(raster.px_area_ha(d0, int(algae.sum())), 2)
+    out = {"ha": ha, "algae_ha": aha,
+           "share": round(100.0 * m.sum() / max(int(algae.sum()), 1), 1),
+           "t": scum_detect.SCUM_REG, "png": None}
+    try:
+        png, _b = raster.scum_png(date, MAXDIM, SCUM_RGBA)
+        if png:
+            ensure(INDEX_DIR)
+            with open(index_png(date, "scum"), "wb") as f:
+                f.write(png)
+            out["png"] = os.path.basename(index_png(date, "scum"))
+    except Exception as e:
+        log("    스컴 그림 건너뜀 — %s" % e)
+    log("    수면 집적 %6.2f ha · AI 녹조 %6.2f ha 의 %.1f %%" % (ha, aha, out["share"]))
+    return out
 
 
 # ── 다시 볼 곳 ───────────────────────────────────────────────────────
@@ -303,7 +321,7 @@ def build_one(date, log=print):
     idx = {
         "date": date,
         "suspects": _suspects(d0, gs[prim], ds),
-        "scum_ha": _scum_ha(date, d0, ds),
+        "scum": _scum(date, d0, ds, log),
         "flight": flight_time(date),
         "scale": "fixed",                      # 앱이 "그날 기준" 과 헷갈리지 않게
         "res_m": round(d0["res"], 3),

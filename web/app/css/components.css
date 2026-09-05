@@ -486,3 +486,16 @@
 #plan-body .mini { margin-top: 10px; color: var(--ink-2); line-height: 1.6; }
 .sec-head .inline { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px;
   font-size: 15px; color: var(--ink-2); }
+
+/* ── 수면 집적 (pages.js:renderScum) ────────────────────────────── */
+:root { --scum: #E83E8C; }
+.scum-fig { position: relative; display: block; border-radius: 10px; overflow: hidden;
+  background: var(--bg-2); border: 1px solid var(--line); }
+.scum-fig img { display: block; width: 100%; height: auto;
+  max-height: 460px; object-fit: contain; object-position: center; }
+.scum-fig img.ov { position: absolute; inset: 0; }
+#scum-body .tbl tr.on { outline: 2px solid var(--sky); outline-offset: -2px; }
+#scum-body .bar { display: block; width: 120px; height: 8px; border-radius: 4px;
+  background: var(--bg-3); overflow: hidden; }
+#scum-body .bar i { display: block; height: 100%; }
+

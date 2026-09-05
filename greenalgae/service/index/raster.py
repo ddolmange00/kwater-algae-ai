@@ -178,6 +178,43 @@ def grade_png(date, method=methods.PRIMARY, maxdim=1800, shore_m=0.0):
     return png_bytes(rgb, al), [round(float(x), 8) for x in b]
 
 
+def scum_png(date, maxdim=1800, rgba=(232, 62, 140, 210)):
+    """수면 집적(스컴)만 한 색으로 칠한 PNG + 경계 (`greenalgae/scum/detect.find`).
+
+    등급 그림 위에 겹쳐 볼 것이라 **한 색 · 반투명**이다. 등급 눈금(파랑~빨강)과
+    안 겹치게 자홍을 쓴다.
+
+    세 굽기를 **같은 maxdim 으로 워핑**해 같은 격자에 놓는다 — 따로 읽으면 한 화소씩
+    어긋난다. 하나라도 없으면 (None, None).
+    """
+    import os
+
+    from greenalgae import paths, raster
+    from greenalgae.viewer.render import png_bytes
+    from greenalgae.scum import detect as scum_detect
+
+    rgb_p = os.path.join(paths.out_dir(date), "map_rgb.tif")
+    if not (has(date, "ai") and has(date, "ndci") and os.path.exists(rgb_p)):
+        return None, None
+    ai, b = raster.read(path_of(date, "ai"), maxdim=maxdim, mode="warp", nearest=True)
+    nd, _ = raster.read(path_of(date, "ndci"), maxdim=maxdim, mode="warp", nearest=True)
+    cr, _ = raster.read(rgb_p, maxdim=maxdim, mode="warp", nearest=True)
+    if not (ai.shape[1:] == nd.shape[1:] == cr.shape[1:]):
+        return None, None
+
+    algae = np.isfinite(ai[0]) & (ai[4] > 0)
+    lake = lake_warped(b, algae.shape)
+    if lake is not None:
+        algae &= lake
+    m = scum_detect.find(algae, cr[0], cr[1], nd[0], valid=(ai[4] > 0))
+
+    rgbv = np.zeros(m.shape + (3,), np.float32)
+    for i in range(3):
+        rgbv[..., i] = rgba[i] / 255.0
+    al = np.where(m, rgba[3] / 255.0, 0.0)
+    return png_bytes(rgbv, al), [round(float(x), 8) for x in b]
+
+
 def _px_m(bounds, shape):
     """워핑된 격자의 화소 크기(m) — 위경도라 위도로 환산한다."""
     w, s, e, n = bounds

@@ -1648,6 +1648,74 @@ PAGES.now.enter = function () {
     if (!fitted) { fitBounds(); fitted = true; }   /* 숨겨진 채 못 맞춘 첫 줌 */
   }, 30);
 };
+/* ── 현장 › 스컴 (수면 집적) ────────────────────────────────────────
+ * AI 가 녹조라 한 화소 중 **수면에 떠서 뭉친 것**만 골라 보여준다.
+ * 기준은 greenalgae/scum/detect.py:find — RedEdge/Green ≥ 0.15.
+ * 「녹조가 몇 ha 냐」와 「그중 몇 ha 가 떠 있냐」는 출동 판단이 다르다. */
+function renderScum() {
+  var st = S.st, sc = st && st.scum, box = $('scum-body');
+  if (!box) return;
+  $('scum-sub').textContent = st ? ymd(st.date) + ' 기준' : '';
+  if (!sc) {
+    box.innerHTML = '<div class="empty"><b>이 날은 재지 않았습니다</b>'
+      + '규칙식(NDCI) 굽기가 있어야 RedEdge 를 되살릴 수 있습니다 — 산출 › 촬영일에서 다시 구우십시오.</div>';
+    return;
+  }
+  var on = S.scumOn !== 'off';
+  var d = esc(st.date), t = (sc.t == null ? 0.15 : sc.t);
+
+  var html = '<ul class="trio" style="margin:6px 0 14px">'
+    + '<li><span class="lbl">수면 집적</span><span class="val num">' + ha(sc.ha) + '<small>ha</small></span></li>'
+    + '<li><span class="lbl">AI 녹조</span><span class="val num">' + ha(sc.algae_ha) + '<small>ha</small></span></li>'
+    + '<li><span class="lbl">녹조 중 비율</span><span class="val num">' + (+sc.share).toFixed(1) + '<small>%</small></span></li>'
+    + '</ul>';
+
+  /* 그림 — 등급 그림과 스컴 그림은 **같은 격자·같은 경계**로 구워져 그대로 포갠다 */
+  html += '<div class="scum-fig">'
+    + '<img alt="AI 녹조 등급" src="api/overlay?date=' + d + '&method=ai&shore=0">'
+    + (on && sc.png ? '<img class="ov" alt="수면 집적" src="api/overlay?kind=scum&date=' + d + '">' : '')
+    + '</div>'
+    + '<p class="tbl-note">※ 밑그림은 AI 판정 등급(파랑 옅음 → 빨강 심각) · 자홍이 수면 집적입니다. '
+    + '기준 <code>RedEdge / Green ≥ ' + t + '</code> — 사람 라벨 4일치 32만 화소에서 잡았습니다 '
+    + '(스컴은 보통 녹조보다 RedEdge 3.4배 · NIR 5.7배인데 가시광은 1.2~1.6배만 오릅니다).</p>';
+
+  /* 촬영일 표 — 어느 날이 떠 있었나 */
+  var rows = ((S.series && S.series.series) || []).slice().reverse()
+    .filter(function (r) { return r.scum; });
+  if (rows.length) {
+    var mx = Math.max.apply(null, rows.map(function (r) { return r.scum.ha || 0; })) || 1;
+    html += '<h3 class="plan-h">촬영일별</h3><div class="tblwrap"><table class="tbl"><thead><tr>'
+      + '<th scope="col">촬영일</th><th scope="col">AI 녹조</th><th scope="col">수면 집적</th>'
+      + '<th scope="col">비율</th><th scope="col"></th></tr></thead><tbody>'
+      + rows.map(function (r) {
+        var v = r.scum;
+        return '<tr' + (r.date === st.date ? ' class="on"' : '') + '>'
+          + '<th scope="row" class="lbl" style="text-align:left">' + ymd(r.date) + '</th>'
+          + '<td class="num">' + ha(v.algae_ha) + ' ha</td>'
+          + '<td class="num"><b>' + ha(v.ha) + ' ha</b></td>'
+          + '<td class="num">' + (+v.share).toFixed(1) + ' %</td>'
+          + '<td><span class="bar"><i style="width:' + Math.round(100 * (v.ha || 0) / mx)
+          + '%;background:var(--scum,#E83E8C)"></i></span></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  box.innerHTML = html;
+}
+
+function wireScum() {
+  var seg = $('scum-seg');
+  if (!seg || seg.dataset.on) return;
+  seg.dataset.on = '1';
+  Array.prototype.forEach.call(seg.children, function (b) {
+    on(b, 'click', function () {
+      Array.prototype.forEach.call(seg.children, function (x) { x.classList.remove('on'); });
+      b.classList.add('on');
+      S.scumOn = b.dataset.v;
+      renderScum();
+    });
+  });
+}
+
+PAGES.scum.enter = function () { wireScum(); renderScum(); };
 PAGES.hist.enter = function () { setTimeout(renderTrend, 30); };
 PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); };
 PAGES.dates.leave = function () { clearTimeout(_pipeTimer); };

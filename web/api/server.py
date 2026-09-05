@@ -382,6 +382,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(index_png(date, "rgb"), "image/png",
                               {"X-Bounds": json.dumps(rb)})
 
+        if q.get("kind", ["grade"])[0] == "scum":
+            nm = (idx.get("scum") or {}).get("png")
+            if not nm:
+                return self._json(404, {"error": "no scum"})
+            return self._file(os.path.join(INDEX_DIR, nm), "image/png", hdr)
+
         mid = q.get("method", [idx["primary"]])[0]
         blk = (idx.get("methods") or {}).get(mid)
         if not blk:
