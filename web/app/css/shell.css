@@ -467,6 +467,9 @@
 .card .tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 3px; font-size: 13px; font-weight: 700; vertical-align: 2px; }
 .card .tag.warn { background: color-mix(in srgb, var(--warn-deep, #E6A100) 16%, #fff); color: var(--warn-deep, #B37400); }
 .card .tag.sus { background: color-mix(in srgb, #8E44AD 14%, #fff); color: #8E44AD; }
+/* 스컴 — 수면에 뜬 집적. 「물가 걸침」(주의)·「오탐 가능성」(보류)과 성격이 다르다.
+   저 둘은 **믿지 말라는 표시**고 이것은 **먼저 가라는 표시**라, 경보의 붉은 계열을 쓴다. */
+.card .tag.scum { background: color-mix(in srgb, var(--lv-3, #D64545) 14%, #fff); color: var(--lv-3, #B3271F); }
 .card .d b { color: var(--ink); font-family: var(--font-num); }
 .card.top .n { color: var(--brand); }
 .sus-rows { display: flex; flex-direction: column; }

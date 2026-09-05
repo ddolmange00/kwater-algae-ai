@@ -418,7 +418,9 @@ function drawMarkers() {
       L.marker([h.lat, h.lon], {
         icon: bubble((h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
                      (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ') + ha(h.ha) + 'ha',
-                     fixVal(h.value && h.value.p50, sc) + (h.shore_only ? ' · 물가' : '')),
+                     fixVal(h.value && h.value.p50, sc)
+                       + (h.scum_ha ? ' · 스컴' : '')          /* 수면 집적 — 수거 우선 */
+                       + (h.shore_only ? ' · 물가' : '')),
       }).addTo(gHot).on('click', function () { openHotspot(h); });
     });
     /* 다시 볼 곳 — AI 판정일 때만. 출동 대상이 아니라 점선 원으로 얕게 얹는다

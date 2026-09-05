@@ -91,7 +91,7 @@ def _meta(date):
 
 
 # ── 판정 하나 ────────────────────────────────────────────────────────
-def _block(date, d, sites_rows, log):
+def _block(date, d, sites_rows, log, scum=None):
     """판정 한 방식이 그 날 낸 것 — 등급 면적·핫스팟·감시구역·화면 PNG."""
     m = d["method"]
     spec = methods.get(m)
@@ -144,7 +144,7 @@ def _block(date, d, sites_rows, log):
         # 배지·이력표가 각자 세면 같은 날을 세 가지로 부른다.
         "grade": _day_grade(ha, wha),
         # 우선순위는 뽑자마자 매긴다 — 화면이 다시 세면 상황실 숫자가 흔들린다.
-        "hotspots": zones.prioritize(zones.hotspots(d, g, water_op), m),
+        "hotspots": zones.prioritize(zones.hotspots(d, g, water_op, scum=scum), m),
         "sites": zones.sites(d, g, sites_rows),
         "png": {"0": os.path.basename(index_png(date, m)),
                 str(int(grade.SHORE_M)): os.path.basename(index_png(date, m + "_s%d" % grade.SHORE_M))},
@@ -217,15 +217,9 @@ def _compare(ds, gs, a, b):
 
 
 # ── 수면 집적 (스컴) ─────────────────────────────────────────────────
-def _scum_ha(date, d0, ds):
-    """그날 수면에 뜬 짙은 집적이 몇 ha 였나 (`greenalgae/scum/detect.find`).
-
-    기준은 **물마스크 두 장의 차**다 — 모델은 수면이라 하고 NDWI 는 육지라 한 곳.
-    거기가 NIR 이 튄 자리, 곧 스컴·매트다. 규칙과 실측 근거는 detect.find 머리말.
-
-    규칙식(ndci)이 그 날 안 구워졌으면 NDWI 판이 없으므로 None 을 낸다 — 없는 것을
-    0 으로 적으면 「스컴이 없었다」로 읽힌다.
-    """
+def _scum_mask(date, d0, ds):
+    """그날 스컴 **마스크**. 규칙은 `_scum_ha` 와 한 벌이다 — 면적과 구역 표시가
+    다른 규칙을 쓰면 「전체 0.3 ha 인데 어느 구역에도 안 붙는」 일이 생긴다."""
     nd = ds.get("ndci")
     if nd is None or nd["water"].shape != d0["water"].shape:
         return None
@@ -242,10 +236,22 @@ def _scum_ha(date, d0, ds):
             prob = None
     try:
         from greenalgae.scum import detect as scum_detect
-        m = scum_detect.find(d0["water"], nd["water"], prob=prob, valid=d0["valid"])
+        return scum_detect.find(d0["water"], nd["water"], prob=prob, valid=d0["valid"])
     except Exception:
         return None
-    return round(raster.px_area_ha(d0, int(m.sum())), 2)
+
+
+def _scum_ha(date, d0, ds):
+    """그날 수면에 뜬 짙은 집적이 몇 ha 였나 (`greenalgae/scum/detect.find`).
+
+    기준은 **물마스크 두 장의 차**다 — 모델은 수면이라 하고 NDWI 는 육지라 한 곳.
+    거기가 NIR 이 튄 자리, 곧 스컴·매트다. 규칙과 실측 근거는 detect.find 머리말.
+
+    규칙식(ndci)이 그 날 안 구워졌으면 NDWI 판이 없으므로 None 을 낸다 — 없는 것을
+    0 으로 적으면 「스컴이 없었다」로 읽힌다.
+    """
+    m = _scum_mask(date, d0, ds)
+    return None if m is None else round(raster.px_area_ha(d0, int(m.sum())), 2)
 
 
 # ── 다시 볼 곳 ───────────────────────────────────────────────────────
@@ -278,6 +284,9 @@ def build_one(date, log=print):
     sites_rows = store.sites()
     ds, gs, blocks, skipped = {}, {}, {}, {}
     bounds = None
+    # 두 바퀴로 나눈다 (2026-09-05). 스컴은 **모델 물과 NDWI 물의 차**라 두 판정이 다
+    # 읽혀야 낼 수 있는데, 한 바퀴로 돌면 먼저 오는 판정(ai)의 구역을 만들 때 규칙식이
+    # 아직 없다. 읽기와 만들기를 갈라 두면 순서에 기대지 않는다.
     for m in ms:
         d = raster.native(date, m)
         ok, why = _usable(d)
@@ -286,7 +295,9 @@ def build_one(date, log=print):
             log("    %-12s 제외 — %s" % (methods.get(m)["label"], why))
             continue
         ds[m] = d
-        blocks[m], bounds, gs[m] = _block(date, d, sites_rows, log)
+    scum = _scum_mask(date, ds[methods.PRIMARY], ds) if methods.PRIMARY in ds else None
+    for m, d in ds.items():
+        blocks[m], bounds, gs[m] = _block(date, d, sites_rows, log, scum=scum)
     ms = [m for m in ms if m in blocks]
     if not ms:
         raise SystemExit("%s — 쓸 수 있는 판정이 없습니다" % date)

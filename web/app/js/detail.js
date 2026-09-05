@@ -29,7 +29,12 @@ function renderHotList() {
   var SHOW = 5, more = rows.length > SHOW && !S.hotAll;
   var html = '<div class="cards hot">' + rows.slice(0, more ? SHOW : rows.length).map(function (h, i) {
     var c = gradeHex(h.grade, sc, S.cfg.ramp), pr = h.priority || (i + 1);
-    var tags = (h.shore_only ? '<span class="tag warn">물가 걸침</span>' : '')
+    /* 스컴 — 같은 넓이라도 **수면에 뜬 집적**이면 수거·방제가 먼저 간다. 판정 면적에는
+       더하지 않고(이미 AI 가 그린 자리다) 자리만 알린다 (index/zones.py:scum_ha). */
+    var tags = (h.scum_ha ? '<span class="tag scum">스컴 ' + ha(h.scum_ha) + ' ha'
+                 + (h.scum_share >= 0.2 ? ' · ' + Math.round(h.scum_share * 100) + '%' : '')
+                 + '</span>' : '')
+      + (h.shore_only ? '<span class="tag warn">물가 걸침</span>' : '')
       + (h.suspect ? '<span class="tag sus">오탐 가능성 ' + esc(h.suspect) + '</span>' : '');
     var r = Math.max(120, Math.min(600, Math.round((h.radius_m || 150) * 1.8)));
     return '<button class="card' + (pr <= 3 ? ' top' : '') + '" data-h="' + esc(h.id) + '" style="--c:' + c + '">'
@@ -118,6 +123,10 @@ function openHotspot(h) {
     + kv('짙기 (눈금 안 위치)', Math.round((h.intensity || 0) * 100) + '%')
     + kv('좌표', h.lat.toFixed(6) + ', ' + h.lon.toFixed(6))
     + kv('넓이', ha(h.ha) + ' ha (반경 약 ' + (h.radius_m || '—') + ' m)')
+    /* 스컴이 있는 구역만 한 줄 더. 없는 구역에 「스컴 0 ha」를 적으면 「쟀는데 없음」과
+       「안 쟀음」이 같아 보인다 — 스컴 마스크가 없는 날도 있다(index/raster.py). */
+    + (h.scum_ha ? kv('그중 스컴', ha(h.scum_ha) + ' ha · 구역의 '
+         + Math.round((h.scum_share || 0) * 100) + '% (수면에 뜬 집적 — 수거·방제 우선)') : '')
     + kv('지수 중앙', fixVal(h.value && h.value.p50, sc))
     + kv('지수 최고', fixVal(h.value && h.value.max, sc))
     + kv('겹침 장수', (h.count_median || '—') + ' 장')

@@ -76,7 +76,7 @@ def _split_by_peaks(d, g, sep_m):
     return int(n_seed), lab
 
 
-def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEED_SEP_M):
+def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEED_SEP_M, scum=None):
     """짙음 이상을 **봉우리별로** 나눈 구역 → 점수 큰 순 상위 TOP_N.
 
     ## 왜 연결 성분이 아닌가
@@ -168,6 +168,14 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
             "std_median": round(float(np.median(d["std"][sel])), 4),
             "utm": [round(float(e[0]), 1), round(float(nn[0]), 1)],
         })
+        # 스컴 — 넓이를 더하지 않고 **자리만 알린다**. 수면에 뜬 집적이라 같은 면적이라도
+        # 수거·방제가 먼저 갈 곳이다. 마스크가 없는 날은 키 자체가 안 생긴다
+        # (0 을 적으면 「쟀는데 없음」과 「안 쟀음」이 같아 보인다).
+        if scum is not None and scum.shape == sel.shape:
+            n_sc = int((sel & scum).sum())
+            if n_sc:
+                out[-1]["scum_ha"] = round(raster.px_area_ha(d, n_sc), 2)
+                out[-1]["scum_share"] = round(n_sc / max(int(sel.sum()), 1), 3)
     return out
 
 
