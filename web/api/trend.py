@@ -52,8 +52,29 @@ def _add(s, n):
     return (_d(s) + datetime.timedelta(days=n)).strftime("%Y%m%d")
 
 
+_ROWS_CACHE = {"key": None, "rows": None}
+
+
+def _fingerprint():
+    """색인 폴더의 파일 수·최근 수정시각 — 산출을 새로 돌리면 저절로 달라진다."""
+    import os
+    from web.paths import INDEX_DIR
+    try:
+        fs = [os.path.join(INDEX_DIR, f) for f in os.listdir(INDEX_DIR) if f.endswith(".json")]
+        return (len(fs), max((os.path.getmtime(f) for f in fs), default=0))
+    except OSError:
+        return None
+
+
 def _rows():
-    """비행마다 한 줄 — 화면 카드가 쓰는 등급·경보는 payload.series 와 같은 값이다."""
+    """비행마다 한 줄 — 화면 카드가 쓰는 등급·경보는 payload.series 와 같은 값이다.
+
+    한 요청에 두 번 도는 것을 막는다 — compute() 가 한 번, 그 안의 curve() 가 또 한 번
+    돌아 색인을 두 번 읽었다. 지문이 같으면 앞의 결과를 그대로 쓴다.
+    """
+    key = _fingerprint()
+    if key is not None and _ROWS_CACHE["key"] == key and _ROWS_CACHE["rows"] is not None:
+        return _ROWS_CACHE["rows"]
     meta = {r["date"]: r for r in payload.series()["series"]}
     rows = []
     for d in sorted(payload.source_of()[1]):
@@ -71,6 +92,7 @@ def _rows():
                      "grade_max": m.get("grade_max", 0), "alert": m.get("alert"), "alert_n": m.get("alert_n", 0),
                      "delta": idx.get("delta"), "count_median": q.get("count_median"), "cov_frac": q.get("cov_frac"),
                      "hotspots": p.get("hotspots") or [], "sites": p.get("sites") or []})
+    _ROWS_CACHE["key"], _ROWS_CACHE["rows"] = key, rows
     return rows
 
 
@@ -101,50 +123,229 @@ def _predict(fit, t):
     return y - half, y, y + half
 
 
-def _forecast(chain, cur):
+# ── 예측 후보들 ───────────────────────────────────────────────────────
+#
+# 후보를 여럿 두고 **지난 비행으로 실제 맞혀 보게** 한 뒤 가장 덜 틀린 것을 쓴다.
+# 예전에는 비행 3 회 이상이면 무조건 지수 성장이었는데, 백테스트로 재 보면
+# 그것이 가장 나쁜 축이었다 — 직전 증가율을 그대로 미는 것도 마찬가지다.
+#
+# 후보는 **자유모수 1 개짜리**만 둔다. 이 수역의 표본은 비행 24 회 뿐이라,
+# 모수를 늘리면 자유도가 표본을 잡아먹어 지금보다 더 못 맞힌다.
+
+
+def _cand_flat(hist):
+    """그대로 — 마지막 값이 이어진다."""
+    y = hist[-1]
+    return lambda dt: y
+
+
+def _cand_linear(hist, ts):
+    """직선 — 최근 값들에 최소제곱."""
+    f = _ols(ts, hist)
+    return lambda dt: f["a"] + f["b"] * (ts[-1] + dt)
+
+
+def _cand_exp(hist, ts):
+    """지수 — 로그 눈금에서 직선 (옛 기본값)."""
+    ys = [math.log(v + 0.5) for v in hist]
+    f = _ols(ts, ys)
+    return lambda dt: math.exp(f["a"] + f["b"] * (ts[-1] + dt)) - 0.5
+
+
+def _cand_lastrate(hist, ts):
+    """직전 증가율을 그대로 민다 (예전 방식 — 백테스트에서 가장 나빴다)."""
+    if len(hist) < 2:
+        return None
+    dd = max(ts[-1] - ts[-2], 1)
+    r = (hist[-1] - hist[-2]) / dd
+    return lambda dt: hist[-1] + r * dt
+
+
+def _cand_meanrate(hist, ts):
+    """전체 평균 증가율."""
+    if len(hist) < 2:
+        return None
+    dd = max(ts[-1] - ts[0], 1)
+    r = (hist[-1] - hist[0]) / dd
+    return lambda dt: hist[-1] + r * dt
+
+
+CANDS = (("flat", lambda h, t: _cand_flat(h)),
+         ("linear", _cand_linear),
+         ("exp", _cand_exp),
+         ("rate", _cand_lastrate),
+         ("mean_rate", _cand_meanrate))
+
+
+def _backtest(vals, ts, cap=None):
+    """한 걸음씩 뒤로 물러나며 **다음 비행**을 맞혀 본다 → {이름: 평균절대오차}.
+
+    시험 사례가 2 건 미만이면 못 고른다 — 그때는 빈 dict 를 낸다.
+    """
+    out = {}
+    for name, make in CANDS:
+        errs = []
+        for k in range(2, len(vals)):
+            try:
+                fn = make(vals[:k], ts[:k])
+            except Exception:
+                fn = None
+            if fn is None:
+                continue
+            p = fn(ts[k] - ts[k - 1])
+            p = max(0.0, p if cap is None else min(p, cap))
+            errs.append(abs(p - vals[k]))
+        if len(errs) >= 2:
+            out[name] = sum(errs) / len(errs)
+    return out
+
+
+# ── 기상 후보 ─────────────────────────────────────────────────────────
+#
+# 「기상까지 넣은 예측」을 얹되 **얹는 방식이 중요하다.** 이 수역의 표본은 비행
+# 스물몇 회뿐이고 기상 변수는 다섯(기온·강수·풍속·일조·운량)이라, 그대로 회귀에
+# 넣으면 자유도가 표본을 잡아먹어 **지금보다 더 못 맞힌다.**
+#
+# 그래서 기상 모형을 **후보 중 하나**로 넣고 기존 후보들과 같은 백테스트로 겨루게
+# 한다. 이기면 쓰이고 지면 안 쓰인다 — 과적합 방지가 절차에 들어 있다. 촬영일이
+# 늘수록 시험 사례가 늘어 선택이 저절로 날카로워진다.
+#
+# 후보는 **자유모수 1 개짜리**만 둔다. 변수는 녹조 생리에서 근거가 뚜렷한 셋:
+#
+#     기온 t_avg    높을수록 ↑   수온 대리값 — 기상청은 담수 수온을 안 준다
+#     바람 ws_avg   잔잔할수록 ↑ 강풍은 표면 집적을 흩는다
+#     일조 sun_hr   많을수록 ↑
+#
+# **자료가 없으면 후보를 아예 안 만든다** — 빠진 값을 0 으로 채우면 「바람 0 m/s」가
+# 잔잔한 날로 둔갑한다. 지금은 서비스키가 없어 후보 0 개이고, 화면이 그 사실을
+# 밝힐 수 있게 사유까지 같이 낸다.
+WX_VARS = (("t_avg", +1.0), ("ws_avg", -1.0), ("sun_hr", +1.0))
+
+
+def _weather_of(dates):
+    """{날짜: {t_avg, ws_avg, sun_hr}} — 못 받으면 (None, 사유)."""
+    try:
+        from web.api import weather as wx
+    except Exception as e:
+        return None, "기상 모듈 없음 (%s)" % e
+    try:
+        got = wx.flights(list(dates))
+    except Exception as e:
+        return None, "기상 조회 실패 (%s)" % e
+    if got.get("error"):
+        return None, got["error"]
+    out = {}
+    for d, st in (got.get("flights") or {}).items():
+        if not st:
+            continue
+        v = {k: st.get(k) for k, _ in WX_VARS}
+        if all(v[k] is not None for k, _ in WX_VARS):
+            out[d] = v
+    return (out, None) if len(out) >= 4 else (None, "기상 자료가 있는 비행이 %d회뿐" % len(out))
+
+
+def _weather_scores(vals, ts, cap, wx):
+    """기상 후보를 백테스트에 태운다 → {이름: 평균절대오차}. 자료가 모자라면 빈 dict."""
+    out = {}
+    for var, sign in WX_VARS:
+        xs = [w.get(var) for w in wx["by_i"]]
+        if any(x is None for x in xs) or len(xs) != len(vals):
+            continue
+        name = "wx_" + var
+        errs = []
+        for k in range(3, len(vals)):
+            # 자유모수 1 개 — 「그 변수 한 단위가 면적을 얼마나 움직였나」
+            dv = [vals[i] - vals[i - 1] for i in range(1, k)]
+            dx = [xs[i] - xs[i - 1] for i in range(1, k)]
+            den = sum(x * x for x in dx)
+            if den <= 1e-9:
+                continue
+            beta = sum(a * b for a, b in zip(dv, dx)) / den
+            if beta * sign < 0:
+                beta = 0.0                      # 생리와 반대 방향이면 안 쓴다
+            p = vals[k - 1] + beta * (xs[k] - xs[k - 1])
+            p = max(0.0, p if cap is None else min(p, cap))
+            errs.append(abs(p - vals[k]))
+        if len(errs) >= 2:
+            out[name] = sum(errs) / len(errs)
+    return out
+
+
+def _forecast(chain, cur, weather=None):
+    """다음 비행들의 짙음이상·심각 — 후보 중 **과거를 가장 덜 틀린 것**으로.
+
+    ## 폭은 신뢰구간이 아니라 「실제로 틀렸던 폭」이다
+
+    예전에는 회귀의 예측구간을 썼는데, 표본 5 개에서 상단이 604 ha 까지 벌어졌다
+    (이 수역 수면이 123 ha 다). 이제 폭은 그 모형이 **백테스트에서 낸 평균절대오차**다 —
+    「이 모형은 지금까지 평균 N ha 틀렸다」가 그대로 폭이 된다.
+
+    ## 수면 면적 상한
+
+    회귀는 「물보다 넓어질 수 없다」를 모른다. 그래서 예측을 수면 면적으로 자른다.
+    """
     pts = chain[-WINDOW:]
     if len(pts) < 2:
         return None
     ts = [_days(pts[0]["date"], r["date"]) for r in pts]
     gaps = [ts[i + 1] - ts[i] for i in range(len(ts) - 1)]
     h = max(3, min(14, int(round(sorted(gaps)[len(gaps) // 2]))))
-    t_last = ts[-1]
-    fc = {"model": "exp" if len(pts) >= 3 else "simple", "n": len(pts), "level": LEVEL, "step": h,
-          "basis": [r["date"] for r in pts], "horizons": [], "stats": {}}
-    fits = {}
+    cap = float(cur.get("water") or 0) or None
+
+    fc = {"n": len(pts), "step": h, "basis": [r["date"] for r in pts],
+          "horizons": [], "stats": {}, "scores": {}, "models": {}, "weather": None}
+
+    chosen = {}
     for k in ("act", "severe"):
-        ys = [math.log(r[k] + 0.5) for r in pts]
-        fits[k] = _ols(ts, ys)
-        f = fits[k]
-        growth = (math.exp(f["b"]) - 1) * 100          # 하루 성장률 %
-        fc["stats"][k] = {"growth_pct_day": round(growth, 1), "r2": round(f["r2"], 2),
+        vals = [float(r[k]) for r in pts]
+        sc = _backtest(vals, ts, cap)
+        # 기상 후보 — 자료가 있을 때만 만들어지고, 같은 백테스트로 겨룬다 (_weather_cands)
+        if weather:
+            sc.update(_weather_scores(vals, ts, cap, weather))
+        if sc:
+            name = min(sc, key=sc.get)
+            fc["scores"][k] = {n: round(v, 2) for n, v in sorted(sc.items(), key=lambda x: x[1])}
+        else:
+            name = "linear" if len(vals) >= 3 else "flat"
+        fc["models"][k] = name
+        mk = dict(CANDS).get(name) or (lambda hh, tt: _cand_linear(hh, tt))
+        fn = mk(vals, ts) or _cand_flat(vals)
+        mae = sc.get(name) if sc else None
+        chosen[k] = (fn, mae, vals)
+        # 하루 성장률 — 참고값 (판정에는 안 쓴다)
+        f = _ols(ts, [math.log(v + 0.5) for v in vals])
+        fc["stats"][k] = {"growth_pct_day": round((math.exp(f["b"]) - 1) * 100, 1),
+                          "r2": round(f["r2"], 2),
                           "significant": bool(f["n"] >= 3 and abs(f["t_b"]) >= _t90(f["n"] - 2))}
+
+    fc["model"] = fc["models"].get("act")
+    fc["level"] = LEVEL
     for m in (1, 2, 3):
-        t = t_last + h * m
         row = {"days": h * m, "date": _add(cur["date"], h * m)}
         ok = True
         for k in ("act", "severe"):
-            f = fits[k]
-            if len(pts) >= 3:
-                lo, mid, hi = _predict(f, t)
-                lo, mid, hi = (max(0.0, math.exp(v) - 0.5) for v in (lo, mid, hi))
-            else:
-                d = (pts[-1][k] - pts[-2][k]) / max(gaps[-1], 1) * h * m
-                mid = max(0.0, pts[-1][k] + d)
-                lo, hi = sorted([max(0.0, pts[-1][k] + d * 0.5), max(0.0, pts[-1][k] + d * 1.5)])
+            fn, mae, vals = chosen[k]
+            mid = fn(h * m)
+            mid = max(0.0, mid if cap is None else min(mid, cap))
+            w = (mae if mae is not None else max(1.0, 0.25 * max(vals))) * (1 + 0.35 * (m - 1))
+            lo, hi = max(0.0, mid - w), mid + w
+            if cap:
+                hi = min(hi, cap)
             row[k] = {"lo": round(lo, 1), "mid": round(mid, 1), "hi": round(hi, 1)}
-            if k == "act" and ((hi - lo) > 3 * max(mid, 1.0) or m * h > 3 * max(gaps)):
-                ok = False
+            if k == "act" and h * m > 3 * max(gaps):
+                ok = False                      # 관측 간격의 세 배를 넘으면 지어내는 것
         if len(pts) < 3 and m > 1:
-            ok = False                                   # 단순 연장은 한 걸음만 — 그 너머는 지어내는 것
+            ok = False
         row["usable"] = ok
         fc["horizons"].append(row)
+
     first = fc["horizons"][0]
     dmid = first["act"]["mid"] - cur["act"]
-    fc["dir"] = "up" if dmid > max(0.5, cur["act"] * 0.05) else "down" if dmid < -max(0.5, cur["act"] * 0.05) else "flat"
-    n, r2 = len(pts), fc["stats"]["act"]["r2"]
-    fc["confidence"] = "high" if n >= 5 and r2 >= 0.8 else "mid" if n >= 3 and r2 >= 0.6 else "low"
-    fc["conf_text"] = ("비행 %d회 · R² %.2f" % (n, r2)) if n >= 3 else "비행 2회 · 단순 연장"
+    fc["dir"] = "up" if dmid > max(0.5, cur["act"] * 0.05) else                 "down" if dmid < -max(0.5, cur["act"] * 0.05) else "flat"
+    n = len(pts)
+    mae = chosen["act"][1]
+    fc["confidence"] = "high" if n >= 5 and mae is not None and mae <= 0.15 * max(1.0, cur["act"]) else                        "mid" if n >= 3 and mae is not None else "low"
+    fc["conf_text"] = ("비행 %d회 · %s · 지난 예측 평균 %.1f ha 틀림" % (n, fc["model"], mae))         if mae is not None else "비행 %d회 · 시험 사례가 모자라 모형을 못 고름" % n
     return fc
 
 
@@ -203,9 +404,19 @@ def _frequent(rows, cur, link_m=300.0):
 
 
 # ── 전체 ─────────────────────────────────────────────────────────────
-def compute():
+def compute(date=None):
+    """`date` 를 주면 **그 날까지만** 보고 낸다. 안 주면 최신.
+
+    뒤 날짜는 쓰지 않는다 — 8 월을 보면서 9 월 자료로 예측하면 「미래를 보고 예측」이
+    되어 숫자가 뜻을 잃는다. 무엇을 기준으로 낸 값인지 `asof` 로 같이 낸다.
+    """
     rows = _rows()
-    out = {"n": len(rows), "latest": rows[-1]["date"] if rows else None, "max_days": rules.PREV_MAX_DAYS,
+    if date:
+        keep = [r for r in rows if r["date"] <= date]
+        if keep:
+            rows = keep
+    out = {"n": len(rows), "latest": rows[-1]["date"] if rows else None,
+           "asof": rows[-1]["date"] if rows else None, "max_days": rules.PREV_MAX_DAYS,
            "rate": None, "forecast": None, "reach": None, "persist": [], "frequent": [], "yoy": None,
            "advice": [], "verdict": None, "flights": []}
     if not rows:
@@ -238,8 +449,17 @@ def compute():
     else:
         out["rate_why"] = "%d일 안 직전 비행 없음" % rules.PREV_MAX_DAYS if len(rows) >= 2 else "비행 1회"
 
-    out["forecast"] = _forecast(chain, cur)
-    if not out["forecast"]:
+    # 기상 후보 — 자료가 있을 때만 만들어지고 백테스트로 겨룬다 (_weather_scores 머리말).
+    # 없으면 사유를 화면에 그대로 낸다: 「넣었더니 좋아졌다」를 말하지 않기 위해서다.
+    pts_d = [r["date"] for r in chain[-WINDOW:]]
+    wx_by, wx_why = _weather_of(pts_d)
+    wx = {"by_i": [wx_by[d] for d in pts_d]} if wx_by else None
+
+    out["forecast"] = _forecast(chain, cur, wx)
+    if out["forecast"]:
+        out["forecast"]["weather"] = {"used": bool(wx), "why": wx_why,
+                                      "vars": [v for v, _ in WX_VARS] if wx else []}
+    else:
         out["forecast_why"] = "%d일 안 비행 %d회 · 2회부터" % (rules.PREV_MAX_DAYS, len(chain))
 
     # 도달

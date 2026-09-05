@@ -253,7 +253,11 @@ function renderTrend() {
  * 자료는 /api/trend (web/api/trend.py) 하나. 통계는 비행마다 잰 값 그대로(날짜가 열),
  * 예측은 그 값으로 내린 판단(중기예보 결 — 실측 셋 | 오늘 | 예상 셋) 이다. 현황 아래
  * 「전망」은 예측 화면의 요약이다. 판 마크업은 여기서 만든다 (index.html 은 다른 손이 고치는 중). */
-function loadTrend() { return get('api/trend').then(function (t) { S.trend = t; return t; }); }
+/* 보고 있는 날짜를 붙인다 — 안 붙이면 8월을 보면서 10월 예측을 읽게 된다 */
+function loadTrend() {
+  return get('api/trend' + (S.date ? '?date=' + encodeURIComponent(S.date) : ''))
+    .then(function (t) { S.trend = t; return t; });
+}
 
 /* 구역 표식 — 넓이가 곧 크기. 바깥 원 = 짙음이상, 속 원 = 심각. 색은 그날 최고 등급 */
 function blobGlyph(act, severe, maxAct, color, dashed, size) {
@@ -551,7 +555,11 @@ function renderForecastPage() {
   var t = S.trend;
   if (!t) return;
   var v = t.verdict, fc = t.forecast, sc = scaleOf();
-  $('fp-sub').textContent = t.latest ? ymd(t.latest) + ' 비행 기준' : '';
+  /* 무엇을 기준으로 낸 값인지 그대로 적는다 — 서버가 asof 로 알려 준다.
+     보고 있는 날이 최신이 아니면 「그 날까지만 보고 냈다」를 밝혀야 한다. */
+  $('fp-sub').textContent = t.asof
+    ? ymd(t.asof) + ' 비행 기준' + (t.latest && t.asof !== t.latest ? ' (그 날까지만)' : '')
+    : (t.latest ? ymd(t.latest) + ' 비행 기준' : '');
   var box = $('fp-verdict');
   if (!t.n) { box.innerHTML = '<div class="empty"><b>비행 없음</b>산출 › 촬영일에서 전처리·산출하면 채워집니다</div>'; $('fp-grid').innerHTML = $('fp-why').innerHTML = $('fp-model').innerHTML = $('fp-todo').innerHTML = ''; return; }
   var d = v ? (VD[v.level] || VD.unknown) : VD.unknown, h0 = fc && fc.horizons[0], us = h0 && h0.usable;
