@@ -73,6 +73,15 @@ footer .container { padding-top: 22px; padding-bottom: 26px; }
 .foot-links a img { max-height: 30px; max-width: 138px; width: auto; object-fit: contain; }
 .foot-links a.tall img { max-height: 48px; max-width: 96px; }
 .foot-links a:hover { border-color: var(--sky); box-shadow: 0 2px 8px rgba(0, 0, 0, .07); }
+/* 기관 로고는 **흰 바탕용 파일**이라 어두운 지면에 그냥 얹으면 글자가 안 보인다.
+   그래서 흰 판을 깔아 준다. 테마는 셋이다 — 고른 야간 · 고른 주간 · 시스템 설정.
+   `[data-theme="dark"]` 만 적으면 「시스템=야간」일 때 토큰은 어두워지는데(키트의
+   prefers-color-scheme 블록) 로고는 그대로라 안 보인다 — 그 경우를 같이 적는다.
+   전환할 때 색이 튀지 않게 배경만 부드럽게 바꾼다. */
+.foot-links a { transition: background .18s, border-color .18s; }
 :root[data-theme="dark"] .foot-links a { background: #fff; border-color: transparent; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .foot-links a { background: #fff; border-color: transparent; }
+}
 .foot-info { margin-top: 18px; text-align: center; font-size: 15.5px; color: var(--ink-3); line-height: 1.75; }
 .foot-info b { color: var(--ink-2); }

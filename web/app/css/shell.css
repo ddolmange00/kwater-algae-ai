@@ -257,8 +257,15 @@
 .nr-brand a:hover { opacity: 1; }
 .nr-brand img { height: 24px; width: auto; max-width: 136px; object-fit: contain; display: block; }
 .nr-brand .bar { display: none; }
+/* 위 배너도 같은 이유로 흰 판을 깐다 (base.css:.foot-links 주석) */
+.nr-brand a { transition: background .18s, padding .18s; }
 :root[data-theme="dark"] .nr-brand a {
   padding: 5px 9px; border-radius: 7px; background: rgba(255, 255, 255, .94);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .nr-brand a {
+    padding: 5px 9px; border-radius: 7px; background: rgba(255, 255, 255, .94);
+  }
 }
 .sh-top { padding-right: 320px; }
 .sh-top .alert-badge.lvset { min-width: 0; overflow-x: auto; scrollbar-width: none; }

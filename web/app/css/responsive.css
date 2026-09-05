@@ -98,3 +98,36 @@
   .sh-nav a, .sh-rail-mark { min-height: 44px; }
 }
 
+/* ── 폰에서 읽히게 ──────────────────────────────────────────────────
+ * 390px 로 띄워 재고 고친 것들이다 (한 칸씩 근거를 적는다). */
+@media (max-width: 720px) {
+  /* 경보판 — 네 단계를 가로로 늘어놓으면 한 칸이 90px 이 되어 카드가 삐져나온다.
+     실측: .al-card 가 190px 인데 칸은 90px. 세로로 쌓고 칸 높이를 풀어 준다. */
+  .nr .al-board { grid-template-columns: 1fr; gap: 10px; }
+  .nr .al-col { min-height: 0; }
+  .nr .al-col-b { max-height: none; }
+
+  /* 표는 가로로 민다 — 글자를 줄여 억지로 맞추면 숫자를 못 읽는다.
+     감싸개가 없는 표에도 스크롤을 준다 (stats 의 비교표가 739px 였다). */
+  .nr table.tbl { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .nr table.tbl thead, .nr table.tbl tbody { display: table; width: max-content; min-width: 100%; }
+
+  /* 큰 숫자는 폰에서 한 줄에 들어와야 한다 */
+  .nr .hero-val { font-size: 38px; line-height: 48px; }
+  .nr .trio li { padding: 4px 0; }
+
+  /* 지도는 손가락으로 만지는 것이라 조금 더 크게 */
+  .nr #map { height: 400px; }
+}
+
+/* 예측·통계의 격자표(.kg)는 촬영일이 열이라 폭이 열 수에 비례한다.
+   폰에서는 접을 수가 없으므로 **가로로 민다** — 감싸개가 스크롤을 갖는다.
+   `.kg` 자체에 overflow 를 주면 안 된다: 그 안의 `position: sticky` 첫 열이
+   스크롤 상자의 기준을 잃어 라벨이 같이 밀려 나간다. */
+@media (max-width: 720px) {
+  .nr .kg-wrapper, .nr .kg-sec + .kg, .nr .kg { max-width: 100%; }
+  .nr .kg { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .nr section.sec { min-width: 0; }
+  .nr #fp-why, .nr #fp-body, .nr #kg-body { min-width: 0; overflow-x: auto; }
+}
+
