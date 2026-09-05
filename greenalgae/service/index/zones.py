@@ -22,6 +22,7 @@ MIN_HA = 0.05          # 이보다 작은 덩어리는 지시로 안 만든다 (
 SHORE_MIN_HA = 0.30    # 물가를 깎으면 사라지지만 이만큼 크면 받는다 (hotspots 머리말)
 TOP_N = 12
 SEED_SEP_M = 120.0    # 봉우리 씨앗 최소 간격 (hotspots 머리말) — 넓히면 덩어리가 커진다
+SCUM_HOT_SHARE = 0.40  # 구역 면적의 이만큼이 수면 집적이면 「스컴 구역」 (hotspots 머리말)
 NEAR_M = 800.0         # 감시구역에서 이 안쪽의 심각구역까지는 거리를 재서 알린다
 
 
@@ -76,7 +77,8 @@ def _split_by_peaks(d, g, sep_m):
     return int(n_seed), lab
 
 
-def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEED_SEP_M):
+def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEED_SEP_M,
+             scum=None, scum_share=SCUM_HOT_SHARE):
     """짙음 이상을 **봉우리별로** 나눈 구역 → 점수 큰 순 상위 TOP_N.
 
     ## 왜 연결 성분이 아닌가
@@ -122,6 +124,27 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
 
     작고 물가에만 있는 것은 여전히 버린다. 그것이 오탐일 확률이 가장 높고, 배 한 척
     나갈 값도 아니다 — 대신 그런 것은 `suspects()` 가 따로 짚는다.
+
+    ## 스컴 구역 — 같은 ha 라도 대응이 다르다
+
+    `scum` (수면 집적 마스크 · `greenalgae/scum/detect.find`)을 주면 구역마다 겹침을
+    재서 `scum_ha` · `scum_share` · `is_scum` 을 단다. **뜬 것과 풀린 것은 같은 면적
+    이어도 대응이 다르다** — 뜬 것은 걷어내고, 풀린 것은 지켜본다.
+
+    문턱 0.40 은 실측으로 잡았다 (5일 · 구역 37곳). 겹침 분포가 p25 24 % · p50 43 % ·
+    p75 89 % 로 넓게 퍼져 있고, 날짜 성격이 갈린다:
+
+        20220812   7곳 모두 90~99 %     녹조가 곧 스컴이던 날
+        20220831  1.3 % ~ 99.4 %        섞인 날 — 여기서 문턱이 일한다
+        20230831  3 % ~ 39 %            뜨지 않은 날
+        20230904  6 % ~ 88 %            대부분 20~50 % 구간
+
+    10 % 로 낮추면 37곳 중 31곳(84 %)이 스컴이 되어 표시가 뜻을 잃는다. 40 % 면
+    20곳(54 %)이라 반쯤 갈린다. 20230904 는 문턱에 특히 민감하다 (30 % → 9곳 ·
+    40 % → 4곳 · 50 % → 2곳).
+
+    `scum` 을 안 주면 세 필드는 **None** 이다 — 안 잰 날에 `false` 를 적으면
+    「스컴이 아니었다」로 읽힌다.
     """
     n_seed, lab = _split_by_peaks(d, g, sep_m)
     if not lab.any():
@@ -161,6 +184,7 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
             "inner_ha": round(raster.px_area_ha(d, int(inner.sum())), 2),
             "shore_only": bool(shore_only),
             "seeded": bool(n_seed),
+            "scum_ha": None, "scum_share": None, "is_scum": None,
             "radius_m": int(round((ha * 10000.0 / np.pi) ** 0.5)),
             "grade": int(g[sel].max()),
             "value": _stat(d["val"][sel]),
@@ -168,6 +192,12 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
             "std_median": round(float(np.median(d["std"][sel])), 4),
             "utm": [round(float(e[0]), 1), round(float(nn[0]), 1)],
         })
+        if scum is not None:
+            npx = int(sel.sum())
+            sh = float((sel & scum).sum()) / max(npx, 1)
+            out[-1].update({"scum_ha": round(raster.px_area_ha(d, int((sel & scum).sum())), 2),
+                            "scum_share": round(sh, 3),
+                            "is_scum": bool(sh >= scum_share)})
     return out
 
 

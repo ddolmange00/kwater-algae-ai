@@ -91,7 +91,7 @@ def _meta(date):
 
 
 # ── 판정 하나 ────────────────────────────────────────────────────────
-def _block(date, d, sites_rows, log):
+def _block(date, d, sites_rows, log, scum=None):
     """판정 한 방식이 그 날 낸 것 — 등급 면적·핫스팟·감시구역·화면 PNG."""
     m = d["method"]
     spec = methods.get(m)
@@ -144,7 +144,7 @@ def _block(date, d, sites_rows, log):
         # 배지·이력표가 각자 세면 같은 날을 세 가지로 부른다.
         "grade": _day_grade(ha, wha),
         # 우선순위는 뽑자마자 매긴다 — 화면이 다시 세면 상황실 숫자가 흔들린다.
-        "hotspots": zones.prioritize(zones.hotspots(d, g, water_op), m),
+        "hotspots": zones.prioritize(zones.hotspots(d, g, water_op, scum=scum), m),
         "sites": zones.sites(d, g, sites_rows),
         "png": {"0": os.path.basename(index_png(date, m)),
                 str(int(grade.SHORE_M)): os.path.basename(index_png(date, m + "_s%d" % grade.SHORE_M))},
@@ -221,7 +221,10 @@ SCUM_RGBA = (232, 62, 140, 210)      # 그림 색 — 등급 눈금(파랑~빨�
 
 
 def _scum(date, d0, ds, log=print):
-    """그날 수면에 뜬 짙은 집적 — 면적과 그림 (`greenalgae/scum/detect.find`).
+    """그날 수면에 뜬 짙은 집적 — (요약, 마스크). 못 재면 (None, None).
+
+    마스크를 같이 돌려주는 것은 `zones.hotspots` 가 구역마다 겹침을 재야 해서다 —
+    같은 판을 두 번 만들면 화면의 스컴 면적과 구역의 스컴 면적이 언젠가 갈린다.
 
     AI 가 녹조라 한 화소 안에서만 고른다. 육지·그림자·맑은 물은 모델이 이미 뺐다.
     RedEdge 는 굽기에 밴드가 없어 NDCI 로 되살린다(detect.reg_from_ndci).
@@ -231,22 +234,22 @@ def _scum(date, d0, ds, log=print):
     """
     nd = ds.get("ndci")
     if nd is None or nd["val"].shape != d0["val"].shape:
-        return None
+        return None, None
     rgb_p = os.path.join(OUT_DIR, date, "map_rgb.tif")
     if not os.path.exists(rgb_p):
-        return None
+        return None, None
     try:
         import rasterio
         with rasterio.open(rgb_p) as s:
             a = s.read().astype(np.float32)
         if a.shape[1:] != d0["val"].shape:
-            return None
+            return None, None
         from greenalgae.scum import detect as scum_detect
         algae = np.isfinite(d0["val"]) & d0["valid"]
         m = scum_detect.find(algae, a[0], a[1], nd["val"], valid=d0["valid"])
     except Exception as e:                  # 표시일 뿐이라 여기서 색인을 죽이지 않는다
         log("    스컴 건너뜀 — %s" % e)
-        return None
+        return None, None
 
     ha = round(raster.px_area_ha(d0, int(m.sum())), 2)
     aha = round(raster.px_area_ha(d0, int(algae.sum())), 2)
@@ -263,7 +266,7 @@ def _scum(date, d0, ds, log=print):
     except Exception as e:
         log("    스컴 그림 건너뜀 — %s" % e)
     log("    수면 집적 %6.2f ha · AI 녹조 %6.2f ha 의 %.1f %%" % (ha, aha, out["share"]))
-    return out
+    return out, m
 
 
 # ── 다시 볼 곳 ───────────────────────────────────────────────────────
@@ -304,11 +307,17 @@ def build_one(date, log=print):
             log("    %-12s 제외 — %s" % (methods.get(m)["label"], why))
             continue
         ds[m] = d
-        blocks[m], bounds, gs[m] = _block(date, d, sites_rows, log)
-    ms = [m for m in ms if m in blocks]
+    ms = [m for m in ms if m in ds]
     if not ms:
         raise SystemExit("%s — 쓸 수 있는 판정이 없습니다" % date)
     prim = methods.PRIMARY if methods.PRIMARY in ms else ms[0]
+
+    # 스컴을 **핫스팟보다 먼저** 잰다 — 구역마다 겹침을 달아야 하기 때문이다.
+    # 주 판정에만 준다: 스컴은 AI 녹조 게이트 안에서 정의되므로 규칙식 블록에는 뜻이 없다.
+    scum_info, scum_mask = _scum(date, ds[prim], ds, log)
+    for m in ms:
+        blocks[m], bounds, gs[m] = _block(date, ds[m], sites_rows, log,
+                                          scum=scum_mask if m == prim else None)
     others = [m for m in ms if m not in (prim, "ai_raw")]     # 원판은 대조 상대가 아니다
 
     rgb, rgb_bounds, rgb_src = raster.rgb_png(date, MAXDIM)
@@ -321,7 +330,7 @@ def build_one(date, log=print):
     idx = {
         "date": date,
         "suspects": _suspects(d0, gs[prim], ds),
-        "scum": _scum(date, d0, ds, log),
+        "scum": scum_info,
         "flight": flight_time(date),
         "scale": "fixed",                      # 앱이 "그날 기준" 과 헷갈리지 않게
         "res_m": round(d0["res"], 3),

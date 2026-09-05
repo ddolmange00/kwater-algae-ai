@@ -1663,11 +1663,15 @@ function renderScum() {
   }
   var on = S.scumOn !== 'off';
   var d = esc(st.date), t = (sc.t == null ? 0.15 : sc.t);
+  /* 구역 중 몇 곳이 스컴인가 — 겹침 40 % 이상 (zones.py:SCUM_HOT_SHARE) */
+  var hots = ((blk() || {}).hotspots) || [];
+  var nHot = hots.length, nScum = hots.filter(function (h) { return h.is_scum; }).length;
 
   var html = '<ul class="trio" style="margin:6px 0 14px">'
     + '<li><span class="lbl">수면 집적</span><span class="val num">' + ha(sc.ha) + '<small>ha</small></span></li>'
     + '<li><span class="lbl">AI 녹조</span><span class="val num">' + ha(sc.algae_ha) + '<small>ha</small></span></li>'
     + '<li><span class="lbl">녹조 중 비율</span><span class="val num">' + (+sc.share).toFixed(1) + '<small>%</small></span></li>'
+    + '<li><span class="lbl">스컴 구역</span><span class="val num">' + nScum + '<small>/ ' + nHot + '곳</small></span></li>'
     + '</ul>';
 
   /* 그림 — 등급 그림과 스컴 그림은 **같은 격자·같은 경계**로 구워져 그대로 포갠다 */
@@ -1697,6 +1701,22 @@ function renderScum() {
           + '<td><span class="bar"><i style="width:' + Math.round(100 * (v.ha || 0) / mx)
           + '%;background:var(--scum,#E83E8C)"></i></span></td></tr>';
       }).join('') + '</tbody></table></div>';
+  }
+  if (nHot) {
+    html += '<h3 class="plan-h">이 날 구역 ' + nHot + '곳 중 스컴 ' + nScum + '곳</h3>'
+      + '<div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">구역</th>'
+      + '<th scope="col">면적</th><th scope="col">수면 집적</th><th scope="col">겹침</th>'
+      + '<th scope="col">표시</th></tr></thead><tbody>'
+      + hots.slice().sort(function (x, y) { return (y.scum_share || 0) - (x.scum_share || 0); })
+        .map(function (h) {
+          return '<tr><th scope="row" class="lbl" style="text-align:left">' + esc(h.id) + '</th>'
+            + '<td class="num">' + ha(h.ha) + ' ha</td>'
+            + '<td class="num">' + ha(h.scum_ha || 0) + ' ha</td>'
+            + '<td class="num">' + Math.round((h.scum_share || 0) * 100) + ' %</td>'
+            + '<td>' + (h.is_scum ? '<span class="tag scum">스컴 구역</span>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      + '<p class="tbl-note">※ 구역 면적의 <b>40 %</b> 이상이 수면 집적이면 스컴 구역입니다. '
+      + '뜬 것은 걷어내고 풀린 것은 지켜보므로, 같은 ha 라도 대응이 다릅니다.</p>';
   }
   box.innerHTML = html;
 }

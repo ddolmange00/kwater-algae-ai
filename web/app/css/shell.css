@@ -467,6 +467,8 @@
 .card .tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 3px; font-size: 13px; font-weight: 700; vertical-align: 2px; }
 .card .tag.warn { background: color-mix(in srgb, var(--warn-deep, #E6A100) 16%, #fff); color: var(--warn-deep, #B37400); }
 .card .tag.sus { background: color-mix(in srgb, #8E44AD 14%, #fff); color: #8E44AD; }
+/* 스컴 구역 — 스컴 페이지·지도 원 테두리와 같은 자홍 (pages.js:renderScum) */
+.card .tag.scum { background: color-mix(in srgb, #E83E8C 16%, #fff); color: #C2185B; }
 .card .d b { color: var(--ink); font-family: var(--font-num); }
 .card.top .n { color: var(--brand); }
 .sus-rows { display: flex; flex-direction: column; }

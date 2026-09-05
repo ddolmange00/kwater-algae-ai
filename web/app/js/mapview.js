@@ -356,15 +356,18 @@ function drawMarkers() {
   if (S.spots) {
     (b.hotspots || []).forEach(function (h) {
       var c = gradeHex(h.grade, sc, S.cfg.ramp);
+      /* 스컴 구역은 테두리를 자홍으로 — 채움은 등급 색 그대로다 (등급을 가리면 안 된다) */
       L.circle([h.lat, h.lon], {
-        radius: Math.max(h.radius_m || 30, 25), color: c, weight: 2,
+        radius: Math.max(h.radius_m || 30, 25),
+        color: h.is_scum ? '#E83E8C' : c, weight: h.is_scum ? 3 : 2,
         fillColor: c, fillOpacity: 0.28,
       }).addTo(gHot);
       var pr = h.priority;
       L.marker([h.lat, h.lon], {
         icon: bubble((h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
                      (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ') + ha(h.ha) + 'ha',
-                     fixVal(h.value && h.value.p50, sc) + (h.shore_only ? ' · 물가' : '')),
+                     fixVal(h.value && h.value.p50, sc) + (h.is_scum ? ' · 스컴' : '')
+                       + (h.shore_only ? ' · 물가' : '')),
       }).addTo(gHot).on('click', function () { openHotspot(h); });
     });
     /* 다시 볼 곳 — AI 판정일 때만. 출동 대상이 아니라 점선 원으로 얕게 얹는다
