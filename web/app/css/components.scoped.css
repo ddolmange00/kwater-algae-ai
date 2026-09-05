@@ -461,11 +461,21 @@
 .nr #scum-body .bar i { display: block; height: 100%; }
 
 
+.nr .al-card .pic { position: relative; }
+.nr .al-card .pic .hotnum { position: absolute; top: 5px; left: 5px; z-index: 2;
+  width: 22px; height: 22px; font-size: 12.5px; }
+.nr .al-card.scum { border-color: color-mix(in srgb, #7C4DFF 45%, transparent); }
+
+
 .nr .ck-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; }
 .nr .ck-row label { font-size: 16px; color: var(--ink-2); }
 .nr .ck-row input[type=range] { flex: 1 1 220px; min-width: 180px; accent-color: var(--sky); }
 .nr .ck-row output { min-width: 52px; font: 600 18px/1 var(--font-num); text-align: right; }
 .nr .ck-msg { font-size: 15px; color: var(--ink-2); }
 .nr .card .tag.grp { background: color-mix(in srgb, var(--sky) 16%, #fff); color: var(--sky); }
+
+
+.nr #scum-body .tbl .hotnum { width: 24px; height: 24px; font-size: 13px; display: inline-flex; }
+.nr #scum-body .tbl td.dim { color: var(--ink-2); font-size: 15px; }
 
 

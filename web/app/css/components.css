@@ -499,6 +499,12 @@
   background: var(--bg-3); overflow: hidden; }
 #scum-body .bar i { display: block; height: 100%; }
 
+/* 경보 카드의 번호 뱃지 — 지도와 같은 모양 (panels.js:renderAlerts) */
+.al-card .pic { position: relative; }
+.al-card .pic .hotnum { position: absolute; top: 5px; left: 5px; z-index: 2;
+  width: 22px; height: 22px; font-size: 12.5px; }
+.al-card.scum { border-color: color-mix(in srgb, #7C4DFF 45%, transparent); }
+
 /* ── 구역 묶기 조절 (pages.js:renderRules) ──────────────────────── */
 .ck-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; }
 .ck-row label { font-size: 16px; color: var(--ink-2); }
@@ -506,4 +512,8 @@
 .ck-row output { min-width: 52px; font: 600 18px/1 var(--font-num); text-align: right; }
 .ck-msg { font-size: 15px; color: var(--ink-2); }
 .card .tag.grp { background: color-mix(in srgb, var(--sky) 16%, #fff); color: var(--sky); }
+
+/* 스컴 페이지 표의 번호 뱃지 — 지도와 같은 모양 (pages.js:renderScum) */
+#scum-body .tbl .hotnum { width: 24px; height: 24px; font-size: 13px; display: inline-flex; }
+#scum-body .tbl td.dim { color: var(--ink-2); font-size: 15px; }
 

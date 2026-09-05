@@ -1694,8 +1694,9 @@ function renderScum() {
   }
   var on = S.scumOn !== 'off';
   var d = esc(st.date), t = (sc.t == null ? 0.15 : sc.t);
-  /* 구역 중 몇 곳이 스컴인가 — 겹침 40 % 이상 (zones.py:SCUM_HOT_SHARE) */
-  var hots = ((blk() || {}).hotspots) || [];
+  /* 지도·경보와 **같은 목록**을 쓴다 — 묶은 뒤 기준이라야 번호가 맞는다
+     (greenalgae/service/index/clusters.py). 겹침 40 % 이상이면 스컴 구역 */
+  var hots = ((blk() || {}).clusters || (blk() || {}).hotspots) || [];
   var nHot = hots.length, nScum = hots.filter(function (h) { return h.is_scum; }).length;
 
   var html = '<ul class="trio" style="margin:6px 0 14px">'
@@ -1734,20 +1735,26 @@ function renderScum() {
       }).join('') + '</tbody></table></div>';
   }
   if (nHot) {
-    html += '<h3 class="plan-h">이 날 구역 ' + nHot + '곳 중 스컴 ' + nScum + '곳</h3>'
-      + '<div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">구역</th>'
+    html += '<h3 class="plan-h">이 날 대응 대상 ' + nHot + '곳 중 스컴 ' + nScum + '곳</h3>'
+      + '<div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">번호</th>'
       + '<th scope="col">면적</th><th scope="col">수면 집적</th><th scope="col">겹침</th>'
-      + '<th scope="col">표시</th></tr></thead><tbody>'
-      + hots.slice().sort(function (x, y) { return (y.scum_share || 0) - (x.scum_share || 0); })
+      + '<th scope="col">구역</th></tr></thead><tbody>'
+      + hots.slice().sort(function (x, y) { return (x.priority || 99) - (y.priority || 99); })
         .map(function (h) {
-          return '<tr><th scope="row" class="lbl" style="text-align:left">' + esc(h.id) + '</th>'
+          var n = h.n_zone || 1;
+          return '<tr><th scope="row" class="lbl" style="text-align:left">'
+            + '<i class="hotnum ' + (h.is_scum ? 'scum' : 'severe') + '">' + (h.priority || '·') + '</i>'
+            + '</th>'
             + '<td class="num">' + ha(h.ha) + ' ha</td>'
             + '<td class="num">' + ha(h.scum_ha || 0) + ' ha</td>'
             + '<td class="num">' + Math.round((h.scum_share || 0) * 100) + ' %</td>'
-            + '<td>' + (h.is_scum ? '<span class="tag scum">스컴 구역</span>' : '') + '</td></tr>';
+            + '<td class="dim">' + (n > 1 ? n + '곳 묶음 · ' : '') + esc((h.members || [h.id]).join(', '))
+            + '</td></tr>';
         }).join('') + '</tbody></table></div>'
-      + '<p class="tbl-note">※ 구역 면적의 <b>40 %</b> 이상이 수면 집적이면 스컴 구역입니다. '
-      + '뜬 것은 걷어내고 풀린 것은 지켜보므로, 같은 ha 라도 대응이 다릅니다.</p>';
+      + '<p class="tbl-note">※ 번호는 <b>현황 지도·경보와 같은 번호</b>입니다. '
+      + '구역 면적의 <b>40 %</b> 이상이 수면 집적이면 스컴 구역(보라)입니다. '
+      + '뜬 것은 걷어내고 풀린 것은 지켜보므로 같은 ha 라도 대응이 다르고, '
+      + '그래서 <b>스컴과 스컴 아닌 구역은 한 덩이로 묶지 않습니다.</b></p>';
   }
   box.innerHTML = html;
 }

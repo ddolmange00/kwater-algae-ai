@@ -119,13 +119,21 @@ def evaluate(idx):
         lv = "2단계" if h["score"] >= HOT_SCORE_2 else "1단계"
         gname = "심각" if h.get("grade", 0) >= 4 else "짙음"
         n = h.get("n_zone") or 1
-        title = ("%s 구역 %d곳 묶음 %.1f ha" % (gname, n, h["ha"])) if n > 1             else ("%s 구역 %.1f ha" % (gname, h["ha"]))
+        # 번호는 **뱃지가 말한다** (`no`) — 제목에 또 쓰면 「1번 1번」이 된다.
+        # 스컴이면 제목에서 먼저 말한다 (걷어내는 일이라 장비가 다르다).
+        pr = h.get("priority")
+        kind = "스컴 " if h.get("is_scum") else ""
+        title = kind + (("%s 구역 %d곳 묶음 %.1f ha" % (gname, n, h["ha"])) if n > 1
+                        else ("%s 구역 %.1f ha" % (gname, h["ha"])))
         out.append(_ev(lv, "hot_score", title,
-                       "짙기 %.2f · 점수 %.1f · 기준 %.1f%s"
+                       "짙기 %.2f · 점수 %.1f · 기준 %.1f%s%s"
                        % (h.get("intensity", 0), h["score"],
                           HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1,
+                          (" · 수면 집적 %.1f ha" % h["scum_ha"]) if h.get("scum_ha") else "",
                           " · " + ", ".join(h["members"]) if n > 1 else ""),
-                       {"lat": h["lat"], "lon": h["lon"], "id": h["id"]}, hotspot=h["id"]))
+                       {"lat": h["lat"], "lon": h["lon"], "id": h["id"]},
+                       hotspot=h["id"], no=pr, scum=bool(h.get("is_scum")),
+                       zones=n))
 
     # 잘린 구역은 **잘렸다고 말한다.** 화면에 흔적이 없으면 상황실은 목록이 전부인
     # 줄 안다 — 20220831 실측: 눈금을 넘은 구역 5곳 중 3곳만 카드였다.
@@ -134,7 +142,7 @@ def evaluate(idx):
         # 남은 것 중 **가장 높은 급**으로 매긴다. 1단계로 고정하면 2단계급 구역이
         # 섞여 있을 때 과소평가가 된다 (20230904 실측: 남은 6곳에 점수 2.3 짜리가 있다).
         lv = "2단계" if rest[0]["score"] >= HOT_SCORE_2 else "1단계"
-        out.append(_ev(lv, "hot_rest", "그 외 구역 %d곳" % len(rest),
+        out.append(_ev(lv, "hot_rest", "그 외 %d곳" % len(rest),
                        "합 %.1f ha · 가장 큰 것 %.1f ha(점수 %.1f) · 카드는 큰 순 %d개까지"
                        % (sum(h["ha"] for h in rest), rest[0]["ha"], rest[0]["score"], HOT_MAX),
                        {"lat": rest[0]["lat"], "lon": rest[0]["lon"], "id": rest[0]["id"]},
@@ -159,9 +167,10 @@ def evaluate(idx):
         # 재는 것이라 제 자리가 없으므로, 그날 가장 진한 구역을 목적지로 빌린다
         # (심각 등급 우선, 없으면 점수 1위). 화면의 「지도」 단추가 그리로 간다.
         go = next((h for h in hots if h.get("grade", 0) >= 4), None) or (hots[0] if hots else None)
+        gno = go.get("priority") if go else None
         # 카드가 두 줄에서 잘리므로 **갈 곳이 먼저**다. 기준은 맨 뒤 — 잘려도 된다.
-        head = "가장 진한 곳 %.1f ha · " % go["ha"] if go else ""
-        kw = {"hotspot": go["id"]} if go else {}
+        head = ("가장 진한 곳 %s%.1f ha · " % (("%d번 " % gno) if gno else "", go["ha"])) if go else ""
+        kw = {"hotspot": go["id"], "no": gno} if go else {}
         out.append(_ev("3단계", "severe_wide", "심각 %.1f ha" % sev,
                        "%s물 전체의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
                        % (head, sev / water * 100, SEVERE_HA_3, SEVERE_PCT_3),

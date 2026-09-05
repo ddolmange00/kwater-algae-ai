@@ -64,8 +64,11 @@ function renderAlerts() {
       + '<div class="al-col-b">' + (rows.length ? rows.map(function (e) {
         var i = all.push(e) - 1, t = e.target || {};
         var pv = 'api/preview?date=' + esc(st.date) + '&w=184&h=132' + (t.lat != null ? '&lat=' + t.lat + '&lon=' + t.lon + '&r=250' : '');
-        return '<div class="al-card">'
-          + '<div class="pic"><img alt="" loading="lazy" src="' + pv + '" onerror="this.parentNode.classList.add(\'none\')"><span class="ph">—</span></div>'
+        /* 번호 뱃지 — 지도의 번호와 같은 것. 카드와 지도를 눈으로 잇는 끈이다
+           (mapview.js:hotNum · 색도 같다: 스컴 보라 · 심각 빨강). */
+        var no = e.no ? '<i class="hotnum ' + (e.scum ? 'scum' : 'severe') + '">' + e.no + '</i>' : '';
+        return '<div class="al-card' + (e.scum ? ' scum' : '') + '">'
+          + '<div class="pic">' + no + '<img alt="" loading="lazy" src="' + pv + '" onerror="this.parentNode.classList.add(' + "\'none\'" + ')"><span class="ph">—</span></div>'
           + '<div class="tx"><b>' + esc(e.title) + '</b>'
           + (e.detail ? '<p>' + esc(e.detail) + '</p>' : '')
           + (t.lat != null ? '<div class="foot"><button class="btn btn-sm" data-al="' + i + '">지도</button></div>' : '')
