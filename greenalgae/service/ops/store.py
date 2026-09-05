@@ -18,7 +18,8 @@ import threading
 
 from greenalgae.paths import CONFIG_DIR, OPS_DIR, ensure
 
-WHERE = {"sites": CONFIG_DIR, "crew": OPS_DIR, "assets": OPS_DIR, "tickets": OPS_DIR}
+WHERE = {"sites": CONFIG_DIR, "crew": OPS_DIR, "assets": OPS_DIR, "tickets": OPS_DIR,
+         "prefs": CONFIG_DIR}   # prefs — 현장이 바꾸는 값 (구역 묶는 여유 등)
 _LOCK = threading.Lock()
 
 

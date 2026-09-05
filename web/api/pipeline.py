@@ -34,6 +34,7 @@ import time
 from greenalgae import paths
 from greenalgae.service import grade
 from greenalgae.service.alert import rules
+from greenalgae.service.index import clusters
 from web.api import jobs
 from web.paths import ROOT
 
@@ -171,6 +172,9 @@ def settings():
             "scales": {m: grade.spec(m) for m in grade.SCALES},
             "where": "greenalgae/service/grade.py",
         },
+        "cluster": {"k": rules.cluster_k(), "min": clusters.MIN_K, "max": clusters.MAX_K,
+                    "default": clusters.DEFAULT_K,
+                    "where": "greenalgae/service/index/clusters.py"},
         "alert": {"levels": list(rules.LEVELS), "thresholds": thresholds,
                   "where": "greenalgae/service/alert/rules.py",
                   "rebuild": "python greenalgae/index.py --all"},

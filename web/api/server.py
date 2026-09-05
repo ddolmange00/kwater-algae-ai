@@ -79,12 +79,14 @@ from urllib.parse import parse_qs, urlparse
 from greenalgae import regions, webkit
 from greenalgae.learn import trainapp, webapp
 from greenalgae.service import methods
+from greenalgae.service.alert import rules
+from greenalgae.service.index import clusters
 from greenalgae.service.ops import store
 from greenalgae.viewer import server as viewer
 from urllib.parse import unquote
 
 from web.api import audit, frames, jobs, payload, pipeline, registry, rgbtiles, setup, preview, trend, weather
-from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png
+from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png, indexed_dates
 
 # 색·글꼴은 greenalgae/webkit 한 벌을 쓴다 (greenalgae/webkit/tokens.css 머리말)
 KIT_DIR = webkit.DIR
@@ -451,6 +453,20 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/asset":
                 return self._json(200, self._roster("assets", "A", b,
                                                     ("name", "kind", "state", "memo", "lat", "lon")))
+            if u.path == "/api/cluster":
+                # 구역 묶는 여유 배수 — 바꾸면 경보를 **전부 다시 계산한다**
+                # (경보는 파일로 구워져 있어서, 안 다시 계산하면 화면과 어긋난다).
+                try:
+                    k = float(b.get("k"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "k 숫자"})
+                if not (clusters.MIN_K <= k <= clusters.MAX_K):
+                    return self._json(400, {"error": "k 는 %.1f ~ %.1f" % (clusters.MIN_K, clusters.MAX_K)})
+                store.put("prefs", {"id": "cluster_k", "v": round(k, 2)})
+                ds = sorted(indexed_dates())
+                rules.run(ds, log=lambda *a: None)   # 반환값 없음 — 날짜 수는 여기서 센다
+                return self._json(200, {"k": round(k, 2), "dates": len(ds)})
+
             if u.path == "/api/weather":
                 r = weather.save_cfg(b)
                 return self._json(400 if r.get("error") else 200, r)

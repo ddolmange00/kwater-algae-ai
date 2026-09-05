@@ -13,7 +13,10 @@
 function renderHotList() {
   var b = blk(), sc = scaleOf(), box = $('hot-list');
   /* 순위는 색인이 매긴다 (greenalgae/service/index/zones.py:prioritize — ha × 짙기(p50)). 화면은 그 순서로만 */
-  var rows = ((b && b.hotspots) || []).slice().sort(function (x, y) { return (x.priority || 99) - (y.priority || 99); });
+  /* 붙어 있는 구역은 한 건으로 — 색인이 아니라 서버가 설정값(k)으로 묶어 준다
+     (greenalgae/service/index/clusters.py · 설정 › 판정·경보 기준에서 조절). */
+  var rows = ((b && (b.clusters || b.hotspots)) || []).slice()
+    .sort(function (x, y) { return (x.priority || 99) - (y.priority || 99); });
   $('hot-count').textContent = rows.length ? rows.length + '곳' : '';
 
   if (!rows.length) {
@@ -30,7 +33,8 @@ function renderHotList() {
   var html = '<div class="cards hot">' + rows.slice(0, more ? SHOW : rows.length).map(function (h, i) {
     var c = gradeHex(h.grade, sc, S.cfg.ramp), pr = h.priority || (i + 1);
     /* 스컴 구역 — 같은 ha 라도 대응이 다르다 (뜬 것은 걷어내고, 풀린 것은 지켜본다) */
-    var tags = (h.is_scum ? '<span class="tag scum">스컴 ' + Math.round(h.scum_share * 100) + '%</span>' : '')
+    var tags = ((h.n_zone || 1) > 1 ? '<span class="tag grp">' + h.n_zone + '곳 묶음</span>' : '')
+      + (h.is_scum ? '<span class="tag scum">스컴 ' + Math.round(h.scum_share * 100) + '%</span>' : '')
       + (h.shore_only ? '<span class="tag warn">물가 걸침</span>' : '')
       + (h.suspect ? '<span class="tag sus">오탐 가능성 ' + esc(h.suspect) + '</span>' : '');
     var r = Math.max(120, Math.min(600, Math.round((h.radius_m || 150) * 1.8)));
@@ -39,7 +43,8 @@ function renderHotList() {
       + '<span class="body"><span class="t">' + esc(S.cfg.grade_names[h.grade]) + ' · ' + ha(h.ha) + ' ha' + tags + '</span>'
       + '<span class="d">짙기 <b>' + Math.round((h.intensity || 0) * 100) + '%</b> · 반경 약 ' + (h.radius_m || '—') + ' m · 지수 중앙 '
       + fixVal(h.value && h.value.p50, sc) + ' · 최고 ' + fixVal(h.value && h.value.max, sc) + ' · 겹침 ' + (h.count_median || '—') + '장'
-      + (h.scum_ha != null && h.scum_ha > 0 ? ' · 수면 집적 ' + ha(h.scum_ha) + ' ha' : '') + '</span></span>'
+      + (h.scum_ha != null && h.scum_ha > 0 ? ' · 수면 집적 ' + ha(h.scum_ha) + ' ha' : '')
+      + ((h.n_zone || 1) > 1 ? ' · ' + (h.members || []).join(', ') : '') + '</span></span>'
       + '<span class="n">' + pr + '<small>순위</small></span></button>';
   }).join('') + '</div>'
     + (rows.length > SHOW ? '<button class="btn btn-sm hot-more" id="hot-more">' + (more ? rows.length - SHOW + '곳 더 보기' : '접기') + '</button>' : '');

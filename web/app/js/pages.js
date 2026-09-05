@@ -857,12 +857,43 @@ function renderRules() {
   }
   html += '</div></section></div>';
 
+  /* 구역 묶기 — 현장이 바꾸는 값. 바꾸면 경보를 전부 다시 계산한다 */
+  var ck = st.cluster || {};
+  html += '<section class="rl-sec"><h3>' + ico('sliders') + '구역 묶기'
+    + '<small>붙어 있는 구역을 한 건으로</small></h3>'
+    + '<div class="ck-row"><label for="ck-k">여유 배수 <b>k</b></label>'
+    + '<input type="range" id="ck-k" min="' + (ck.min || 1) + '" max="' + (ck.max || 2.5)
+    + '" step="0.05" value="' + (ck.k || 1.3) + '">'
+    + '<output id="ck-v" class="num">' + (ck.k || 1.3).toFixed(2) + '</output>'
+    + '<button class="btn btn-sm" id="ck-save">적용</button>'
+    + '<span class="ck-msg" id="ck-msg"></span></div>'
+    + '<p class="tbl-note">두 구역의 <b>거리 &lt; k × (반경₁+반경₂)</b> 이면 한 덩이로 봅니다. '
+    + '기본 ' + (ck.default || 1.3) + ' — 실측(4일)에서 1.0 은 거의 안 묶이고, '
+    + '1.6 부터는 20230904 가 12곳 → 1덩이(39.9 ha)로 무너집니다. '
+    + '바꾸면 <b>모든 촬영일의 경보를 다시 계산</b>합니다.</p></section>';
+
   /* 출처 — 값 옆에 어느 파일인지 */
   html += '<div class="rl-src">' + ico('terminal')
     + '<span>경보 기준 <code>' + esc(st.alert.where || '') + '</code></span>'
     + (st.alert.rebuild ? '<span>다시 계산 <code>' + esc(st.alert.rebuild) + '</code></span>' : '')
+    + (ck.where ? '<span>구역 묶기 <code>' + esc(ck.where) + '</code></span>' : '')
     + '</div>';
   box.innerHTML = html;
+
+  var sl = $('ck-k'), ov = $('ck-v'), msg = $('ck-msg');
+  if (sl) {
+    on(sl, 'input', function () { ov.textContent = (+sl.value).toFixed(2); });
+    on($('ck-save'), 'click', function () {
+      msg.textContent = '다시 계산 중…';
+      post('api/cluster', { k: +sl.value }).then(function (r) {
+        msg.textContent = r && r.error ? r.error
+          : '적용됨 · 촬영일 ' + (r.dates || 0) + '일 경보 다시 계산';
+        /* 설정과 지금 보던 날을 같이 새로 읽는다 — 안 그러면 화면이 옛 묶음을 그린다 */
+        loadSettings();
+        if (S.date) { loadDate(S.date).then(function () { render(); }); }
+      }).catch(function () { msg.textContent = '실패'; });
+    });
+  }
 }
 
 /* ── 설정 › 폴더·포트 ────────────────────────────────────────────── */

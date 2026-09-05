@@ -24,6 +24,7 @@ STARTED = time.time()      # 서버가 언제 떴나 — 화면이 「다시 떴
 
 from greenalgae.service import grade, methods
 from greenalgae.service.alert import rules
+from greenalgae.service.index import clusters
 from web.paths import (alert_json, index_json, indexed_dates,
                       REGION, REGION_CENTER, REGION_LABEL, REGION_ZOOM)
 
@@ -75,8 +76,14 @@ def status(date):
     ev = alerts_of(date)
     rank = {l: i for i, l in enumerate(rules.LEVELS)}
     top = max(ev, key=lambda e: rank.get(e["level"], -1)) if ev else None
-    return dict(idx, alerts=ev, alert_top=top,
-                region=idx.get("region", REGION_LABEL))
+    # 붙어 있는 구역을 묶은 목록 — 출동 지시·지도가 이것을 쓴다.
+    # 원본 hotspots 는 그대로 둔다 (배가 갈 좌표는 쪼갠 쪽이 맞다).
+    out = dict(idx, alerts=ev, alert_top=top, region=idx.get("region", REGION_LABEL))
+    k = rules.cluster_k()
+    out["cluster_k"] = k
+    for m, b in (out.get("methods") or {}).items():
+        b["clusters"] = clusters.merge(b.get("hotspots") or [], k)
+    return out
 
 
 def series():

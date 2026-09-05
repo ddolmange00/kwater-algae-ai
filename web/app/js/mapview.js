@@ -358,6 +358,23 @@ function drawMarkers() {
   if (!b) return;
 
   if (S.spots) {
+    /* 묶음 외곽 — 붙어 있는 구역을 한 건으로 본다는 표시. 개별 원은 그대로 안에 남는다
+       (배는 구역마다 가야 한다). 점선이라 판정 원과 안 섞인다. */
+    (b.clusters || []).forEach(function (c) {
+      if ((c.n_zone || 1) < 2) return;
+      var ms = (b.hotspots || []).filter(function (h) { return (c.members || []).indexOf(h.id) >= 0; });
+      if (!ms.length) return;
+      var la = ms.reduce(function (a, h) { return a + h.lat; }, 0) / ms.length;
+      var lo = ms.reduce(function (a, h) { return a + h.lon; }, 0) / ms.length;
+      var R = 0;
+      ms.forEach(function (h) {
+        var dy = (h.lat - la) * 111320, dx = (h.lon - lo) * 111320 * Math.cos(la * Math.PI / 180);
+        R = Math.max(R, Math.sqrt(dx * dx + dy * dy) + (h.radius_m || 30));
+      });
+      L.circle([la, lo], { radius: R, color: '#F5F7FA', weight: 2, dashArray: '8 6',
+        fill: false, opacity: 0.85, interactive: false }).addTo(gHot);
+    });
+
     /* 스컴 구역을 **먼저 그리지 않는다** — 나중에 그려야 위에 온다.
        뜬 것은 걷어내야 하므로 지도에서 가장 먼저 눈에 띄어야 한다. */
     var hs = (b.hotspots || []).slice().sort(function (x, y) {
