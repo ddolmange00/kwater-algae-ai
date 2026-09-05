@@ -129,6 +129,33 @@ def water_area(water, res, shore_m=None, log=print):
     return inner
 
 
+def lake_body(water, res, shore_m=None, log=print):
+    """**매트**를 찾을 범위 — 물 덩어리에서 안쪽 구멍을 메운 것.
+
+    `find_mat` 은 「물마스크가 뺀 곳(¬water)이면서 호수 안」을 본다. 수면에 뜬 조류 매트는
+    NIR 이 튀어 물마스크가 육지로 밀어내는데, 그 자리가 바로 매트다. 그래서 이 영역은
+    **물이 아닌 화소를 품어야** 한다.
+
+    ⚠ `water_area()`(물 경계 물림)를 여기 그대로 쓰면 안 된다 — 그것은 물의 부분집합이라
+    `¬water ∩ 영역` 이 **공집합**이 되어 매트가 24 촬영일 내내 0.00 ha 로 나온다
+    (2026-09-05 실측 · 내가 낸 결함이다. 흰 스컴은 `lake` 를 「가둘 울타리」로만 쓰지만
+    매트는 「물이 아닌 곳」을 찾으므로 같은 영역을 쓸 수 없다).
+
+    구멍 메우기(`binary_fill_holes`)면 된다 — 물에 둘러싸인 비-물 조각이 영역에 들어오고,
+    바깥 육지는 안 들어온다. 사람이 그린 호수 마스크가 하던 일을 그 날 물이 대신한다.
+    """
+    from scipy import ndimage
+    m = paths.SCUM_SHORE_M if shore_m is None else float(shore_m)
+    body = ndimage.binary_fill_holes(water)
+    if m > 0:
+        body = body & (ndimage.distance_transform_edt(body) * float(res) > m)
+    if log:
+        px = res * res / 1e4
+        log("      매트 범위 — 물 덩어리 구멍 메움 (%.1f ha · 그중 물 아닌 곳 %.2f ha)"
+            % (body.sum() * px, (body & ~water).sum() * px))
+    return body
+
+
 def land_mask(date, ref, t=None, log=print):
     """모델이 육지라고 본 곳 — `ai_prob.tif` 의 `ai_land` 밴드. 없으면 None.
 
@@ -160,7 +187,7 @@ def land_mask(date, ref, t=None, log=print):
 
 
 def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True, land=None,
-             ndci=None, count=None):
+             ndci=None, count=None, mat_area=None):
     """흰 스컴 · 조류 매트 · 날짜별 제외 → {"scum", "mat", "ex", "all"} (전부 bool (H,W)).
 
     `all = (scum ∪ mat) − ex` 가 판정에 심는 것이다. 나눠 돌려주는 것은 델타 표가
@@ -174,7 +201,8 @@ def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True,
     wt, wi = ((float(white), {"t": float(white), "basis": "manual"}) if white is not None
               else detect.white_threshold(rgb, valid, base))
     et, ei = ((float(exg), {"t": float(exg), "basis": "manual"}) if exg is not None
-              else detect.mat_threshold(rgb, valid, water, lake))
+              else detect.mat_threshold(rgb, valid, water,
+                                        lake if mat_area is None else mat_area))
     # 분광 게이트 — 흰 후보가 물보다 유별나게 붉어야(NDCI) 스컴이다. 밝기만 같은 글린트·
     # 연무를 여기서 거른다(detect.find 머리말 실측). ndci 를 안 주면(옛 호출) 게이트 없음.
     nt, ni = ((None, {"basis": "none"}) if ndci is None
@@ -182,7 +210,9 @@ def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True,
     scum = detect.find(rgb, valid, lake=lake, ref=base, land=land, white_t=wt,
                        ndci=ndci, ndci_t=nt, count=count)
     # 매트 — 흰 스컴과 같은 이유로 빠지지만 희지 않고 진한 초록이라 규칙이 다르다.
-    m = (detect.find_mat(rgb, valid, water, lake=lake, land=land, exg_t=et, count=count)
+    m = (detect.find_mat(rgb, valid, water,
+                         lake=(lake if mat_area is None else mat_area),
+                         land=land, exg_t=et, count=count)
          if mat else np.zeros_like(scum))
     # 날짜별 제외 — 물인데 그 날만 퇴적물·부유물이었던 자리. 마스크는 건드리지 않는다
     # (`greenalgae/scum/excludes.py` 머리말). 원본 판정에서 늘 다시 적용하므로 지우면 돌아온다.
@@ -216,9 +246,10 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
 
     lake = water_area(water, res, log=log)
 
+    mat_area = lake_body(water, res, log=log) if mat else None
     land = land_mask(date, ref, log=log)          # 스컴 게이트 (4클래스 모델 판정일 때만)
     f = find_all(date, rgb, valid, water, lake, ref, white, exg, mat, land=land,
-                 ndci=ndci, count=count)
+                 ndci=ndci, count=count, mat_area=mat_area)
     log("      스컴 게이트 — NDCI ≥ %s (물 중앙 %s + %s×σ %s) · 프레임 ≥ %d장"
         % (f["ndci_t"].get("t"), f["ndci_t"].get("med"), f["ndci_t"].get("k"),
            f["ndci_t"].get("sigma"), f["min_count"]))
@@ -236,7 +267,12 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
         # 몇 번을 돌려도 같은 결과가 나온다(심는 모드의 재실행 비멱등 문제도 사라진다).
         _write_kind(paths.scum_tif(date), scum, f["mat"], e0, n1, res,
                     filled=np.zeros_like(scum))
-        log("      표시만 — 판정은 손대지 않았습니다 (scum.tif 만 남김)")
+        # 기록도 여기서 남긴다 — 안 남기면 `scum_meta.json` 이 **옛 실행 것으로 남아**
+        # 지금 쓴 문턱과 어긋난다(2026-09-05 실측: 매트 문턱을 고쳤는데 meta 는 n=0 인
+        # 옛 값이었다). 감사 기록이 실행과 갈리면 없느니만 못하다.
+        _write_meta(date, f, rgb, valid, paths.SCUM_VALUE if value is None else value,
+                    mat, 0.0, mark_only=True)
+        log("      표시만 — 판정은 손대지 않았습니다 (scum.tif · scum_meta.json 만 남김)")
         return 0.0
 
     ai = tifffile.imread(orig).astype(np.float32)       # 항상 원본에서 (몇 번을 돌려도 같다)
@@ -255,23 +291,28 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
     # (실측 20230904: 후보 25.8 ha 중 20.6 ha 가 이미 판정돼 스컴에서 빠졌다).
     _write_kind(paths.scum_tif(date), scum, f["mat"], e0, n1, res, filled=fill)
     got = fill.sum() * px_ha
-    # 재현·감사 기록 — 어떤 임계·눈금으로 심었는지. 화면(설정·스컴)이 상수를 보여줄 때
-    # 실제 실행값과 대조할 수 있는 유일한 근거다 (--white/--value 재정의 실행 포함).
+    _write_meta(date, f, rgb, valid, v, mat, got)
+    log("      되찾음 %.1f ha → 판정값 %.2f (심각) · 기존 히트맵 %.1f ha 는 그대로"
+        % (got, v, judged.sum() * px_ha))
+    return got
+
+
+def _write_meta(date, f, rgb, valid, value, mat, got, mark_only=False):
+    """재현·감사 기록 — 어떤 임계·눈금으로 잡았는지. 화면(설정·스컴)이 상수를 보여줄 때
+    실제 실행값과 대조할 수 있는 유일한 근거다 (--white/--value 재정의 실행 포함)."""
     import json as _json
     import time as _time
     _, _, stretch = detect.whiteness(rgb, valid)
     meta_p = os.path.join(paths.out_dir(date), "scum_meta.json")
     with open(meta_p, "w", encoding="utf-8") as mf:
         _json.dump({"date": date, "at": _time.strftime("%Y-%m-%dT%H:%M:%S"),
+                    "mark_only": bool(mark_only),
                     # 문턱은 날마다 다르다 — 쓴 값과 그 근거(중앙값·강건σ·K)를 같이 남긴다
                     "white_t": f["white_t"], "exg_t": f["exg_t"],
                     "ndci_t": f["ndci_t"], "min_count": f["min_count"],
-                    "value": v, "mat": bool(mat),
+                    "value": value, "mat": bool(mat),
                     "stretch_2_98": stretch,
                     "filled_ha": round(float(got), 3)}, mf, ensure_ascii=False, indent=1)
-    log("      되찾음 %.1f ha → 판정값 %.2f (심각) · 기존 히트맵 %.1f ha 는 그대로"
-        % (got, v, judged.sum() * px_ha))
-    return got
 
 
 def _write_kind(path, scum, mat, e0, n1, res, filled=None):
