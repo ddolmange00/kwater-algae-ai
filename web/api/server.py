@@ -91,6 +91,11 @@ from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png
 KIT_DIR = webkit.DIR
 
 JSON = "application/json; charset=utf-8"
+
+# 확장자 → 형식. mimetypes 는 기계마다 답이 달라(윈도우=레지스트리 · 리눅스=/etc/mime.types)
+# 화면이 꼭 필요로 하는 것만 여기서 못 박는다.
+STATIC_TYPES = {".webmanifest": "application/manifest+json"}
+
 WORKS = ("수거·방제", "살수", "물순환", "차단막 이동", "현장 확인(채수)")
 STATUSES = ("대기", "진행", "완료")
 CREW_STATUS = ("대기", "이동", "작업", "복귀")
@@ -152,7 +157,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "denied"})
         if os.path.isdir(p):
             p = os.path.join(p, "index.html")
-        ctype = mimetypes.guess_type(p)[0] or "application/octet-stream"
+        # 확장자 → 형식을 못 박아 두는 것 몇 개. mimetypes 는 윈도우에서 레지스트리를,
+        # 리눅스에서 /etc/mime.types 를 읽어 **기계마다 답이 다르다** — 서버에서 manifest 가
+        # octet-stream 으로 나가면 크롬이 그것을 통째로 무시한다(홈 화면 아이콘이 안 붙는다).
+        ctype = (STATIC_TYPES.get(os.path.splitext(p)[1].lower())
+                 or mimetypes.guess_type(p)[0] or "application/octet-stream")
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
         return self._file(p, ctype)

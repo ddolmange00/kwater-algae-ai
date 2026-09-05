@@ -6,7 +6,17 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#004094">
 <title>녹조누리</title>
-<link rel="icon" type="image/png" href="img/nokjonuri-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="img/nokjonuri-192.png">
+<!-- 홈 화면에 추가 — iOS 는 `rel="icon"` 을 안 보고 **apple-touch-icon 만** 본다. 없으면
+     화면을 찍어 축소한 것을 아이콘으로 쓴다(글자만 잔뜩 든 네모). 그리고 iOS 는 투명한 곳을
+     **검게** 칠하므로 이 파일은 원본(모서리가 둥근 투명 PNG)이 아니라 **꽉 찬 불투명 정사각형**
+     이다 — 둥근 모서리는 iOS·안드로이드가 자기 방식으로 깎는다.
+     굽는 법 = img/nokjonuri-icon.png 에서 둥근 모서리 바깥을 잘라 내고(불투명 영역만 남긴다)
+     가운데 정사각형을 180·192·512 px 로 줄인 것. -->
+<link rel="apple-touch-icon" href="img/nokjonuri-touch.png">
+<!-- 홈 화면에 적히는 이름. 없으면 <title> 을 쓰는데 그것은 화면마다 바뀐다(「현황 · 녹조누리」) -->
+<meta name="apple-mobile-web-app-title" content="녹조누리">
+<link rel="manifest" href="manifest.webmanifest">
 <!-- Leaflet 은 로컬 사본이다 (2026-09-05). CDN(unpkg) 이 느리거나 막히면 지도가
      통째로 깨진다 — 폰(LTE)에서 실측. 서버에 올려도 같은 문제라 사본을 둔다. -->
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -56,7 +66,7 @@
 
 <nav class="sh-rail" id="rail" aria-label="갈래">
   <button class="sh-rail-mark" id="rail-mark" title="메뉴 접기 / 펴기" aria-label="메뉴 접기 / 펴기">
-    <img class="app-icon" src="img/nokjonuri-icon.png" alt="">
+    <img class="app-icon" src="img/nokjonuri-192.png" alt="">
   </button>
   <div id="rail-top" style="display:contents"></div>
   <span class="sh-rail-sp"></span>
@@ -420,7 +430,7 @@
 <div class="splash nr" id="splash" hidden>
   <div class="splash-card">
     <div class="splash-mark">
-      <img src="img/nokjonuri-icon.png" alt="녹조누리">
+      <img src="img/nokjonuri-192.png" alt="녹조누리">
     </div>
     <h1>녹조누리</h1>
     <p>드론 다중분광 녹조 대응</p>
