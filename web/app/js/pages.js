@@ -1679,7 +1679,7 @@ function renderScum() {
     + '<img alt="AI 녹조 등급" src="api/overlay?date=' + d + '&method=ai&shore=0">'
     + (on && sc.png ? '<img class="ov" alt="수면 집적" src="api/overlay?kind=scum&date=' + d + '">' : '')
     + '</div>'
-    + '<p class="tbl-note">※ 밑그림은 AI 판정 등급(파랑 옅음 → 빨강 심각) · 자홍이 수면 집적입니다. '
+    + '<p class="tbl-note">※ 밑그림은 AI 판정 등급(파랑 옅음 → 빨강 심각) · 보라가 수면 집적입니다. '
     + '기준 <code>RedEdge / Green ≥ ' + t + '</code> — 사람 라벨 4일치 32만 화소에서 잡았습니다 '
     + '(스컴은 보통 녹조보다 RedEdge 3.4배 · NIR 5.7배인데 가시광은 1.2~1.6배만 오릅니다).</p>';
 

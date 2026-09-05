@@ -340,7 +340,9 @@ function drawOverlay() {
 }
 
 /* 관측 말풍선 — 원본의 노란 지점 라벨 (서수도 4.3㎧) */
-var SCUM_C = '#E83E8C';       /* 스컴 자홍 — 스컴 페이지·배지와 같은 색 */
+/* 스컴 보라 — 등급 램프(하늘→연두→주황→빨강)에 없는 색이라야 한다.
+   자홍(#E83E8C)은 심각 빨강과 붙어 보여서 옮겼다 (2026-09-05). */
+var SCUM_C = '#7C4DFF';
 
 function bubble(cls, top, bottom) {
   return L.divIcon({
@@ -365,7 +367,7 @@ function drawMarkers() {
       var c = gradeHex(h.grade, sc, S.cfg.ramp);
       var r = Math.max(h.radius_m || 30, 25);
       if (h.is_scum) {
-        /* 자홍 겹띠 — 바깥에 옅은 후광, 안쪽에 굵은 실선. 채움도 자홍으로 바꾼다.
+        /* 보라 겹띠 — 바깥에 옅은 후광, 안쪽에 굵은 실선. 채움도 보라로 바꾼다.
            등급 색을 잃지만, 스컴은 「등급이 뭐든 먼저 간다」가 맞다 (걷어내는 일이라
            배와 장비가 다르다). 등급은 말풍선과 카드가 여전히 말해 준다. */
         L.circle([h.lat, h.lon], { radius: r * 1.35, color: SCUM_C, weight: 2, opacity: 0.45,
@@ -391,7 +393,9 @@ function drawMarkers() {
        (구역 원과 섞이면 안 된다). 「그 날만 제외」는 스컴과 함께 없어졌다. */
     if (S.method === 'ai' && S.st) {
       (S.st.suspects || []).forEach(function (u) {
-        L.circle([u.lat, u.lon], { radius: Math.max(u.radius_m || 8, 10), color: '#8E44AD', weight: 2, dashArray: '4 3', fillColor: '#8E44AD', fillOpacity: 0.15 }).addTo(gHot)
+        /* 「다시 볼 곳」은 회청색 — 예전 보라(#8E44AD)는 스컴 보라와 헷갈린다.
+     출동 대상이 아니라 표시일 뿐이니 눈에 덜 띄는 쪽이 옳다. */
+        L.circle([u.lat, u.lon], { radius: Math.max(u.radius_m || 8, 10), color: '#8C97A8', weight: 2, dashArray: '4 3', fillColor: '#8C97A8', fillOpacity: 0.15 }).addTo(gHot)
           .bindTooltip('다시 볼 곳 ' + u.id + ' · ' + (+u.ha).toFixed(2) + ' ha · 물가 '
             + Math.round((u.shore_frac || 0) * 100) + '%'
             + (u.jump == null ? '' : ' · 둘레 차 ' + (+u.jump).toFixed(2)), { direction: 'top' });

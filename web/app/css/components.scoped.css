@@ -449,7 +449,7 @@
   font-size: 15px; color: var(--ink-2); }
 
 
-.nr { --scum: #E83E8C; }
+.nr { --scum: #7C4DFF; }   
 .nr .scum-fig { position: relative; display: block; border-radius: 10px; overflow: hidden;
   background: var(--bg-2); border: 1px solid var(--line); }
 .nr .scum-fig img { display: block; width: 100%; height: auto;

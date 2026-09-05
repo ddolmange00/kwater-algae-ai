@@ -467,8 +467,8 @@
 .card .tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 3px; font-size: 13px; font-weight: 700; vertical-align: 2px; }
 .card .tag.warn { background: color-mix(in srgb, var(--warn-deep, #E6A100) 16%, #fff); color: var(--warn-deep, #B37400); }
 .card .tag.sus { background: color-mix(in srgb, #8E44AD 14%, #fff); color: #8E44AD; }
-/* 스컴 구역 — 스컴 페이지·지도 원 테두리와 같은 자홍 (pages.js:renderScum) */
-.card .tag.scum { background: color-mix(in srgb, #E83E8C 16%, #fff); color: #C2185B; }
+/* 스컴 구역 — 스컴 페이지·지도 원과 같은 보라 (mapview.js:SCUM_C) */
+.card .tag.scum { background: color-mix(in srgb, #7C4DFF 16%, #fff); color: #4A21C0; }
 .card .d b { color: var(--ink); font-family: var(--font-num); }
 .card.top .n { color: var(--brand); }
 .sus-rows { display: flex; flex-direction: column; }
@@ -483,10 +483,10 @@
 .sus-ex .chip .x { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; padding: 0 2px; }
 .sus-note { margin-top: 10px; font-size: 14.5px; color: var(--ink-3); line-height: 1.6; }
 .sus-note b { color: var(--ink-2); }
-/* 스컴 구역 말풍선 — 등급 색(빨강·주황)과 다른 자홍으로 한눈에 갈린다 */
-.bubble.scum { background: rgba(232, 62, 140, .22); border-color: rgba(232, 62, 140, .85);
-  border-width: 2px; color: #7B1746; font-weight: 800; }
-.bubble.scum b { color: #A81558; }
+/* 스컴 구역 말풍선 — 등급 색(빨강·주황)과 다른 보라로 한눈에 갈린다 */
+.bubble.scum { background: rgba(124, 77, 255, .20); border-color: rgba(124, 77, 255, .85);
+  border-width: 2px; color: #3B1C93; font-weight: 800; }
+.bubble.scum b { color: #4A21C0; }
 .bubble.prio { border-width: 2px; }
 .bubble.p1 { background: rgba(229, 43, 39, .20); border-color: rgba(229, 43, 39, .75); }
 .bubble.p2 { background: rgba(230, 161, 0, .22); border-color: rgba(230, 161, 0, .8); }
@@ -1202,7 +1202,7 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 /* 범례의 스컴 표식 (mapview.js:renderLegend) */
 .lg-scum { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;
   padding: 1px 8px; border-radius: 11px; white-space: nowrap;
-  background: rgba(232, 62, 140, .14); color: #C2185B; font-weight: 700; }
-.lg-scum i { width: 10px; height: 10px; border-radius: 50%; background: rgba(232, 62, 140, .45);
-  border: 2px solid #E83E8C; }
+  background: rgba(124, 77, 255, .16); color: #4A21C0; font-weight: 700; }
+.lg-scum i { width: 10px; height: 10px; border-radius: 50%; background: rgba(124, 77, 255, .45);
+  border: 2px solid #7C4DFF; }
 

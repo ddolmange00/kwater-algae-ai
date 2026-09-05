@@ -488,7 +488,7 @@
   font-size: 15px; color: var(--ink-2); }
 
 /* ── 수면 집적 (pages.js:renderScum) ────────────────────────────── */
-:root { --scum: #E83E8C; }
+:root { --scum: #7C4DFF; }   /* 스컴 보라 — mapview.js:SCUM_C 와 같은 값 */
 .scum-fig { position: relative; display: block; border-radius: 10px; overflow: hidden;
   background: var(--bg-2); border: 1px solid var(--line); }
 .scum-fig img { display: block; width: 100%; height: auto;
