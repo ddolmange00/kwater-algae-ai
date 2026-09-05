@@ -70,7 +70,10 @@ function renderAlerts() {
         return '<div class="al-card' + (e.scum ? ' scum' : '') + '">'
           + '<div class="pic">' + no + '<img alt="" loading="lazy" src="' + pv + '" onerror="this.parentNode.classList.add(' + "\'none\'" + ')"><span class="ph">—</span></div>'
           + '<div class="tx"><b>' + esc(e.title) + '</b>'
-          + (e.detail ? '<p>' + esc(e.detail) + '</p>' : '')
+          /* 카드가 좁아 설명이 두 줄에서 잘린다 (shell.css `-webkit-line-clamp`).
+             잘린 뒤가 기준값이라 「기준 15 ha 또는 15 %」가 안 보인다 — 커서를
+             올리면 전문이 뜨게 title 을 붙인다. 제목도 길면 잘리므로 같이 준다. */
+          + (e.detail ? '<p title="' + esc(e.title + ' — ' + e.detail) + '">' + esc(e.detail) + '</p>' : '')
           + (t.lat != null ? '<div class="foot"><button class="btn btn-sm" data-al="' + i + '">지도</button></div>' : '')
           + '</div></div>';
       }).join('') : '<div class="al-none">없음</div>') + '</div></div>';
