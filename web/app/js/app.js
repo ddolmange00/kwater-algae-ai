@@ -32,8 +32,9 @@ function renderBadge() {
     ? on.map(function (lv) {
       var what = lv === '확인' ? '확인 ' + n[lv] + '건'
                                : lv + ' 경보 ' + n[lv] + '개 발효 중';
+      /* <em> = 휴대폰용 짧은 글(「2단계 5」). 어느 쪽을 보일지는 shell.css 가 폭으로 정한다 */
       return '<span class="lvpip" style="--pip:var(--lv-' + lv + ')" title="'
-        + esc(what) + '"><i></i><b>' + esc(what) + '</b></span>';
+        + esc(what) + '"><i></i><b>' + esc(what) + '</b><em>' + esc(lv + ' ' + n[lv]) + '</em></span>';
     }).join('')
     : '<span class="lvnone">발효 중인 경보 없음</span>');
   b.title = on.length ? '발효 ' + evs.length + '건 — 누르면 경보 화면' : '발효 중인 경보 없음';
@@ -163,6 +164,9 @@ function boot() {
         initJobsUI();
         checkSetupBanner();
         var r = routeFromHash() || { id: 'now', arg: null };
+        /* 휴대폰(레일이 바닥 띠)에는 데이터·학습 갈래가 없다(shell.css). 그 주소로 들어오면 현황으로. */
+        if (window.matchMedia && window.matchMedia('(max-width: 960px)').matches
+            && PAGES[r.id] && (PAGES[r.id].cat === 'make' || PAGES[r.id].cat === 'model')) r = { id: 'now', arg: null };
         setPage(r.id, r.arg, true);
         window.addEventListener('hashchange', function () {
           var t = routeFromHash();

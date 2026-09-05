@@ -764,43 +764,74 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .dt-run .bar i { display: block; height: 100%; background: var(--sky); border-radius: 2px; transition: width .4s; }
 .dt-run .bar.ind i { width: 30%; animation: jind 1.4s ease-in-out infinite; }
 
-/* ── 좁은 화면 — 레일은 바닥으로, 사이드바는 가로 띠로 ──────────────── */
+/* ── 좁은 화면 — 레일은 바닥으로, 사이드바는 가로 띠로 ────────────────
+ * 본문 컴포넌트의 좁은 화면 규칙은 responsive.css(.nr 스코프). 여기는 셸뿐. */
 @media (max-width: 960px) {
   .shell { flex-direction: column; }
   .sh-rail {
-    position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: 58px; width: auto;
-    flex-direction: row; justify-content: space-around; align-items: center; padding: 0 4px;
+    position: fixed; top: auto; bottom: 0; left: 0; right: 0; width: auto;
+    height: calc(58px + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom);
+    flex-direction: row; justify-content: space-around; align-items: center;
     z-index: 80;
   }
   .sh-rail-mark, .sh-rail-sp, .sh-rail-org, .sh-rail .theme-btn { display: none; }
-  .sh-rail-i { width: 60px; height: 50px; }
-  .sh-rail-jobs { width: 60px; height: 50px; }
+  /* 휴대폰에는 현장·설정·도움말·정보만. 데이터(산출)·학습은 데스크톱 작업이다
+   * (원본 폴더·GPU·라벨링 캔버스) — 대표님 지시 2026-09-05. 화면 자체는 남아 있어
+   * 주소로 들어가면 열린다; 처음 진입만 app.js 가 현황으로 돌린다. */
+  .sh-rail-i[data-cat="make"], .sh-rail-i[data-cat="model"] { display: none; }
+  /* 칸은 개수로 나눈다 — 작업 단추가 켜지면 일곱이 되는데 60px 고정폭이면 넘친다 */
+  .sh-rail-i { flex: 1 1 0; width: auto; min-width: 0; height: 50px; gap: 2px; font-size: 12.5px; }
+  .sh-rail-i svg { width: 23px; height: 23px; }
+  .sh-rail-i .dot { top: 2px; right: 50%; margin-right: -27px; }
+  .sh-rail-jobs { flex: 1 1 0; width: auto; height: 50px; }
   .sh-rail-jobs .lbl { bottom: 2px; }
   .side {
     position: fixed; top: var(--h-top); left: 0; right: 0; height: 45px; width: auto; z-index: 45;
     flex-direction: row; align-items: center; overflow-x: auto; overflow-y: hidden;
     border-right: 0; border-bottom: 1px solid var(--line);
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    /* 양 끝을 흐려 「더 있다」를 말한다 — 스크롤바는 숨긴다 */
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 28px), transparent);
   }
-  main { padding-top: 45px; }
+  .side::-webkit-scrollbar { display: none; }
   .side-h, .side-f { display: none; }
   .side > * { min-width: 0; }
   .shell.side-off .side { display: none; }
   .shell.side-off main { padding-top: 0; }
-  .shell.side-off .pg-tool { height: calc(100vh - var(--h-top) - 58px); }
-  .side-b { display: flex; gap: 4px; padding: 6px 10px; overflow: visible; }
+  .shell.side-off .pg-tool { height: calc(100vh - var(--h-top) - 58px); height: calc(100dvh - var(--h-top) - 58px); }
+  .side-b { display: flex; gap: 2px; padding: 6px 10px 6px 16px; overflow: visible; }
+  .side-b::after { content: ''; flex: none; width: 20px; }   /* 마지막 줄이 흐림에 안 묻히게 */
   .side-g { display: contents; }
   .side-gh { display: none; }
-  .side-i { width: auto; height: 32px; padding: 0 10px; white-space: nowrap; font-size: 16px; }
+  .side-i { width: auto; height: 34px; padding: 0 11px; white-space: nowrap; font-size: 15.5px; }
   .side-i.on::before { display: none; }
   .side-i svg { display: none; }
   .sh-top { padding: 0 12px; gap: 8px; }
   .sh-top .util-tabs { display: none; }
   .crumb { font-size: 16px; }
-  main { padding-bottom: 70px; padding-top: 45px; }
-  .pg-tool { height: calc(100vh - var(--h-top) - 45px - 58px); }
-  .jobs-pop { left: 8px; right: 8px; bottom: 66px; width: auto; }
-  .toast-j { bottom: 68px; }
+  main { padding-top: 45px; padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .pg-tool { height: calc(100vh - var(--h-top) - 45px - 58px); height: calc(100dvh - var(--h-top) - 45px - 58px); }
+  .jobs-pop { left: 8px; right: 8px; bottom: calc(66px + env(safe-area-inset-bottom)); width: auto; }
+  .toast-j { bottom: calc(68px + env(safe-area-inset-bottom)); }
 }
+
+/* 휴대폰 상단 줄 — 빵부스러기는 접는다(바로 밑 띠가 지금 어디인지 말한다).
+ * 남는 것 = 수역 칩(왼쪽) · 경보 알약(오른쪽, 짧은 글). 알약의 긴 글·짧은 글은
+ * app.js:renderBadge 가 둘 다 쓰고 여기서 하나만 보인다 — 글을 두 벌 계산하지 않는다. */
+.lvpip em { display: none; font-style: normal; }
+@media (max-width: 600px) {
+  .crumb, .sh-sp { display: none; }
+  .region-chip { margin-right: auto; max-width: 62%; height: 34px; }
+  .region-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sh-top .lvpip { padding: 5px 10px; font-size: 13.5px; gap: 5px; }
+  .sh-top .lvpip b { display: none; }          /* 상단 줄만 — 이력표의 .lvpip.sm 은 <em> 이 없다 */
+  .sh-top .lvpip em { display: inline; }
+  .alert-badge.lvset, .sh-top .alert-badge.lvset { gap: 5px; }
+  .lvnone { font-size: 13.5px; }
+  .sh-banner { font-size: 15px; }
+}
+
 
 @media print {
   .sh-rail, .side, .sh-top, .jobs-pop, .toast-j { display: none !important; }

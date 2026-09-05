@@ -204,6 +204,14 @@ function renderSide() {
     });
     box.appendChild(G);
   });
+  /* 좁은 화면(사이드바가 가로 띠)에서는 고른 줄이 띠 밖에 있을 수 있다 — 보이게 민다.
+     화면이 **바뀐 그때 한 번**만. 작업 폴링(jobsui.js)도 이 함수를 1.5초마다 부르는데,
+     그때마다 밀면 손으로 띠를 넘기는 사람과 싸운다. block:'nearest' 라 본문은 안 움직인다. */
+  if (renderSide.scrolledFor !== S.tab && window.matchMedia && window.matchMedia('(max-width: 960px)').matches) {
+    renderSide.scrolledFor = S.tab;
+    var cur = box.querySelector('.side-i.on');
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
 }
 
 /** 이 화면과 얽힌 작업 — 사이드바 줄 끝의 점. 도는 것이 우선, 그다음 실패한 것. */

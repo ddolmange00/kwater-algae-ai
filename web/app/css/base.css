@@ -4,7 +4,11 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: clip; }
+/* iOS Safari — 가로로 돌리면 글자를 제멋대로 키운다(text-size-adjust) · `overflow: clip` 은
+ * 16 부터라 그 전 판은 hidden 으로 받는다 · 단추의 300ms 지연·두 번 탭 확대를 끈다 */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; overflow-x: clip; }
+button, a, select, label { touch-action: manipulation; }
 body {
   background: var(--page); color: var(--ink);
   font: 400 18px/1.5 var(--font);
