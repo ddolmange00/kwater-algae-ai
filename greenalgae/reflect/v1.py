@@ -43,6 +43,8 @@ import re
 
 import numpy as np
 
+from greenalgae.reflect.radiometry import normalize_legacy_radiometry
+
 # ── v1 상수 (greenalgae/learn/make_algae_labels.py) ────────────────────
 BANDS = ["Blue", "Green", "Red", "RedEdge", "NIR"]
 FOLDERS = {"Blue": "Blue", "Green": "Green", "Red": "Red",
@@ -103,11 +105,14 @@ def resolve_band(path, folder_band, meta_name):
 
 def to_reflectance(b):
     """DN → 상대반사율 (비네팅 생략). v1 식 그대로. 실패 요소가 있으면 None."""
-    if b["E"] in (None, 0) or b["sens"] in (None, 0):
+    # 학습셋을 굽는 learn/make_algae_labels.to_reflectance 와 **같은 정규화**를 쓴다.
+    # 여기만 빼면 화면의 눈금과 저장된 반사율이 갈린다 (reflect/radiometry.py 머리말).
+    E, sens = normalize_legacy_radiometry(b["E"], b["sens"])
+    if E in (None, 0) or sens in (None, 0):
         return None
     g = b["iso"] / 100.0
-    L = (b["sens"] / g) * (b["dn"] - b["bl"]) / b["te"]
-    return (L / b["E"]) * GLOBAL_SCALE
+    L = (sens / g) * (b["dn"] - b["bl"]) / b["te"]
+    return (L / E) * GLOBAL_SCALE
 
 
 def _u8(a):

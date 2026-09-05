@@ -27,6 +27,13 @@ import os, re, glob, sys
 import numpy as np
 import tifffile
 
+try:
+    from greenalgae.reflect.radiometry import normalize_legacy_radiometry
+except ModuleNotFoundError:
+    # 파일 경로로 직접 실행해도 저장소 패키지를 찾는다.
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    from greenalgae.reflect.radiometry import normalize_legacy_radiometry
+
 # Windows 콘솔(cp949)에서 '—' 같은 문자 출력 시 UnicodeEncodeError 방지
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -294,11 +301,16 @@ def check_bands(index, verbose_limit=20):
 
 def to_reflectance(b):
     """DN → 반사율 (비네팅 생략). 실패 요소 있으면 None."""
-    if b["E"] in (None, 0) or b["sens"] in (None, 0):
+    # 일부 RedEdge v2.0.5 촬영본은 감도를 Q32 고정소수로, 일사량을 1/100 단위로 적는다.
+    # 그대로 넣으면 복사휘도가 폭주해 float16 저장에서 inf 가 된다 (reflect/radiometry.py).
+    # **화면용 실시간 반사율(reflect/v1.py)과 반드시 같은 함수를 쓴다** — 갈리면 두 눈금이
+    # 달라진다. tests/test_legacy_radiometry.py 가 그 동치를 잠근다.
+    E, sens = normalize_legacy_radiometry(b["E"], b["sens"])
+    if E in (None, 0) or sens in (None, 0):
         return None
     g = b["iso"] / 100.0
-    L = (b["sens"] / g) * (b["dn"] - b["bl"]) / b["te"]
-    return (L / b["E"]) * GLOBAL_SCALE   # 전역 상수로 0~1 근처 정규화 (NDCI/NDWI 불변)
+    L = (sens / g) * (b["dn"] - b["bl"]) / b["te"]
+    return (L / E) * GLOBAL_SCALE   # 전역 상수로 0~1 근처 정규화 (NDCI/NDWI 불변)
 
 
 def norm_diff(a, b):
