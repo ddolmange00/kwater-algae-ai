@@ -33,7 +33,7 @@
 from __future__ import annotations
 
 DEFAULT_K = 1.3
-MIN_K, MAX_K = 1.0, 2.5
+MIN_K, MAX_K = 0.0, 2.5    # 0 = 묶지 않음 (구역 하나가 곧 한 건)
 
 
 def group(hots, k=DEFAULT_K):
@@ -79,6 +79,8 @@ def merge(hots, k=DEFAULT_K):
 
         id        C1, C2 … (합 면적 큰 순)
         lat·lon   덩이 안에서 **점수가 가장 높은** 구역의 좌표 — 먼저 댈 자리
+        radius_m  구역들을 **감싸는** 반경 (면적에서 뽑지 않는다 — 아래)
+        span_lat·span_lon  감싸는 원의 중심 · 그리는 쪽이 쓴다 (출동 좌표와 다르다)
         ha        합 · scum_ha 합 · grade 최댓값
         score     합 면적 × 짙기(면적 가중 평균) — zones.prioritize 와 같은 자
         members   묶인 구역 id 들
@@ -94,6 +96,18 @@ def merge(hots, k=DEFAULT_K):
         ms = [hots[i] for i in c]
         lead = max(ms, key=lambda h: (h.get("score") or 0, h.get("ha") or 0))
         ha = sum(h.get("ha") or 0 for h in ms)
+        # 덩이를 **감싸는** 원 — 합친 면적에서 반경을 뽑으면 퍼진 범위를 못 덮는다
+        # (20230904 C1: 면적 반경 284 m 인데 여덟 구역이 1 km 넘게 늘어서 있다).
+        # 그리는 원은 이것을 쓰고, 출동 좌표는 lead 를 그대로 쓴다.
+        import math
+        clat = sum(h["lat"] for h in ms) / len(ms)
+        clon = sum(h["lon"] for h in ms) / len(ms)
+        kx = 111320.0 * math.cos(math.radians(clat))
+        span = 0.0
+        for h in ms:
+            dy = (h["lat"] - clat) * 110540.0
+            dx = (h["lon"] - clon) * kx
+            span = max(span, math.hypot(dx, dy) + (h.get("radius_m") or 0))
         inten = (sum((h.get("intensity") or 0) * (h.get("ha") or 0) for h in ms) / ha) if ha else 0.0
         sc = [h.get("scum_ha") for h in ms]
         scum_ha = None if all(v is None for v in sc) else sum(v or 0 for v in sc)
@@ -102,7 +116,9 @@ def merge(hots, k=DEFAULT_K):
             "lat": lead["lat"], "lon": lead["lon"], "utm": lead.get("utm"),
             "ha": round(ha, 2),
             "inner_ha": round(sum(h.get("inner_ha") or 0 for h in ms), 2),
-            "radius_m": int(round((ha * 10000.0 / 3.141592653589793) ** 0.5)),
+            "radius_m": int(round(span)) or int(round((ha * 10000.0 / 3.141592653589793) ** 0.5)),
+            "area_radius_m": int(round((ha * 10000.0 / 3.141592653589793) ** 0.5)),
+            "span_lat": round(clat, 6), "span_lon": round(clon, 6),
             "grade": max((h.get("grade") or 0) for h in ms),
             "intensity": round(inten, 3),
             "score": round(ha * inten, 3),

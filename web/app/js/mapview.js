@@ -369,17 +369,23 @@ function drawMarkers() {
       var c = gradeHex(h.grade, sc, S.cfg.ramp);
       var r = Math.max(h.radius_m || 30, 25);
       var n = h.n_zone || 1;
+      /* 묶인 덩이는 **감싸는 원**을 그 중심에 그린다 — 합친 면적으로 반경을 뽑으면
+         퍼진 범위를 못 덮는다 (clusters.merge). 말풍선은 출동 좌표(lead)에 그대로 둔다. */
+      var clat = (n > 1 && h.span_lat != null) ? h.span_lat : h.lat;
+      var clon = (n > 1 && h.span_lon != null) ? h.span_lon : h.lon;
       if (h.is_scum) {
         /* 보라 겹띠 — 바깥에 옅은 후광, 안쪽에 굵은 실선. 채움도 보라로 바꾼다.
            등급 색을 잃지만, 스컴은 「등급이 뭐든 먼저 간다」가 맞다 (걷어내는 일이라
            배와 장비가 다르다). 등급은 말풍선과 카드가 여전히 말해 준다. */
-        L.circle([h.lat, h.lon], { radius: r * 1.35, color: SCUM_C, weight: 2, opacity: 0.45,
+        L.circle([clat, clon], { radius: r * 1.35, color: SCUM_C, weight: 2, opacity: 0.45,
           fillColor: SCUM_C, fillOpacity: 0.10, interactive: false }).addTo(gHot);
-        L.circle([h.lat, h.lon], { radius: r, color: SCUM_C, weight: 4,
-          fillColor: SCUM_C, fillOpacity: 0.42 }).addTo(gHot);
+        L.circle([clat, clon], { radius: r, color: SCUM_C, weight: 4,
+          fillColor: SCUM_C, fillOpacity: n > 1 ? 0.22 : 0.42,
+          dashArray: n > 1 ? '10 6' : null }).addTo(gHot);
       } else {
-        L.circle([h.lat, h.lon], { radius: r, color: c, weight: n > 1 ? 3 : 2,
-          fillColor: c, fillOpacity: 0.28, dashArray: n > 1 ? '10 6' : null }).addTo(gHot);
+        L.circle([clat, clon], { radius: r, color: c, weight: n > 1 ? 3 : 2,
+          fillColor: c, fillOpacity: n > 1 ? 0.16 : 0.28,
+          dashArray: n > 1 ? '10 6' : null }).addTo(gHot);
       }
       var pr = h.priority;
       L.marker([h.lat, h.lon], {
