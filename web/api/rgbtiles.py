@@ -20,7 +20,6 @@ rasterio 데이터셋은 스레드에 안전하지 않다 — 요청마다 연�
 from __future__ import annotations
 
 import io
-import math
 import os
 import threading
 
@@ -38,10 +37,6 @@ _lock = threading.Lock()
 def view_path(date):
     p = os.path.join(paths.OUT_DIR, date, VIEW_NAME)
     return p if os.path.exists(p) else None
-
-
-def has_view(date):
-    return view_path(date) is not None
 
 
 def _tile_bounds(z, x, y):

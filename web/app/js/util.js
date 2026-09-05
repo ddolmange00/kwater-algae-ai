@@ -63,11 +63,6 @@ function ha(v) {
   return v < 10 ? v.toFixed(2) : v.toFixed(1);
 }
 function pct(v, nd) { return v == null ? '—' : (v * 100).toFixed(nd == null ? 0 : nd) + '%'; }
-function signed(v, nd) {
-  if (v == null) return '—';
-  var s = v.toFixed(nd == null ? 1 : nd);
-  return (v > 0 ? '+' : '') + s;
-}
 function fixVal(v, scale) {
   if (v == null) return '—';
   var nd = scale && scale.range && Number.isInteger(scale.range[1]) ? 0 : 2;
@@ -111,10 +106,6 @@ function rampAt(t, ramp) {
   return ramp[ramp.length - 1][1];
 }
 /** 판정값 → 색 (고정 구간 기준. 날짜가 달라도 같은 값이면 같은 색이다). */
-function valueHex(v, scale, ramp) {
-  var lo = scale.range[0], hi = scale.range[1];
-  return rampAt((v - lo) / Math.max(hi - lo, 1e-9), ramp);
-}
 /** 등급 0~4 → 대표 색. 기준선 사이의 한가운데를 램프에서 집는다. */
 function gradeHex(g, scale, ramp) {
   var ts = scale.ticks.map(function (t) { return t.t; });

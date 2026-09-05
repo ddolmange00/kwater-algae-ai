@@ -275,46 +275,6 @@ var VD = { worse2: ['↗', 'worse'], worse1: ['↗', 'worse1'], same: ['→', 's
 function confTxt(v) { return v === 'high' ? '신뢰 높음' : v === 'mid' ? '신뢰 보통' : v === 'low' ? '신뢰 낮음' : '판단 보류'; }
 function goMap(lat, lon) { setPage('now'); setTimeout(function () { if (window.map) map.setView([lat, lon], 16); }, 120); }
 
-/* 비행 카드 — 실측 */
-function flightCard(r, maxAct, sc, yr, last) {
-  var c = gradeHex(r.grade_max || 0, sc, S.cfg.ramp);
-  return '<button class="fc-card' + (last ? ' now' : '') + '" data-d="' + esc(r.date) + '" title="' + ymd(r.date) + ' 현황">'
-    + '<span class="fc-d"><b>' + dateLabel(r.date, yr) + '</b><small>' + weekday(r.date) + (last ? ' · 최신' : '') + '</small></span>'
-    + blobGlyph(r.act, r.severe, maxAct, c)
-    + '<span class="fc-g"><i style="background:' + c + '"></i>' + esc(S.cfg.grade_names[r.grade_max || 0]) + '</span>'
-    + '<span class="fc-n"><b>' + ha(r.act) + '</b><small>ha</small></span>'
-    + '<span class="fc-s">심각 <b>' + ha(r.severe) + '</b></span>'
-    + '<span class="fc-a">' + lvBadge(r.alert, r.alert_n) + '</span></button>';
-}
-/* 예상 카드 — 멀수록 옅게. usable 아니면 「비행 1회 더」 */
-function horizonCard(h, i, fc, maxAct, sc) {
-  var cls = 'fc-card fc-fore h' + i + (h.usable ? '' : ' none');
-  if (!h.usable) {
-    return '<div class="' + cls + '"><span class="fc-d"><b>+' + h.days + '일</b><small>' + md(h.date) + ' · 예상</small></span>'
-      + '<span class="fc-why">범위가 너무 넓다<br><b>비행 1회 더</b> 쌓이면 다시 판단</span></div>';
-  }
-  var g = h.severe.mid >= 0.5 ? 4 : h.act.mid >= 0.5 ? 3 : 0, c = gradeHex(g, sc, S.cfg.ramp);
-  var DIR = { up: ['↗', '확산'], down: ['↘', '감소'], flat: ['→', '비슷'] }[fc.dir || 'flat'];
-  return '<div class="' + cls + ' ' + (fc.dir || 'flat') + '"><span class="fc-d"><b>+' + h.days + '일</b><small>' + md(h.date) + ' · 예상</small></span>'
-    + blobGlyph(h.act.mid, h.severe.mid, maxAct, c, true)
-    + '<span class="fc-g dir"><b>' + DIR[0] + '</b>' + DIR[1] + '</span>'
-    + '<span class="fc-n"><b>' + ha(h.act.lo) + '~' + ha(h.act.hi) + '</b><small>ha</small></span>'
-    + '<span class="fc-s">심각 <b>' + ha(h.severe.lo) + '~' + ha(h.severe.hi) + '</b></span>'
-    + '<span class="fc-a"><span class="dim">' + (fc.model === 'exp' ? fc.level + ' % 구간' : '단순 연장') + '</span></span></div>';
-}
-function timeline(t, past, future) {
-  var rows = (t.series || []).slice(-past), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '', fc = t.forecast;
-  var hs = fc ? fc.horizons.slice(0, future) : [];
-  var maxAct = Math.max.apply(null, rows.map(function (r) { return r.act; }).concat(hs.filter(function (h) { return h.usable; }).map(function (h) { return h.act.mid; }), [0.1]));
-  var html = rows.map(function (r, i) { return flightCard(r, maxAct, sc, yr, i === rows.length - 1); }).join('');
-  html += '<div class="fc-today" aria-hidden="true"><span>오늘</span><i></i></div>';
-  if (fc) html += hs.map(function (h, i) { return horizonCard(h, i, fc, maxAct, sc); }).join('');
-  else html += '<div class="fc-card fc-fore none"><span class="fc-d"><b>예상</b><small>없음</small></span><span class="fc-why">' + esc(t.forecast_why || (t.max_days || 30) + '일 안 비행 2회부터') + '</span></div>';
-  return '<div class="fc-row">' + html + '</div>';
-}
-function bindCards(box) {
-  Array.prototype.forEach.call(box.querySelectorAll('.fc-card[data-d]'), function (b) { on(b, 'click', function () { goDate(b.dataset.d); }); });
-}
 var ADV_ICON = { go: 'flag', plan: 'flag', watch: 'flag', ok: 'check', flight: 'play', site: 'pin', zone: 'pin', crew: 'users', yoy: 'calendar' };
 function adviceTiles(t, extra) {
   return '<div class="fc-adv">' + (extra || '') + (t.advice || []).map(function (a) {

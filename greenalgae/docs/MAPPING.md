@@ -7,7 +7,7 @@
 `feature/map-tool` 브랜치의 `map/` 은 raw 사진에서 ① 자세(ODM) → ② 수면평면 → ③ 판정 → ④ 합성
 을 돕니다. 여기서는 **① 만 우리 것으로 갈아끼우고 ②③④ 는 map-tool 코드를 그대로** 씁니다.
 자세는 `greenalgae/pose/` 의 6dof SfM 이 풀어 `sfm/<날짜>/poses.npz` 로 남기므로 Docker 가 필요 없습니다.
-물러난 것들은 [`archive/`](../../archive/README.md) 에 있습니다 — 삭제가 아니라 이동입니다.
+물러난 것들은 `archive/`(옛 브랜치 · 이 브랜치에는 없음) 에 있습니다 — 삭제가 아니라 이동입니다.
 
 | 단계 | map-tool | 여기 |
 |---|---|---|

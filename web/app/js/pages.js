@@ -5,21 +5,6 @@
  * 화면이 다른 자를 쓰게 된다. 대신 어느 파일인지를 적는다. */
 'use strict';
 
-/* ── 설정 화면 공용 — 요약 타일 ──────────────────────────────────── */
-/* 요약 카드 — 아이콘 · 이름 · 값. 아이콘은 이름으로 고른다 (t.ic 로 직접 줄 수도) */
-var KC_ICON = {
-  '대응 대상': 'flag', '심각': 'bell', '물가 제외': 'waves', '경보 레벨': 'bell', '주 판정': 'nodes',
-  '활성 지역': 'globe', '지역': 'globe', 'Root path': 'folder', '포트': 'nodes', '폴더': 'folder', 'Python': 'terminal',
-  '인력': 'users', '작업 중': 'play', '장비': 'cube', '오늘': 'calendar', '최근 300건 사용자': 'users', '마지막': 'terminal',
-};
-function stTiles(items) {
-  return '<div class="sk-grid">' + items.map(function (t) {
-    var ic = t.ic || KC_ICON[t.k] || (/^\d/.test(t.k) ? 'pin' : 'grid');
-    return '<div class="sk"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="ic">' + ico(ic) + '</span><div class="tx">'
-      + '<span class="k">' + esc(t.k) + '</span>'
-      + '<b class="' + (t.sm ? 'sm' : 'num') + '">' + (t.html ? t.v : esc(t.v)) + '</b>' + (t.s ? '<span class="s">' + esc(t.s) + '</span>' : '') + '</div></div>';
-  }).join('') + '</div>';
-}
 
 /* ── 불러오기 ────────────────────────────────────────────────────── */
 function loadPipeline() { return get('api/pipeline').then(function (p) { S.pipe = p; return p; }); }
@@ -859,16 +844,19 @@ function renderRules() {
 
   /* 구역 묶기 — 현장이 바꾸는 값. 바꾸면 경보를 전부 다시 계산한다 */
   var ck = st.cluster || {};
+  /* 0 은 뜻이 있는 값이다 (k=0 = 안 묶음 · min=0). `||` 로 기본값을 주면 0 이 사라진다 */
+  var ckN = function (v, d) { return (v == null || isNaN(+v)) ? d : +v; };
+  var ckMin = ckN(ck.min, 0), ckMax = ckN(ck.max, 2.5), ckDef = ckN(ck.default, 1.0), ckK = ckN(ck.k, ckDef);
   html += '<section class="rl-sec"><h3>' + ico('sliders') + '구역 묶기'
     + '<small>붙어 있는 구역을 한 건으로</small></h3>'
     + '<div class="ck-row"><label for="ck-k">여유 배수 <b>k</b></label>'
-    + '<input type="range" id="ck-k" min="' + (ck.min || 1) + '" max="' + (ck.max || 2.5)
-    + '" step="0.05" value="' + (ck.k || 1.3) + '">'
-    + '<output id="ck-v" class="num">' + (ck.k || 1.3).toFixed(2) + '</output>'
+    + '<input type="range" id="ck-k" min="' + ckMin + '" max="' + ckMax
+    + '" step="0.05" value="' + ckK + '">'
+    + '<output id="ck-v" class="num">' + ckK.toFixed(2) + '</output>'
     + '<button class="btn btn-sm" id="ck-save">적용</button>'
     + '<span class="ck-msg" id="ck-msg"></span></div>'
     + '<p class="tbl-note">두 구역의 <b>거리 &lt; k × (반경₁+반경₂)</b> 이면 한 덩이로 봅니다. '
-    + '기본 ' + (ck.default || 1.3) + ' — 실측(4일)에서 1.0 은 거의 안 묶이고, '
+    + '기본 ' + ckDef + ' (원이 실제로 겹칠 때만) · 0 이면 안 묶음 — 실측(4일)에서 '
     + '1.6 부터는 20230904 가 12곳 → 1덩이(39.9 ha)로 무너집니다. '
     + '바꾸면 <b>모든 촬영일의 경보를 다시 계산</b>합니다.</p></section>';
 

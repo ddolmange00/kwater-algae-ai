@@ -39,7 +39,6 @@ import glob
 import json
 import os
 import re
-import sys
 
 import numpy as np
 
@@ -420,7 +419,6 @@ class Reflectance:
         """
         if self.mode in ("unusable", "no_frames"):
             return None
-        import cv2
         import tifffile
         W = self.warps
         out = []

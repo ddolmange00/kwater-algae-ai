@@ -24,7 +24,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from greenalgae.paths import CACHE_DIR, RAW_ROOT   # noqa: E402
-from greenalgae.reflect.v1 import BANDS, Reflectance                   # noqa: E402
+from greenalgae.reflect.v1 import Reflectance                   # noqa: E402
 
 from greenalgae.console import use_stdout_utf8   # noqa: E402  — argparse 보다 먼저 켠다
 

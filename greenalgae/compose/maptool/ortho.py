@@ -369,7 +369,6 @@ def mosaic(frames, shots, cam, z, res, names=None, layers=("score",), engine=Non
     ge = e0 + (np.arange(W) + .5) * res
     gn = n1 - (np.arange(H) + .5) * res
 
-    want_rgb = "rgb" in layers or "bands" in layers
     nb = 5 if "bands" in layers else (3 if "rgb" in layers else 0)
     nk = int(getattr(engine, "n_out", 1)) if engine else 1     # 판정 장수
     S = np.zeros((nk, H, W), np.float32); S2 = np.zeros((nk, H, W), np.float32)

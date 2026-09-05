@@ -32,7 +32,6 @@ r"""6자유도 SfM 기반 정사보정 — 모자이크의 정확한 판.
   74 m 어긋난다. 에센셜 행렬 경로는 기울기 중앙 18.3°(범위 3.4~55.7°)로 제대로 복원한다.
 """
 import argparse
-import json
 import math
 import os
 import sys
@@ -461,7 +460,6 @@ def render_plane(frames, idx, R, C, source, dataset_dir, preds_dir, cell,
     """수면 평면(z) 위 격자에 정사보정. 물은 완전 평면이라 광선-평면 교점이 정확하다."""
     import cv2
     K, dist = M.camera_model(frames[0])
-    f_px, cx, cy = K[0, 0], K[0, 2], K[1, 2]
     W, Hh = frames[0]["W"], frames[0]["H"]
 
     # 프레임별 지상 풋프린트: 이미지 네 코너의 광선을 평면과 만나게 한다

@@ -4,15 +4,18 @@
     GET  /                      화면 (web/app) — 현장 · 산출 · 모델 · 설정 · 정보 전부 한 페이지
     GET  /api/config            눈금 · 등급 · 레벨 · 촬영일 목록
     GET  /api/series            모든 촬영일 요약 (비행 이력 · 추이)
-    GET  /api/status?date=      그 촬영일 전체
+    GET  /api/status?date=      그 촬영일 전체 (+ clusters = 묶은 구역 · cluster_k)
+    GET  /api/trend?date=       추세·예측 — 그 날까지만 보고 낸다 (api/trend.py)
+    GET  /api/preview?date=&lat=&lon=&r=&w=&h=   색인 PNG 를 잘라 만든 구역 썸네일 JPEG
     GET  /api/overlay?date=&method=&shore=   판정 PNG   (kind=rgb 면 원본 정사영상)
     GET  /api/frames?date=      드론 원본 **사진** 목록 + 발자국 (합성 안 한 한 장 — api/frames.py)
     GET  /api/frames/at?date=&lat=&lon=      그 지점을 찍은 프레임 (정면순) + 사진 속 화소
     GET  /api/frame?date=&name=&kind=rgb|ai  사진 JPEG · 그 프레임의 AI 확률 PNG
     GET  /api/rgbtile?date=&z=&x=&y=         보기용 RGB 타일 (map_rgb_view.tif · api/rgbtiles.py)
     GET  /api/ops               인력 · 장비 · 지시
-    GET  /api/compare           모델별 판정 결과 견주기
-    GET  /api/siteplan          감시구역 자리 효율 (·csv 로 내보내기)
+    GET  /api/compare           모델별 판정 결과 견주기  (·/png?model=&date= 그 모델의 그림)
+    GET  /api/siteplan          감시구역 자리 효율 (·siteplan.csv 로 내보내기)
+    GET  /api/raw/check?date=   원본 반입 검사 — 밴드 폴더 다섯 · 장수 · 비행 고도 (api/rawcheck.py)
     GET  /api/pipeline          촬영일별 산출 단계 (원본→자세→산출→AI→색인→경보)
     GET  /api/settings          경로 · 임계값 · 감시구역 (읽기)
     GET  /api/models            runs/<이름>/best.json
@@ -30,6 +33,8 @@
     POST /api/sites             감시구역 추가 · 변경 · 삭제 — 경보에는 다음 색인부터 반영
     POST /api/ticket            출동 지시 생성 · 변경
     POST /api/crew              인력 상태 보고
+    POST /api/cluster           구역 묶는 여유 배수 {k} 저장 → 경보 전부 다시 계산
+    POST /api/raw/prepare       원본 밴드 폴더 다섯을 만들고 탐색기를 연다 {date}
     POST /api/run               산출 작업 시작 {kind: build|infer|index|auto, date | dates[]}
                                 여럿이면 첫 번째만 돌고 나머지는 대기열 (web/api/jobs.py)
     POST /api/queue/clear       대기열 비우기 (도는 것은 그대로)
@@ -58,9 +63,10 @@
     ops/          인력 · 장비 · 출동 지시   — 상황실이 직접 바꾼다
     라벨          dataset/<날짜>/*_label.npy — 라벨링 화면이 쓴다
 
-판정 산출물은 사람이 고치지 못한다 (docs/SERVICE.md). 2026-09-04 에 스컴 후처리와
-물 마스킹 화면을 걷어내면서 그 예외도 없어졌다 — 4-클래스 모델이 물·육지·그림자를
-직접 가르므로 「물 마스크로 흰 스컴을 되찾는」 보정이 필요 없다.
+판정 산출물은 사람이 고치지 못한다 (docs/SERVICE.md). 2026-09-04 에 스컴 후처리(판정에
+심기)와 물 마스킹 화면을 걷어내면서 그 예외도 없어졌다 — 4-클래스 모델이 물·육지·그림자를
+직접 가른다. 2026-09-05 의 「현장 › 스컴」 화면은 판정 **안에서** 수면 집적을 세어 보여 줄 뿐
+판정을 고치지 않는다 (greenalgae/scum/detect.py 머리말).
 """
 from __future__ import annotations
 

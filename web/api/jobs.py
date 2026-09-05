@@ -203,8 +203,6 @@ def _push(line):
 def command(kind, date):
     label, rel = KINDS[kind]
     cmd = [python(), os.path.join(ROOT, *rel), date]
-    if kind == "restore":
-        cmd.append("--restore")
     if kind == "sfm":
         # sfm.py 의 기본 경로(./sfm · ./dataset · mosaic.DEFAULT_RAW)는 지역 프로필을 모른다 —
         # 활성 지역 것을 준다. --dataset 은 render 단계의 값 맵(전처리 캡처)이 있는 폴더다.

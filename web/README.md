@@ -74,7 +74,7 @@ pip 가 없는 .venv 면 ensurepip 로 먼저 넣는다 (실측). 덜 깔린 것
 `/api/jobs` 를 3초마다 읽어 보여 준다. 끝나면 토스트 한 줄, 산출물이 바뀐 화면은 다시 읽는다.
 
 옛 대응 화면(`greenalgae/serve.py` :8012)은 2026-08-25 에
-[`archive/greenalgae-service-screen/`](../archive/greenalgae-service-screen/) 으로 물러났습니다.
+`archive/greenalgae-service-screen/`(옛 브랜치 · 이 브랜치에는 없음) 으로 물러났습니다.
 
 ---
 
@@ -112,9 +112,9 @@ All.tif(0.25 m) 1.71 % · **보기용 1.50 %** · 판정용 평균 0.94 %. 합�
 구우면 같이 나오고, 옛 굽기는 산출 › 촬영일 표의 「보기용 RGB」 단추(3~5분)로 만든 뒤 「다시 색인」.
 
 **원클릭 (2026-08-27).** 산출 › 촬영일 표의 「전부 실행」이 없는 단계만 골라 차례로 돈다 —
-SfM 자세 → 합성 → AI 판정 → 색인 → 스컴 후처리 (`web/api/jobs.py:plan`). 앞 단계를 새로 하면 뒤도
-다시 한다. 스컴 후처리는 **지역 물 마스크가 있을 때만** 끼우고, 없으면 표 위에 띠와 「물 마스킹으로 →」
-단추가 뜬다. 한 단계가 실패하면 거기서 멈추고 실행 로그에 사유가 남는다.
+SfM 자세 → 합성 → AI 판정 → 색인 (`web/api/jobs.py:plan`). 앞 단계를 새로 하면 뒤도
+다시 한다. 스컴 후처리 단계는 2026-09-04 에 물러났다 — 수면 집적은 색인이 판정 안에서 센다.
+한 단계가 실패하면 거기서 멈추고 실행 로그에 사유가 남는다.
 SfM 은 20230831 기준 **약 10분 → 52 s** 다 — 번들조정을 `greenalgae/pose/bundle.py`(torch LM + Schur 보완)로
 251 s → 27 s(GPU) / 45 s(CPU), 매칭을 torch 로 20 s → 6 s (트랙·관측 수는 cv2 판과 동일 · 자세 차이
 중앙 0.13 m / 0.03°), 그리고 `load_tracks` 가 NpzFile 을 관측마다 다시 풀던 289 s 를 0.05 s 로.
@@ -167,25 +167,21 @@ python web/serve.py             # 색인이 없으면 빈 상태 — 산출 › 
 | `GET /api/frame?date=&name=&kind=rgb\|ai` | 사진 한 장 JPEG · 그 프레임에 대한 AI 확률 PNG (굽기 캐시 · 재추론 없음) |
 | `GET /api/rgbtile?date=&z=&x=&y=` | 보기용 RGB 타일 (`map_rgb_view.tif` 있는 촬영일 · 캐시 `web/_cache/tiles/rgb/`) |
 | `GET /api/ops` | 인력 · 장비 · 지시 |
-| `GET /api/scum` | 스컴 후처리 — 돌릴 수 있는 촬영일 + 진행 상황 |
-| `GET /api/mask` | 물 마스크 · 위성 배경 · 초안 · 이력 · 최근 변경의 검출 델타 (모델 › 스컴 후처리) |
-| `GET /api/mask/editor?mode=current\|draft&date=` | 마스크 편집기 HTML (새 창 · 저장은 `POST /api/mask`) |
+| `GET /api/overlay?kind=scum&date=` | 수면 집적(스컴) PNG — 등급 그림과 같은 격자 (현장 › 스컴) |
+| `GET /api/raw/check?date=` | 원본 반입 검사 — 밴드 폴더 다섯 · 장수 · 비행 고도 |
+| `GET /api/trend?date=` | 추세·예측 — 보고 있는 날까지만 보고 낸다 |
 | `POST /api/ticket` | 출동 지시 생성 · 변경 |
 | `POST /api/crew` | 인력 상태 보고 |
-| `POST /api/scum` | 스컴 후처리 시작 (`restore: true` 면 되돌리기) |
-| `POST /api/mask` | 편집기가 그린 PNG → 스냅숏 · 저장 · 검출 델타 |
-| `POST /api/mask/restore` | 마스크 스냅숏으로 되돌리기 (`which: last\|파일명`) |
-| `POST /api/mask/bake` | 위성 배경 굽기 (작업 러너) |
-| `POST /api/mask/apply` | 스컴 후처리 전체 재적용 (작업 러너 · 색인 재빌드) |
+| `POST /api/cluster` | 구역 묶는 여유 배수 `{k}` 저장 → 모든 촬영일 경보 다시 계산 |
+| `POST /api/raw/prepare` | 원본 밴드 폴더 다섯을 만들고 탐색기를 연다 `{date}` |
 | `GET /api/weather` | 기상청 실황 · 72시간 · 3일 · **비행 적기 창** · 녹조 신호 (`?refresh=1` 캐시 무시) |
 | `GET /api/weather/flights` | 색인된 비행일마다 그날 기상(ASOS 일자료) + 판정 꼬리표 (탁수 · 강풍 · 흐림 · 잔잔) |
 | `POST /api/weather` | 서비스키 · ASOS 지점 저장 → `config/weather.json` (추적 안 함) |
 | `POST /api/weather/test` | 연결 시험 — 실황 한 번 |
 
-사람이 쓸 수 있는 곳은 둘입니다 — **`ops/`**(인력·장비·지시)와 **스컴 후처리**입니다.
-두 번째는 판정 산출물(`greenalgae/out/<날짜>/ai.tif`)을 고치지만, 사람이 값을 정하는 것이 아니라
-**정해진 규칙을 다시 돌리는 것**이라 「판정을 사람이 못 고친다」는 원칙을 깨지 않습니다.
-되돌리기가 항상 가능하고(`ai_orig.tif`), 몇 번을 돌려도 결과가 같습니다.
+사람이 쓸 수 있는 곳은 **`ops/`**(인력·장비·지시)와 **`config/`**(감시구역 · 구역 묶기 k)뿐입니다.
+판정 산출물(`greenalgae/out/<날짜>/*.tif`)은 사람이 고치지 못합니다 — 스컴 후처리(판정에 심기)는
+2026-09-04 에 물러났고, 수면 집적은 색인이 판정 안에서 세어 보여 줄 뿐입니다.
 
 ### 기상청 (2026-08-27)
 

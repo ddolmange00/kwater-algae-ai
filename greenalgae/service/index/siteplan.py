@@ -66,6 +66,39 @@ def _px_ha(res):
     return res * res / 10000.0
 
 
+# ── 촬영일별 짙음이상·심각 화소의 좌표만 남긴 캐시 ───────────────────────
+# coverage() 가 부를 때마다 ai.tif 를 통째로 읽고 전 격자에 거리를 재던 것이
+# 「설정 › 감시구역」 한 번 여는 데 75~100 초였다 (2026-09-05 실측 · 24일 · suggest 가
+# 후보 5곳마다 summarize 를 다시 부르니 래스터 읽기 144번). 반경 안을 세는 데는
+# 짙음이상 화소의 **좌표**만 있으면 되므로 그것만 남긴다 — 심각 24 ha 인 날도 좌표
+# 24만 쌍(2 MB)이라 24일을 다 들고 있어도 가볍다. 파일이 바뀌면(mtime) 다시 만든다.
+_SPARSE = {}
+
+
+def _sparse(date):
+    """→ {"e_sev","n_sev","e_act","n_act","res"} (UTM 좌표, float64) · 없으면 None."""
+    p = paths.ai_tif(date)
+    try:
+        mt = os.path.getmtime(p)
+    except OSError:
+        return None
+    hit = _SPARSE.get(date)
+    if hit and hit[0] == mt:
+        return hit[1]
+    got = _load(date)
+    if not got:
+        return None
+    val, ok, tr, res, _ = got
+    br = grade.breaks("ai")
+    out = {"res": res}
+    for key, thr in (("sev", br[3]), ("act", br[2])):
+        rows, cols = np.nonzero((val >= thr) & ok)
+        out["e_" + key] = tr.c + (cols + 0.5) * tr.a + (rows + 0.5) * tr.b
+        out["n_" + key] = tr.f + (cols + 0.5) * tr.d + (rows + 0.5) * tr.e
+    _SPARSE[date] = (mt, out)
+    return out
+
+
 def coverage(lat, lon, r_m=R_DEFAULT, dates=None):
     """그 자리에 반경 r 로 뒀다면 촬영일마다 무엇을 담았나.
 
@@ -74,31 +107,20 @@ def coverage(lat, lon, r_m=R_DEFAULT, dates=None):
     """
     from ..alert import rules
     out = []
+    se, sn = _to_utm_point(lat, lon)
     for d in (dates or _dates()):
-        got = _load(d)
-        if not got:
+        sp = _sparse(d)
+        if sp is None:
             continue
-        val, ok, tr, res, _ = got
-        br = grade.breaks("ai")
-        sev = (val >= br[3]) & ok
-        act = (val >= br[2]) & ok
-
-        rows, cols = np.mgrid[0:val.shape[0], 0:val.shape[1]]
-        e, n = raster.to_utm({"transform": tr}, cols, rows) if hasattr(raster, "to_utm") \
-            else (None, None)
-        if e is None:                       # raster 규약이 다르면 변환으로 직접
-            e = tr.c + (cols + 0.5) * tr.a + (rows + 0.5) * tr.b
-            n = tr.f + (cols + 0.5) * tr.d + (rows + 0.5) * tr.e
-        se, sn = _to_utm_point(lat, lon)
-        d2 = (e - se) ** 2 + (n - sn) ** 2
-        near = d2 <= r_m * r_m
-        a = _px_ha(res)
-        sev_in = float((sev & near).sum() * a)
-        nearest = float(math.sqrt(d2[sev].min())) if sev.any() else None
+        a = _px_ha(sp["res"])
+        d2_sev = (sp["e_sev"] - se) ** 2 + (sp["n_sev"] - sn) ** 2
+        d2_act = (sp["e_act"] - se) ** 2 + (sp["n_act"] - sn) ** 2
+        sev_in = float((d2_sev <= r_m * r_m).sum() * a)
+        nearest = float(math.sqrt(d2_sev.min())) if d2_sev.size else None
         out.append({
             "date": d,
             "severe_ha": round(sev_in, 3),
-            "act_ha": round(float((act & near).sum() * a), 3),
+            "act_ha": round(float((d2_act <= r_m * r_m).sum() * a), 3),
             "nearest_severe_m": None if nearest is None else int(round(nearest)),
             "level3": bool(sev_in >= rules.SITE_SEVERE_HA),
         })
@@ -133,12 +155,35 @@ def summarize(lat, lon, r_m=R_DEFAULT, dates=None):
     }
 
 
+_SUGGEST = {}      # (촬영일들 · 그 파일들의 mtime · r · n) → 결과. 산출이 새로 오면 키가 달라진다
+
+
 def suggest(r_m=R_DEFAULT, n=5, step_m=100.0, dates=None):
     """격자를 훑어 **심각을 가장 많이 담는 자리** n 곳. 서로 2r 이상 떨어뜨린다.
 
     「지난 촬영일 기준」이라는 것을 잊지 말 것 (머리말).
+
+    격자를 훑는 데 ai.tif 를 촬영일마다 한 번씩 읽는다 (24일 · 10초 남짓). 입력이
+    같으면 같은 답이라 한 번 낸 것은 들고 있는다 — 설정 화면이 열릴 때마다 다시 재지 않는다.
     """
-    ds = dates or _dates()
+    ds = list(dates or _dates())
+    key = (tuple(ds), tuple(_mtime(paths.ai_tif(d)) for d in ds), float(r_m), int(n))
+    if key in _SUGGEST:
+        return [dict(x) for x in _SUGGEST[key]]
+    out = _suggest(ds, r_m, n)
+    _SUGGEST.clear()                     # 하나면 된다 — 입력이 바뀌면 옛 것은 쓸모가 없다
+    _SUGGEST[key] = out
+    return [dict(x) for x in out]
+
+
+def _mtime(p):
+    try:
+        return os.path.getmtime(p)
+    except OSError:
+        return None
+
+
+def _suggest(ds, r_m, n):
     acc = None
     meta = None
     for d in ds:
@@ -162,11 +207,9 @@ def suggest(r_m=R_DEFAULT, n=5, step_m=100.0, dates=None):
     # coverage() 가 원으로 다시 정확히 잰다.
     from scipy import ndimage
     dens = ndimage.gaussian_filter(acc, sigma=k / 2.0, mode="constant")
-    scale = float(np.pi * k * k)          # 원 넓이만큼으로 되돌린다 (어림)
 
     out = []
     work = dens.copy()
-    a = _px_ha(res)
     for _ in range(n):
         i = int(np.argmax(work))
         r0, c0 = np.unravel_index(i, work.shape)

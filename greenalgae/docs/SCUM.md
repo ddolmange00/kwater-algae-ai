@@ -1,7 +1,12 @@
-# ⑤ 후처리 — 놓친 스컴 (`greenalgae/scum/`)
+# ⑤ 수면 집적(스컴) — 판정 안에서 떠 있는 것을 가른다 (`greenalgae/scum/`)
 
-> 이 단계는 **판정을 고치지 않는다.** 판정이 *비워 둔* 곳만 채운다.
-> 코드: `greenalgae/scum/` · 실행: `python greenalgae/scum/apply.py <날짜>` 또는 `녹조누리 「대응」 탭 (또는 `python greenalgae/scum/apply.py`)
+> **2026-09-05 기준 변경 — 이 문서의 §1~§3 은 옛 기준(가시광 흰색 · 물마스크 되돌리기)의 기록이다.**
+> 지금 규칙은 `greenalgae/scum/detect.py:find` 머리말 하나다: AI 가 녹조라 한 화소 안에서
+> **RedEdge / Green ≥ 0.15** (RedEdge 는 NDCI 로 되살린다). 판정에 값을 심지 않는다 —
+> `apply.py`(심기) · `excludes.py`(날짜별 제외)는 옛 규칙용이라 더 쓰지 않고(삭제 대상), 색인(`service/index/build.py:_scum`)이
+> 세어서 `scum{ha, algae_ha, share, png}` 로 남기며 구역마다 `is_scum`(겹침 40 % 이상)을 단다.
+> 경보는 스컴 구역을 먼저 부른다(`alert/rules.py:_scum3`). 화면은 「현장 › 스컴」.
+> §4 물 마스크(`mask.py` · `fixed/`)는 그대로 유효하다 — 색인의 `raster.native` 가 관문으로 쓴다.
 
 ---
 

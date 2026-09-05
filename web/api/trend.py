@@ -114,15 +114,6 @@ def _ols(ts, ys):
     return {"b": b, "a": a, "se": se, "r2": max(0.0, r2), "sxx": sxx, "tbar": tbar, "n": n, "t_b": t_b}
 
 
-def _predict(fit, t):
-    """예측값과 80 % 예측구간 (로그 눈금)."""
-    y = fit["a"] + fit["b"] * t
-    if fit["n"] <= 2 or fit["se"] == 0:
-        return y, y, y
-    half = _t90(fit["n"] - 2) * fit["se"] * math.sqrt(1 + 1 / fit["n"] + (t - fit["tbar"]) ** 2 / fit["sxx"])
-    return y - half, y, y + half
-
-
 # ── 예측 후보들 ───────────────────────────────────────────────────────
 #
 # 후보를 여럿 두고 **지난 비행으로 실제 맞혀 보게** 한 뒤 가장 덜 틀린 것을 쓴다.

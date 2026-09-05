@@ -56,10 +56,6 @@ function methodSpec(mid) {
   return S.cfg.methods.filter(function (x) { return x.id === (mid || S.method); })[0] || null;
 }
 /** 이 촬영일에서 쓸 수 있는 판정만. 색인이 뺀 것(`skipped`)은 여기서 빠진다. */
-function usableMethods() {
-  if (!S.cfg || !S.st) return [];
-  return S.cfg.methods.filter(function (m) { return !!S.st.methods[m.id]; });
-}
 function skipReason(mid) {
   return (S.st && S.st.skipped && S.st.skipped[mid]) || null;
 }

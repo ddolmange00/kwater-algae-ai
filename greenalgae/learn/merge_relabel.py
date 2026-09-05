@@ -212,7 +212,7 @@ def main():
     print(f"기존 edit/label {kept}파일 보관 → {a.legacy}")
 
     # ── 4. 해당 날짜 전체 재라벨 (임계값 통일) ─────────────────────────────
-    print(f"\n=== -0.03 재라벨 ===")
+    print("\n=== -0.03 재라벨 ===")
     for date in sorted(plan):
         d = os.path.join(a.data, date)
         mp = os.path.join(d, "_meta.json")

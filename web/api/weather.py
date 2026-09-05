@@ -257,7 +257,7 @@ def _cached(name, ttl, fn):
         old = None
     try:
         v = fn()
-    except KmaError as e:
+    except KmaError:
         if old:
             return old["v"], "기상청 응답 없음 · %s 전 자료" % _ago(now - old["at"])
         raise

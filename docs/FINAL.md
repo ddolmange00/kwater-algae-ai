@@ -135,7 +135,7 @@ SfM      번들조정 792 s · 재투영 중앙 0.45 px · GPS 중앙 2.78 m · 
 
 ## 5. 아직 아닌 것
 
-- `web/app/index.html` 이 Leaflet 을 **unpkg CDN 에서** 받는다. 인터넷이 없으면
-  지도가 안 뜬다. 내부망으로 가려면 벤더링이 필요하다.
+- ~~`web/app/index.html` 이 Leaflet 을 unpkg CDN 에서 받는다~~ → 2026-09-05 에
+  `web/app/vendor/leaflet/` 로컬 사본으로 바꿨다. 위성 배경(Esri 타일)은 여전히 인터넷이 필요하다.
 - **날씨 화면은 공공데이터포털 서비스키**가 있어야 채워진다 (설정에서 저장).
 - 굽기(1.1 GB)는 git 에 못 넣는다.

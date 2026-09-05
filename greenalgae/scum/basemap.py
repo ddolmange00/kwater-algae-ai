@@ -241,7 +241,7 @@ def _fetch_one(url_tpl, cdir, z, x, y, tries=4):
             with open(p, "wb") as f:
                 f.write(body)
             return p, False
-        except Exception as exc:
+        except Exception:
             if attempt == tries - 1:
                 return None, False
             time.sleep(1.2 * (attempt + 1))         # 남의 서버다 — 물러섰다 다시

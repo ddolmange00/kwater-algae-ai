@@ -144,11 +144,6 @@ def ramp_rgb(t):
     return np.dstack([np.interp(t, xs, cs[:, i]) for i in range(3)])
 
 
-def hex_at(t):
-    c = (ramp_rgb(np.array([[float(t)]]))[0, 0] * 255).round().astype(int)
-    return "#%02x%02x%02x" % tuple(c)
-
-
 def classify(v, method):
     """값 → 등급 0~4."""
     return np.digitize(np.asarray(v, np.float32), breaks(method)).astype(np.uint8)

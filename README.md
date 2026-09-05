@@ -19,7 +19,7 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
                                           │
                           ④ AI 판정  detect/ ──▶  ai_prob.tif · ai.tif
                                           │
-                          ⑤ 후처리   scum/   ──▶  ai.tif 의 흰 구멍만 채움
+                          ⑤ 수면집적 scum/   ──▶  판정 안의 스컴을 센다 (판정은 안 고친다)
                                           │
                           ⑤ 서비스   service/ ──▶  greenalgae/data/<판정>/ ──▶ 휴대폰 화면
 ```
@@ -30,7 +30,7 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 | ② 자세 | `greenalgae/pose/` | [`POSE.md`](greenalgae/docs/POSE.md) · [`docs/MOSAIC.md`](docs/MOSAIC.md) |
 | ③ 합성 | `greenalgae/compose/` | [`MAPPING.md`](greenalgae/docs/MAPPING.md) |
 | ④ AI 판정 | `greenalgae/detect/` | [`DETECT.md`](greenalgae/docs/DETECT.md) — 모델이 규칙식을 **깎는다** |
-| ⑤ 후처리 | `greenalgae/scum/` | [`SCUM.md`](greenalgae/docs/SCUM.md) — 판정이 **놓친 흰 스컴**을 되찾는다 |
+| ⑤ 수면 집적 | `greenalgae/scum/` | [`SCUM.md`](greenalgae/docs/SCUM.md) — 판정 안에서 **떠 있는 스컴**을 가른다 (RedEdge/Green · `detect.py` 머리말) |
 | ⑤ 서비스 | `greenalgae/service/` | [`SERVICE.md`](greenalgae/docs/SERVICE.md) — 고정 눈금·경보·출동 지시 |
 | 학습 | `greenalgae/learn/` | [`docs/DESIGN.md`](docs/DESIGN.md) — 전처리 · 라벨링 · 학습 |
 
@@ -59,7 +59,7 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 ## 화면은 녹조누리 한 벌입니다
 
 `web/` 는 굽기·판정·**눈금·경보를 greenalgae 에서 그대로 import** 하고, 가진 것은 화면 한 겹뿐입니다.
-2026-08-25 에 옛 화면(`greenalgae/serve.py` :8012)이 [`archive/`](archive/greenalgae-service-screen/) 로
+2026-08-25 에 옛 화면(`greenalgae/serve.py` :8012)이 `archive/greenalgae-service-screen/`(이 저장소 밖 · 옛 브랜치)로
 물러나면서 화면이 하나가 됐습니다 — **두 화면이 같은 자료를 다르게 보여 주면 상황실이
 어느 쪽을 믿을지 정할 수 없습니다.**
 
@@ -83,7 +83,7 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 > 다섯이 돌던 게 아니라 **파이프라인 하나가 폴더 다섯에 흩어져** 있었습니다 (v5 는 v3 코드를 그대로
 > 부르고, v6 는 v4 를 환경변수 둘로 부르는 껍데기였습니다). v7 이 계보가 아니라
 > **단계**로 묶었고, greenalgae 은 그 한 벌에 후처리 단계 하나가 더 붙은 것입니다 — 폴더가
-> 늘어난 게 아니라 이름이 올라갔습니다. 물러난 것은 [`archive/`](archive/README.md) 에
+> 늘어난 게 아니라 이름이 올라갔습니다. 물러난 것은 `archive/`(이 브랜치에는 없다 · 옛 브랜치) 에
 > 있습니다 — 삭제가 아니라 이동입니다.
 
 ## 실행
@@ -92,7 +92,6 @@ raw 5밴드 TIFF  ──▶  reflect/  ──▶   pose/    ──▶   compose/
 python greenalgae/pose/sfm.py 20230831        # ② 자세 (촬영일당 한 번)
 python greenalgae/build.py    20230831        # ①③ 굽기 → greenalgae/out/20230831/
 python greenalgae/detect/infer.py 20230831    # ④ AI 판정 (GPU · 1.5~3분)
-python greenalgae/scum/apply.py   20230831    # ⑤ 놓친 스컴 후처리 (AI 판정에만 심는다)
 python greenalgae/index.py                    # ⑤ 색인·경보
 python web/serve.py                    # ⑤ 화면  http://127.0.0.1:8014/  (AI 판정이 기본)
 
@@ -100,9 +99,9 @@ python web/serve.py                    # ⑤ 화면  http://127.0.0.1:8014/  (AI
 python greenalgae/formula.py 20220831         # 회남 13항식 vs AI — 면적 맞춘 뒤 위치 비교
 ```
 
-검증은 AI 를 **두 판으로 나눠** 잽니다 — ⑤ 스컴 후처리 전과 후입니다. 후처리는 판정 면적을
-바꾸고, 면적이 바뀌면 대조군인 회남식 상위 N 컷도 같이 바뀌기 때문입니다. 한 번에 둘 다
-나오며 (`--variant raw|scum` 으로 한 판만), 후처리를 돌렸는지와 무관하게 항상 둘 다 나옵니다.
+검증은 AI 를 **두 판으로 나눠** 잽니다 — 스컴을 얹기 전과 후입니다(`--variant raw|scum`).
+2026-09-05 부터 스컴은 판정 **안에서** 정의되므로(RedEdge/Green) 두 판이 같게 나오는 것이 정상이고,
+`scum` 판의 `filled_ha` 는 0 이어야 합니다. 판정에 심던 `scum/apply.py` 는 옛 규칙용이라 더 쓰지 않습니다.
 
 주 판정을 AI 로 갈아끼우면 **같은 화면·같은 눈금·같은 경보 규칙**으로 8013 에 따로 뜹니다.
 나란히 띄워 어디가 갈리는지 봅니다.
@@ -135,7 +134,7 @@ python web/serve.py --primary ndci     # http://127.0.0.1:8015/  (규칙식 · l
 > **2026-08-25 에 실행기 셋이 물러났습니다** (`archive/bat/`).
 > `녹조대응.bat` → 녹조누리 · `전처리.bat` → 라벨링 앱 · `녹조스컴.bat` → 녹조누리
 > 「대응」 탭. 옛 대응 화면(`greenalgae/serve.py` · `service/app` · `service/api`)도
-> [`archive/greenalgae-service-screen/`](archive/greenalgae-service-screen/) 으로 갔습니다 —
+> `archive/greenalgae-service-screen/`(옛 브랜치) 으로 갔습니다 —
 > **삭제가 아니라 이동입니다.**
 
 ### 진단 뷰어는 서비스와 목적이 다릅니다
@@ -167,9 +166,9 @@ python greenalgae/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/2022
 | `greenalgae/docs/` | 단계별 설계·실측 근거 |
 | `greenalgae/scum/fixed/` | 수역별 물 마스크 — 위성 초안을 사람이 다듬어 승인한 것 (다시 만들 수 없어 추적한다) |
 | `docs/` | 설계 문서 (`DESIGN.md` · `MOSAIC.md` · `REPRODUCE.md` · `MODEL_RESEARCH.md`) |
-| `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습 ([`archive/README.md`](archive/README.md)) |
+| `archive/` | 물러난 것 — 옛 v1 도구 · v2(절대 반사율) · v3 재학습. **이 브랜치(final)에는 없다** — 옛 브랜치에서만 본다 |
 | `data/` | 원본 raw · 사람 판단 라벨 (git 제외) |
-| `dataset/` `dataset_*/` | 학습셋(재검수 12일) · 재검수 전(`_archive`) · 미완(`_pending`) 촬영일 ([`archive/DATASETS.md`](archive/DATASETS.md)) |
+| `dataset/` `dataset_*/` | 학습셋(재검수 12일) · 재검수 전(`_archive`) · 미완(`_pending`) 촬영일 (경위는 옛 브랜치의 `archive/DATASETS.md`) |
 | `runs/` | 학습된 체크포인트 (`unet2` · `attunet2`) |
 | `sfm/` | 자세(`poses.npz`)와 자체 모자이크 — 합성이 읽는 **입력** |
 | `manifests/` | 캡처 매니페스트 CSV |

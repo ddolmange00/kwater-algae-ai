@@ -22,7 +22,7 @@ import numpy as np
 from .. import grade, methods
 from ..ops import store
 from greenalgae.paths import (ALERT_DIR, INDEX_DIR, KST, OUT_DIR, RAW_ROOT, SRC, bakeable_dates,
-                      ensure, index_json, index_png, prob_tif)
+                      ensure, index_json, index_png)
 from . import raster, zones
 
 MAXDIM = 1800     # 화면 PNG 긴 변 — LTE 로 받는 것을 전제로 진단 뷰어 기본(2000)보다 줄였다

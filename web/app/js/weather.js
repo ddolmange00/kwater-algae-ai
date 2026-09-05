@@ -98,13 +98,6 @@ function wxBlock(cb) {
 }
 
 /* 예측 「왜 그렇게 보나」 한 줄 — 날씨 신호 */
-function wxWhy() {
-  var s = S.weather && S.weather.ok && S.weather.signal;
-  if (!s) return '';
-  var A = { up: '↗', up1: '↗', down: '↘', flat: '→' }[s.dir] || '→';
-  return '<li class="wx-why"><i style="background:var(--sky)"></i><span>날씨 ' + A + ' ' + esc(s.text) + (s.why.length ? ' — ' + s.why.map(esc).join(' · ') : '') + ' <small>(기상청 3일 예보 · 방향만 · 기온은 수온 대리값)</small></span></li>';
-}
-
 /* 권고 타일 「촬영 적기」 — adviceTiles(.fc-tile) 또는 예측 「할 일」(.fp-todo) 과 같은 꼴 */
 function wxTile(cls) {
   var w = S.weather;
