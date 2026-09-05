@@ -340,6 +340,8 @@ function drawOverlay() {
 }
 
 /* 관측 말풍선 — 원본의 노란 지점 라벨 (서수도 4.3㎧) */
+var SCUM_C = '#E83E8C';       /* 스컴 자홍 — 스컴 페이지·배지와 같은 색 */
+
 function bubble(cls, top, bottom) {
   return L.divIcon({
     className: 'leaflet-div-icon plain',
@@ -354,20 +356,35 @@ function drawMarkers() {
   if (!b) return;
 
   if (S.spots) {
-    (b.hotspots || []).forEach(function (h) {
+    /* 스컴 구역을 **먼저 그리지 않는다** — 나중에 그려야 위에 온다.
+       뜬 것은 걷어내야 하므로 지도에서 가장 먼저 눈에 띄어야 한다. */
+    var hs = (b.hotspots || []).slice().sort(function (x, y) {
+      return (x.is_scum ? 1 : 0) - (y.is_scum ? 1 : 0);
+    });
+    hs.forEach(function (h) {
       var c = gradeHex(h.grade, sc, S.cfg.ramp);
-      /* 스컴 구역은 테두리를 자홍으로 — 채움은 등급 색 그대로다 (등급을 가리면 안 된다) */
-      L.circle([h.lat, h.lon], {
-        radius: Math.max(h.radius_m || 30, 25),
-        color: h.is_scum ? '#E83E8C' : c, weight: h.is_scum ? 3 : 2,
-        fillColor: c, fillOpacity: 0.28,
-      }).addTo(gHot);
+      var r = Math.max(h.radius_m || 30, 25);
+      if (h.is_scum) {
+        /* 자홍 겹띠 — 바깥에 옅은 후광, 안쪽에 굵은 실선. 채움도 자홍으로 바꾼다.
+           등급 색을 잃지만, 스컴은 「등급이 뭐든 먼저 간다」가 맞다 (걷어내는 일이라
+           배와 장비가 다르다). 등급은 말풍선과 카드가 여전히 말해 준다. */
+        L.circle([h.lat, h.lon], { radius: r * 1.35, color: SCUM_C, weight: 2, opacity: 0.45,
+          fillColor: SCUM_C, fillOpacity: 0.10, interactive: false }).addTo(gHot);
+        L.circle([h.lat, h.lon], { radius: r, color: SCUM_C, weight: 4,
+          fillColor: SCUM_C, fillOpacity: 0.42 }).addTo(gHot);
+      } else {
+        L.circle([h.lat, h.lon], { radius: r, color: c, weight: 2,
+          fillColor: c, fillOpacity: 0.28 }).addTo(gHot);
+      }
       var pr = h.priority;
       L.marker([h.lat, h.lon], {
-        icon: bubble((h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
-                     (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ') + ha(h.ha) + 'ha',
-                     fixVal(h.value && h.value.p50, sc) + (h.is_scum ? ' · 스컴' : '')
+        icon: bubble((h.is_scum ? 'scum ' : '')
+                     + (h.grade >= S.cfg.severe ? 'severe' : '') + (pr && pr <= 3 ? ' prio p' + pr : ''),
+                     (h.is_scum ? '스컴 · ' : '') + (pr ? pr + '순위 · ' : hotNo(h.id) + ' · ') + ha(h.ha) + 'ha',
+                     fixVal(h.value && h.value.p50, sc)
+                       + (h.is_scum ? ' · 집적 ' + Math.round(h.scum_share * 100) + '%' : '')
                        + (h.shore_only ? ' · 물가' : '')),
+        zIndexOffset: h.is_scum ? 1000 : 0,
       }).addTo(gHot).on('click', function () { openHotspot(h); });
     });
     /* 다시 볼 곳 — AI 판정일 때만. 출동 대상이 아니라 점선 원으로 얕게 얹는다
@@ -458,7 +475,13 @@ function renderLegend() {
     + ticks + '</span>'
     + '<span>' + esc(sc.range[1]) + '</span>'
     + '<span style="margin-left:6px;white-space:nowrap">' + esc(methodSpec().short)
-    + (sc.method === 'chla' ? ' µg/L' : '') + ' · 고정 눈금</span>';
+    + (sc.method === 'chla' ? ' µg/L' : '') + ' · 고정 눈금</span>'
+    /* 스컴 구역이 있는 날만 범례에 세운다 — 없는 날 띄우면 「없음」을 못 읽는다 */
+    + (((b.hotspots || []).filter(function (h) { return h.is_scum; }).length)
+        ? '<span class="lg-scum" title="구역 면적의 40 % 이상이 수면 집적 — 먼저 걷어낼 곳">'
+          + '<i></i>스컴 구역 '
+          + (b.hotspots || []).filter(function (h) { return h.is_scum; }).length + '곳</span>'
+        : '');
   box.style.paddingBottom = '26px';
 }
 

@@ -483,6 +483,10 @@
 .sus-ex .chip .x { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; padding: 0 2px; }
 .sus-note { margin-top: 10px; font-size: 14.5px; color: var(--ink-3); line-height: 1.6; }
 .sus-note b { color: var(--ink-2); }
+/* 스컴 구역 말풍선 — 등급 색(빨강·주황)과 다른 자홍으로 한눈에 갈린다 */
+.bubble.scum { background: rgba(232, 62, 140, .22); border-color: rgba(232, 62, 140, .85);
+  border-width: 2px; color: #7B1746; font-weight: 800; }
+.bubble.scum b { color: #A81558; }
 .bubble.prio { border-width: 2px; }
 .bubble.p1 { background: rgba(229, 43, 39, .20); border-color: rgba(229, 43, 39, .75); }
 .bubble.p2 { background: rgba(230, 161, 0, .22); border-color: rgba(230, 161, 0, .8); }
@@ -1194,3 +1198,11 @@ main > .container { max-width: 1320px; padding: 0 20px; }
 .nf-n .conf { margin-left: auto; padding: 2px 8px; border-radius: 3px; background: var(--soft); font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .nf-a { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--grid); font-size: 14.5px; }
 .nf-a b, .nf-a .kg-lv { flex: none; white-space: nowrap; } .nf-a b { font-weight: 700; } .nf-a span { color: var(--ink-2); min-width: 0; }
+
+/* 범례의 스컴 표식 (mapview.js:renderLegend) */
+.lg-scum { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;
+  padding: 1px 8px; border-radius: 11px; white-space: nowrap;
+  background: rgba(232, 62, 140, .14); color: #C2185B; font-weight: 700; }
+.lg-scum i { width: 10px; height: 10px; border-radius: 50%; background: rgba(232, 62, 140, .45);
+  border: 2px solid #E83E8C; }
+
