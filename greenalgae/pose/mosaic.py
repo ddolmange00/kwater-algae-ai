@@ -163,6 +163,16 @@ def list_flight_frames(raw, date, band="Green"):
     dropped = len(fr) - len(main)
     print(f"[프레임] 전체 {len(fr)} → 비행 고도 충족 {len(main)}장 "
           f"(저고도 {dropped}장 제외)")
+    # 카메라 보정이 원본에 없는 촬영일은 같은 해 다른 비행에서 빌린다.
+    # **여기서** 채우는 이유: camera_model 을 부르는 곳이 열두 군데인데, 메타를 만드는
+    # 곳은 여기 하나다 (greenalgae/camera.py 머리말).
+    # sfm.py 는 이 파일을 `import mosaic` 로 직접 부른다(pose 폴더만 경로에 넣는다).
+    # 그때는 greenalgae 패키지가 안 보이므로 저장소 뿌리를 같이 잡아 준다.
+    _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+    from greenalgae import camera
+    camera.fill(main, raw, date, band)
     return main
 
 

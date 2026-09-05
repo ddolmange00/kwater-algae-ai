@@ -109,6 +109,9 @@ def list_flight_frames(raw, date, band="Green"):
     main = [m for m in main if m["alt"] >= MIN_FLIGHT_ALT]
     print(f"[프레임] 전체 {len(fr)} → 비행 본체 {len(main)}장 "
           f"(시간상 동떨어진 캡처 {dropped}장 제외)")
+    # 보정이 없는 촬영일은 같은 해에서 빌린다 (greenalgae/camera.py)
+    from greenalgae import camera
+    camera.fill(main, raw, date, band)
     return main
 
 def camera_model(meta):
