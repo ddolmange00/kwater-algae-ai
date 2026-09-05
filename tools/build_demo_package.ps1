@@ -106,11 +106,31 @@ Get-ChildItem -LiteralPath $stage -Recurse -File -Force | Where-Object {
     $_.FullName -notlike "*\greenalgae\scum\fixed\*"
 } | Remove-Item -Force
 
-Write-Host '[5/7] 모델 1개와 오프라인 설치 파일 배치'
-$modelDir = Join-Path $stage 'runs\unet2'; New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $repo 'runs\unet2\best.pt') -Destination $modelDir
-Copy-Item -LiteralPath (Join-Path $repo 'runs\unet2\best.json') -Destination $modelDir
-Set-Content -LiteralPath (Join-Path $stage 'runs\active.txt') -Value 'runs/unet2/best.pt' -Encoding ASCII
+Write-Host '[5/7] 학습한 모델 전부와 오프라인 설치 파일 배치'
+# 모델을 **전부** 넣는다 — 받는 쪽이 모델 목록에서 갈아 끼워 견줄 수 있어야 한다.
+# 하나만 넣으면 「결과 비교」 화면이 빈 채로 뜬다.
+# 어느 것이 걸려 있는지는 runs/active.txt 가 그대로 말한다 (이름을 박지 않는다 —
+# 예전에는 옛 2-클래스 모델 이름이 박혀 있어 그 모델이 없어지자 배포가 실패했다).
+$activeTxt = Join-Path $repo 'runs\active.txt'
+if (-not (Test-Path -LiteralPath $activeTxt)) { throw 'runs/active.txt 가 없습니다' }
+$activePt = (Get-Content -LiteralPath $activeTxt -Raw).Trim()
+if (-not [IO.Path]::IsPathRooted($activePt)) { $activePt = Join-Path $repo $activePt }
+if (-not (Test-Path -LiteralPath $activePt)) { throw "걸린 모델이 없습니다: $activePt" }
+$activeName = Split-Path -Leaf (Split-Path -Parent $activePt)
+$n = 0
+foreach ($m in (Get-ChildItem -LiteralPath (Join-Path $repo 'runs') -Directory)) {
+    $pt = Join-Path $m.FullName 'best.pt'
+    if (-not (Test-Path -LiteralPath $pt)) { continue }
+    $d = Join-Path $stage ("runs\$($m.Name)")
+    New-Item -ItemType Directory -Force -Path $d | Out-Null
+    Copy-Item -LiteralPath $pt -Destination $d
+    $js = Join-Path $m.FullName 'best.json'
+    if (Test-Path -LiteralPath $js) { Copy-Item -LiteralPath $js -Destination $d }
+    $n++
+}
+if ($n -eq 0) { throw 'runs 아래에 모델이 없습니다' }
+Set-Content -LiteralPath (Join-Path $stage 'runs\active.txt') -Value "runs/$activeName/best.pt" -Encoding ASCII
+Write-Host "      모델 $n 개 · 걸린 것 $activeName"
 $offline = Join-Path $stage 'offline'; New-Item -ItemType Directory -Force -Path (Join-Path $offline 'wheels') | Out-Null
 Copy-Item -LiteralPath $pythonInstaller -Destination $offline
 Copy-Item -LiteralPath $lock -Destination $offline
