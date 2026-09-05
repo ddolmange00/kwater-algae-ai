@@ -1773,9 +1773,57 @@ function wireScum() {
   });
 }
 
+/* ── 산출 › 원본 넣기 ───────────────────────────────────────────────
+ * 폴더 이름이 곧 밴드 식별자라, 하나라도 다르면 그 촬영일이 파이프라인에 **안 보인다**.
+ * 「왜 목록에 없지」로 헤매게 되는데 원인은 폴더 이름 한 글자다 (web/api/rawcheck.py). */
+function rawShow(r) {
+  var box = $('raw-out');
+  if (!box) return;
+  if (r.error) { box.innerHTML = '<div class="empty"><b>' + esc(r.error) + '</b></div>'; return; }
+  if (r.made) {                                   // 폴더 만들기 결과
+    box.innerHTML = '<p class="tbl-note">' + esc(r.dir) + '<br>'
+      + (r.made.length ? '새로 만든 폴더 <b>' + r.made.map(esc).join(' · ') + '</b><br>' : '')
+      + esc(r.note) + (r.opened ? ' (탐색기를 열었습니다)' : '') + '</p>';
+    return;
+  }
+  var rows = Object.keys(r.bands || {}).map(function (b) {
+    return '<tr><th scope="row" class="lbl" style="text-align:left">' + esc(b) + '</th>'
+      + '<td class="num">' + r.bands[b] + ' 장</td>'
+      + '<td>' + (r.bands[b] ? '' : '<span class="tag warn">없음</span>') + '</td></tr>';
+  }).join('');
+  box.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr>'
+    + '<th scope="col">밴드</th><th scope="col">장수</th><th scope="col"></th>'
+    + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + '<p class="tbl-note">비행 중간 고도 <b>' + (r.alt_mid == null ? '—' : r.alt_mid + ' m') + '</b> '
+    + '<span class="dim">— 첫 몇 장은 이륙 전 지상 보정판(18 m)이라 중간을 봅니다</span></p>'
+    + (r.others && r.others.length
+        ? '<p class="tbl-note">이름이 다른 폴더: ' + r.others.map(function (o) {
+            return '<b>' + esc(o.name) + '</b>(' + o.n + '장)'
+              + (o.means ? ' → 「' + esc(o.means) + '」 로 바꾸십시오' : ''); }).join(' · ') + '</p>'
+        : '')
+    + (r.ok ? '<p class="tbl-note"><b>쓸 수 있습니다</b> · 프레임 ' + r.frames + '장</p>'
+            : '<div class="empty"><b>손볼 것 ' + r.problems.length + '가지</b>'
+              + r.problems.map(esc).join('<br>') + '</div>');
+}
+
+function wireRaw() {
+  var p = $('raw-prep');
+  if (!p || p.dataset.on) return;
+  p.dataset.on = '1';
+  var val = function () { return ($('raw-date').value || '').trim(); };
+  on(p, 'click', function () {
+    post('api/raw/prepare', { date: val() }).then(rawShow).catch(function () {
+      rawShow({ error: '실패' }); });
+  });
+  on($('raw-chk'), 'click', function () {
+    get('api/raw/check?date=' + encodeURIComponent(val())).then(rawShow).catch(function () {
+      rawShow({ error: '실패' }); });
+  });
+}
+
 PAGES.scum.enter = function () { wireScum(); renderScum(); };
 PAGES.hist.enter = function () { setTimeout(renderTrend, 30); };
-PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); };
+PAGES.dates.enter = function () { loadPipeline().then(renderPipelinePage); wireRaw(); };
 PAGES.dates.leave = function () { clearTimeout(_pipeTimer); };
 PAGES.joblog.enter = PAGES.dates.enter;
 PAGES.joblog.leave = PAGES.dates.leave;

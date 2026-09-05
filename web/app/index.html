@@ -281,6 +281,19 @@
           <div class="right"><span class="jobstate" id="dates-state"></span></div></div>
         <div class="tblwrap" id="dates-body"></div>
       </section>
+
+      <section class="sec" style="margin-top:20px">
+        <div class="sec-head"><h2>원본 넣기</h2>
+          <span class="sub">밴드 폴더 다섯을 만들고, 넣은 뒤 검사합니다</span></div>
+        <div class="ck-row">
+          <label for="raw-date">촬영일</label>
+          <input type="text" id="raw-date" inputmode="numeric" placeholder="20230904"
+                 maxlength="8" style="width:120px">
+          <button class="btn btn-sm" id="raw-prep">폴더 만들고 열기</button>
+          <button class="btn btn-sm" id="raw-chk">검사</button>
+        </div>
+        <div id="raw-out"></div>
+      </section>
     </div>
 
     <!-- ══ 산출 › 실행 로그 ══════════════════════════════════════════ -->

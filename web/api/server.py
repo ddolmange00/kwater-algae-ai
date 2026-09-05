@@ -85,7 +85,8 @@ from greenalgae.service.ops import store
 from greenalgae.viewer import server as viewer
 from urllib.parse import unquote
 
-from web.api import audit, frames, jobs, payload, pipeline, registry, rgbtiles, setup, preview, trend, weather
+from web.api import (audit, frames, jobs, payload, pipeline, rawcheck, registry, rgbtiles,
+                     setup, preview, trend, weather)
 from web.paths import APP_DIR, DATA, INDEX_DIR, KST, PORT, index_png, indexed_dates
 
 # 색·글꼴은 greenalgae/webkit 한 벌을 쓴다 (greenalgae/webkit/tokens.css 머리말)
@@ -342,6 +343,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(404, {"error": "그 모델의 그림 없음"})
                 with open(p2, "rb") as fh:
                     return self._send(200, fh.read(), "image/png")
+            if u.path == "/api/raw/check":
+                return self._json(200, rawcheck.check(d or ""))
+
             if u.path == "/api/pipeline":
                 return self._json(200, pipeline.dates())
             if u.path == "/api/settings":
@@ -407,7 +411,39 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return ""
 
+    def _csrf_ok(self):
+        """교차출처 POST 를 자른다.
+
+        `127.0.0.1` 바인드는 CSRF 를 못 막는다 — 담당자가 브라우저로 악성 페이지를
+        여는 순간 그 페이지의 form/fetch 가 이 서버로 POST 를 쏠 수 있다(text/plain
+        단순요청은 preflight 없이 도달한다). 이 서버의 POST 는 이런 것들이다:
+
+            /api/setup/install   서버에 임의 패키지 설치
+            /api/restart         서버 재시작
+            /api/run             산출 파이프라인 실행
+            /api/browse          서버 PC 폴더 선택 창
+
+        - `Origin` 은 브라우저가 교차출처 요청에 **강제로** 붙이는 헤더라 페이지가
+          위조할 수 없다. 자기 Host 와 다르면 자른다.
+        - 루프백 바인드에서는 Host 도 루프백만 받는다 — DNS 리바인딩(evil.com 을
+          127.0.0.1 로 풀리게 하는 수법)까지 막는다.
+        - curl·스크립트는 Origin 이 없어 그대로 통과한다. 막으려는 것은 **브라우저가
+          남의 페이지에서 쏘는 요청**이지 사람이 직접 부르는 것이 아니다.
+        """
+        host = (self.headers.get("Host") or "").strip()
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin.lower() == "null":
+            return False                       # 샌드박스 iframe · data: 문서
+        if origin and origin.split("//", 1)[-1] != host:
+            return False
+        if self.server.server_address[0] in ("127.0.0.1", "localhost"):
+            if host.rsplit(":", 1)[0].lower() not in ("127.0.0.1", "localhost"):
+                return False
+        return True
+
     def do_POST(self):
+        if not self._csrf_ok():
+            return self._json(403, {"error": "교차출처 요청 거부 (CSRF 가드)"})
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
@@ -454,6 +490,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/asset":
                 return self._json(200, self._roster("assets", "A", b,
                                                     ("name", "kind", "state", "memo", "lat", "lon")))
+            if u.path == "/api/raw/prepare":
+                # 폴더만 만들고 탐색기를 연다 — 서버가 파일을 받지 않는다
+                r = rawcheck.prepare(str(b.get("date") or ""))
+                return self._json(400 if r.get("error") else 200, r)
+
             if u.path == "/api/cluster":
                 # 구역 묶는 여유 배수 — 바꾸면 경보를 **전부 다시 계산한다**
                 # (경보는 파일로 구워져 있어서, 안 다시 계산하면 화면과 어긋난다).
