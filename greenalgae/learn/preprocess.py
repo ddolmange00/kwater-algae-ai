@@ -161,6 +161,14 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     # ⑤ 붓 기본값 — 히트맵은 팀 NDCI 스케일(0~0.30), 임계는 데이터셋 공통값
     allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
     q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
+    meta_path = os.path.join(out_dir, "_meta.json")
+    previous = {}
+    if os.path.exists(meta_path):
+        try:
+            previous = json.load(open(meta_path, encoding="utf-8"))
+        except (OSError, ValueError):
+            previous = {}
+
     meta = {
         "date": date, "captures": ok, "source": "greenalgae/learn/make_algae_labels.py (v1 팀 방식)",
         "method": {
@@ -176,7 +184,15 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
             "vmin": 0.0, "vmax": 0.30, "threshold": NDCI_THRESH,
         },
     }
-    json.dump(meta, open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8"),
+    # 재전처리는 측정 통계를 갱신하지만 사람이 정한 임계값과 확장 스키마를 지우면 안 된다.
+    previous_brush = previous.get("brush", {})
+    if "threshold" in previous_brush:
+        meta["brush"]["threshold"] = previous_brush["threshold"]
+    for key, value in previous.items():
+        if key not in meta:
+            meta[key] = value
+
+    json.dump(meta, open(meta_path, "w", encoding="utf-8"),
               ensure_ascii=False, indent=2)
 
     sz = sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir))
