@@ -6,7 +6,7 @@
 
 ## 단계를 넷으로 나눈 이유
 
-    3단계  지금 사람이 움직여야 한다        감시구역 반경 안 심각 · 또는 심각이 매우 넓다
+    3단계  지금 사람이 움직여야 한다        심각이 매우 넓다 · 또는 걷어낼 스컴이 있다
     2단계  오늘 안에 대응 계획이 필요하다   면적·증가율·지점 접근
     1단계  지켜본다                         넓게 퍼졌지만 옅다
     확인   판정을 믿기 전에 볼 것이 있다    물가 편중·겹침 부족·이전 비행 없음
@@ -36,14 +36,14 @@ from greenalgae.service.index import clusters
 LEVELS = ("확인", "1단계", "2단계", "3단계")
 
 # ── 임계값 — 현직자 검토가 필요한 숫자들 ────────────────────────────
-SITE_SEVERE_HA = 0.10      # 감시구역 반경 안 심각 면적
-SITE_NEAR_M = 500          # 심각구역이 이만큼까지 접근하면
-SEVERE_HA_3 = 15.0         # 3단계 — 감시구역이 없어도 이만큼 넓으면 「지금 움직여라」
-SEVERE_PCT_3 = 15.0        # 또는 **물 전체**의 이 % (판정 면적이 아니다 — 아래 주석)
+SITE_SEVERE_HA = 0.10      # (미사용) 감시구역 반경 안 심각 면적 — 경보 기준에서 뺐다
+SITE_NEAR_M = 500          # (미사용) 심각구역이 이만큼까지 접근하면
+SEVERE_HA_3 = 15.0         # 3단계 — 이만큼 넓으면 「지금 움직여라」
+SEVERE_PCT_3 = 15.0        # 또는 물 전체의 이 %
 SEVERE_HA = 3.0            # 전체 심각 면적
-SEVERE_PCT = 3.0           # 또는 판정된 물의 이 % — 촬영 범위가 반이면 합도 반이라, 비율로도 본다
+SEVERE_PCT = 3.0           # 또는 물 전체의 이 % — 분모는 세 단계 모두 물 전체다
 ACT_HA = 20.0              # 전체 짙음+심각 면적
-ACT_PCT = 10.0             # 또는 판정된 물의 이 %
+ACT_PCT = 10.0             # 또는 물 전체의 이 %
 HOT_SCORE_2 = 0.8          # 구역 하나의 점수(ha × 짙기^1.5 · zones.py:prioritize) — 2단계
 SCUM_SEVERE_HA = 1.0       # 스컴 구역이 이만큼 걷어낼 양이 되면 3단계 (아래 근거)
 HOT_SCORE_1 = 0.25         # 1단계. 합이 문턱을 못 넘어도 구역 하나가 짙고 크면 울린다
@@ -112,20 +112,11 @@ def evaluate(idx):
     q = idx.get("quality") or {}
     p = idx["methods"][idx["primary"]]
 
-    # ── 감시구역 ────────────────────────────────────────────────
-    for s in p.get("sites") or []:
-        at = {"lat": s["lat"], "lon": s["lon"], "id": s["id"], "name": s["name"]}
-        r_m = s.get("radius_m", 300)
-        if (s.get("severe_ha") or 0) >= SITE_SEVERE_HA:
-            out.append(_ev("3단계", "site_severe", "심각 %.2f ha · 감시구역 %d m 안" % (s["severe_ha"], r_m),
-                           "짙음이상 %.2f ha · 기준 %.2f ha" % (s.get("act_ha") or 0, SITE_SEVERE_HA),
-                           at, site=s["id"]))
-        elif s.get("severe_m") is not None and s["severe_m"] <= SITE_NEAR_M:
-            out.append(_ev("2단계", "site_near", "심각 구역 · 감시구역까지 %d m" % s["severe_m"],
-                           "기준 %d m" % SITE_NEAR_M, at, site=s["id"]))
-        elif (s.get("act_ha") or 0) > 0:
-            out.append(_ev("1단계", "site_act", "짙음이상 %.2f ha · 감시구역 %d m 안" % (s["act_ha"], r_m),
-                           "심각 없음", at, site=s["id"]))
+    # ── 감시구역 — 경보 기준에서 뺐다 (2026-09-05) ──────────────
+    # 수자원공사가 취수탑·감시지점을 운영 기준으로 쓰지 않기로 해서, 지점 기반
+    # 사건(site_severe · site_near · site_act)을 걷어냈다. 감시구역 자체는 화면에
+    # 남는다 — 「가까운 감시구역」 표는 참고로 보이되 **경보를 만들지는 않는다.**
+    # 되살리려면 이 자리에 옛 블록을 다시 넣고 SITE_* 상수를 쓰면 된다.
 
     # ── 덩어리 — 합이 문턱을 못 넘어도 짙고 큰 덩어리 하나면 울린다 ──
     # 점수는 zones.py:prioritize 의 ha × t (t = 덩어리 중앙값을 눈금 0~1 로). 팀원 우선순위와 한 자.
@@ -149,11 +140,11 @@ def evaluate(idx):
         kind = "스컴 " if h.get("is_scum") else ""
         title = kind + (("%s 구역 %d곳 묶음 %.1f ha" % (gname, n, h["ha"])) if n > 1
                         else ("%s 구역 %.1f ha" % (gname, h["ha"])))
+        # 짙기는 뺐다 — 점수가 ha × 짙기^1.5 라 짙기를 이미 품는다. 두 값을 나란히
+        # 두면 어느 쪽을 보라는 것인지 흐려진다. 기준값도 카드에 쓰지 않는다.
         out.append(_ev(lv, "hot_score", title,
-                       "짙기 %.2f · 점수 %.1f · 기준 %s%s%s"
-                       % (h.get("intensity", 0), h["score"],
-                          ("걷어낼 %.0f ha" % SCUM_SEVERE_HA) if lv == "3단계"
-                          else ("%.2f" % (HOT_SCORE_2 if lv == "2단계" else HOT_SCORE_1)),
+                       "점수 %.1f%s%s"
+                       % (h["score"],
                           (" · 수면 집적 %.1f ha" % h["scum_ha"]) if h.get("scum_ha") else "",
                           " · " + ", ".join(h["members"]) if n > 1 else ""),
                        {"lat": h["lat"], "lon": h["lon"], "id": h["id"]},
@@ -193,22 +184,30 @@ def evaluate(idx):
         # (심각 등급 우선, 없으면 점수 1위). 화면의 「지도」 단추가 그리로 간다.
         go = next((h for h in hots if h.get("grade", 0) >= 4), None) or (hots[0] if hots else None)
         gno = go.get("priority") if go else None
-        # 카드가 두 줄에서 잘리므로 **갈 곳이 먼저**다. 기준은 맨 뒤 — 잘려도 된다.
-        head = ("가장 진한 곳 %s%.1f ha · " % (("%d번 " % gno) if gno else "", go["ha"])) if go else ""
+        # 목적지 면적은 **카드에 쓰지 않는다** — 여기 붙던 값은 묶은 덩이의 합이라
+        # 대응 목록의 낱개 면적(1번 6.9 ha)과 갈려 보였다. 갈 곳은 번호 뱃지와
+        # 「지도」 단추가 말한다.
         kw = {"hotspot": go["id"], "no": gno} if go else {}
         out.append(_ev("3단계", "severe_wide", "심각 %.1f ha" % sev,
-                       "%s물 전체의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
-                       % (head, sev / water * 100, SEVERE_HA_3, SEVERE_PCT_3),
+                       "물 %.1f ha 의 %.1f %%" % (water, sev / water * 100),
                        {"lat": go["lat"], "lon": go["lon"], "id": go["id"]} if go else None,
                        **kw))
-    if sev >= SEVERE_HA or sev / judged * 100 >= SEVERE_PCT:
+    # 분모는 **물 전체 하나**다 (2026-09-05). 전에는 2단계만 판정된 물로 나눠서,
+    # 판정 범위가 좁은 날에 비율이 튀었다 — 20220812 실측: 물 69.7 ha 인데 판정이
+    # 4.4 ha 뿐이라 심각 3.6 ha 가 「판정된 물의 80.6 %」로 떴다. 물 전체로 재면
+    # 5.1 % 다. **판정을 적게 할수록 경보가 잘 울리는** 구조였다.
+    # 판정 범위가 좁은 것 자체는 아래 low_cov(30 % 미만) 확인 경보가 따로 알린다.
+    #
+    # 카드는 **분모를 드러낸다.** 「물 69.7 ha 의 5.1 %」라고 적으면 상황실이
+    # 무엇의 몇 %인지 되묻지 않는다. 판정 면적은 뒤에 참고로 붙인다.
+    if sev >= SEVERE_HA or sev / water * 100 >= SEVERE_PCT:
         out.append(_ev("2단계", "severe_area", "심각 %.1f ha" % sev,
-                       "판정된 물의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
-                       % (sev / judged * 100, SEVERE_HA, SEVERE_PCT)))
-    if act >= ACT_HA or act / judged * 100 >= ACT_PCT:
+                       "물 %.1f ha 의 %.1f %% · 판정 %.1f ha"
+                       % (water, sev / water * 100, judged)))
+    if act >= ACT_HA or act / water * 100 >= ACT_PCT:
         out.append(_ev("1단계", "act_area", "짙음이상 %.1f ha" % act,
-                       "판정된 물의 %.1f %% · 기준 %.0f ha 또는 %.0f %%"
-                       % (act / judged * 100, ACT_HA, ACT_PCT)))
+                       "물 %.1f ha 의 %.1f %% · 판정 %.1f ha"
+                       % (water, act / water * 100, judged)))
 
     # ── 증감 ────────────────────────────────────────────────────
     dl = idx.get("delta")
@@ -221,8 +220,8 @@ def evaluate(idx):
         out.append(_ev("2단계", "surge",
                        ("%d일 만에 %+.0f %%" % (dl["days"], dl["act_pct"])) if dl.get("act_pct") is not None
                        else "%d일 만에 0 → %.1f ha" % (dl["days"], p.get("act_ha", 0)),
-                       "짙음이상 %+.1f ha · 직전 비행 %s · 기준 +%.0f %% 및 +%.0f ha"
-                       % (dl["act_ha"], idx["prev"], SURGE_PCT, SURGE_HA)))
+                       "짙음이상 %+.1f ha · 직전 비행 %s"
+                       % (dl["act_ha"], idx["prev"])))
     elif not idx.get("prev"):
         out.append(_ev("확인", "no_prev", "이전 비행 없음",
                        "비교할 직전 비행 없음 · 추세 판단은 다음 비행부터"))

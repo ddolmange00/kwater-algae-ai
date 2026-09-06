@@ -57,8 +57,18 @@ function renderAlerts() {
   var LV = (S.cfg.levels || []).slice().reverse();          /* 3단계 → 확인 */
   var CAP = { '3단계': '지금 출동', '2단계': '오늘 안에 계획', '1단계': '지켜봄', '확인': '판정을 믿기 전에' };
   var all = [];
-  var html = '<div class="al-board">' + LV.map(function (l) {
-    var rows = evs.filter(function (e) { return e.level === l; });
+
+  /* 사건은 두 갈래다 — 읽는 사람이 다르다.
+       일자 경보  그날 수역 전체를 잰 것 · 판정을 믿을지까지  → 상황실이 먼저 본다
+       구역 경보  어느 한 곳을 잰 것                          → 배를 낼 사람이 본다
+     섞어 두면 「심각 18.6 ha」와 「심각 구역 2.4 ha」가 나란히 서서, 같은 자리를
+     두 번 세는 것처럼 읽힌다. 가르는 자는 규칙 이름이다 (rules.py). */
+  var ZONE_RULES = { hot_score: 1, hot_rest: 1 };
+  function isZone(e) { return !!ZONE_RULES[e.rule]; }
+
+  function board(rows0) {
+    return '<div class="al-board">' + LV.map(function (l) {
+    var rows = rows0.filter(function (e) { return e.level === l; });
     return '<div class="al-col" style="--c:var(--lv-' + esc(l) + ')">'
       + '<div class="al-col-h"><b>' + esc(l) + '</b><small>' + esc(CAP[l] || '') + '</small><span class="n num">' + rows.length + '</span></div>'
       + '<div class="al-col-b">' + (rows.length ? rows.map(function (e) {
@@ -70,11 +80,23 @@ function renderAlerts() {
         return '<div class="al-card' + (e.scum ? ' scum' : '') + '">'
           + '<div class="pic">' + no + '<img alt="" loading="lazy" src="' + pv + '" onerror="this.parentNode.classList.add(' + "\'none\'" + ')"><span class="ph">—</span></div>'
           + '<div class="tx"><b>' + esc(e.title) + '</b>'
-          + (e.detail ? '<p>' + esc(e.detail) + '</p>' : '')
+          /* 카드가 좁아 설명이 두 줄에서 잘린다 (shell.css `-webkit-line-clamp`).
+             잘린 뒤가 기준값이라 「기준 15 ha 또는 15 %」가 안 보인다 — 커서를
+             올리면 전문이 뜨게 title 을 붙인다. 제목도 길면 잘리므로 같이 준다. */
+          + (e.detail ? '<p title="' + esc(e.title + ' — ' + e.detail) + '">' + esc(e.detail) + '</p>' : '')
           + (t.lat != null ? '<div class="foot"><button class="btn btn-sm" data-al="' + i + '">지도</button></div>' : '')
           + '</div></div>';
       }).join('') : '<div class="al-none">없음</div>') + '</div></div>';
-  }).join('') + '</div>';
+    }).join('') + '</div>';
+  }
+
+  var dayEv = evs.filter(function (e) { return !isZone(e); });
+  var zoneEv = evs.filter(isZone);
+  var html =
+      '<div class="al-grp"><h3>일자 경보 <small>그날 수역 전체 · 판정 신뢰</small>'
+    + '<span class="n num">' + dayEv.length + '</span></h3>' + board(dayEv) + '</div>'
+    + '<div class="al-grp"><h3>구역 경보 <small>출동할 곳</small>'
+    + '<span class="n num">' + zoneEv.length + '</span></h3>' + board(zoneEv) + '</div>';
   var box = $('alert-list');
   box.innerHTML = html;
   Array.prototype.forEach.call(box.querySelectorAll('[data-al]'), function (b) {
