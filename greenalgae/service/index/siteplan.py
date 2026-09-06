@@ -66,14 +66,22 @@ def _px_ha(res):
     return res * res / 10000.0
 
 
-def coverage(lat, lon, r_m=R_DEFAULT, dates=None):
-    """그 자리에 반경 r 로 뒀다면 촬영일마다 무엇을 담았나.
+def _measure(centers, r_m, dates=None):
+    """자리 여럿을 **날짜당 한 번만 읽어** 잰다 → {자리 색인: [줄…]}.
 
-    반환 [{date, severe_ha, act_ha, nearest_severe_m, level3}] — 날짜순.
-    `level3` 는 그 날 3단계(감시구역 규칙)가 울렸을지다.
+    ## 왜 이렇게 뒤집었나
+
+    예전에는 자리마다 `coverage()` 를 부르고, 그 안에서 촬영일마다 래스터를 다시
+    읽었다. 후보 5 곳 × 촬영일 24 일이면 **읽기가 120 번**이고, 후보를 고르려고
+    먼저 훑는 24 번을 더하면 144 번이다. 실측으로 감시구역 화면이 76~100 초 걸렸다.
+
+    바깥 고리를 **촬영일**로 바꾸면 읽기가 촬영일 수만큼(24 번)으로 준다. 자리별
+    계산은 이미 메모리에 있는 판 위에서 돌므로 거의 공짜다. 격자 좌표(`e`·`n`)도
+    촬영일마다 한 번만 만든다 — 자리마다 다시 만들던 것이 두 번째 비용이었다.
     """
     from ..alert import rules
-    out = []
+    out = {k: [] for k in range(len(centers))}
+    pts = [_to_utm_point(la, lo) for la, lo in centers]
     for d in (dates or _dates()):
         got = _load(d)
         if not got:
@@ -82,27 +90,37 @@ def coverage(lat, lon, r_m=R_DEFAULT, dates=None):
         br = grade.breaks("ai")
         sev = (val >= br[3]) & ok
         act = (val >= br[2]) & ok
-
         rows, cols = np.mgrid[0:val.shape[0], 0:val.shape[1]]
-        e, n = raster.to_utm({"transform": tr}, cols, rows) if hasattr(raster, "to_utm") \
-            else (None, None)
-        if e is None:                       # raster 규약이 다르면 변환으로 직접
-            e = tr.c + (cols + 0.5) * tr.a + (rows + 0.5) * tr.b
-            n = tr.f + (cols + 0.5) * tr.d + (rows + 0.5) * tr.e
-        se, sn = _to_utm_point(lat, lon)
-        d2 = (e - se) ** 2 + (n - sn) ** 2
-        near = d2 <= r_m * r_m
+        e = tr.c + (cols + 0.5) * tr.a + (rows + 0.5) * tr.b
+        n = tr.f + (cols + 0.5) * tr.d + (rows + 0.5) * tr.e
         a = _px_ha(res)
-        sev_in = float((sev & near).sum() * a)
-        nearest = float(math.sqrt(d2[sev].min())) if sev.any() else None
-        out.append({
-            "date": d,
-            "severe_ha": round(sev_in, 3),
-            "act_ha": round(float((act & near).sum() * a), 3),
-            "nearest_severe_m": None if nearest is None else int(round(nearest)),
-            "level3": bool(sev_in >= rules.SITE_SEVERE_HA),
-        })
+        e_sev, n_sev = (e[sev], n[sev]) if sev.any() else (None, None)
+        for k, (se, sn) in enumerate(pts):
+            d2 = (e - se) ** 2 + (n - sn) ** 2
+            near = d2 <= r_m * r_m
+            sev_in = float((sev & near).sum() * a)
+            if e_sev is None:
+                nearest = None
+            else:
+                nearest = float(np.sqrt(((e_sev - se) ** 2 + (n_sev - sn) ** 2).min()))
+            out[k].append({
+                "date": d,
+                "severe_ha": round(sev_in, 3),
+                "act_ha": round(float((act & near).sum() * a), 3),
+                "nearest_severe_m": None if nearest is None else int(round(nearest)),
+                "level3": bool(sev_in >= rules.SITE_SEVERE_HA),
+            })
     return out
+
+
+def coverage(lat, lon, r_m=R_DEFAULT, dates=None):
+    """그 자리에 반경 r 로 뒀다면 촬영일마다 무엇을 담았나.
+
+    반환 [{date, severe_ha, act_ha, nearest_severe_m, level3}] — 날짜순.
+    `level3` 는 그 날 3단계(감시구역 규칙)가 울렸을지다.
+    """
+    return _measure([(lat, lon)], r_m, dates)[0]
+
 
 
 _UTM = None
@@ -175,14 +193,20 @@ def suggest(r_m=R_DEFAULT, n=5, step_m=100.0, dates=None):
         e = tr.c + (c0 + 0.5) * tr.a + (r0 + 0.5) * tr.b
         nn = tr.f + (c0 + 0.5) * tr.d + (r0 + 0.5) * tr.e
         lon, lat = _to_lonlat(e, nn)
-        # 실제 담김량은 원으로 다시 잰다 (가우시안 어림값을 그대로 쓰지 않는다)
-        got = summarize(round(lat, 6), round(lon, 6), r_m, ds)
-        out.append({"lat": round(lat, 6), "lon": round(lon, 6), "radius_m": r_m,
-                    "severe_ha_sum": round(sum(r["severe_ha"] for r in got["rows"]), 2) if got else 0.0,
-                    "level3_days": got["level3_days"] if got else 0,
-                    "n_dates": got["n_dates"] if got else 0})
+        out.append({"lat": round(lat, 6), "lon": round(lon, 6), "radius_m": r_m})
         yy, xx = np.mgrid[0:work.shape[0], 0:work.shape[1]]
         work[((xx - c0) ** 2 + (yy - r0) ** 2) <= (2 * k) ** 2] = 0
+
+    # 실제 담김량은 원으로 다시 잰다 (가우시안 어림값을 그대로 쓰지 않는다).
+    # **후보를 다 모은 뒤 한 번에** 잰다 — 자리마다 재면 촬영일 래스터를 그 수만큼
+    # 다시 읽는다 (_measure 머리말).
+    got = _measure([(c["lat"], c["lon"]) for c in out], r_m, ds)
+    for idx, c in enumerate(out):
+        rows = got.get(idx) or []
+        c["severe_ha_sum"] = round(sum(r["severe_ha"] for r in rows), 2)
+        c["level3_days"] = sum(1 for r in rows if r["level3"])
+        c["n_dates"] = len(rows)
+    out.sort(key=lambda c: -c["severe_ha_sum"])
     return out
 
 

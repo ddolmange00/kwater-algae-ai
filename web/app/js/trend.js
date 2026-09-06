@@ -302,19 +302,6 @@ function horizonCard(h, i, fc, maxAct, sc) {
     + '<span class="fc-s">심각 <b>' + ha(h.severe.lo) + '~' + ha(h.severe.hi) + '</b></span>'
     + '<span class="fc-a"><span class="dim">' + (fc.model === 'exp' ? fc.level + ' % 구간' : '단순 연장') + '</span></span></div>';
 }
-function timeline(t, past, future) {
-  var rows = (t.series || []).slice(-past), sc = scaleOf(), yr = t.latest ? t.latest.slice(0, 4) : '', fc = t.forecast;
-  var hs = fc ? fc.horizons.slice(0, future) : [];
-  var maxAct = Math.max.apply(null, rows.map(function (r) { return r.act; }).concat(hs.filter(function (h) { return h.usable; }).map(function (h) { return h.act.mid; }), [0.1]));
-  var html = rows.map(function (r, i) { return flightCard(r, maxAct, sc, yr, i === rows.length - 1); }).join('');
-  html += '<div class="fc-today" aria-hidden="true"><span>오늘</span><i></i></div>';
-  if (fc) html += hs.map(function (h, i) { return horizonCard(h, i, fc, maxAct, sc); }).join('');
-  else html += '<div class="fc-card fc-fore none"><span class="fc-d"><b>예상</b><small>없음</small></span><span class="fc-why">' + esc(t.forecast_why || (t.max_days || 30) + '일 안 비행 2회부터') + '</span></div>';
-  return '<div class="fc-row">' + html + '</div>';
-}
-function bindCards(box) {
-  Array.prototype.forEach.call(box.querySelectorAll('.fc-card[data-d]'), function (b) { on(b, 'click', function () { goDate(b.dataset.d); }); });
-}
 var ADV_ICON = { go: 'flag', plan: 'flag', watch: 'flag', ok: 'check', flight: 'play', site: 'pin', zone: 'pin', crew: 'users', yoy: 'calendar' };
 function adviceTiles(t, extra) {
   return '<div class="fc-adv">' + (extra || '') + (t.advice || []).map(function (a) {

@@ -171,14 +171,11 @@ def _scum_variant(date, v1_dir, ai, nd, ref_prof, region, white, value, px_ha, l
                            % (paths.mask_tif("lake", region), date))
         return None, None, info
 
-    # 기준이 바뀌었다 (2026-09-05) — 가시광 흰색이 아니라 **물마스크 두 장의 차**다.
-    # 모델은 수면이라 하고 NDWI 는 육지라 한 곳이 NIR 이 튄 자리다 (detect.find 머리말).
+    # 기준이 바뀌었다 (2026-09-05) — 가시광 흰색이 아니라 **AI 녹조 안에서 RedEdge**다.
     # `white_t` 는 옛 손잡이라 안 먹지만, 표에 남는 값이라 지우지 않는다.
-    from greenalgae.scum import apply as scum_apply
-    scum = scum_detect.find(ai[3] > 0.5,          # 모델 물 (ai.tif 의 water)
-                            nd[3] > 0.5,          # NDWI 물 (score.tif 의 water)
-                            prob=scum_apply._prob(date, valid.shape),
-                            valid=valid, lake=lake)
+    algae = np.isfinite(ai[0]) & (ai[4] > 0)      # AI 가 녹조라 한 곳 (값이 있는 화소)
+    scum = scum_detect.find(algae, rgb1[0], rgb1[1], nd[0],
+                            valid=valid & (lake if lake is not None else True))
     bands, fill = scum_detect.overlay([ai[i] for i in range(5)], scum, info["value"])
     info["found_ha"] = round(float(scum.sum()) * px_ha, 3)
     info["filled_ha"] = round(float(fill.sum()) * px_ha, 3)

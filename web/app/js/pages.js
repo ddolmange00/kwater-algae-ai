@@ -12,15 +12,6 @@ var KC_ICON = {
   '활성 지역': 'globe', '지역': 'globe', 'Root path': 'folder', '포트': 'nodes', '폴더': 'folder', 'Python': 'terminal',
   '인력': 'users', '작업 중': 'play', '장비': 'cube', '오늘': 'calendar', '최근 300건 사용자': 'users', '마지막': 'terminal',
 };
-function stTiles(items) {
-  return '<div class="sk-grid">' + items.map(function (t) {
-    var ic = t.ic || KC_ICON[t.k] || (/^\d/.test(t.k) ? 'pin' : 'grid');
-    return '<div class="sk"' + (t.c ? ' style="--c:' + t.c + '"' : '') + '><span class="ic">' + ico(ic) + '</span><div class="tx">'
-      + '<span class="k">' + esc(t.k) + '</span>'
-      + '<b class="' + (t.sm ? 'sm' : 'num') + '">' + (t.html ? t.v : esc(t.v)) + '</b>' + (t.s ? '<span class="s">' + esc(t.s) + '</span>' : '') + '</div></div>';
-  }).join('') + '</div>';
-}
-
 /* ── 불러오기 ────────────────────────────────────────────────────── */
 function loadPipeline() { return get('api/pipeline').then(function (p) { S.pipe = p; return p; }); }
 function loadSettings() {
@@ -862,13 +853,17 @@ function renderRules() {
   html += '<section class="rl-sec"><h3>' + ico('sliders') + '구역 묶기'
     + '<small>붙어 있는 구역을 한 건으로</small></h3>'
     + '<div class="ck-row"><label for="ck-k">여유 배수 <b>k</b></label>'
-    + '<input type="range" id="ck-k" min="' + (ck.min || 1) + '" max="' + (ck.max || 2.5)
-    + '" step="0.05" value="' + (ck.k || 1.3) + '">'
-    + '<output id="ck-v" class="num">' + (ck.k || 1.3).toFixed(2) + '</output>'
+    /* `||` 를 쓰면 **0 이 사라진다** — k=0(묶지 않음)과 min=0 이 falsy 라
+       각각 1.3 · 1 로 바뀐다. 값이 없을 때만 기본값을 쓰도록 == null 로 가른다. */
+    + '<input type="range" id="ck-k" min="' + (ck.min == null ? 0 : ck.min)
+    + '" max="' + (ck.max == null ? 2.5 : ck.max)
+    + '" step="0.05" value="' + (ck.k == null ? 1 : ck.k) + '">'
+    + '<output id="ck-v" class="num">' + (ck.k == null ? 1 : ck.k).toFixed(2) + '</output>'
     + '<button class="btn btn-sm" id="ck-save">적용</button>'
     + '<span class="ck-msg" id="ck-msg"></span></div>'
     + '<p class="tbl-note">두 구역의 <b>거리 &lt; k × (반경₁+반경₂)</b> 이면 한 덩이로 봅니다. '
-    + '기본 ' + (ck.default || 1.3) + ' — 실측(4일)에서 1.0 은 거의 안 묶이고, '
+    + '기본 ' + (ck.default == null ? 1 : ck.default) + ' · <b>0 이면 안 묶는다</b> — '
+    + '실측(4일)에서 1.0 은 원이 실제로 겹칠 때만 묶고, '
     + '1.6 부터는 20230904 가 12곳 → 1덩이(39.9 ha)로 무너집니다. '
     + '바꾸면 <b>모든 촬영일의 경보를 다시 계산</b>합니다.</p></section>';
 

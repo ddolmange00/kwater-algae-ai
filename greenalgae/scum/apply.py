@@ -68,7 +68,7 @@ def restore(date, log=print):
 
 
 def inputs(date):
-    """그날 굽기에서 검출이 먹는 것 — (rgb, valid, water, ref). 없으면 SystemExit.
+    """그날 굽기에서 검출이 먹는 것 — (rgb, valid, water, ref, ndci). 없으면 SystemExit.
 
     `run_one` 과 `delta.py` 가 같은 것을 읽어야 한다 — 마스크를 바꿨을 때의 증감을 실제
     후처리와 **같은 입력**으로 재야 안전장치가 된다.
@@ -87,48 +87,45 @@ def inputs(date):
     rgb = tifffile.imread(rgb_path).astype(np.float32)
     if rgb.shape[-1] >= 4:
         valid &= rgb[..., 3] > 0
-    return rgb, valid, water, ref
+    return rgb, valid, water, ref, ndci
 
 
-def _model_water(date, shape):
-    """4-클래스 모델이 낸 수면 (ai.tif 의 water 밴드). 없으면 전부 False."""
+def _algae(date, shape):
+    """AI 가 녹조라 한 곳 — `ai.tif` 의 값이 있는 화소다(모델 확률 > tau 인 곳만 값이 있다).
+
+    없으면 전부 False 를 낸다 — 판정을 안 한 날은 스컴도 없다.
+    """
     import tifffile
 
     p = paths.ai_tif(date)
     if not os.path.exists(p):
         return np.zeros(shape, bool)
     a = tifffile.imread(p)
-    w = np.asarray(a[..., 3], np.float32) > 0.5
-    return w if w.shape == shape else np.zeros(shape, bool)
+    ok = np.isfinite(np.asarray(a[..., 0], np.float32)) & (np.asarray(a[..., 4], np.float32) > 0)
+    return ok if ok.shape == shape else np.zeros(shape, bool)
 
 
-def _prob(date, shape):
-    """모델 녹조 확률 (ai_prob.tif). 없으면 None — find 가 확률 조건을 건너뛴다."""
-    import tifffile
-
-    p = paths.prob_tif(date)
-    if not os.path.exists(p):
-        return None
-    a = np.asarray(tifffile.imread(p), np.float32)
-    a = a[..., 0] if a.ndim == 3 else a
-    return a if a.shape == shape else None
-
-
-def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True):
+def find_all(date, rgb, valid, water, lake, ref, white=None, exg=None, mat=True, ndci=None):
     """수면 집적 · 날짜별 제외 → {"scum", "mat", "ex", "all"} (전부 bool (H,W)).
 
-    ## 2026-09-05 — 기준이 바뀌었다
+    ## 2026-09-05 — 기준이 두 번 바뀌었다
 
     옛 기준은 가시광 흰색이었고 흰 스컴(`find`)과 매트(`find_mat`)를 색으로 갈랐다.
-    새 기준은 **물마스크 두 장의 차**(모델은 수면 · NDWI 는 육지)라 색을 안 쓰고,
-    그래서 둘이 한 규칙에 걸린다 — `mat` 은 이제 늘 빈 판이다 (자리는 지킨다,
-    델타 표가 열 이름을 쓴다). 근거는 `detect.find` 머리말.
+    지금 기준은 **AI 가 녹조라 한 화소 안에서 RedEdge/Green ≥ 0.15** 다 — 색도
+    물마스크 차도 안 쓴다. 그래서 흰 스컴과 매트가 한 규칙에 걸리고, `mat` 은 늘
+    빈 판이다 (자리는 지킨다 — 델타 표가 열 이름을 쓴다). 근거는 `detect.find` 머리말.
 
     `white` · `exg` 는 옛 기준의 손잡이라 **더 이상 안 먹는다.** 지우지 않는 것은
     부르는 쪽(CLI · delta.py)의 서명을 깨지 않기 위해서다.
+
+    ⚠ 여기서 낸 마스크로 판정을 덮는 것(`run_one`)은 **더 할 일이 없다.** 새 기준의
+    집합은 이미 AI 녹조 안이라 `overlay` 가 채울 빈 곳이 없다. 이 함수가 남아 있는
+    것은 마스크 편집기의 델타 표(`delta.py`)가 「이 마스크로 재면 얼마나 달라지나」를
+    보여 주기 위해서다.
     """
-    scum = detect.find(_model_water(date, valid.shape), water, prob=_prob(date, valid.shape),
-                       valid=valid, lake=lake)
+    algae = _algae(date, valid.shape)
+    red, green = rgb[..., 0], rgb[..., 1]
+    scum = detect.find(algae, red, green, ndci, valid=valid & (lake if lake is not None else True))
     m = np.zeros_like(scum)
     # 날짜별 제외 — 물인데 그 날만 퇴적물·부유물이었던 자리. 마스크는 건드리지 않는다
     # (`greenalgae/scum/excludes.py` 머리말). 원본 판정에서 늘 다시 적용하므로 지우면 돌아온다.
@@ -143,7 +140,7 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
 
     ai_path, orig = paths.ai_tif(date), paths.ai_orig_tif(date)
     _need(ai_path)
-    rgb, valid, water, ref = inputs(date)
+    rgb, valid, water, ref, ndci = inputs(date)
     res, e0, n1, H, W = ref
     px_ha = res * res / 1e4
 
@@ -158,7 +155,7 @@ def run_one(date, white=None, value=None, region=None, exg=None, mat=True, log=p
             "  → 이 수역 것을 한 번 만드십시오:  python greenalgae/scum/mask.py --draft"
             % paths.mask_tif("lake", region))
 
-    f = find_all(date, rgb, valid, water, lake, ref, white, exg, mat)
+    f = find_all(date, rgb, valid, water, lake, ref, white, exg, mat, ndci)
     log("      흰 스컴 %.2f ha" % (f["scum"].sum() * px_ha))
     if mat:
         log("      조류 매트 %.2f ha" % (f["mat"].sum() * px_ha))

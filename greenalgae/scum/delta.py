@@ -56,12 +56,12 @@ def measure_one(date, old, new, white=None, exg=None):
     """한 촬영일 — 두 마스크로 각각 검출해 ha 로. → {"scum": (전, 후), "mat": …, "all": …}"""
     from greenalgae.scum import apply
 
-    rgb, valid, water, ref = apply.inputs(date)
+    rgb, valid, water, ref, ndci = apply.inputs(date)
     px_ha = ref[0] * ref[0] / 1e4
     out = {}
     for tag, path in (("old", old), ("new", new)):
         lake = raster.read_mask(path, ref)
-        f = apply.find_all(date, rgb, valid, water, lake, ref, white, exg, mat=True)
+        f = apply.find_all(date, rgb, valid, water, lake, ref, white, exg, mat=True, ndci=ndci)
         out[tag] = {k: float(f[k].sum()) * px_ha for k in ("scum", "mat", "all")}
         out[tag]["lake"] = float(lake.sum()) * px_ha
     return {k: (out["old"][k], out["new"][k]) for k in ("lake", "scum", "mat", "all")}
