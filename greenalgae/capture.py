@@ -20,8 +20,8 @@ import re
 import numpy as np
 
 PIXEL_PITCH_MM = 0.00375      # MicaSense RedEdge 화소 피치
-PANEL_GAP_SEC = 120.0         # 이보다 벌어지면 다른 덩어리(지상패널·다른 날) 로 본다
 MIN_FLIGHT_ALT = 300.0        # 이보다 낮으면 비행 본체가 아니다
+FLIGHT_SPAN_SEC = 6 * 3600.0  # 본체(중앙값 시각)에서 이만큼 넘게 떨어진 프레임은 다른 날 잔여(시계 오류)로 본다
 
 
 def _dms(v):
@@ -95,20 +95,22 @@ def list_flight_frames(raw, date, band="Green"):
         raise SystemExit(f"촬영시각을 읽을 수 있는 프레임이 없다: {date}")
     fr.sort(key=lambda r: r["t"])
 
-    # 촬영시각 갭으로 덩어리 분리 → 가장 큰 덩어리만 비행으로 본다 (make_algae_labels.drop_panels 규칙)
-    runs, cur = [], [fr[0]]
-    for a, b in zip(fr, fr[1:]):
-        if b["t"] - a["t"] > PANEL_GAP_SEC:
-            runs.append(cur)
-            cur = []
-        cur.append(b)
-    runs.append(cur)
-    main = max(runs, key=len)
-    dropped = sum(len(r) for r in runs) - len(main)
-
-    main = [m for m in main if m["alt"] >= MIN_FLIGHT_ALT]
+    # 시각이 본체에서 멀리 떨어진 프레임(다른 해 잔여 · 시계 오류)과 지상 프레임(고도)만 뺀다.
+    #
+    # 예전에는 촬영 공백 120 s 로 덩어리를 나눠 **가장 긴 것만** 비행으로 봤다. 그런데
+    # 정상 비행에도 호버·구간 이동으로 공백이 생긴다 — 20220812 실측: 433 s · 250 s 공백
+    # 때문에 자세가 풀린 218장 중 79장(36 %)이 굽기에서 **조용히** 빠졌다(합성 139장).
+    # make_algae_labels.drop_panels 도 같은 이유로 그 규칙을 폐기했다 (2026-09-06).
+    #
+    # 폴더 날짜와 견주면 안 된다 — 카메라 시계가 날짜째 틀린 비행이 있다 (20220916 ·
+    # 20220920 · 20221011 은 전 프레임이, 20221005 · 20221015 · 20221017 은 절반 넘게 폴더
+    # 날짜와 다르다). 본체 = 중앙값 시각. 한 비행은 한 시간 안이라 6 시간이면 넉넉하다.
+    # 지상 반사판은 고도로 거른다 — 비행 고도(MIN_FLIGHT_ALT)에 못 미친다.
+    t_med = float(np.median([m["t"] for m in fr]))
+    same = [m for m in fr if abs(m["t"] - t_med) <= FLIGHT_SPAN_SEC]
+    main = [m for m in same if m["alt"] >= MIN_FLIGHT_ALT]
     print(f"[프레임] 전체 {len(fr)} → 비행 본체 {len(main)}장 "
-          f"(시간상 동떨어진 캡처 {dropped}장 제외)")
+          f"(시각 동떨어짐 {len(fr) - len(same)} · 고도 {MIN_FLIGHT_ALT:.0f} m 미만 {len(same) - len(main)} 제외)")
     # 보정이 없는 촬영일은 같은 해에서 빌린다 (greenalgae/camera.py)
     from greenalgae import camera
     camera.fill(main, raw, date, band)

@@ -656,10 +656,16 @@ def load_capture(date, cid):
         edit = np.load(st + "_edit.npy").astype(np.uint8)
 
     # 배경 표시용 밴드별 스트레치 (p2/p98). 감마·밝기 보정 없음.
+    # ★ 유한한 값만 넣는다. 전처리가 반사율을 float16 으로 저장하는데 범위를 넘으면 +inf 가
+    #   되고(preprocess.py 의 가드 참조), np.percentile 은 그때 NaN 을 낸다. 그 NaN 이 그대로
+    #   응답에 실려 화면이 죽었다 — 서버가 NaN 을 null 로 바꾸지만(server.py:_json) 여기서
+    #   애초에 만들지 않는 것이 맞다.
     v = valid.astype(bool)
-    st_lo, st_hi = [], []
+    st_lo, st_hi, n_ok = [], [], 0
     for i in range(5):
         a = x[i][v]
+        a = a[np.isfinite(a)]
+        n_ok = max(n_ok, a.size)
         lo, hi = (np.percentile(a, [2, 98]) if a.size else (0.0, 1.0))
         st_lo.append(float(lo)); st_hi.append(float(hi))
 
@@ -679,6 +685,9 @@ def load_capture(date, cid):
         "info": {
             "date": date, "cid": cid, "w": int(W), "h": int(H),
             "bandScale": BAND_SCALE, "stretchLo": st_lo, "stretchHi": st_hi,
+            # 쓸 수 있는 화소가 하나도 없는 캡처 — 원본 XMP 에 방사보정 정보가 없어 반사율이
+            # 통째로 +inf 가 된 것. 화면은 이걸 보고 「왜 안 보이는지」를 말한다.
+            "broken": bool(n_ok == 0),
             # 촬영일별 NDCI 임계. 메타에 없으면 데이터셋 공통값으로 연다 — 여기 기본값이
             # 실제 라벨과 다르면, 한 캡처만 저장해도 그 날짜 라벨이 통째로 이 값 기준으로
             # 다시 만들어진다. 오류 없이 조용히 어긋나므로 절대 임의 값을 두면 안 된다.

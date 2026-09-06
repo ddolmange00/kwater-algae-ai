@@ -140,6 +140,8 @@ def settings():
         ("SCUM_SEVERE_HA", rules.SCUM_SEVERE_HA, "ha", "스컴 구역이 걷어낼 양 → 3단계"),
         ("HOT_SCORE_2", rules.HOT_SCORE_2, "", "구역 점수(면적×짙기^1.5) → 2단계"),
         ("HOT_SCORE_1", rules.HOT_SCORE_1, "", "구역 점수(면적×짙기^1.5) → 1단계"),
+        ("SEVERE_HA_3", rules.SEVERE_HA_3, "ha", "전체 심각 면적 → 3단계"),
+        ("SEVERE_PCT_3", rules.SEVERE_PCT_3, "%", "또는 물 전체의 비율 → 3단계"),
         ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 2단계"),
         ("SEVERE_PCT", rules.SEVERE_PCT, "%", "또는 물 전체의 비율 → 2단계"),
         ("ACT_HA", rules.ACT_HA, "ha", "전체 짙음+심각 면적 → 1단계"),

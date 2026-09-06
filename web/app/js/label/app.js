@@ -275,7 +275,10 @@ async function loadCap(i) {
   RL.setCapture(S.cap); RR.setCapture(S.cap);
   fit();
   buildCapList();
-  $('#capName').textContent = `IMG_${cid}`;
+  /* 못 쓰는 캡처 — 원본에 방사보정 정보가 없어 반사율이 통째로 깨진 것. 그려지되(검은 화면)
+     왜 그런지 말한다 — 넘겨도 소용없는 캡처가 있다. */
+  $('#capName').textContent = `IMG_${cid}` + (info.broken ? ' · 사용 불가' : '');
+  if (info.broken) toast('이 캡처는 원본 방사보정 정보가 없어 못 씁니다 (반사율 전체 손상)');
   $('#capIdx').textContent = `${S.idx + 1} / ${S.caps.length}`;
   $('#btnAI').classList.toggle('hidden', !info.ai);      // 평가 이미지 있는 캡처만
   if (!$('#aiview').classList.contains('hidden')) {

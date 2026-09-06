@@ -118,6 +118,14 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
 
             # _x : 반사율 스택 [Blue, Green, Red, RedEdge, NIR] — 셰이더/학습 밴드순서
             stack = np.stack([refl[b] for b in m.BANDS]).astype(np.float32)
+            # float32 에서 valid 를 만든 뒤 float16 으로 저장하면, 범위(65504)를 넘은 값이
+            # 저장 시 +inf 로 바뀌어도 조용히 통과한다. 실제 20230814·20230816 전체가 이 경로로
+            # 동일한 +inf 배열이 됐다(방사메타 없는 원본). 저장 dtype 의 표현 범위를 먼저 강제한다.
+            if not np.all(np.isfinite(stack)):
+                raise ValueError("반사율에 NaN/inf 가 있어 저장 중단")
+            peak = float(np.max(np.abs(stack)))
+            if peak > np.finfo(np.float16).max:
+                raise ValueError(f"반사율 {peak:.6g} 가 float16 범위를 초과 — 방사메타(XMP) 단위 확인")
             valid = (stack.min(0) > 0) & np.all(np.isfinite(stack), 0)
 
             # _draft : NDCI. 물 & 유효 화소만, 나머지는 NaN(= 녹조 아님)

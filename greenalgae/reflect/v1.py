@@ -35,7 +35,6 @@ crop 이 위치를 어긋나게 하지는 않았다 — map-tool `mosaic()` 이 
 """
 from __future__ import annotations
 
-import datetime
 import glob
 import json
 import os
@@ -50,8 +49,8 @@ FOLDERS = {"Blue": "Blue", "Green": "Green", "Red": "Red",
 ALIGN_REF = "Green"
 ALIGN_NCALIB = 8            # 워프를 추정할 캡처 수 (질감 상위)
 ALIGN_MAX_SHIFT = 60        # 물리적으로 가능한 렌즈 오프셋 상한(px)
+FLIGHT_SPAN_SEC = 6 * 3600.0  # 본체(중앙값 시각)에서 이만큼 넘게 떨어진 캡처는 다른 날 잔여로 본다 (capture.py 와 같다)
 GLOBAL_SCALE = 1e-5         # 상대반사율 → 0~1 근처. 모든 밴드 동일 → NDCI/NDWI 불변
-PANEL_GAP_SEC = 120.0       # 비행 본체와 이만큼 떨어지면 지상 반사판으로 본다
 IMG_REGEX = r"(IMG_\d+)"
 SUFFIX_REGEX = r"IMG_\d+_(\d+)"
 SUFFIX_TO_BAND = {"1": "Blue", "2": "Green", "3": "Red", "4": "NIR", "5": "RedEdge"}
@@ -88,6 +87,16 @@ def read_meta(path):
         return dict(E=gx("SpectralIrradiance"), sens=gx("BandSensitivity"),
                     name=gx("BandName", str), ts=ts if ts.strip(". ") else None,
                     te=te, iso=iso, bl=bl)
+
+
+def _ts_sec(ts):
+    """"YYYY:MM:DD HH:MM:SS.sub" → 초. 못 읽으면 None (capture._sec 와 같은 규칙)."""
+    m = re.match(r"(\d{4}):(\d+):(\d+) (\d+):(\d+):(\d+)\.?(\d*)", str(ts))
+    if not m:
+        return None
+    day = int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))
+    s = int(m.group(4)) * 3600 + int(m.group(5)) * 60 + int(m.group(6)) + float("0." + (m.group(7) or "0"))
+    return day * 86400.0 + s
 
 
 def resolve_band(path, folder_band, meta_name):
@@ -167,34 +176,28 @@ class Reflectance:
                 groups.setdefault(key, {})[b] = f
                 nums.setdefault(key, {})[b] = m.group(1)
 
-        stamped, index = [], {}
+        # 시각이 본체(중앙값)에서 멀리 떨어진 캡처(다른 해 잔여 · 시계 오류)만 뺀다.
+        #
+        # 예전에는 촬영 공백 120 s 로 덩어리를 나눠 가장 긴 것만 남겼다. 정상 비행에도
+        # 공백이 있어(20220812: 433 s · 250 s) 자세가 풀린 218장 중 79장이 굽기에서 조용히
+        # 빠졌다 — 합성기는 read() 가 None 을 주면 그 프레임을 말없이 건너뛴다. 지상
+        # 반사판은 자세(poses.npz)가 없어 굽기에 들어오지 않으므로 여기서 거를 이유가 없다
+        # (capture.list_flight_frames 가 고도로 거른다). 폴더 날짜와 견주지 않는 이유는
+        # capture.list_flight_frames 머리말 — 시계가 날짜째 틀린 비행이 있다. 2026-09-06.
+        secs = {k: _ts_sec(k) for k in groups}
+        have = [v for v in secs.values() if v is not None]
+        t_med = float(np.median(have)) if have else None
+        index, skew = {}, 0
         for key, bands in groups.items():
+            t = secs[key]
+            if t is not None and t_med is not None and abs(t - t_med) > FLIGHT_SPAN_SEC:
+                skew += 1
+                continue
             num = nums[key]
             name = num.get(ALIGN_REF) or sorted(num.values())[0]
             index[name] = bands
-            try:
-                stamped.append((datetime.datetime.strptime(
-                    key.split(".")[0], "%Y:%m:%d %H:%M:%S"), name))
-            except Exception:
-                pass
-
-        # 비행 본체만 남긴다 — 지상 반사판은 시간상 수 분씩 떨어진 덩어리로 분리된다
-        if len(stamped) >= 2:
-            stamped.sort()
-            runs, cur = [], [stamped[0]]
-            for prev, item in zip(stamped, stamped[1:]):
-                if (item[0] - prev[0]).total_seconds() > PANEL_GAP_SEC:
-                    runs.append(cur); cur = []
-                cur.append(item)
-            runs.append(cur)
-            main = max(runs, key=len)
-            for r in runs:
-                if r is main:
-                    continue
-                for _, n in r:
-                    index.pop(n, None)
-            if self.verbose and len(runs) > 1:
-                print(f"[reflect] 비행 본체 {len(main)}개 · 패널 등 {len(stamped)-len(main)}개 제외")
+        if self.verbose and skew:
+            print(f"[reflect] 시각이 동떨어진 캡처 {skew}개 제외 (다른 해 잔여 · 시계 오류)")
 
         self._index = {k: v for k, v in index.items() if set(v) >= set(BANDS)}
         return self._index

@@ -51,7 +51,8 @@ function renderFootSrc() {
 
 function goDate(d) {
   if (!d || d === S.date) return;
-  loadDate(d).then(function () { fitted = false; render(); });
+  loadDate(d).then(function () { fitted = false; render(); })
+    .catch(function (e) { fail('촬영일을 불러오지 못했습니다 — ' + ymd(d), String((e && e.message) || e)); });
 }
 
 /* ── 조각 배선 ──────────────────────────────────────────────────── */

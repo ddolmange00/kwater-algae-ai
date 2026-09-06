@@ -259,7 +259,7 @@ def _weather_scores(vals, ts, wx):
     """
     out = {}
     for var, sign in WX_VARS:
-        xs = [w.get(var) for w in wx["by_i"]]
+        xs = [(w or {}).get(var) for w in wx["by_i"]]
         if any(x is None for x in xs) or len(xs) != len(vals):
             continue
         name = "wx_" + var
@@ -470,7 +470,8 @@ def compute(date=None):
     # 없으면 사유를 화면에 그대로 낸다: 「넣었더니 좋아졌다」를 말하지 않기 위해서다.
     pts_d = [r["date"] for r in chain[-WINDOW:]]
     wx_by, wx_why = _weather_of(pts_d)
-    wx = {"by_i": [wx_by[d] for d in pts_d]} if wx_by else None
+    # 자료 없는 비행은 None 으로 — _weather_scores 가 그 변수를 건너뛴다 (KeyError 로 죽지 않게)
+    wx = {"by_i": [wx_by.get(d) for d in pts_d]} if wx_by else None
 
     out["forecast"] = _forecast(chain, cur, wx)
     if out["forecast"]:

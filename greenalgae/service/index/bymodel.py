@@ -52,9 +52,24 @@ def active_name(ckpt=None):
     return d or None
 
 
+def model_of(date):
+    """그 촬영일 `ai.tif` 를 **실제로 만든** 모델 이름 — `ai_meta.json["model"]["run"]`.
+
+    `active.txt` 이름으로 보관하면 안 된다 (2026-09-06 실측): 모델을 바꾼 뒤 색인만 다시
+    구우면 옛 모델의 판정이 새 모델 이름 아래 복사돼, 「모델별 결과 비교」의 두 열이
+    같은 숫자의 사본이 됐다(24일 중 19일). 못 읽으면 None → active_name 으로 물러선다.
+    """
+    p = paths.ai_meta_json(date)
+    try:
+        with open(p, encoding="utf-8") as f:
+            return (json.load(f).get("model") or {}).get("run") or None
+    except (OSError, ValueError):
+        return None
+
+
 def snapshot(date, model=None, log=None):
     """그 촬영일의 색인 요약을 모델 이름 아래로 복사한다. 모델을 모르면 아무것도 안 한다."""
-    model = model or active_name()
+    model = model or model_of(date) or active_name()
     src = paths.index_json(date)
     if not model or not os.path.exists(src):
         return None

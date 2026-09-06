@@ -106,6 +106,7 @@ def _block(date, d, sites_rows, log, scum=None):
           for i in range(len(grade.NAMES))]
     stat = zones._stat(v)
     wha = round(raster.px_area_ha(d, d["wet"].sum()), 2)
+    spots, more = zones.hotspots(d, g, water_op, scum=scum)
     block = {
         "id": m, "label": spec["label"], "short": spec["short"],
         "unit": spec["unit"], "kind": spec["kind"], "note": spec["note"],
@@ -144,13 +145,16 @@ def _block(date, d, sites_rows, log, scum=None):
         # 배지·이력표가 각자 세면 같은 날을 세 가지로 부른다.
         "grade": _day_grade(ha, wha),
         # 우선순위는 뽑자마자 매긴다 — 화면이 다시 세면 상황실 숫자가 흔들린다.
-        "hotspots": zones.prioritize(zones.hotspots(d, g, water_op, scum=scum), m),
+        "hotspots": zones.prioritize(spots, m),
+        # 점수 순 TOP_N 밖으로 밀린 구역 — 「없던 일」이 아니라 「몇 곳 · 몇 ha 더 있다」로 남긴다
+        "hot_more": more,
         "sites": zones.sites(d, g, sites_rows),
         "png": {"0": os.path.basename(index_png(date, m)),
                 str(int(grade.SHORE_M)): os.path.basename(index_png(date, m + "_s%d" % grade.SHORE_M))},
     }
-    log("    %-12s 심각 %6.2f ha · 대응대상 %6.2f ha · 핫스팟 %2d개"
-        % (spec["label"], block["severe_ha"], block["act_ha"], len(block["hotspots"])))
+    log("    %-12s 심각 %6.2f ha · 대응대상 %6.2f ha · 핫스팟 %2d개%s"
+        % (spec["label"], block["severe_ha"], block["act_ha"], len(block["hotspots"]),
+           (" (+%d곳 %.2f ha 는 목록 밖)" % (more["n"], more["ha"])) if more["n"] else ""))
 
     # 물가를 안 깎은 그림과 깎은 그림을 **둘 다** 굽는다 — 화면에서 스위치로 바꾼다
     ensure(INDEX_DIR)

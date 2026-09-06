@@ -167,8 +167,6 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
             cand.append((i, sel, inner, False))
         elif sizes[i] >= shore_min_px:
             cand.append((i, sel, inner, True))   # 물가에 걸쳤지만 크다
-        if len(cand) >= TOP_N:
-            break
 
     out = []
     for rank, (i, sel, inner, shore_only) in enumerate(cand, 1):
@@ -199,7 +197,18 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
             out[-1].update({"scum_ha": round(raster.px_area_ha(d, int((sel & scum).sum())), 2),
                             "scum_share": round(sh, 3),
                             "is_scum": bool(sh >= scum_share)})
-    return out
+
+    # **점수로** 자른다 (2026-09-06). 예전에는 면적 큰 순 TOP_N 에서 훑기를 멈춘 뒤
+    # 점수를 매겼다 — 20230904 실측: 후보 19곳 중 7곳(7.0 ha)이 빠졌고 그중 2곳은 남은
+    # 것보다 점수가 높았다. 잘린 것은 어디에도 안 남았다(suspects 는 0.30 ha 미만 물가만
+    # 본다). 이제 후보 전부에 점수를 매기고 상위 TOP_N 을 남기며, 나머지는 합계로 남긴다.
+    for s in out:
+        score(s, d["method"])
+    out.sort(key=lambda s: -s["score"])
+    rest = out[TOP_N:]
+    more = {"n": len(rest), "ha": round(sum(s["ha"] for s in rest), 2),
+            "score_max": (max(s["score"] for s in rest) if rest else 0.0)}
+    return out[:TOP_N], more
 
 
 # ── 감시구역 ─────────────────────────────────────────────────────────
@@ -280,6 +289,18 @@ def _core_point(d, sel):
 
 
 # ── 인원 투입 우선순위 ───────────────────────────────────────────────
+def score(s, method):
+    """구역 하나의 짙기 t 와 점수 ha × t^INTENSITY_POW 를 매긴다 (prioritize 머리말). 점수를 돌려준다."""
+    sc = grade.SCALES.get(method) or {}
+    lo, hi = sc.get("range", (0.0, 1.0))
+    span = float(hi - lo) or 1.0
+    med = (s.get("value") or {}).get("p50")
+    t = 0.5 if med is None else min(1.0, max(0.0, (float(med) - lo) / span))
+    s["intensity"] = round(t, 3)
+    s["score"] = round(float(s.get("ha") or 0.0) * (t ** INTENSITY_POW), 3)
+    return s["score"]
+
+
 def prioritize(spots, method):
     """핫스팟에 **우선순위**를 매긴다 — 짙음 정도와 면적을 같이 본다.
 
@@ -327,15 +348,8 @@ def prioritize(spots, method):
     **짙기가 순위를 최대 두 배까지 흔들고 나머지는 면적이 정한다.** 그 정도가 맞다 —
     짙기는 순서만 믿을 수 있는 값이고(상대반사율 · docs/REFLECT.md), 인원은 면적을 따른다.
     """
-    sc = grade.SCALES.get(method) or {}
-    lo, hi = sc.get("range", (0.0, 1.0))
-    span = float(hi - lo) or 1.0
     for s in spots:
-        v = (s.get("value") or {})
-        med = v.get("p50")
-        t = 0.5 if med is None else min(1.0, max(0.0, (float(med) - lo) / span))
-        s["intensity"] = round(t, 3)
-        s["score"] = round(float(s.get("ha") or 0.0) * (t ** INTENSITY_POW), 3)
+        score(s, method)
     # 스컴이 **먼저**다. 뜬 것은 걷어내면 없어지고 풀린 것은 걷어낼 수가 없다 —
     # 배도 장비도 달라서 한 줄로 견줄 값이 아니다. 층을 나누고, 층 안에서만 점수로 센다.
     for rank, s in enumerate(sorted(spots, key=lambda x: (0 if x.get("is_scum") else 1,

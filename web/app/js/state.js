@@ -113,7 +113,10 @@ function loadDate(d) {
     var png = (blk() || {}).png || {};
     if (S.shore !== '0' && !png[S.shore]) S.shore = '0';
     return st;
-  }).catch(function () {
+  }).catch(function (e) {
+    /* 404 = 색인 없음 = 「산출 전」(상태). 그 밖(500 · 네트워크)은 오류다 — 산출 전으로
+       둔갑시키면 상황실이 멀쩡한 촬영일을 다시 산출한다 (2026-09-06). */
+    if (!/→ 404$/.test(String(e && e.message))) throw e;
     S.st = null;
     S.date = d;
     return null;
