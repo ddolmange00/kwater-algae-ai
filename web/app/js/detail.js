@@ -136,9 +136,21 @@ function openHotspot(h) {
     + '<div class="callout">좌표 산출 기준: <b>물가 ' + S.cfg.shore_m + ' m 제외</b> 판정 · '
     + '지도 표시는 미제외 값이므로 구역이 다소 넓게 보임</div>'
     + '</div>'
+    + '<p class="ph-fail" id="hs-fail" hidden></p>'
     + '<div class="mo-foot"><button class="no" onclick="closeModal()">닫기</button>'
+    + '<button class="no" id="hs-photo">원본 사진 · AI 겹쳐 보기</button>'
     + '<button class="go" id="mk-ticket">출동 지시 만들기</button></div>');
   on($('mk-ticket'), 'click', function () { openTicketForm(h); });
+  /* 「지도에 칠해진 색」만 보고 배를 띄울지 정하는 것과, 그 자리를 찍은 원본 한 장에
+     AI 판정을 겹쳐 보고 정하는 것은 다른 판단이다 (mapview.js openFrameAt). */
+  on($('hs-photo'), 'click', function () {
+    var b = $('hs-photo');
+    b.disabled = true; b.textContent = '사진 찾는 중…';
+    openFrameAt(h.lat, h.lon, function () { openHotspot(h); }, function (msg) {
+      b.disabled = false; b.textContent = '원본 사진 · AI 겹쳐 보기';
+      var f = $('hs-fail'); if (f) { f.textContent = msg; f.hidden = false; }
+    });
+  });
 
   function kv(k, v) { return '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>'; }
 }
@@ -243,10 +255,27 @@ function openTicket(t) {
        잘못 발행한 지시를 「완료」로 덮으면 한 적 없는 작업이 한 것으로 남는다. */
     + '<div class="mo-foot"><button class="danger" id="tk-del">지우기</button>'
     + '<span style="flex:1"></span>'
+    + (t.lat == null ? ''
+       : '<button class="no" id="tk-photo">원본 사진 · AI 겹쳐 보기</button>')
     + '<button class="no" onclick="closeModal()">닫기</button>'
     + '<button class="go" id="tk-up">저장</button></div>');
 
   if (t.lat != null) focusHotspot({ lat: t.lat, lon: t.lon });
+
+  /* 배를 보내기 전에 「거기 실제로 무엇이 떠 있나」를 한 번 본다. 지시가 다른 촬영일에
+     만들어진 것이면 그 날로 먼저 옮긴다 — 사진은 촬영일마다 다르다. */
+  if (t.lat != null) on($('tk-photo'), 'click', function () {
+    var b = $('tk-photo'), back = function () { openTicket(t); };
+    b.disabled = true; b.textContent = '사진 찾는 중…';
+    var fail = function (msg) {
+      b.disabled = false; b.textContent = '원본 사진 · AI 겹쳐 보기';
+      $('tk-msg2').style.color = 'var(--ink-2)';
+      $('tk-msg2').textContent = msg;
+    };
+    var go = function () { openFrameAt(t.lat, t.lon, back, fail); };
+    if (t.date && t.date !== S.date) loadDate(t.date).then(function () { render(); go(); });
+    else go();
+  });
 
   on($('tk-del'), 'click', function () {
     NURI.ask({ title: esc(t.id) + ' 지시를 지웁니다',

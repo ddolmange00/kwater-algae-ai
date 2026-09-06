@@ -263,7 +263,11 @@ function onMapClick(e) {
 
 /* 사진 모달 — 한 장 · 십자선은 클릭한 자리 · ◀ ▶ 로 같은 자리를 찍은 다른 사진 */
 var frameAi = false;
-function openFrame(r, i) {
+/* back — 이 사진을 **어디서 열었나**. 주면 「◀ 돌아가기」가 서고, 누르면 그 판으로
+ * 되돌아간다. 지도에서 연 경우(back 없음)에는 안 세운다.
+ * 출동 지시 흐름에서 사진을 열면 지시 판이 덮이는데, 돌아갈 길이 없으면 핫스팟을
+ * 지도에서 다시 찾아 눌러야 한다 — 그 자리가 어디였는지 기억해야 하는 일이 된다. */
+function openFrame(r, i, back) {
   var f = r.frames[i], list = frameList.data || {}, hasAi = !!list.ai;
   var px = (f.u / (r.w - 1) * 100).toFixed(2), py = (f.v / (r.h - 1) * 100).toFixed(2);
   var src = 'api/frame?date=' + S.date + '&name=' + encodeURIComponent(f.name);
@@ -279,6 +283,7 @@ function openFrame(r, i) {
     + (hasAi ? '<img class="ph-ai" id="ph-ai" src="' + src + '&kind=ai" alt=""' + (frameAi ? '' : ' hidden') + '>' : '')
     + '<i class="ph-x" style="left:' + px + '%;top:' + py + '%"></i></div></div>'
     + '<div class="ph-bar">'
+    + (back ? '<button class="chip sm" id="ph-back">◀ 돌아가기</button>' : '')
     + '<button class="chip sm" id="ph-prev"' + (i ? '' : ' disabled') + '>◀ 이전</button>'
     + '<button class="chip sm" id="ph-next"' + (i + 1 < r.frames.length ? '' : ' disabled') + '>다음 ▶</button>'
     + (hasAi ? '<button class="chip sm' + (frameAi ? ' on' : '') + '" id="ph-ai-btn"><span>AI 판정 겹치기</span></button>' : '')
@@ -304,16 +309,17 @@ function openFrame(r, i) {
   function loaded() { var w = $('ph-wait'); if (w) w.hidden = true; }
   if (img.complete && img.naturalWidth) loaded();
   else { on(img, 'load', loaded); on(img, 'error', function () { var w = $('ph-wait'); if (w) w.textContent = '사진을 못 읽었습니다 (원본 폴더·자세 확인)'; }); }
-  on($('ph-prev'), 'click', function () { if (i > 0) openFrame(r, i - 1); });
-  on($('ph-next'), 'click', function () { if (i + 1 < r.frames.length) openFrame(r, i + 1); });
+  on($('ph-prev'), 'click', function () { if (i > 0) openFrame(r, i - 1, back); });
+  on($('ph-next'), 'click', function () { if (i + 1 < r.frames.length) openFrame(r, i + 1, back); });
+  if (back) on($('ph-back'), 'click', function () { closeModal(); back(); });
   on($('ph-ai-btn'), 'click', function () {
     frameAi = !frameAi;
     $('ph-ai').hidden = !frameAi;
     $('ph-ai-btn').classList.toggle('on', frameAi);
   });
   function keys(e) {
-    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); openFrame(r, i - 1); }
-    else if (e.key === 'ArrowRight' && i + 1 < r.frames.length) { e.preventDefault(); openFrame(r, i + 1); }
+    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); openFrame(r, i - 1, back); }
+    else if (e.key === 'ArrowRight' && i + 1 < r.frames.length) { e.preventDefault(); openFrame(r, i + 1, back); }
     else if ((e.key === 'a' || e.key === 'A') && $('ph-ai-btn')) $('ph-ai-btn').click();
   }
   /* 다음 장으로 넘길 때 openModal 이 앞 장을 덮으므로 closeModal 이 안 불린다 — 앞 장의 정리를 여기서 */
@@ -323,6 +329,33 @@ function openFrame(r, i) {
     document.removeEventListener('keydown', keys);
     gFrameHi.clearLayers();
   };
+}
+
+
+/* ── 좌표 하나로 그 자리 사진 열기 ──────────────────────────────────
+ *
+ * 지도를 눌러 여는 길(onMapClick)과 같은 것을 **좌표만 알면** 열 수 있게 뺀 것이다.
+ * 출동 지시 판(detail.js)이 이것을 쓴다 — 대응할 자리를 정할 때 「지도에 칠해진
+ * 색」만 보고 정하는 것과, 그 자리를 찍은 **원본 한 장에 AI 판정을 겹쳐** 보고
+ * 정하는 것은 다른 판단이다.
+ *
+ * 사진 목록을 먼저 받는 이유 — 「AI 판정 겹치기」 단추가 설지, τ 가 얼마인지가
+ * 그 목록에 있다. 지도를 RGB 로 켠 적이 없으면 아직 안 받아 두었다. */
+function openFrameAt(lat, lon, back, onFail) {
+  return loadFrames().then(function () {
+    return get('api/frames/at?date=' + S.date + '&lat=' + (+lat).toFixed(7)
+               + '&lon=' + (+lon).toFixed(7));
+  }).then(function (r) {
+    if (!r || !r.n) {
+      if (onFail) onFail('이 자리를 찍은 원본 사진이 없습니다 — 드론이 지나간 범위 밖입니다');
+      return null;
+    }
+    openFrame(r, 0, back);
+    return r;
+  }).catch(function () {
+    if (onFail) onFail('사진을 못 읽었습니다 — 원본 폴더와 자세(SfM)를 확인하십시오');
+    return null;
+  });
 }
 
 function drawOverlay() {

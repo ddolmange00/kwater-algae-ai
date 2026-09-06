@@ -317,7 +317,10 @@
 .nr .mo-head h3 { font-size: 22px; font-weight: 800; }
 .nr .mo-head .x { margin-left: auto; width: 30px; height: 30px; font-size: 23px; color: var(--ink-3); }
 .nr .mo-body { padding: 4px 16px 16px; }
-.nr .mo-foot { display: flex; gap: 8px; padding: 0 16px 16px; }
+
+.nr .mo-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
+.nr .mo-foot button { min-width: 118px; }
+.nr .ph-fail { margin: 10px 16px 0; color: var(--ink-2); font-size: 13px; }
 .nr .mo-foot button {
   flex: 1; height: 42px; border-radius: var(--r-chip); font-size: 18px; font-weight: 700;
 }

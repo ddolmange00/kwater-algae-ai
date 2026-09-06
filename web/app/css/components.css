@@ -350,7 +350,11 @@
 .mo-head h3 { font-size: 22px; font-weight: 800; }
 .mo-head .x { margin-left: auto; width: 30px; height: 30px; font-size: 23px; color: var(--ink-3); }
 .mo-body { padding: 4px 16px 16px; }
-.mo-foot { display: flex; gap: 8px; padding: 0 16px 16px; }
+/* 「원본 사진 · AI 겹쳐 보기」가 들어오면서 단추가 셋~넷이 됐다 — 좁은 화면에서
+   한 줄에 우겨넣으면 글씨가 잘린다. 넘치면 다음 줄로 내린다. */
+.mo-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
+.mo-foot button { min-width: 118px; }
+.ph-fail { margin: 10px 16px 0; color: var(--ink-2); font-size: 13px; }
 .mo-foot button {
   flex: 1; height: 42px; border-radius: var(--r-chip); font-size: 18px; font-weight: 700;
 }
