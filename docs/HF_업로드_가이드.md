@@ -10,8 +10,8 @@
 > ```bash
 > python greenalgae/learn/merge_relabel.py <받은 zip> ...          # 먼저 시험실행
 > python greenalgae/learn/merge_relabel.py <받은 zip> ... --apply  # edit 반영 + -0.03 재라벨
-> python archive/v1/tools/make_dataset_card.py                     # 카드 갱신
-> python archive/v1/tools/upload_dataset_hf.py --data ./dataset --freeze-as <이전상태이름>
+> (업로드 도구는 지금 저장소에 없습니다 — 웹에서 직접 올리거나
+>  huggingface_hub 의 `upload_folder` 를 쓰십시오)
 > ```
 > `--freeze-as` 가 올리기 전에 현재 `main` 을 브랜치+태그로 박제하므로 이전 라벨은 남는다.
 >
@@ -20,7 +20,7 @@
 촬영일자별 zip을 팀 공용 dataset repo에 올리는 방법.
 
 - **repo**: https://huggingface.co/datasets/Haejyn/kwater-drone-multispectral-chla-mapping
-- **업로드 노트북**: `notebooks/_archive/upload_dataset_to_hf.ipynb` (보관)
+- **업로드 노트북**: 지금 저장소에 없습니다
 - **파일 규칙**: 촬영일자 이름의 zip 하나 (예: `20231015.zip`, 최대 50GB)
 
 ## 업로드 방법 (노트북)

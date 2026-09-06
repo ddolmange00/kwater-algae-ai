@@ -205,13 +205,14 @@ Metashape는 3차원 표면을 풀어서 이걸 처리한다.
 
 ### 시각 비교
 
-`archive/v1/tools/mosaic_fig.py` 가 우리 모자이크 · 외주 · **체커보드**를 같은 격자에 올린 그림을 낸다.
+옛 도구 `mosaic_fig.py` 가 우리 모자이크 · 외주 · **체커보드**를 같은 격자에 올린 그림을 냈다
+(지금 저장소에는 없다 — 아래 그림은 그때 낸 것이다).
 체커보드(타일 140 m)는 나란히 놓고 보는 것보다 민감하다 — 어긋나면 타일 경계에서 능선·도로가
 계단처럼 끊긴다. 질감이 강한 지점을 자동으로 골라 확대 컷도 붙인다.
 
 ```bash
 python greenalgae/pose/mosaic.py <date> --stage render --source rgb    # 먼저 필요
-python archive/v1/tools/mosaic_fig.py <date>                            # → mosaic/<date>/compare_All.png
+# (도구가 지금은 없다)                                                   # → mosaic/<date>/compare_All.png
 ```
 
 두 날짜 모두에서 같은 결론이 나왔다 (RGB 기준, 패치 위상상관):
@@ -315,15 +316,15 @@ python greenalgae/pose/sfm.py 20221013 --stage render --source ndci --cell 1.0 -
 `--wgs84` 는 위경도 GeoTIFF 를 같이 낸다. 외주 산출물(All.tif)·웹 지도 배경이 전부
 EPSG:4326 이라 겹쳐 보려면 이쪽이 편하다.
 
-## 12. 분포도로 그리기 (`archive/v1/tools/make_map.py`)
+## 12. 분포도로 그리기 (옛 도구 `make_map.py` — 지금은 없다)
 
 값 래스터만 보면 녹조가 흰 배경에 떠 있어 위치가 안 읽힌다. 같은 격자의 RGB 정사영상을
 배경에 깔아야 호안선·마을·도로를 짚을 수 있다.
 
 ```bash
 python greenalgae/pose/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
-python archive/v1/tools/make_map.py 20221013                           # 연속 컬러바
-python archive/v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
+# (지금 저장소에 없는 옛 도구) python archive/v1/tools/make_map.py 20221013                           # 연속 컬러바
+# (지금 저장소에 없는 옛 도구) python archive/v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
 ```
 
 ### 색 규칙 (이유가 있는 선택들)

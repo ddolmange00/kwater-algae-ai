@@ -109,8 +109,8 @@ python greenalgae/pose/sfm.py 20221013 --stage render --source ndci --wgs84
 
 ```bash
 python greenalgae/pose/sfm.py 20221013 --stage render --source rgb    # 배경 먼저
-python archive/v1/tools/make_map.py 20221013                           # 연속 컬러바
-python archive/v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
+# (지금 저장소에 없는 옛 도구) python archive/v1/tools/make_map.py 20221013                           # 연속 컬러바
+# (지금 저장소에 없는 옛 도구) python archive/v1/tools/make_map.py 20221013 --classes                 # 등급 범례 + 면적표
 ```
 
 출력: `map_<source>.png` · `map_<source>_rgb.tif` (지오레퍼런싱 8bit RGB).
@@ -130,7 +130,7 @@ python greenalgae/pose/sfm.py 20221013 --stage render --source heat --preds pred
 
 ```bash
 python greenalgae/pose/sfm.py 20221013 --stage render --source rgb        # 비교엔 RGB 가 필요
-python archive/v1/tools/mosaic_fig.py 20221013 --mosaic ./sfm --stem rgb_sfm \
+# (지금 저장소에 없는 옛 도구) python archive/v1/tools/mosaic_fig.py 20221013 --mosaic ./sfm --stem rgb_sfm \
        --label "OURS 6dof SfM"
 ```
 
