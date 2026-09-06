@@ -559,3 +559,22 @@ body.nodata .top2 { display: block; }
 .nodata-box .btn-pri { width: 100%; padding: 12px; font-size: 16px; }
 .nodata-box p.dim { margin: 10px 0 0; font-size: 13px; }
 .nodata-box p.err { margin: 10px 0 0; color: var(--bad); font-size: 13px; }
+
+/* ── 구역 판 안의 사진 (detail.js openHotspot) ────────────────────────
+ * 지도의 동그라미를 누르면 숫자보다 사진이 먼저 온다 — 배를 띄울지 정할 때 보고
+ * 싶은 것은 「지수 중앙 0.23」이 아니라 거기 무엇이 떠 있나다. */
+.hs-photo { margin: 4px 0 14px; }
+.hs-photo .ph img.ph-img { max-height: 46vh; }   /* 판 안이라 큰 판보다 낮게 */
+.hs-photo .ph-bar { margin-top: 8px; }
+.hs-photo .ph-meta { font-size: 13px; }
+
+/* 나머지 숫자는 접어 둔다 — 열 줄을 다 펴 두면 위의 넷도 안 읽힌다 */
+.hs-more { margin-top: 10px; }
+.hs-more > summary {
+  cursor: pointer; list-style: none; color: var(--ink-2); font-size: 14px; font-weight: 700;
+  padding: 6px 0;
+}
+.hs-more > summary::-webkit-details-marker { display: none; }
+.hs-more > summary::before { content: '▸ '; }
+.hs-more[open] > summary::before { content: '▾ '; }
+.hs-note { margin: 8px 0 0; color: var(--ink-3); font-size: 13px; line-height: 1.5; }

@@ -508,3 +508,20 @@
 .nr .nodata-box p.dim { margin: 10px 0 0; font-size: 13px; }
 .nr .nodata-box p.err { margin: 10px 0 0; color: var(--bad); font-size: 13px; }
 
+
+.nr .hs-photo { margin: 4px 0 14px; }
+.nr .hs-photo .ph img.ph-img { max-height: 46vh; }   
+.nr .hs-photo .ph-bar { margin-top: 8px; }
+.nr .hs-photo .ph-meta { font-size: 13px; }
+
+
+.nr .hs-more { margin-top: 10px; }
+.nr .hs-more > summary {
+  cursor: pointer; list-style: none; color: var(--ink-2); font-size: 14px; font-weight: 700;
+  padding: 6px 0;
+}
+.nr .hs-more > summary::-webkit-details-marker { display: none; }
+.nr .hs-more > summary::before { content: '▸ '; }
+.nr .hs-more[open] > summary::before { content: '▾ '; }
+.nr .hs-note { margin: 8px 0 0; color: var(--ink-3); font-size: 13px; line-height: 1.5; }
+
