@@ -204,7 +204,11 @@ def hotspots(d, g, water_op, min_ha=MIN_HA, shore_min_ha=SHORE_MIN_HA, sep_m=SEE
     # 본다). 이제 후보 전부에 점수를 매기고 상위 TOP_N 을 남기며, 나머지는 합계로 남긴다.
     for s in out:
         score(s, d["method"])
-    out.sort(key=lambda s: -s["score"])
+    # **자르는 기준을 순위 기준과 같게** 둔다 (2026-09-06). 점수만으로 자르면 점수가 낮은
+    # 스컴 구역이 밖으로 밀리는데, prioritize 는 스컴을 맨 앞 층에 둔다 — 목록에 넣었으면
+    # 1~2 순위가 됐을 구역이 아예 없던 일이 된다. 실측: 20230904 H18(0.56 ha) · H20(0.27) ·
+    # 20220831 H13(0.21) 이 그렇게 사라졌다. 층을 먼저, 층 안에서 점수로.
+    out.sort(key=lambda s: (0 if s.get("is_scum") else 1, -s["score"]))
     rest = out[TOP_N:]
     more = {"n": len(rest), "ha": round(sum(s["ha"] for s in rest), 2),
             "score_max": (max(s["score"] for s in rest) if rest else 0.0)}
