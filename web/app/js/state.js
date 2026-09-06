@@ -60,9 +60,18 @@ function skipReason(mid) {
 }
 
 /** 그리기 훅 등록 — 각 조각이 자기를 어떻게 다시 그리는지만 안다. */
-function hook(fn) { S._hooks.push(fn); }
+/* nodataOk — 「아직 산출 전」 촬영일을 골랐을 때도 도는 조각.
+ * 나머지는 안 돌린다: 그 조각들은 S.st 를 먹는데 지금 그것이 없다. 억지로 돌리면
+ * 직전 촬영일 화면이 그대로 남아 이 날 것처럼 읽힌다 — 없는 것보다 나쁘다. */
+function hook(fn, nodataOk) { if (nodataOk) fn.nodataOk = 1; S._hooks.push(fn); }
 function render() {
+  var none = !S.st;
+  /* 표시는 #pane-now 에 단다 — 범위 클래스(.nr)가 거기 붙어 있어서,
+     body 에 달면 범위를 씌운 규칙이 하나도 안 걸린다 (web/tools/cssscope.py). */
+  var pane = document.getElementById('pane-now');
+  if (pane) pane.classList.toggle('nodata', none);
   for (var i = 0; i < S._hooks.length; i++) {
+    if (none && !S._hooks[i].nodataOk) continue;
     try { S._hooks[i](); } catch (e) { console.error('render hook', e); }
   }
 }
@@ -89,6 +98,8 @@ function loadOps() {
     return S.ops;
   });
 }
+/* 아직 색인이 없는 촬영일이면 서버가 404 를 낸다 — 그것은 오류가 아니라 상태다.
+ * S.st 를 비우고 날짜만 옮긴다. 현황이 그 자리에 「실행」 판을 띄운다 (renderNoData). */
 function loadDate(d) {
   return get('api/status?date=' + encodeURIComponent(d)).then(function (st) {
     S.st = st;
@@ -102,5 +113,9 @@ function loadDate(d) {
     var png = (blk() || {}).png || {};
     if (S.shore !== '0' && !png[S.shore]) S.shore = '0';
     return st;
+  }).catch(function () {
+    S.st = null;
+    S.date = d;
+    return null;
   });
 }

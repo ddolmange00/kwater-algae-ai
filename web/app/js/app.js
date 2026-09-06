@@ -107,7 +107,10 @@ function initUI() {
     t = setTimeout(function () { renderTrend(); }, 160);
   });
 
-  hook(renderPlace);
+  /* 두 번째 인자 = 「아직 산출 전」 촬영일에서도 도는 조각 (state.js hook 머리말).
+     날짜 고르개와 실행 판, 그리고 화면 뼈대(레일·옆칸·지역·꼬리말)뿐이다. */
+  hook(renderPlace, true);
+  hook(renderNoData, true);
   hook(renderHero);
   hook(renderMap);
   hook(renderHotList);
@@ -118,11 +121,11 @@ function initUI() {
   hook(renderAlerts);
   hook(renderOps);
   hook(renderInfo);
-  hook(renderRail);
-  hook(renderSide);
-  hook(renderRegion);
+  hook(renderRail, true);
+  hook(renderSide, true);
+  hook(renderRegion, true);
   hook(renderBadge);
-  hook(renderFootSrc);
+  hook(renderFootSrc, true);
 }
 
 function fail(msg, detail) {

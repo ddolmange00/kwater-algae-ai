@@ -491,3 +491,17 @@
 .nr #scum-body .tbl td.dim { color: var(--ink-2); font-size: 15px; }
 
 
+
+
+.nr.nodata .col-map, .nr.nodata .hero, .nr.nodata .trio, .nr.nodata .flightline, .nr.nodata .sec { display: none; }
+.nr.nodata .top2 { display: block; }
+
+.nr .nodata-box { margin-top: 12px; max-width: 560px; }   
+.nr .nodata-box .nd-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.nr .nodata-box .nd-head b { font-size: 20px; }
+.nr .nodata-box .nd-plan { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+.nr .nodata-box .nd-plan b { color: var(--ink); }
+.nr .nodata-box .btn-pri { width: 100%; padding: 12px; font-size: 16px; }
+.nr .nodata-box p.dim { margin: 10px 0 0; font-size: 13px; }
+.nr .nodata-box p.err { margin: 10px 0 0; color: var(--bad); font-size: 13px; }
+

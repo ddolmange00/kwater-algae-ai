@@ -12,31 +12,53 @@
  *           .wrap-2 li{width:calc(99.9%/3)} li:before{1px×44px #D4D4D4} */
 'use strict';
 
+/* 고르개에 서는 촬영일 — **색인된 것과 아직 안 구운 것을 함께**, 최신 먼저.
+ *
+ * 예전에는 색인된 날짜만 세웠다. 그래서 받은 그대로 열면 고르개가 비어 있고, 무엇을
+ * 해야 하는지는 「산출 › 촬영일로 가라」는 글 한 줄뿐이었다. 찍어 온 날이 목록에
+ * 보이고 그 자리에서 돌릴 수 있어야 한다. */
+function allDates() {
+  var c = S.cfg || {}, out = [];
+  (c.dates || []).forEach(function (d) { out.push({ date: d, ready: true }); });
+  (c.pending || []).forEach(function (d) { out.push({ date: d, ready: false }); });
+  out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  return out;
+}
+function isPending(d) { return ((S.cfg && S.cfg.pending) || []).indexOf(d) >= 0; }
+
 function renderPlace() {
   var st = S.st;
   var region = S.cfg && S.cfg.region;
   $('place-name').textContent = (st && st.region) || (region && region.name) || '—';
-  var sel = $('d-sel');
-  if (sel.dataset.n !== String((S.cfg.dates || []).length)) {
+  var sel = $('d-sel'), all = allDates(), sig = all.map(function (x) {
+    return x.date + (x.ready ? '' : '*');
+  }).join(',');
+  if (sel.dataset.sig !== sig) {
     clear(sel);
-    (S.cfg.dates || []).forEach(function (d) {            /* 최신 먼저 */
-      var o = el('option'); o.value = d;
-      o.textContent = ymd(d) + '(' + weekday(d) + ')';
+    all.forEach(function (x) {
+      var o = el('option'); o.value = x.date;
+      o.textContent = ymd(x.date) + '(' + weekday(x.date) + ')' + (x.ready ? '' : ' · 산출 전');
       sel.appendChild(o);
     });
-    sel.dataset.n = String((S.cfg.dates || []).length);
+    sel.dataset.sig = sig;
   }
   sel.value = S.date || '';
-  var i = (S.cfg.dates || []).indexOf(S.date);
+  var i = all.map(function (x) { return x.date; }).indexOf(S.date);
   $('d-next').disabled = i <= 0;                          /* 최신 쪽 */
-  $('d-prev').disabled = i < 0 || i >= (S.cfg.dates || []).length - 1;
+  $('d-prev').disabled = i < 0 || i >= all.length - 1;
 
   var f = st && st.flight;
-  $('updated').innerHTML = !st
-    ? '색인된 촬영일이 없습니다 — <b>산출 › 촬영일</b>에서 원본을 전처리하고 산출하면 채워집니다'
-    : f && f.start
-    ? '촬영 <b>' + ymd(st.date) + '(' + weekday(st.date) + ') ' + hm(f.start) + '</b> 기준'
-    : '촬영일 <b>' + ymd(st.date) + '(' + weekday(st.date) + ')</b> · 색인 ' + nowStamp();
+  $('updated').innerHTML = st
+    ? (f && f.start
+       ? '촬영 <b>' + ymd(st.date) + '(' + weekday(st.date) + ') ' + hm(f.start) + '</b> 기준'
+       : '촬영일 <b>' + ymd(st.date) + '(' + weekday(st.date) + ')</b> · 색인 ' + nowStamp())
+    /* 산출 전이면 여기는 비운다 — 바로 아래 실행 판이 같은 말을 더 크게 한다.
+       두 줄이 같은 문장을 되풀이하면 둘 다 안 읽힌다 (renderNoData). */
+    : S.date && isPending(S.date)
+    ? ''
+    : all.length
+    ? '촬영일을 고르십시오'
+    : '촬영일이 없습니다 — <b>산출 › 촬영일 › 원본 넣기</b>로 밴드 폴더를 넣으십시오';
 }
 
 function renderHero() {
@@ -134,4 +156,104 @@ function renderFlightline() {
     box.appendChild(w);
   }
   wxFlightline(box);                                     /* 그날 날씨 — 기상청 ASOS (weather.js) */
+}
+
+/* ── 아직 산출 전인 촬영일 ────────────────────────────────────────────
+ *
+ * 찍어 온 날인데 아직 안 구운 것을 고르면, 본문 대신 이 판이 선다. 「산출 › 촬영일로
+ * 가서 하십시오」라고 글로 미루지 않고 **여기서 바로 돌린다** — 상황실이 아침에 여는
+ * 화면은 현황이고, 화면을 옮겨 다니게 하면 옮기다 만다.
+ *
+ * 본문(지도·히어로·목록)은 CSS 로 감춘다 (body.nodata). 지우지 않는 이유는 돌아올 때
+ * 다시 그릴 것이 남아 있어야 해서다. */
+var _ndTimer = null;
+
+function ndPlanText(row) {
+  var plan = (row && row.plan) || [];
+  if (!plan.length) return '';
+  return plan.map(function (k) { return (window.STEP_NAME && STEP_NAME[k]) || k; }).join(' → ');
+}
+
+function renderNoData() {
+  var box = $('nodata-box');
+  if (!box) return;
+  clearTimeout(_ndTimer);
+  if (S.st) { box.hidden = true; return; }
+  box.hidden = false;
+
+  var d = S.date || '';
+  if (!d) {
+    box.innerHTML = '<div class="empty"><b>촬영일이 없습니다</b>'
+      + '<b>산출 › 촬영일 › 원본 넣기</b>에서 Blue · Green · Red · Rededge · Nir 다섯 폴더를 넣으십시오.</div>';
+    return;
+  }
+  var p = S.pipe;
+  if (!p) {
+    box.innerHTML = '<div class="empty"><b>' + ymd(d) + ' — 아직 산출 전</b>불러오는 중…</div>';
+    loadPipeline().then(renderNoData);
+    return;
+  }
+
+  var row = (p.dates || []).filter(function (x) { return x.date === d; })[0] || {};
+  var job = p.job || {}, q = p.queue || [];
+  var running = job.state === 'running' && job.date === d;
+  var qi = 0;
+  for (var k = 0; k < q.length; k++) if (q[k].target === d) { qi = k + 1; break; }
+
+  var head = '<div class="nd-head"><b>' + ymd(d) + '(' + weekday(d) + ')</b>'
+    + '<span class="dim">아직 산출 전입니다</span></div>';
+
+  if (running) {
+    var n = (job.steps || []).length, i = job.step || 0;
+    var pct = n > 1 ? Math.round(Math.max(0, i - 1) / n * 100) : 30;
+    box.innerHTML = head
+      + '<div class="dt-run"><b>' + esc(job.label || '진행 중') + '</b>'
+      + '<span class="bar' + (n > 1 ? '' : ' ind') + '"><i style="width:' + pct + '%"></i></span></div>'
+      + '<p class="dim">끝나면 이 화면이 저절로 채워집니다. <a href="#joblog">진행 기록</a></p>';
+    _ndTimer = setTimeout(ndTick, 1500);
+    return;
+  }
+  if (qi) {
+    box.innerHTML = head + '<div class="dt-wait"><b>대기 ' + qi + '번째</b></div>';
+    _ndTimer = setTimeout(ndTick, 1500);
+    return;
+  }
+  if (!row.raw) {
+    box.innerHTML = head
+      + '<div class="empty"><b>원본이 없습니다</b>이 촬영일은 산출물만 남아 있습니다 — '
+      + '<b>산출 › 촬영일</b>에서 상태를 보십시오.</div>';
+    return;
+  }
+
+  var chain = ndPlanText(row);
+  box.innerHTML = head
+    + '<p class="nd-plan">할 일 ' + (row.frames ? '· 원본 ' + row.frames + '장 ' : '')
+    + (chain ? '<b>' + esc(chain) + '</b>' : '') + '</p>'
+    + '<button class="btn btn-pri" id="nd-run">이 촬영일 산출하기</button>'
+    + '<p class="dim">몇 분에서 몇십 분 걸립니다. 도는 동안 다른 화면을 봐도 됩니다.</p>';
+  on($('nd-run'), 'click', function () {
+    var b = $('nd-run');
+    b.disabled = true; b.textContent = '시작하는 중…';
+    post('api/run', { kind: 'auto', date: d, queue: true })
+      .then(function () { return loadPipeline(); })
+      .then(renderNoData)
+      .catch(function (e) {
+        b.disabled = false; b.textContent = '이 촬영일 산출하기';
+        box.insertAdjacentHTML('beforeend',
+          '<p class="err">시작하지 못했습니다 — ' + esc(String((e && e.message) || e)) + '</p>');
+      });
+  });
+}
+
+/* 도는 동안의 되풀이. 그 날이 끝나면 색인 목록을 다시 받아 화면을 채운다. */
+function ndTick() {
+  var d = S.date;
+  loadPipeline().then(function (p) {
+    if (S.st || S.date !== d) return;
+    var done = (p.dates || []).filter(function (x) { return x.date === d; })[0];
+    if (done && done.index) {
+      return loadConfig().then(function () { return loadDate(d); }).then(render);
+    }
+    renderNoData();
+  }).catch(function () { _ndTimer = setTimeout(ndTick, 3000); });
 }

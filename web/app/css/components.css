@@ -533,3 +533,25 @@
 #scum-body .tbl .hotnum { width: 24px; height: 24px; font-size: 13px; display: inline-flex; }
 #scum-body .tbl td.dim { color: var(--ink-2); font-size: 15px; }
 
+
+/* ── 아직 산출 전인 촬영일 (hero.js renderNoData) ─────────────────────
+ * 본문을 감추고 실행 판 하나만 남긴다. 감추기만 하고 지우지 않는 이유는
+ * 구운 날짜로 돌아올 때 다시 그릴 것이 남아 있어야 해서다. */
+/* `body` 는 범위 스코퍼가 범위 뿌리(.nr = #pane-now)로 바꿔 준다 — 그래서 여기
+ * `body.nodata` 는 「현황 판이 자료 없음 상태일 때」를 뜻한다 (web/tools/cssscope.py). */
+body.nodata .col-map,
+body.nodata .hero,
+body.nodata .trio,
+body.nodata .flightline,
+body.nodata .sec { display: none; }
+body.nodata .top2 { display: block; }
+
+.nodata-box { margin-top: 12px; max-width: 560px; }   /* 본문이 없어 폭이 다 열린다 —
+   단추가 1200 px 로 늘어나면 「무엇을 누르는지」보다 「얼마나 큰지」가 먼저 읽힌다 */
+.nodata-box .nd-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.nodata-box .nd-head b { font-size: 20px; }
+.nodata-box .nd-plan { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+.nodata-box .nd-plan b { color: var(--ink); }
+.nodata-box .btn-pri { width: 100%; padding: 12px; font-size: 16px; }
+.nodata-box p.dim { margin: 10px 0 0; font-size: 13px; }
+.nodata-box p.err { margin: 10px 0 0; color: var(--bad); font-size: 13px; }

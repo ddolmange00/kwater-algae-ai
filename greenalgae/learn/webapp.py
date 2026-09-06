@@ -519,7 +519,7 @@ def start_ai(date, opts):
                     _cache.pop((date, cid), None)       # 다음에 열 때 새 edit 을 읽도록
                 with _ai_lock:
                     _aijobs[date].update(
-                        done=i, msg=f"IMG_{cid}  육지 {r['no']:,}  제외 {r['ignore']:,}")
+                        done=i, msg=f"IMG_{cid}  {ap.counts_text(r)}")
 
             with _ai_lock:
                 _aijobs[date].update(state="done", msg=(

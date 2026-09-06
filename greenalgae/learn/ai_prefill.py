@@ -52,14 +52,23 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-# 2026-08-27 — 여기서 찾는 것이 사실상 **육지**이지만, 당분간 예전처럼
-# 「물(녹조 없음)」(edit 1) 로 적는다. 육지(edit 4)는 사람이 직접 칠하기로 했다
-# (사용자 결정). 자동 제안이 육지 라벨에 섞이면 「사람이 확정한 육지」라는
-# 정답의 성격이 흐려진다. 넘기려면 E_NO 를 codes.EDIT_LAND 로 바꾸면 된다.
+# 2026-09-06 — **4-클래스 모델이면 육지·그림자를 제 이름으로 적는다** (사용자 결정).
+#
+# 그 전에는 여기서 찾은 것이 사실상 육지인데도 「물(녹조 없음)」(edit 1) 로 적었다.
+# 육지 라벨은 사람이 확정하기로 했었기 때문이다. 이제 모델이 네 클래스를 배웠으니
+# 모델이 말한 것을 그 이름 그대로 적는다 — 물·육지·그림자가 한 칸에 뭉쳐 있으면
+# 재학습이 그 셋을 못 가른다.
+#
+# **녹조는 여전히 안 칠한다.** 녹조 유·무는 NDCI 임계값이 정하는 것이고 (사람이
+# 화면에서 손잡이로 옮긴다), 모델이 그 자리를 먼저 채우면 임계값이 할 일이 없다.
+#
+# 레거시(1-채널) 모델은 녹조 유·무만 배웠다 — 그때는 예전대로 물(1)과 띠(3)만 낸다.
 from greenalgae.learn import codes                                  # noqa: E402
 
-E_NO = codes.EDIT_WATER       # 물 (녹조 없음) — 육지로 넘기지 않는다
+E_NO = codes.EDIT_WATER       # 물 (녹조 없음) — 레거시 모델이 찾은 육지가 여기로 간다
 E_IGNORE = codes.EDIT_IGNORE  # 학습 제외 (테두리)
+E_LAND = codes.EDIT_LAND      # 육지   ← 4-클래스 모델일 때만
+E_SHADOW = codes.EDIT_SHADOW  # 그림자 ← 4-클래스 모델일 때만
 
 ARCHS = ("unet", "unet_se", "attunet")   # greenalgae.model.get_model 이 아는 이름
 
@@ -212,6 +221,47 @@ def predict_prob(model, x_raw, mean, std, tile=TILE, overlap=OVERLAP):
     return prob.cpu().numpy().astype(np.float32)
 
 
+
+def predict_classes(model, x_raw, mean, std, tile=TILE, overlap=OVERLAP):
+    """x_raw (5,H,W) 반사율 → **클래스 판정** (H,W) uint8. 4-클래스 모델용.
+
+    predict_prob 는 `sigmoid(채널 0)` 을 쓴다 — 녹조 하나만 배운 옛 모델의 방식이다.
+    4-클래스 모델의 채널 0 은 **물**이라 거기에 sigmoid 를 씌우면 뜻이 없는 수가
+    나온다 (실측 2026-09-06 — 그 값으로 육지를 찾고 있었다). 여기서는 채널 축에
+    softmax 를 씌우고 가장 큰 것을 고른다.
+
+    타일을 겹쳐 돌리고 hann 창으로 섞는 것은 predict_prob 와 같다 — 타일 경계에
+    줄이 생기면 그 줄을 따라 판정이 흔들려 테두리가 지저분해진다. 섞는 대상은
+    로짓이 아니라 **확률**이다 (로짓은 타일마다 눈금이 달라 섞으면 뜻이 어긋난다).
+    """
+    import torch
+
+    dev = next(model.parameters()).device
+    x = torch.from_numpy((x_raw.astype(np.float32) - mean) / std)[None].to(dev)
+    _, _, H, W = x.shape
+
+    ph, pw = max(0, tile - H), max(0, tile - W)
+    if ph or pw:
+        x = torch.nn.functional.pad(x, (0, pw, 0, ph), mode="reflect")
+    Hp, Wp = H + ph, W + pw
+    step = max(1, tile - overlap)
+    win = torch.hann_window(tile, periodic=False, device=dev).clamp_min(1e-3)
+    win = win[:, None] * win[None, :]
+
+    acc_w = torch.zeros(Hp, Wp, device=dev)
+    acc_p = None
+    with torch.no_grad():
+        for y in _starts(Hp, tile, step):
+            for xx in _starts(Wp, tile, step):
+                p = torch.softmax(model(x[:, :, y:y + tile, xx:xx + tile]).float(), dim=1)[0]
+                if acc_p is None:
+                    acc_p = torch.zeros(p.shape[0], Hp, Wp, device=dev)
+                acc_p[:, y:y + tile, xx:xx + tile] += p * win
+                acc_w[y:y + tile, xx:xx + tile] += win
+    prob = (acc_p / acc_w.clamp_min(1e-6))[:, :H, :W]
+    return prob.argmax(0).to(torch.uint8).cpu().numpy()
+
+
 # ────────────────────────── 육지 · 테두리 ──────────────────────────
 def _disk(r):
     """반지름 r 원형 커널. 네모 커널로 부풀리면 테두리 모서리가 각진다."""
@@ -297,7 +347,7 @@ def ndci_from_refl(x_raw):
     return np.clip(out, -1.0, 1.0)
 
 
-def seal_interior(e):
+def seal_interior(e, fill=None):
     """**학습 제외(3) 띠로 둘러싸인 안쪽은 무조건 녹조 없음(1)** 으로 채운다.
 
     화면 가장자리에서 '제외가 아닌' 화소만 밟고 들어갈 수 없는 영역 = 띠 안쪽이다.
@@ -314,7 +364,8 @@ def seal_interior(e):
     for edge in (lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]):
         outside[np.unique(edge)] = True          # 가장자리에 닿으면 바깥과 통한다
     e = e.copy()
-    e[(lab > 0) & ~outside[lab]] = E_NO
+    # 4-클래스에서는 띠 안쪽이 육지다 — 물로 채우면 「육지 한복판의 물」이 된다
+    e[(lab > 0) & ~outside[lab]] = E_NO if fill is None else fill
     return e
 
 
@@ -341,6 +392,30 @@ def propose_edit(prob, ndci, valid, tau, thresh, radius, min_area=MIN_AREA,
     if ignore_only:
         return e                  # 띠만 — 안쪽을 봉할 육지 칠이 없다
     return seal_interior(e)       # 띠 안쪽에 녹조가 갇히는 일은 없다
+
+
+def propose_edit_4c(cls, valid, radius, min_area=MIN_AREA):
+    """4-클래스 판정 → AI 편집 제안 (0 · 3 · 4 · 5).
+
+    칠하는 것은 **육지 · 그림자 · 학습 제외** 셋뿐이다.
+
+    물(0)과 녹조(1)는 **안 칠한다.** 녹조 유·무는 NDCI 임계값 몫이고, 물은 「아무것도
+    안 칠한 자리」가 곧 물이다 — 굳이 칠하면 사람이 녹조로 고쳐 둔 자리를 도로 덮는다.
+
+    띠는 육지 바깥선이다 (물·육지 경계가 오류가 몰리는 자리라 학습에서 뺀다 —
+    docs/DESIGN.md §2). 그림자에는 띠를 두르지 않는다: 그림자 경계는 물과 물 사이라
+    화소가 어긋나도 「물이냐 육지냐」가 갈리지 않는다.
+    """
+    land = clean_land((cls == codes.LABEL_LAND) & valid, min_area)
+    shadow = _drop_small(((cls == codes.LABEL_SHADOW) & valid).astype(np.uint8),
+                         min_area).astype(bool)
+    ring = border_ring(land, radius) & valid
+
+    e = np.zeros(cls.shape, np.uint8)
+    e[shadow] = E_SHADOW
+    e[land] = E_LAND              # 육지가 그림자를 이긴다 (뭍에 진 그늘은 뭍이다)
+    e[ring] = E_IGNORE            # 테두리가 이긴다 (경계는 아예 빼는 게 목적)
+    return seal_interior(e, fill=E_LAND)
 
 
 def merge_edit_ai_first(prev_edit, ai, ai_can=None):
@@ -460,6 +535,19 @@ def clear_capture(dirpath, cid, thresh=None):
     return out
 
 
+def counts_text(r):
+    """진행 문구 — 무엇을 얼마나 깔았나. 화면과 콘솔이 같은 문장을 쓴다.
+
+    4-클래스면 육지·그림자를 제 이름으로 센다. 레거시(1-채널)는 예전대로 「육지」로
+    적지만 실제로 적힌 값은 물(1)이다 — 그 모델은 육지를 배운 적이 없다.
+    """
+    if r.get("land") or r.get("shadow"):
+        return "육지 %s  그림자 %s  제외 %s" % (format(r.get("land", 0), ","),
+                                          format(r.get("shadow", 0), ","),
+                                          format(r["ignore"], ","))
+    return "육지 %s  제외 %s" % (format(r["no"], ","), format(r["ignore"], ","))
+
+
 def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
                     overwrite=False, ai_first=False):
     """캡처 한 장에 AI 제안을 깐다. 반환: {no, ignore, edit, backed_up}.
@@ -476,15 +564,22 @@ def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
     # 레거시(1채널) 모델은 녹조 유·무만 배웠다 → 경계 제외만 낸다.
     # 육지·그림자를 배운 적 없는 모델이 사람이 칠한 그것들을 덮으면 안 된다.
     legacy = out_ch <= 1
-    ai_can = {E_IGNORE} if legacy else None
     st = os.path.join(dirpath, f"IMG_{cid}")
     x = np.load(st + "_x.npy").astype(np.float32)
     valid = np.load(st + "_valid.npy").astype(bool)
 
-    prob = predict_prob(model, x, mean, std)
-    ndci = ndci_from_refl(x)
-    ai = propose_edit(prob, ndci, valid, tau, thresh, radius, min_area,
-                      ignore_only=(legacy and ai_first))
+    if legacy:
+        ai_can = {E_IGNORE}
+        prob = predict_prob(model, x, mean, std)
+        ndci = ndci_from_refl(x)
+        ai = propose_edit(prob, ndci, valid, tau, thresh, radius, min_area,
+                          ignore_only=ai_first)
+    else:
+        # 4-클래스 모델 — 말할 수 있는 것은 육지·그림자·띠 셋이다. 녹조·물은 안 칠하므로
+        # ai_can 에서도 뺀다: None(=전부) 으로 두면 사람이 칠한 녹조를 0 으로 덮는다.
+        ai_can = {E_IGNORE, E_LAND, E_SHADOW}
+        cls = predict_classes(model, x, mean, std)
+        ai = propose_edit_4c(cls, valid, radius, min_area)
 
     backed = []
     prev_edit_path = st + "_edit.npy"
@@ -506,6 +601,7 @@ def prefill_capture(dirpath, cid, bundle, thresh, radius, min_area=MIN_AREA,
     np.save(st + "_ai.npy", ai)
     np.save(st + "_edit.npy", edit)
     return {"no": int((ai == E_NO).sum()), "ignore": int((ai == E_IGNORE).sum()),
+            "land": int((ai == E_LAND).sum()), "shadow": int((ai == E_SHADOW).sum()),
             "edit": edit, "backed_up": backed}
 
 
@@ -555,7 +651,7 @@ def main():
         r = prefill_capture(a.data, cid, bundle, a.thresh, a.radius,
                             overwrite=a.overwrite, ai_first=a.ai_first)
         bk = f"  백업 {len(r['backed_up'])}" if r["backed_up"] else ""
-        print(f"[{i:3d}/{len(caps)}] IMG_{cid}  육지 {r['no']:,}  제외 {r['ignore']:,}{bk}")
+        print(f"[{i:3d}/{len(caps)}] IMG_{cid}  {counts_text(r)}{bk}")
     print(f"완료 — {len(caps)}장. 라벨링 앱에서 확인·수정하고 저장할 것.")
 
 

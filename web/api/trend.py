@@ -30,7 +30,9 @@ from greenalgae.service.alert import rules
 from web.api import payload
 
 WINDOW = 6            # 예측에 쓰는 최근 비행 수
-LEVEL = 80            # 예측구간 (%)
+LEVEL = 80            # 폭을 부르는 이름 — 지금 폭은 과거 평균오차다 (_forecast)
+FORECAST_MAX_DAYS = 7    # 예측 지평 — 비행 간격이 불규칙해 그 너머는 창작이다
+FORECAST_STEPS = (2, 4, 7)
 # t 분포 90 % 분위 (양측 80 %) — 자유도 1..10, 그 위는 1.34 로 본다
 _T90 = {1: 3.078, 2: 1.886, 3: 1.638, 4: 1.533, 5: 1.476, 6: 1.440, 7: 1.415, 8: 1.397, 9: 1.383, 10: 1.372}
 DIRS = ("북", "북동", "동", "남동", "남", "남서", "서", "북서")
@@ -177,10 +179,14 @@ CANDS = (("flat", lambda h, t: _cand_flat(h)),
          ("mean_rate", _cand_meanrate))
 
 
-def _backtest(vals, ts, cap=None):
-    """한 걸음씩 뒤로 물러나며 **다음 비행**을 맞혀 본다 → {이름: 평균절대오차}.
+def _backtest(vals, ts):
+    """한 걸음씩 뒤로 물러나며 **다음 비행**을 맞혀 본다 → {이름: (평균절대오차, 시험 수)}.
 
     시험 사례가 2 건 미만이면 못 고른다 — 그때는 빈 dict 를 낸다.
+
+    수면 면적으로 자르지 않는다 (2026-09-06). 예측을 물 넓이로 깎던 것을 뺐다 —
+    지평이 이레로 짧아져 회귀가 수면 밖으로 튈 일이 없고, 자르면 「이 모형이 실제로
+    얼마나 틀렸나」가 흐려진다. 폭의 근거가 관측이라는 점이 이 방식의 전부다.
     """
     out = {}
     for name, make in CANDS:
@@ -192,11 +198,10 @@ def _backtest(vals, ts, cap=None):
                 fn = None
             if fn is None:
                 continue
-            p = fn(ts[k] - ts[k - 1])
-            p = max(0.0, p if cap is None else min(p, cap))
+            p = max(0.0, fn(ts[k] - ts[k - 1]))
             errs.append(abs(p - vals[k]))
         if len(errs) >= 2:
-            out[name] = sum(errs) / len(errs)
+            out[name] = (sum(errs) / len(errs), len(errs))
     return out
 
 
@@ -244,8 +249,14 @@ def _weather_of(dates):
     return (out, None) if len(out) >= 4 else (None, "기상 자료가 있는 비행이 %d회뿐" % len(out))
 
 
-def _weather_scores(vals, ts, cap, wx):
-    """기상 후보를 백테스트에 태운다 → {이름: 평균절대오차}. 자료가 모자라면 빈 dict."""
+def _weather_scores(vals, ts, wx):
+    """기상 후보를 같은 백테스트에 태운다 → {이름: (평균절대오차, 시험 수)}.
+
+    **고르는 데는 안 쓴다** (2026-09-06). 이 후보는 「다음 비행의 기상」을 알아야
+    예측할 수 있는데, 앞날의 기상은 관측이 아니라 또 하나의 예보다. 과거를 맞히는
+    시합에는 태우되 앞을 내다보는 데는 안 쓰고, 점수만 화면에 밝힌다 — 「기상을
+    넣으면 얼마나 나아지나」를 눈으로 보되 숫자를 그것으로 바꾸지는 않는다.
+    """
     out = {}
     for var, sign in WX_VARS:
         xs = [w.get(var) for w in wx["by_i"]]
@@ -263,89 +274,95 @@ def _weather_scores(vals, ts, cap, wx):
             beta = sum(a * b for a, b in zip(dv, dx)) / den
             if beta * sign < 0:
                 beta = 0.0                      # 생리와 반대 방향이면 안 쓴다
-            p = vals[k - 1] + beta * (xs[k] - xs[k - 1])
-            p = max(0.0, p if cap is None else min(p, cap))
+            p = max(0.0, vals[k - 1] + beta * (xs[k] - xs[k - 1]))
             errs.append(abs(p - vals[k]))
         if len(errs) >= 2:
-            out[name] = sum(errs) / len(errs)
+            out[name] = (sum(errs) / len(errs), len(errs))
     return out
 
 
 def _forecast(chain, cur, weather=None):
-    """다음 비행들의 짙음이상·심각 — 후보 중 **과거를 가장 덜 틀린 것**으로.
+    """다음 이레의 짙음이상·심각 — 후보 중 **과거를 가장 덜 틀린 것** 하나로.
+
+    ## 지평은 이레까지 (2026-09-06)
+
+    예전에는 관측 간격의 중앙값 h 를 재서 h·2h·3h 를 냈다. 비행이 두 주에 한 번인
+    구간에서는 **6주 뒤**까지 숫자가 나왔다 — 그 너머는 자료가 아니라 창작이다.
+    이제 이틀·나흘·이레 셋으로 고정한다.
 
     ## 폭은 신뢰구간이 아니라 「실제로 틀렸던 폭」이다
 
-    예전에는 회귀의 예측구간을 썼는데, 표본 5 개에서 상단이 604 ha 까지 벌어졌다
-    (이 수역 수면이 123 ha 다). 이제 폭은 그 모형이 **백테스트에서 낸 평균절대오차**다 —
-    「이 모형은 지금까지 평균 N ha 틀렸다」가 그대로 폭이 된다.
+    회귀의 예측구간을 쓰던 시절 표본 5 개에서 상단이 604 ha 까지 벌어졌다 (이 수역
+    수면이 123 ha 다). 지금 폭은 그 모형이 백테스트에서 낸 **평균절대오차**다 —
+    「이 모형은 지금까지 평균 N ha 틀렸다」가 그대로 폭이 된다. 지평이 멀다고 폭을
+    부풀리지도 않는다: 부풀리는 배수에는 근거가 없었다.
 
-    ## 수면 면적 상한
+    ## 모형은 하나다
 
-    회귀는 「물보다 넓어질 수 없다」를 모른다. 그래서 예측을 수면 면적으로 자른다.
+    짙음이상과 심각에 각각 다른 모형을 고르면, 같은 화면에서 두 줄이 서로 다른
+    이야기를 한다 (심각이 늘어나는데 짙음이상은 준다는 식). 짙음이상으로 고른 모형
+    하나를 둘 다에 쓴다.
     """
     pts = chain[-WINDOW:]
     if len(pts) < 2:
         return None
     ts = [_days(pts[0]["date"], r["date"]) for r in pts]
-    gaps = [ts[i + 1] - ts[i] for i in range(len(ts) - 1)]
-    h = max(3, min(14, int(round(sorted(gaps)[len(gaps) // 2]))))
-    cap = float(cur.get("water") or 0) or None
+    vals = {k: [float(r[k]) for r in pts] for k in ("act", "severe")}
 
-    fc = {"n": len(pts), "step": h, "basis": [r["date"] for r in pts],
-          "horizons": [], "stats": {}, "scores": {}, "models": {}, "weather": None}
+    sc = _backtest(vals["act"], ts)
+    # 기상 후보는 겨루기만 하고 고르는 데는 안 쓴다 (_weather_scores 머리말)
+    wsc = _weather_scores(vals["act"], ts, weather) if weather else {}
+    if sc:
+        name = min(sc, key=lambda n: sc[n][0])
+        mae, tested = sc[name]
+    else:
+        name, mae, tested = ("linear" if len(pts) >= 3 else "flat"), None, 0
 
-    chosen = {}
+    mk = dict(CANDS)[name]
+    fns = {k: (mk(vals[k], ts) or _cand_flat(vals[k])) for k in ("act", "severe")}
+
+    both = dict(sc)
+    both.update(wsc)
+    fc = {"model": name, "n": len(pts), "level": LEVEL, "step": FORECAST_STEPS[0],
+          "tested": tested, "mae_ha": None if mae is None else round(mae, 2),
+          "scores": {n: round(v[0], 2) for n, v in sorted(both.items(), key=lambda x: x[1][0])},
+          "basis": [r["date"] for r in pts], "horizons": [], "stats": {}}
+
     for k in ("act", "severe"):
-        vals = [float(r[k]) for r in pts]
-        sc = _backtest(vals, ts, cap)
-        # 기상 후보 — 자료가 있을 때만 만들어지고, 같은 백테스트로 겨룬다 (_weather_cands)
-        if weather:
-            sc.update(_weather_scores(vals, ts, cap, weather))
-        if sc:
-            name = min(sc, key=sc.get)
-            fc["scores"][k] = {n: round(v, 2) for n, v in sorted(sc.items(), key=lambda x: x[1])}
-        else:
-            name = "linear" if len(vals) >= 3 else "flat"
-        fc["models"][k] = name
-        mk = dict(CANDS).get(name) or (lambda hh, tt: _cand_linear(hh, tt))
-        fn = mk(vals, ts) or _cand_flat(vals)
-        mae = sc.get(name) if sc else None
-        chosen[k] = (fn, mae, vals)
-        # 하루 성장률 — 참고값 (판정에는 안 쓴다)
-        f = _ols(ts, [math.log(v + 0.5) for v in vals])
+        f = _ols(ts, [math.log(v + 0.5) for v in vals[k]])
         fc["stats"][k] = {"growth_pct_day": round((math.exp(f["b"]) - 1) * 100, 1),
                           "r2": round(f["r2"], 2),
-                          "significant": bool(f["n"] >= 3 and abs(f["t_b"]) >= _t90(f["n"] - 2))}
+                          # 「믿을 만한가」는 회귀의 t 검정이 아니라 **실제로 틀린 폭**으로 본다
+                          "significant": bool(mae is not None and mae < max(cur[k] * 0.3, 1.0))}
 
-    fc["model"] = fc["models"].get("act")
-    fc["level"] = LEVEL
-    for m in (1, 2, 3):
-        row = {"days": h * m, "date": _add(cur["date"], h * m)}
-        ok = True
+    # 수면 면적은 남긴다 — 회귀는 「물보다 넓어질 수 없다」를 모른다. 실측: 닷새마다
+    # 곱절로 늘던 자료에서 이레 뒤가 206.9 ha 로 나왔다 (이 수역 수면은 123 ha 다).
+    # 상한을 재는 것은 예측이 아니라 사실이라, 이것만은 자른다.
+    cap = float(cur.get("water") or 0) or None
+    for h in FORECAST_STEPS:
+        if h > FORECAST_MAX_DAYS:
+            continue
+        row = {"days": h, "date": _add(cur["date"], h), "usable": True}
         for k in ("act", "severe"):
-            fn, mae, vals = chosen[k]
-            mid = fn(h * m)
-            mid = max(0.0, mid if cap is None else min(mid, cap))
-            w = (mae if mae is not None else max(1.0, 0.25 * max(vals))) * (1 + 0.35 * (m - 1))
+            mid = max(0.0, fns[k](h))
+            w = mae if mae is not None else max(mid * 0.3, 0.5)
             lo, hi = max(0.0, mid - w), mid + w
-            if cap:
-                hi = min(hi, cap)
+            if cap is not None:                 # 아래끝도 같이 자른다 — 안 자르면 lo > hi 가 된다
+                lo, mid, hi = min(lo, cap), min(mid, cap), min(hi, cap)
             row[k] = {"lo": round(lo, 1), "mid": round(mid, 1), "hi": round(hi, 1)}
-            if k == "act" and h * m > 3 * max(gaps):
-                ok = False                      # 관측 간격의 세 배를 넘으면 지어내는 것
-        if len(pts) < 3 and m > 1:
-            ok = False
-        row["usable"] = ok
         fc["horizons"].append(row)
 
     first = fc["horizons"][0]
     dmid = first["act"]["mid"] - cur["act"]
-    fc["dir"] = "up" if dmid > max(0.5, cur["act"] * 0.05) else                 "down" if dmid < -max(0.5, cur["act"] * 0.05) else "flat"
-    n = len(pts)
-    mae = chosen["act"][1]
-    fc["confidence"] = "high" if n >= 5 and mae is not None and mae <= 0.15 * max(1.0, cur["act"]) else                        "mid" if n >= 3 and mae is not None else "low"
-    fc["conf_text"] = ("비행 %d회 · %s · 지난 예측 평균 %.1f ha 틀림" % (n, fc["model"], mae))         if mae is not None else "비행 %d회 · 시험 사례가 모자라 모형을 못 고름" % n
+    fc["dir"] = ("up" if dmid > max(0.5, cur["act"] * 0.05)
+                 else "down" if dmid < -max(0.5, cur["act"] * 0.05) else "flat")
+    rel = (mae / cur["act"]) if (mae is not None and cur["act"] > 0) else None
+    fc["confidence"] = ("high" if (tested >= 5 and rel is not None and rel <= 0.1)
+                        else "mid" if (tested >= 3 and rel is not None and rel <= 0.3)
+                        else "low")
+    fc["conf_text"] = (("지난 비행 %d회 시험 · %s · 평균 오차 %.1f ha" % (tested, name, mae))
+                       if (tested and mae is not None)
+                       else "비행 %d회 · 시험할 과거 없음" % len(pts))
     return fc
 
 

@@ -34,6 +34,24 @@ def real_dates():
     return indexed_dates()
 
 
+def pending_dates():
+    """원본·정사영상은 있는데 **아직 색인이 없는** 촬영일 — 최신 먼저.
+
+    화면이 색인된 날짜만 보여 주던 것을 고치려고 낸다 (2026-09-06). 받은 그대로
+    열면 촬영일 목록이 비어 있어서, 무엇을 해야 하는지가 「산출 › 촬영일로 가라」는
+    글 한 줄에만 있었다. 여기 날짜가 있으면 현황에서 바로 돌릴 수 있다.
+    """
+    from greenalgae import paths as gp
+    have = set(real_dates())
+    seen = set()
+    for base in (gp.RAW_ROOT, gp.SFM_DIR, gp.OUT_DIR):
+        try:
+            seen |= set(gp.dates_in(base))
+        except OSError:
+            pass
+    return sorted(seen - have, reverse=True)
+
+
 def source_of():
     """자료 종류와 날짜. 더미는 외부 생성기가 만든 색인의 명시적 표지만 읽는다."""
     d = real_dates()
@@ -141,6 +159,8 @@ def config():
         "levels": list(rules.LEVELS),
         "source": src,
         "dates": dates,
+        # 아직 안 구운 촬영일 — 화면이 목록에 함께 얹고 거기서 바로 돌린다
+        "pending": pending_dates(),
         "region": {"id": REGION, "name": REGION_LABEL, "center": REGION_CENTER, "zoom": REGION_ZOOM},
         "started": STARTED,
     }
