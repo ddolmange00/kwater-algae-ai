@@ -135,15 +135,15 @@ def models():
 def settings():
     rel = lambda p: os.path.relpath(p, ROOT) if os.path.abspath(p).startswith(os.path.abspath(ROOT)) else p   # noqa: E731
     thresholds = [
-        ("SITE_SEVERE_HA", rules.SITE_SEVERE_HA, "ha", "감시구역 반경 안 심각 면적 → 3단계"),
-        ("SITE_NEAR_M", rules.SITE_NEAR_M, "m", "심각 구역이 감시구역에 접근 → 2단계"),
+        # 감시구역 기준(SITE_*)은 2026-09-05 에 경보에서 뺐다 — 운영 기준에서 지점을
+        # 안 쓰기로 해서다. 상수는 되살릴 수 있게 남아 있지만 화면에는 안 띄운다.
         ("SCUM_SEVERE_HA", rules.SCUM_SEVERE_HA, "ha", "스컴 구역이 걷어낼 양 → 3단계"),
         ("HOT_SCORE_2", rules.HOT_SCORE_2, "", "구역 점수(면적×짙기^1.5) → 2단계"),
         ("HOT_SCORE_1", rules.HOT_SCORE_1, "", "구역 점수(면적×짙기^1.5) → 1단계"),
         ("SEVERE_HA", rules.SEVERE_HA, "ha", "전체 심각 면적 → 2단계"),
-        ("SEVERE_PCT", rules.SEVERE_PCT, "%", "또는 판정된 물의 비율 → 2단계"),
+        ("SEVERE_PCT", rules.SEVERE_PCT, "%", "또는 물 전체의 비율 → 2단계"),
         ("ACT_HA", rules.ACT_HA, "ha", "전체 짙음+심각 면적 → 1단계"),
-        ("ACT_PCT", rules.ACT_PCT, "%", "또는 판정된 물의 비율 → 1단계"),
+        ("ACT_PCT", rules.ACT_PCT, "%", "또는 물 전체의 비율 → 1단계"),
         ("SURGE_PCT", rules.SURGE_PCT, "%", "직전 비행 대비 증가율 → 2단계"),
         ("SURGE_HA", rules.SURGE_HA, "ha", "증가 절대량 하한 (작은 값의 큰 비율 방지)"),
         ("PREV_MAX_DAYS", rules.PREV_MAX_DAYS, "일", "직전 비행이 이보다 오래되면 비교 안 함 → 확인"),
