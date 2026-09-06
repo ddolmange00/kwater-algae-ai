@@ -20,12 +20,17 @@
 ## 2. 포함할 것
 
 - `greenalgae/`, `web/`, `config/`, `docs/` 배포용 문서
-- `녹조누리.bat`, `설치.bat`, `더미 데이터 생성.bat`
+- `녹조누리 시작.bat` — **받는 사람이 누르는 단추 하나**. `.venv` 가 없거나 판이 3.11 이
+  아니거나 꾸러미가 비면 설치부터 하고 이어서 띄운다
+- `데모 설치.bat`, `녹조누리.bat`, `설치.bat`, `더미 데이터 생성.bat`
+- `setup.bat`, `run.bat` — 위 둘의 알맹이. 배치끼리 부르는 이름은 ASCII 여야 한다
+  (cmd 는 배치에 적힌 한글 파일 이름으로 다른 배치를 못 연다 · 31c3714)
+- `시작하는 법.txt` — 압축을 푼 자리에서 바로 보이는 한 장
 - `녹조누리 실행.lnk` 생성기와 녹조누리 아이콘
-- 적용 모델 한 벌:
-  - `runs/unet2/best.pt` — 93,228,070 bytes
-  - `runs/unet2/best.json`
-  - `runs/active.txt` — 패키지 내 상대경로 `runs/unet2/best.pt`
+- 모델은 `runs/` 아래 **있는 것을 전부** 담는다 (교수님이 「모델 › 모델 목록」에서
+  갈아 끼워 「모델 › 결과 비교」로 견줄 수 있어야 한다). 지금 걸린 것은
+  `runs/active.txt` 가 가리키는 한 벌이고, 배포 스크립트가 그 파일을 읽어 정한다
+  — 예전처럼 `runs/unet2` 를 코드에 박아 두지 않는다
 - 오프라인 설치 파일:
   - Python 3.11 x64 포터블 런타임
   - CPU 기본 wheel: torch, numpy, pillow, rasterio, opencv-python, pyproj, tifffile, imagecodecs, scipy, matplotlib
@@ -37,7 +42,7 @@
 ## 3. 제외할 것
 
 - `dataset*`, 라벨, 전처리 `*.npy`, Hugging Face 캐시
-- `runs/unet2` 이외의 모든·학습 실험
+- 학습 도중 산물 (모델 가중치 자체는 담는다 — 2절)
 - `last.pt`, `metrics.csv`, `dataset.json`
 - 원본 TIFF, `greenalgae/out`, `sfm`, 판정 캐시, 색인·경보·출동 지시·담당자 데이터
 - `.git`, 테스트 산출물, 스크래치, 발표자료, 임시 파일
@@ -50,8 +55,8 @@
 1. Git 작업 트리가 깨끗한지 확인
 2. 임시 스테이징 폴더 생성
 3. 허용 목록만 복사
-4. `runs/unet2/best.pt` SHA-256과 크기 검사
-5. 금지 패턴 검사: `dataset`, `*.npy`, 다른 `*.pt`, 색인 JSON, 원본 TIFF
+4. `runs/active.txt` 가 가리키는 가중치의 SHA-256 과 크기 검사
+5. 금지 패턴 검사: `dataset`, `*.npy`, `runs/` 밖의 `*.pt`, 색인 JSON, 원본 TIFF
 6. 임시 폴더에서 설치·기동 스모크 테스트
 7. `MANIFEST.json` 생성 — 파일명, 크기, SHA-256, 빌드 커밋
 8. ZIP 생성과 ZIP 풀기 후 재검증
