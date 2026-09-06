@@ -151,6 +151,29 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     # ⑤ 붓 기본값 — 히트맵은 팀 NDCI 스케일(0~0.30), 임계는 데이터셋 공통값
     allv = np.concatenate(pool) if pool else np.array([0.0], np.float32)
     q = {p: float(np.percentile(allv, p)) for p in (5, 25, 50, 75, 90, 95, 99)}
+
+    # 다시 구울 때 **사람이 정한 값과 남이 붙인 키를 지우지 않는다.**
+    #
+    # 이 함수는 `_meta.json` 을 통째로 새로 쓴다. 그런데 그 안에는 측정으로 나오는
+    # 통계(captures · ndci_water · base_level)뿐 아니라 **사람이 정한 것**과
+    # **다른 단계가 붙인 것**이 섞여 있다:
+    #
+    #     brush.threshold   24 일치를 통일한 임계값 (-0.03) — 사람이 정한다
+    #     label_schema      codes.stamp_schema 가 찍는 라벨 스키마 (v3-4class)
+    #
+    # 덮어쓰면 threshold 는 코드 기본값으로 되돌아가고 label_schema 는 **사라진다.**
+    # 스키마가 사라지면 `codes.schema_of()` 가 「표시 없음 = 옛 2-클래스」로 읽어,
+    # 4-클래스 라벨셋에 2-클래스 학습이 걸린다 — 육지·그림자가 「그 외」로 뭉개진다.
+    # 오류도 경고도 없이 조용히 어긋난다.
+    meta_path = os.path.join(out_dir, "_meta.json")
+    prev = {}
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, encoding="utf-8") as fp:
+                prev = json.load(fp)
+        except (OSError, ValueError):
+            prev = {}
+
     meta = {
         "date": date, "captures": ok, "source": "greenalgae/learn/make_algae_labels.py (v1 팀 방식)",
         "method": {
@@ -166,8 +189,14 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
             "vmin": 0.0, "vmax": 0.30, "threshold": NDCI_THRESH,
         },
     }
-    json.dump(meta, open(os.path.join(out_dir, "_meta.json"), "w", encoding="utf-8"),
-              ensure_ascii=False, indent=2)
+    if "threshold" in (prev.get("brush") or {}):
+        meta["brush"]["threshold"] = prev["brush"]["threshold"]      # 사람이 정한 값
+    for k, v in prev.items():
+        if k not in meta:
+            meta[k] = v                                             # 남이 붙인 키 (label_schema 등)
+
+    with open(meta_path, "w", encoding="utf-8") as fp:
+        json.dump(meta, fp, ensure_ascii=False, indent=2)
 
     sz = sum(os.path.getsize(os.path.join(out_dir, f)) for f in os.listdir(out_dir))
     print(f"\n[완료] {date}  {ok}캡처  {time.time()-t0:.0f}s  {sz/1e9:.2f}GB → {out_dir}")
