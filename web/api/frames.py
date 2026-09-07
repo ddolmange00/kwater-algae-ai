@@ -51,7 +51,6 @@ CACHE_ROOT = os.path.join(paths.ROOT, "web", "_cache", "frames")
 JPG_MAXDIM = 1280           # 원본이 1280×960 — 줄이지 않는다 (육안 확인용)
 JPG_QUALITY = 88
 RGB_GAMMA = 1.6             # 색인 `rgb_png` 와 같은 값
-AI_COLOR = (255, 59, 48)    # 사진 위 AI 칠 — 램프가 아니라 한 색. 사진의 초록과 안 섞이게
 
 _ctx = {}
 _lock = threading.Lock()
@@ -295,53 +294,92 @@ def _model(c):
     return mdl
 
 
-def ai_png(date, name):
-    """그 프레임의 AI 확률 → RGBA PNG. τ 이상만 칠하고 알파는 확률 비례.
+def _m2_per_px(c, name):
+    """이 프레임 한 화소가 덮는 지상 면적(m²) — 발자국 넓이 / 화소 수. 스컴 덩어리 크기 문턱 환산용."""
+    from greenalgae.compose.maptool.ortho import footprint
+    cs = footprint(c["shots"][name], c["cam"], c["z"])
+    if cs is None or len(cs) < 3:
+        return 0.01
+    x, y = cs[:, 0], cs[:, 1]
+    area = 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+    return max(area / float(c["cam"]["width"] * c["cam"]["height"]), 1e-4)
 
-    확률은 판정 단계가 남긴 프레임 캐시(`greenalgae/cache/prob/<날짜>/<태그>/`)를 읽는다.
-    **캐시가 없으면 그 한 장을 여기서 추론해 캐시를 채운다** (2026-09-07). 예전에는 None 을
-    돌려 화면이 「이미지 오류」였다 — 캐시는 "지워도 된다"(paths.py)고 적혀 있어 디스크 정리로
-    지워질 수 있는 것이라, 뷰어가 캐시 유무에 따라 죽으면 안 된다. 같은 체크포인트·같은 타일
-    규격으로 추론하므로 지도를 만든 확률과 같은 값이고, 한 번 추론하면 캐시에 남아 다음은 0.1초다.
+
+AI_PNG_VER = "v2"           # 그리는 규칙이 바뀌면 올린다 — 옛 캐시 PNG 를 안 쓰게
+
+
+def ai_png(date, name):
+    """그 프레임의 AI 판정 → RGBA PNG. **지도와 같은 그림 규칙**이다 (2026-09-07).
+
+        칠하는 곳   AI 확률 ≥ τ (판정 게이트 · ai_meta.json 의 τ)
+        색          그 자리의 NDCI 를 지도와 같은 고정 눈금(grade.SCALES["ai"] · 파랑→빨강)으로
+        알파        지도와 같이 값이 낮을수록 옅게 (grade.ALPHA_LO~HI)
+        스컴        지도의 스컴 레이어와 같은 기준(scum.detect.find · RedEdge/Green ≥ 0.15)으로
+                    그 프레임 안에서 찾아 **보라**(지도 scum_png 와 같은 색)로 덮는다
+
+    예전(한 색 빨강 · 알파 = 확률)에는 녹조가 넓게 깔린 날(20230904: 물 화소 90 % 가 p ≥ 0.9)
+    사진이 통째로 빨개져 짙은 데와 옅은 데, 스컴과 그냥 녹조가 구분되지 않았다. 지도는
+    NDCI 값으로 칠하는데 사진만 확률로 칠하니 같은 자리가 다른 그림이었다.
+
+    확률은 판정 단계가 남긴 프레임 캐시(`greenalgae/cache/prob/<날짜>/<태그>/`)를 읽고,
+    **캐시가 없으면 그 한 장을 여기서 추론해 캐시를 채운다** — 캐시는 "지워도 된다"(paths.py)고
+    적힌 것이라 디스크 정리로 사라질 수 있고, 뷰어가 그 유무에 따라 죽으면 안 된다.
+    같은 체크포인트·타일 규격이라 지도를 만든 확률과 같은 값이다.
     """
     c = context(date)
     if not c or not c["tag"] or name not in c["shots"]:
         return None
     src = os.path.join(paths.PROB_CACHE, date, c["tag"], name + ".npy")
     os.makedirs(os.path.join(CACHE_ROOT, date), exist_ok=True)
-    cp = os.path.join(CACHE_ROOT, date, _stem(name) + "_ai.png")
+    cp = os.path.join(CACHE_ROOT, date, _stem(name) + "_ai_" + AI_PNG_VER + ".png")
     if os.path.exists(cp) and (not os.path.exists(src)
                                or os.path.getmtime(cp) >= os.path.getmtime(src)):
         with open(cp, "rb") as f:
             return f.read()
-    from PIL import Image
+
+    from greenalgae.scum import detect as scum_detect
+    from greenalgae.service import grade
+    from greenalgae.viewer.render import png_bytes
+
+    fr = _reader(c)
+    arr = fr.read(name)
+    if arr is None:
+        return None
     if os.path.exists(src):
         p = np.load(src).astype(np.float32) / 255.0
     else:
-        arr = _reader(c).read(name)
-        if arr is None:
-            return None
         with _model_lock:                          # GPU 추론은 한 번에 하나
             mdl = _model(c)
             mdl.cache_dir = paths.cache_dir(date, mdl.tag)    # 이 날짜 캐시에 남긴다
             p = np.nan_to_num(mdl.prob(arr, name), nan=0.0).astype(np.float32)
         print("      [프레임 AI] %s %s — 캐시 없어 추론 (%s)" % (date, name, mdl.tag), flush=True)
+
     tau = c["tau"] if c["tau"] is not None else 0.5
-    on = p >= tau
-    # 캐시는 왜곡보정 테두리(NaN)까지 값을 갖는다 (infer.py 가 마스크 전 p 를 저장) — 사진이
-    # 검은 곳은 칠하지 않는다. 사진 JPEG 의 검정 = jpg() 가 cov 밖을 0 으로 둔 자리.
+    fin = np.isfinite(arr).all(0)
+    on = (p >= tau) & fin
+    if p.shape != fin.shape:
+        return None
+    # 사진이 검은 곳(왜곡보정 테두리)은 칠하지 않는다 — jpg() 가 cov 밖을 0 으로 둔 자리
     photo = jpg(date, name)
     if photo:
+        from PIL import Image
         im = np.asarray(Image.open(io.BytesIO(photo)).convert("RGB"))
         if im.shape[:2] == p.shape:
             on &= im.max(axis=2) > 2
-    a = np.where(on, 0.35 + 0.45 * np.clip((p - tau) / max(1 - tau, 1e-6), 0, 1), 0.0)
-    rgba = np.zeros(p.shape + (4,), np.uint8)
-    rgba[..., 0], rgba[..., 1], rgba[..., 2] = AI_COLOR
-    rgba[..., 3] = (a * 255).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgba, "RGBA").save(buf, "PNG", optimize=True)
-    data = buf.getvalue()
+
+    ndci = np.asarray(fr.ndci(arr), np.float32)
+    t = grade.norm(np.where(on, ndci, 0.0), "ai")
+    rgb = grade.ramp_rgb(t)
+    alpha = np.where(on, grade.ALPHA_LO + (grade.ALPHA_HI - grade.ALPHA_LO) * t, 0.0)
+
+    # 스컴 — 지도 스컴 레이어와 같은 기준. 덩어리 문턱(m²)은 이 프레임의 화소 크기로 환산
+    min_px = int(round(scum_detect.SCUM_MIN_PX / _m2_per_px(c, name)))
+    scum = scum_detect.find(on, arr[2], arr[1], ndci, valid=fin, min_px=max(min_px, 1))
+    if scum.any():
+        rgb = np.where(scum[..., None], np.array([124, 77, 255], np.float32)[None, None] / 255.0, rgb)
+        alpha = np.where(scum, 210 / 255.0, alpha)
+
+    data = png_bytes(rgb, alpha)
     with open(cp, "wb") as f:
         f.write(data)
     return data
