@@ -23,7 +23,7 @@ import numpy as np
 
 from .. import raster
 from ..paths import OUT_DIR, SFM_DIR
-from . import blend, engine as engines, plane, rgbbest, rgbview, select, source
+from . import blend, engine as engines, plane, readahead, rgbbest, rgbview, select, source
 from ..pose import load as pose
 
 OVERLAP_RULE = "map-tool: 물=w가중평균 · 육지=w최대 최선뷰 · w=페더12% x cos^4"
@@ -61,6 +61,9 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
     log("      " + select.describe(sel))
     if not shots:
         raise SystemExit("쓸 수 있는 프레임이 없다")
+    # 뒤의 네 순회(1차·정제·보기용 RGB 선택·합성)가 전부 sorted(shots) 순으로 읽는다 —
+    # 그 순서를 알려 주고 다음 장을 스레드가 먼저 읽게 한다. 결과는 그대로다 (compose/readahead.py).
+    frames = readahead.wrap(frames, sorted(shots), log=log)
 
     log("[4/5] 수면 평면")
     if water_z is not None:
@@ -132,6 +135,9 @@ def run(date, res=1.0, water_z=None, out_dir=OUT_DIR,
         log(f"      {time.time()-t:.0f}s")
     except (Exception, SystemExit) as e:         # noqa: BLE001
         log(f"      ⚠ 보기용 RGB 실패 — {e} (판정 산출물은 정상 · 촬영일 표의 「보기용 RGB」로 다시)")
+
+    if getattr(frames, "readahead", None):
+        frames.readahead.close()
 
     log("")
     log(f"  피복 {100*meta['cov_frac']:.1f}% · 물 {100*meta['water_frac']:.1f}% "
