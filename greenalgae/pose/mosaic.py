@@ -828,7 +828,7 @@ def render(frames, H, idx, source, dataset_dir, preds_dir, cell, tile=384, cache
     Hg = int(math.ceil((y1 - y0) / cell))
     print(f"[렌더] 격자 {Wg} x {Hg} @ {cell} m  ({(x1-x0)/1000:.2f} x {(y1-y0)/1000:.2f} km)")
 
-    # 값 맵은 프레임마다 있을 수도 없을 수도 있다 (dataset 이 전처리 도중이거나 stride 로 건너뛴 경우).
+    # 값 맵은 프레임마다 있을 수도 없을 수도 있다 (dataset 이 전처리 도중이거나 옛 stride 로 건너뛴 촬영일).
     # 첫 프레임만 보고 포기하지 말고 전체를 훑어 실제로 쓸 수 있는 프레임을 센다.
     have = [i for i in idx
             if os.path.exists(os.path.join(dataset_dir, f"{frames[i]['name']}_x.npy"))

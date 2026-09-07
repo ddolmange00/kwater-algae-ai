@@ -270,7 +270,7 @@ function pickedDays() {
 async function startPreDay(date) {
   markPending([date], false);   /* 방금 시작한 것은 아직 idle 일 수 있다 */
   renderDays();
-  var r = await post('api/label/preprocess/' + date, { stride: L.S.stride });
+  var r = await post('api/label/preprocess/' + date, {});
   if (r && r.state === 'busy') { NURI.notify(r.msg, { err: true }); L.boot(); return; }
   pollDays();
 }
@@ -446,14 +446,14 @@ function wireDays() {
         return;
       }
       NURI.ask({ title: '전처리 · ' + ds.length + '일',
-                 lines: [ds.join(' · '), '간격 ' + L.S.stride + ' · 촬영일당 수 분'],
+                 lines: [ds.join(' · '), '캡처 전부 · 촬영일당 수 분'],
                  ok: '전처리 시작' }).then(function (yes) {
         if (!yes) return;
         /* 서버가 한 번에 하나만 돌린다 — 순서대로 넣고 진행을 지켜본다 */
         markPending(ds, false);
         renderDays();
         ds.reduce(function (p, d) {
-          return p.then(function () { return post('api/label/preprocess/' + d, { stride: L.S.stride }); });
+          return p.then(function () { return post('api/label/preprocess/' + d, {}); });
         }, Promise.resolve()).then(pollDays);
       });
     });

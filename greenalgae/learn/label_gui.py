@@ -836,7 +836,7 @@ def main():
                 "데이터 없음",
                 f"{os.path.abspath(a.root)} 에 전처리된 촬영일이 없다.\n\n"
                 f"먼저 전처리를 돌릴 것:\n"
-                f"    python greenalgae/learn/preprocess.py 20220920 --stride 4")
+                f"    python greenalgae/learn/preprocess.py 20220920")
             return
         if len(dates) == 1:
             root.geometry("1720x980")

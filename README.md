@@ -146,7 +146,7 @@ python web/serve.py --primary ndci     # http://127.0.0.1:8015/  (규칙식 · l
 ## 학습 (`greenalgae/learn/`)
 
 ```bash
-python greenalgae/learn/preprocess.py 20220831 --out ./dataset --stride 4   # 또는 라벨링 앱에서
+python greenalgae/learn/preprocess.py 20220831 --out ./dataset             # 또는 라벨링 앱에서
 python web/serve.py --label-root ./dataset                           # 라벨링 화면 = 녹조누리 모델 › 라벨링
 python greenalgae/learn/train.py
 python greenalgae/learn/infer.py --ckpt runs/unet2/best.pt --data ./dataset/20221021 --out preds/v1

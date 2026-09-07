@@ -45,9 +45,6 @@ except Exception:
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
-PRE_STRIDE = int(os.environ.get("ALGAE_PRE_STRIDE", "4"))
-"""전처리 기본 stride — 물러난 전처리.bat 과 같은 값이다(archive/bat/).
-두 길이 다른 학습셋을 만들면 안 되므로 옮길 때 값을 그대로 가져왔다."""
 BAND_SCALE = 4.0 / 65535.0        # 반사율 → uint16 (정반사로 1.0 넘는 값까지 담는다)
 IGNORE = 255
 # 데이터셋 공통 NDCI 임계값. _meta.json 에 값이 없을 때만 쓰는 최후 기본값이며,
@@ -84,7 +81,7 @@ _lock = threading.Lock()
 # 전처리 작업 상태 {촬영일: {state, stage, done, total, msg, error}}
 _jobs = {}
 _job_lock = threading.Lock()
-_job_queue = []                 # (date, stride) — 전처리는 한 번에 하나
+_job_queue = []                 # date — 전처리는 한 번에 하나
 
 # AI 사전 라벨 작업 상태 {촬영일: {state, done, total, msg, error, cancel}}
 _aijobs = {}
@@ -214,12 +211,11 @@ def job_status(date):
         return out
 
 
-def start_job(date, stride=PRE_STRIDE):
+def start_job(date):
     """전처리를 백그라운드 스레드로 시작. 이미 돌고 있으면 그대로 둔다.
 
-    `stride` 는 **N 장마다 한 장**이다. 프레임 중첩이 70~80% 라 1 로 두면 사실상
-    같은 그림이 서너 장씩 학습셋에 들어간다 (`preprocess.py:184` 도 3~4 를 권한다).
-    예전에는 앱이 1 로 못 박고 있었고, 고르려면 전처리.bat 을 따로 써야 했다.
+    캡처는 **전부** 처리한다 — 건너뛰기(stride)는 2026-09-07 에 없앴다
+    (까닭은 preprocess.build_one 안 주석).
     """
     with _job_lock:
         j = _jobs.get(date)
@@ -228,7 +224,7 @@ def start_job(date, stride=PRE_STRIDE):
         for d, other in _jobs.items():       # 동시에 여러 개 돌리면 디스크·CPU가 엉킨다
             if d != date and other.get("state") == "running":
                 if not any(x[0] == date for x in _job_queue):
-                    _job_queue.append((date, int(stride)))
+                    _job_queue.append(date)
                 _jobs[date] = {"state": "queued", "stage": "wait", "done": 0, "total": 0,
                                "msg": "대기 중", "error": None}
                 return dict(_jobs[date], queue_pos=len(_job_queue),
@@ -247,7 +243,7 @@ def start_job(date, stride=PRE_STRIDE):
             sys.path.insert(0, HERE)
             # 지연 임포트 — 라벨링만 하는 팀원은 cv2/tifffile/PIL 없이도 앱이 뜬다.
             import preprocess as pp
-            pp.build_one(date, RAW, ROOT, stride, 0, progress=prog)
+            pp.build_one(date, RAW, ROOT, progress=prog)
             with _job_lock:
                 j = _jobs[date]
                 if j.get("stage") == "error":
@@ -278,10 +274,10 @@ def _start_next_preprocess():
     with _job_lock:
         if any(j.get("state") == "running" for j in _jobs.values()) or not _job_queue:
             return
-        date, stride = _job_queue.pop(0)
+        date = _job_queue.pop(0)
         # start_job 이 새 상태를 설치하도록 queued 표식을 걷는다.
         _jobs.pop(date, None)
-    start_job(date, stride)
+    start_job(date)
 
 
 # ────────────────────────── AI 사전 라벨 ──────────────────────────
@@ -820,7 +816,7 @@ def dispatch(req, method, p, query, body=None):
             return J(raw_dates())
         if p == "/api/config":
             return J({"raw": RAW, "root": ROOT, "roots": ROOTS,
-                      "raw_exists": os.path.isdir(RAW), "stride": PRE_STRIDE})
+                      "raw_exists": os.path.isdir(RAW)})
         if p == "/api/folders":
             return J(folders())
         if p == "/api/suspects":
@@ -878,12 +874,8 @@ def dispatch(req, method, p, query, body=None):
 
     mp = re.fullmatch(r"/api/preprocess/(\d+)", p)
     if mp:
-        o = obj()
-        try:
-            st = max(1, min(12, int(o.get("stride", PRE_STRIDE))))
-        except (TypeError, ValueError):
-            st = PRE_STRIDE
-        return J(start_job(mp.group(1), st))
+        obj()                                  # 본문은 받아 두되 쓰지 않는다 (stride 폐기)
+        return J(start_job(mp.group(1)))
 
     ma = re.fullmatch(r"/api/ai/(\d+)", p)     # AI 사전 라벨 시작
     if ma:

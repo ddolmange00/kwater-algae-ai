@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 r"""전처리 (v1 팀 방식으로 통일) — raw 5밴드 TIFF → 라벨링/학습 재료.
 
-    python greenalgae/learn/preprocess.py 20220831 --out ./dataset --stride 4
+    python greenalgae/learn/preprocess.py 20220831 --out ./dataset
 
 방사보정·밴드정합·지수는 전부 `greenalgae/learn/make_algae_labels.py`(팀 검증 전처리)의 함수를
 그대로 호출한다 → 팀 학습 데이터와 100% 같은 파이프라인이다.
@@ -55,7 +55,7 @@ ALGAE = {
 }
 
 
-def build_one(date, raw, out_root, stride, limit, progress=None):
+def build_one(date, raw, out_root, limit=0, progress=None):
     """progress(stage, done, total, msg) — 웹앱 진행률 표시용 콜백 (없으면 콘솔만)."""
     def report(stage, done=0, total=0, msg=""):
         if progress:
@@ -91,6 +91,38 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
         report("error", 0, 0, "5밴드가 매칭된 캡처가 없다. 밴드 폴더/파일명을 확인할 것.")
         return
 
+    # ①-2 지상 캡처(교정 반사판·이착륙) 제외 — **고도로** 거른다.
+    #
+    # 반사판은 비행 전후에 땅에서 찍는다. 회색 판이라 NDWI 물마스크를 98 % 통과해
+    # 판 표면이 통째로 녹조로 라벨링된다 (make_algae_labels.py:49 경고).
+    #
+    # 예전에는 촬영시각 공백 120 s 로 「가장 긴 덩어리만」 남겨 함께 걸렸는데, 그 규칙이
+    # 정상 비행까지 잘라내서 폐기됐다 (20220812 에서 비행 79장이 사라졌다). 폐기 뒤로는
+    # 아무도 안 걸렀다 — 실측 2026-09-07: 촬영일 24 일 **전부**에 지상 캡처가 4~5 장씩,
+    # 합계 104 장이 그대로 학습셋에 들어가고 있었다 (고도 17.7~52.5 m).
+    #
+    # 굽기 쪽(capture.list_flight_frames)이 쓰는 것과 같은 잣대로 거른다 — 고도 하나면
+    # 시간 공백을 추측할 필요가 없다. 메타를 못 읽는 캡처는 남긴다 (거르는 쪽이 확실할 때만).
+    from greenalgae.capture import MIN_FLIGHT_ALT, read_frame_meta
+    keep, ground = [], []
+    for k in captures:
+        p = index[k].get("Green") or next(iter(index[k].values()))
+        try:
+            alt = read_frame_meta(p).get("alt")
+        except Exception:
+            alt = None
+        (ground if (alt is not None and alt < MIN_FLIGHT_ALT) else keep).append((k, alt))
+    if ground:
+        print("[지상 제외] %d개 (고도 %s m) — 교정 반사판·이착륙"
+              % (len(ground), " · ".join("%.0f" % a for _, a in ground if a is not None)))
+        report("index", 0, 0, "지상 캡처 %d개 제외(교정 반사판) · 비행 %d개"
+               % (len(ground), len(keep)))
+    captures = [k for k, _ in keep]
+    if not captures:
+        print("!! 비행 고도 캡처가 없다.")
+        report("error", 0, 0, "비행 고도(%.0f m 이상) 캡처가 없다." % MIN_FLIGHT_ALT)
+        return
+
     # ② 밴드 매칭 검사 (메타 BandName ↔ 파일명 끝숫자)
     m.check_bands(index)
 
@@ -98,9 +130,13 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     report("align", 0, 0, f"밴드 정합(렌즈 오프셋) 계산 중… · 캡처 {len(captures)}개")
     m.estimate_warps(index, captures)
 
-    if stride > 1:
-        captures = captures[::stride]
-        print(f"[stride {stride}] → {len(captures)}개 처리 (프레임 중첩 70~80%)")
+    # 캡처는 **전부** 처리한다 (2026-09-07, 사용자 결정).
+    #
+    # 예전에는 「N 장마다 한 장」(stride) 으로 건너뛸 수 있었고 화면 기본이 4 였다.
+    # 까닭은 프레임 중첩이 70~80 % 라 비슷한 그림이 여러 장 들어간다는 것이었는데,
+    # 그 판단을 전처리가 대신하면 **버린 장은 어디에도 안 남는다** — 나중에 「이 자리
+    # 사진 더 없나」를 물어도 못 찾는다. 중복이 걱정이면 학습 쪽에서 골라 쓰면 된다.
+    # 명령줄 기본(1)과 화면 기본(4)이 서로 달라 학습셋이 두 종류로 갈리던 문제도 없앤다.
     if limit:
         captures = captures[:limit]
         print(f"[limit] 앞 {len(captures)}개만")
@@ -218,11 +254,10 @@ def main():
     ap.add_argument("dates", nargs="+", help="촬영일 (예: 20220831 20220916)")
     ap.add_argument("--raw", default=DEFAULT_RAW, help="원본 촬영일 폴더들이 있는 경로")
     ap.add_argument("--out", default="./dataset", help="출력 루트 (기본 ./dataset)")
-    ap.add_argument("--stride", type=int, default=1, help="N장마다 1장. 프레임 중첩 70~80%%라 3~4 권장")
     ap.add_argument("--limit", type=int, default=0, help="테스트: 앞 N개만")
     a = ap.parse_args()
     for d in a.dates:
-        build_one(d, a.raw, a.out, a.stride, a.limit)
+        build_one(d, a.raw, a.out, a.limit)
 
 
 if __name__ == "__main__":

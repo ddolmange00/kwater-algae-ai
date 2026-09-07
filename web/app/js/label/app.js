@@ -77,25 +77,8 @@ async function boot() {
   ]);
   S.susp = sus.items || [];
 
-  /* 슬라이더 배선 — boot 이 화면을 다시 그릴 때마다 한 번만 붙는다 */
-  const _sl = $('#sStride');
-  if (_sl && !_sl.dataset.wired) {
-    _sl.dataset.wired = '1';
-    _sl.oninput = () => setStride(_sl.value);
-  }
 
-  /* 전처리 간격 — 프레임 중첩이 70~80% 라 1 로 두면 같은 그림이 서너 장씩 들어간다.
-   예전에는 앱이 1 로 못 박혀 있어서 고르려면 전처리.bat 을 따로 써야 했다
-   (그 실행기는 2026-08-25 에 archive/bat/ 으로 물러났다). */
-function setStride(v) {
-  S.stride = Math.max(1, Math.min(8, +v || 4));
-  const sl = $('#sStride'); if (sl) sl.value = S.stride;
-  const b = $('#strideV'); if (b) b.textContent = S.stride;
-  const n = $('#strideNote');
-  if (n) n.innerHTML = S.stride === 1
-    ? '<b>전체 사용</b> · 중첩 프레임 포함'
-    : `<b>${S.stride}장당 1장</b> · 원본 200장 기준 약 ${Math.round(200 / S.stride)}캡처`;
-}
+/* 전처리 간격(stride)은 2026-09-07 에 없앴다 — 캡처는 언제나 전부 쓴다. */
 
 /* 히어로 — 녹조누리의 「33.5℃ 체감(33.6℃)」 자리.
    그 자리에 무엇을 놓느냐가 화면의 첫 결정이다. 라벨링에서 사람이 먼저 알아야 할
@@ -136,7 +119,6 @@ function fillHero(dates, raws) {
   try { cfg = await fetch('api/label/config').then(r => r.json()); } catch {}
   const inp = $('#rawPath'), note = $('#rawPathNote');
   if (cfg.raw && document.activeElement !== inp) inp.value = cfg.raw;
-  if (S.stride == null) setStride(cfg.stride || 4);
   note.classList.remove('ok', 'warn');
   if (raws.length) {
     note.classList.add('ok');
