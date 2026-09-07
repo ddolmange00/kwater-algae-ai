@@ -270,24 +270,62 @@ def jpg(date, name):
     return data
 
 
-def ai_png(date, name):
-    """그 프레임의 AI 확률(굽기 캐시) → RGBA PNG. τ 이상만 칠하고 알파는 확률 비례.
+_models = {}                 # 체크포인트 경로 → detect.infer.Model (서버가 사는 동안 한 번만 싣는다)
+_model_lock = threading.Lock()
 
-    캐시가 없으면 None — 여기서 추론하지 않는다 (판정은 산출 단계가 한다).
+
+def _model(c):
+    """캐시가 없는 프레임 한 장을 추론할 모델 — **지도를 만든 것과 같은 체크포인트**(ai_meta.json).
+
+    없으면 활성 체크포인트(runs/active.txt)로 내려간다. 싣는 데 1~2초, 그 뒤 장당 0.3초(GPU).
+    """
+    am = _ai_meta(c["date"]) or {}
+    m = am.get("model") or {}
+    ckpt = m.get("ckpt")
+    if not ckpt or not os.path.exists(ckpt):
+        from web.api.jobs import active_ckpt
+        ckpt = active_ckpt()
+    key = os.path.normpath(ckpt)
+    mdl = _models.get(key)
+    if mdl is None:
+        from greenalgae.detect.infer import Model
+        mdl = Model(ckpt, tta=bool(m.get("tta")), tile=int(m.get("tile", 512)),
+                    date=c["date"], cache=True, log=lambda *a, **k: None)
+        _models[key] = mdl
+    return mdl
+
+
+def ai_png(date, name):
+    """그 프레임의 AI 확률 → RGBA PNG. τ 이상만 칠하고 알파는 확률 비례.
+
+    확률은 판정 단계가 남긴 프레임 캐시(`greenalgae/cache/prob/<날짜>/<태그>/`)를 읽는다.
+    **캐시가 없으면 그 한 장을 여기서 추론해 캐시를 채운다** (2026-09-07). 예전에는 None 을
+    돌려 화면이 「이미지 오류」였다 — 캐시는 "지워도 된다"(paths.py)고 적혀 있어 디스크 정리로
+    지워질 수 있는 것이라, 뷰어가 캐시 유무에 따라 죽으면 안 된다. 같은 체크포인트·같은 타일
+    규격으로 추론하므로 지도를 만든 확률과 같은 값이고, 한 번 추론하면 캐시에 남아 다음은 0.1초다.
     """
     c = context(date)
     if not c or not c["tag"] or name not in c["shots"]:
         return None
     src = os.path.join(paths.PROB_CACHE, date, c["tag"], name + ".npy")
-    if not os.path.exists(src):
-        return None
     os.makedirs(os.path.join(CACHE_ROOT, date), exist_ok=True)
     cp = os.path.join(CACHE_ROOT, date, _stem(name) + "_ai.png")
-    if os.path.exists(cp) and os.path.getmtime(cp) >= os.path.getmtime(src):
+    if os.path.exists(cp) and (not os.path.exists(src)
+                               or os.path.getmtime(cp) >= os.path.getmtime(src)):
         with open(cp, "rb") as f:
             return f.read()
     from PIL import Image
-    p = np.load(src).astype(np.float32) / 255.0
+    if os.path.exists(src):
+        p = np.load(src).astype(np.float32) / 255.0
+    else:
+        arr = _reader(c).read(name)
+        if arr is None:
+            return None
+        with _model_lock:                          # GPU 추론은 한 번에 하나
+            mdl = _model(c)
+            mdl.cache_dir = paths.cache_dir(date, mdl.tag)    # 이 날짜 캐시에 남긴다
+            p = np.nan_to_num(mdl.prob(arr, name), nan=0.0).astype(np.float32)
+        print("      [프레임 AI] %s %s — 캐시 없어 추론 (%s)" % (date, name, mdl.tag), flush=True)
     tau = c["tau"] if c["tau"] is not None else 0.5
     on = p >= tau
     # 캐시는 왜곡보정 테두리(NaN)까지 값을 갖는다 (infer.py 가 마스크 전 p 를 저장) — 사진이
