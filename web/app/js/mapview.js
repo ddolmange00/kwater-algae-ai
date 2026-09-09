@@ -239,7 +239,9 @@ function drawFrames() {
   return loadFrames().then(function (j) {
     if (frameList.date !== S.date || !S.rgb) return;
     if (!j) {
-      frameHint('이 촬영일은 자세(sfm)가 없어 원본 사진을 못 찾습니다');
+      /* 까닭이 둘이다 — 자세가 없거나(굽기 전) 원본을 이 PC 에서 걷어냈거나(2026-09-10 디스크 확보).
+         sfm 하나만 지목하면 멀쩡한 sfm 폴더를 뒤지게 된다. 지도·판정은 굽기·색인으로 그대로 돈다. */
+      frameHint('원본 사진을 못 찾습니다 — 자세(sfm)가 없거나 원본이 이 PC 에 없습니다 (지도·판정은 정상)');
       box.classList.remove('framepick');
       return;
     }
