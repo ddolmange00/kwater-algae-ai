@@ -85,10 +85,21 @@ def context(date):
     from greenalgae.compose import select
     from greenalgae.pose import load as pose
 
-    shots, cam, _X, intr = pose.load(date)
-    z = float(meta["plane_z"])
-    keep, _stat = select.select(shots, cam, z)          # 굽기·판정이 쓴 프레임만
-    info = {m["name"]: m for m in capture.list_flight_frames(paths.RAW_ROOT, date)}
+    # 원본 사진 폴더가 없으면 **여기서 조용히 물러난다** (2026-09-10).
+    # 아래 둘이 원본을 읽는다 — `pose.load` 가 프레임 목록으로 자세 이름을 맞추고
+    # (`pose/load.py:40`), `capture.list_flight_frames` 가 촬영시각·고도를 읽는다.
+    # 둘 다 못 찾으면 **SystemExit** 을 던지는데, 그것이 요청 핸들러를 뚫고 나가
+    # **응답 없이 연결이 끊겼다** (화면에는 원인 없는 오류). 원본은 지워질 수 있는
+    # 것이다 — 굽기·색인만 남기고 원본을 걷어낸 PC 가 실제로 그렇다. None 을 주면
+    # `/api/frames` 가 404 「no poses」로 깨끗이 답하고 사진 판만 접힌다.
+    try:
+        shots, cam, _X, intr = pose.load(date)
+        z = float(meta["plane_z"])
+        keep, _stat = select.select(shots, cam, z)      # 굽기·판정이 쓴 프레임만
+        info = {m["name"]: m for m in capture.list_flight_frames(paths.RAW_ROOT, date)}
+    except (SystemExit, OSError) as e:                  # noqa: BLE001
+        print("      [프레임] %s 원본 없음 — 사진 기능 제외 (%s)" % (date, e), flush=True)
+        return None
     c = {"date": date, "stamp": _stamp(date), "shots": keep, "all": shots, "cam": cam,
          "intr": intr, "z": z, "crs": meta.get("crs") or paths.UTM, "info": info,
          "frames": None, "tag": _tag(date), "tau": _tau(date)}
