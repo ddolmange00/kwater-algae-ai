@@ -24,13 +24,16 @@ import warnings
 
 import numpy as np
 import rasterio
+from rasterio.enums import Resampling
 from rasterio.windows import Window
 
 warnings.filterwarnings("ignore")
 
 from _paths import RAW  # noqa: E402
 
-WIN = 2048          # 중앙에서 잘라 볼 창 크기 (전면 계산은 메모리 부담)
+# 전면을 보되 격자로 건너뛴다 — 중앙 창 하나만 보면 그 자리의 특성에 결과가 끌린다.
+# STEP=4 이면 화소 16개당 1개를 쓰므로 7000×6700 영상이 1750×1675 로 줄어 메모리도 견딘다.
+STEP = 4
 
 
 def honam(b, g, r, re_, n):
@@ -58,6 +61,10 @@ def corr(a, b):
 
 
 def main():
+    import json
+    from _paths import ROOT
+    out_path = os.path.join(ROOT, "data", "03_derived", "greenalgae_정체.json")
+    rows = []
     dates = sorted(d for d in os.listdir(RAW) if os.path.isdir(os.path.join(RAW, d)))
     print(f"{'촬영일':<11}{'greenalgae 범위':>22}{'dtype':>9}"
           f"{'~NDCI':>9}{'~회남식':>9}{'~log회남':>10}  판정")
@@ -70,15 +77,36 @@ def main():
         with rasterio.open(pa) as sa, rasterio.open(pg) as sg:
             H = min(sa.height, sg.height)
             W = min(sa.width, sg.width)
-            r0, c0 = max(0, H // 2 - WIN // 2), max(0, W // 2 - WIN // 2)
-            w = Window(c0, r0, min(WIN, W - c0), min(WIN, H - r0))
-            a = sa.read(window=w).astype("float64")
-            a[a == sa.nodata] = np.nan
-            gcount = sg.count
-            ga = sg.read(1, window=w).astype("float64")
+            w = Window(0, 0, W, H)
+            oh, ow = H // STEP, W // STEP
+            a = sa.read(window=w, out_shape=(sa.count, oh, ow),
+                        resampling=Resampling.nearest).astype("float64")
+            if sa.nodata is not None:
+                a[a == sa.nodata] = np.nan
+            ga = sg.read(1, window=w, out_shape=(oh, ow),
+                         resampling=Resampling.nearest).astype("float64")
             if sg.nodata is not None:
                 ga[ga == sg.nodata] = np.nan
             gdt = sg.dtypes[0]
+
+            # boundary.tif 가 물마스크인지도 같은 격자에서 함께 본다
+            inter = None
+            pb = os.path.join(ana, "boundary.tif")
+            pn = os.path.join(ana, "ndwi_b.tif")
+            if os.path.isfile(pb) and os.path.isfile(pn):
+                try:
+                    with rasterio.open(pb) as sb, rasterio.open(pn) as sn:
+                        bd = sb.read(1, window=Window(0, 0, W, H),
+                                     out_shape=(oh, ow), resampling=Resampling.nearest)
+                        nw = sn.read(1, window=Window(0, 0, W, H),
+                                     out_shape=(oh, ow), resampling=Resampling.nearest)
+                    bm, nm = bd > 0, nw > 0
+                    both = int((bm & nm).sum())
+                    inter = {"boundary 화소": int(bm.sum()), "ndwi_b 화소": int(nm.sum()),
+                             "교집합": both,
+                             "교집합/ndwi_b %": round(100.0 * both / max(int(nm.sum()), 1), 4)}
+                except Exception as ex:
+                    inter = {"오류": f"{type(ex).__name__}: {ex}"}
 
         b, g, r, re_, n = a[0], a[1], a[2], a[3], a[4]
         with np.errstate(all="ignore"):
@@ -100,6 +128,35 @@ def main():
                    key=lambda t: -2 if not np.isfinite(t[1]) else abs(t[1]))
         verdict = f"{best[0]} (|rho|={abs(best[1]):.2f})" if np.isfinite(best[1]) else "판정불가"
         print(f"{d:<11}{rng:>22}{gdt:>9}{c1:>9.3f}{c2:>9.3f}{c3:>10.3f}  {verdict}")
+        rows.append({"촬영일": d, "greenalgae 범위": rng, "dtype": gdt,
+                     "rho_NDCI": None if not np.isfinite(c1) else round(c1, 4),
+                     "rho_회남식": None if not np.isfinite(c2) else round(c2, 4),
+                     "rho_log회남": None if not np.isfinite(c3) else round(c3, 4),
+                     "판정": verdict, "boundary 대조": inter})
+
+    def _agg(key):
+        v = [r[key] for r in rows if r[key] is not None]
+        return {"n": len(v), "최소": round(min(v), 4), "최대": round(max(v), 4),
+                "중앙": round(float(np.median(v)), 4)} if v else None
+
+    bd = [r["boundary 대조"] for r in rows
+          if isinstance(r.get("boundary 대조"), dict) and "교집합" in r["boundary 대조"]]
+    summary = {
+        "방법": f"All.tif 전면을 {STEP}화소 간격으로 훑어 물 영역(NDWI>0)에서 Spearman",
+        "촬영일수": len(rows),
+        "rho_NDCI": _agg("rho_NDCI"),
+        "rho_회남식": _agg("rho_회남식"),
+        "rho_log회남": _agg("rho_log회남"),
+        "boundary ∩ ndwi_b": ({"촬영일수": len(bd),
+                               "교집합 0 인 날": sum(1 for x in bd if x["교집합"] == 0),
+                               "교집합/ndwi_b % 최대": max(x["교집합/ndwi_b %"] for x in bd)}
+                              if bd else None),
+    }
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump({"요약": summary, "촬영일별": rows}, f, ensure_ascii=False, indent=1)
+    print()
+    print(f"저장 {os.path.relpath(out_path, ROOT)}")
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

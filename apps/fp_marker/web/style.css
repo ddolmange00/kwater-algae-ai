@@ -1,0 +1,64 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #12141a; color: #e6e8ee;
+  font: 13px/1.5 "Malgun Gothic", system-ui, sans-serif; overflow: hidden; }
+#app { display: flex; height: 100%; }
+
+#side { width: 380px; flex: none; padding: 14px 14px 24px; overflow-y: auto;
+  background: #171a21; border-right: 1px solid #262b35; }
+#side h1 { font-size: 16px; margin: 0 0 8px; }
+#side h2 { font-size: 12px; margin: 18px 0 7px; color: #8e97a8; font-weight: 600;
+  letter-spacing: .04em; }
+.hint { font-size: 11.5px; color: #8e97a8; margin: 6px 0 0; }
+.box { font-size: 11.5px; line-height: 1.55; color: #b9c1d0; background: #1c2029;
+  border: 1px solid #2a303b; border-radius: 6px; padding: 9px 10px; margin: 8px 0 4px; }
+.box b { color: #e6e8ee; }
+.warn { color: #ffd479; }
+label { display: block; padding: 3px 0; cursor: pointer; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+  vertical-align: middle; margin-left: 3px; }
+.row { display: flex; align-items: center; gap: 7px; margin: 9px 0; font-size: 12px; }
+.row input[type=range] { flex: 1; }
+.row b { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+
+#dates { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#dates button { padding: 5px 2px; font-size: 11.5px; border: 1px solid #2c323d;
+  background: #1d212a; color: #cfd5e0; border-radius: 4px; cursor: pointer; }
+#dates button:hover { background: #262c37; }
+#dates button.on { background: #2f6df6; border-color: #2f6df6; color: #fff; }
+#dates button.done::after { content: " ●"; color: #4ade80; }
+
+#kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#kinds button { padding: 6px 4px; font-size: 11.5px; border: 1px solid #2c323d;
+  background: #1d212a; color: #cfd5e0; border-radius: 4px; cursor: pointer; text-align: left; }
+#kinds button.on { outline: 2px solid #fff; }
+#kinds .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+
+button#refresh { width: 100%; margin-top: 8px; padding: 7px; border: 0; border-radius: 5px;
+  background: #2f6df6; color: #fff; cursor: pointer; font-size: 12.5px; }
+
+#view { flex: 1; position: relative; overflow: hidden; }
+#cv { display: block; width: 100%; height: 100%; cursor: crosshair; }
+#hud, #busy { position: absolute; left: 10px; padding: 5px 9px; border-radius: 5px;
+  background: rgba(10,12,16,.82); font-size: 11.5px; pointer-events: none; }
+#hud { bottom: 10px; }
+#busy { top: 10px; display: none; color: #ffd479; }
+#busy.on { display: block; }
+.mono { font-family: Consolas, "D2Coding", monospace; font-size: 11.5px; white-space: pre-wrap; }
+#stats { color: #a8b2c4; white-space: normal; }
+.score-head { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 7px 0; }
+.score-head span { padding: 7px 5px; background: #1d212a; border: 1px solid #2c323d;
+  border-radius: 5px; text-align: center; font: 11px/1.35 "Malgun Gothic", sans-serif; }
+.score-head b { display: block; color: #f2f4f8; font: 700 13px Consolas, monospace; }
+.score-warn { margin: 7px 0; padding: 7px 9px; color: #ffd479; background: #332b19;
+  border: 1px solid #6d5720; border-radius: 5px; font: 11.5px/1.45 "Malgun Gothic", sans-serif; }
+.score-table { width: 100%; border-collapse: collapse; background: #1a1e26; }
+.score-table th, .score-table td { border-bottom: 1px solid #2a303b; padding: 7px 6px; text-align: right; }
+.score-table th:first-child, .score-table td:first-child { text-align: left; }
+.score-table th { color: #98a2b3; font: 600 11px "Malgun Gothic", sans-serif; }
+.score-table small { display: block; color: #727c8f; font: 10px "Malgun Gothic", sans-serif; }
+.score-table td { color: #eef1f6; font: 700 13px Consolas, monospace; }
+.score-table td:first-child { font: 12px "Malgun Gothic", sans-serif; }
+.score-table td.bad { color: #ff9f9f; }
+.score-table td.good { color: #75e5a2; }
+.score-missing { margin-top: 7px; color: #8e97a8; font: 11px/1.45 "Malgun Gothic", sans-serif; }
+.score-missing b { color: #ffd479; margin-right: 4px; }

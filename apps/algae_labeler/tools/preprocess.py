@@ -39,7 +39,7 @@ DEFAULT_RAW = os.environ.get("ALGAE_FRAMES") or os.path.join(PROJ, "data", "01_r
 # 전처리 결과가 쌓이는 곳. --out 으로 덮어쓸 수 있다.
 DEFAULT_OUT = os.path.join(PROJ, "data", "02_interim")
 
-# 라벨 판정 기준 (분위수) — 근거 = 문서/설계/라벨링_임계기준_20260809.md
+# 라벨 판정 기준 (분위수) — 근거 = 문서/기획/03_라벨링/현행_라벨링도구/라벨링_임계기준.md
 #   그 촬영일 물 화소 NDCI 에서
 #     상위 (100-P_HI)% 이상  → 녹조 (1)
 #     하위 P_LO% 이하        → 녹조 아님 (0)
@@ -155,7 +155,7 @@ def build_one(date, raw, out_root, stride, limit, progress=None):
     qgrid = {p: float(np.percentile(allv, p)) for p in range(1, 100)}
     q = {p: qgrid[p] for p in (5, 25, 50, 75, 90, 95, 99)}
 
-    # 왜 절대 임계를 안 쓰나 — 근거는 문서/설계/라벨링_임계기준_20260809.md
+    # 왜 절대 임계를 안 쓰나 — 근거는 문서/기획/03_라벨링/현행_라벨링도구/라벨링_임계기준.md
     #  · 촬영일 간 반사도 드리프트가 크다 (프레임 NDCI p90 이 -0.038 ~ +0.309)
     #  · 지난 라운드 역산 결과 실제로 쓰인 임계가 -0.100 ~ +0.330 (상위 1.1% ~ 57.1%)
     #    = 같은 '녹조' 라벨이 날마다 50배 다른 면적을 가리켰다

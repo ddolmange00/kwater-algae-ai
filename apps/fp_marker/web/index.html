@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>오탐 표시 — 기존식 녹조분포도</title>
+<link rel="stylesheet" href="/web/style.css">
+<div id="app">
+  <aside id="side">
+    <h1>오탐 표시</h1>
+    <div class="box">
+      <b>무엇을 하나</b><br>
+      물 영역 안에서 <b>확실한 것만</b> 칠합니다. 애매하면 <b>칠하지 않습니다.</b><br>
+      · <b>1~5</b> = 확실히 녹조가 <b>아닌</b> 곳 (배·구조물·돌·섬·정반사) → <b>오탐</b> 판정<br>
+      · <b>6</b> = 확실히 녹조<b>인</b> 곳 → <b>정답률</b> 판정<br><br>
+      어느 식의 오탐률·정답률인지는 <b>도구가 식별로 따로 채점</b>합니다.<br>
+      <span class="warn">칠할 때는 배경 지수를 “없음”으로 두고 RGB 만 보십시오.
+      식이 칠한 걸 보면서 판정하면 편향됩니다.</span>
+    </div>
+
+    <h2>촬영일</h2>
+    <div id="dates"></div>
+
+    <h2>바탕 <span class="hint">(같은 좌표에 겹쳐 놓았습니다)</span></h2>
+    <div id="bgsel">
+      <label><input type="radio" name="bg" value="rgb" checked> 드론 정사영상 (그날)</label>
+      <label><input type="radio" name="bg" value="vsat"> 브이월드 위성영상</label>
+      <label><input type="radio" name="bg" value="vbase"> 브이월드 일반지도</label>
+    </div>
+    <p class="hint">바탕만 바뀌고 <b>화면 위치·확대는 그대로</b>라, 라디오를 번갈아 누르면
+       같은 자리를 그날 영상 ↔ 평상시 모습으로 대조할 수 있습니다.
+       <span class="warn">브이월드 위성은 촬영 시점이 다릅니다 — 물때·수위가 그날과 다를 수 있습니다.</span></p>
+
+    <h2>배경에 깔 지수 <span class="hint">(하나만)</span></h2>
+    <div id="idxsel">
+      <label><input type="radio" name="idx" value="" checked> 없음 — RGB 자연색만</label>
+      <label><input type="radio" name="idx" value="ndci"> 식② NDCI (연속값)</label>
+      <label><input type="radio" name="idx" value="chla"> 식① 기관 Chl-a (연속값)</label>
+      <label><input type="radio" name="idx" value="honam"> 회귀식 회남 재현 (연속값)</label>
+      <hr style="border:0;border-top:1px solid #2a303b;margin:7px 0">
+      <label><input type="radio" name="idx" value="model"> 1차 모델 UNet (확률 0~1)</label>
+      <label><input type="radio" name="idx" value="model_att"> 1차 모델 AttUNet</label>
+      <label><input type="radio" name="idx" value="model_new"> 새 파이프라인 모델</label>
+    </div>
+    <p class="hint">기존식은 <b>임계를 씌우지 않고 연속값 그대로</b> 보여줍니다.
+       임계를 걸면 그 임계가 결과를 만들어 실제 분포를 못 봅니다.
+       색 범위는 그날 물 영역 2~98% 로 자동입니다. <span class="warn">파랑=낮음 → 빨강=높음</span></p>
+
+    <h2>보조 레이어</h2>
+    <label><input type="checkbox" id="L_water" checked> 물마스크 (밖은 어둡게)</label>
+    <label><input type="checkbox" id="L_marks" checked> 내가 칠한 것</label>
+    <label><input type="checkbox" id="L_m2"> 식② 운영판정 NDCI&gt;0.10 <span class="sw" style="background:#ff2828"></span></label>
+    <label><input type="checkbox" id="L_vwater" checked> 브이월드 <b>상시 수역 경계</b>
+      <span class="sw" style="background:#ff00ff"></span></label>
+    <label><input type="checkbox" id="L_wline"> 그날 물마스크 경계
+      <span class="sw" style="background:#00ffff"></span></label>
+    <label><input type="checkbox" id="L_vdim"> 브이월드 <b>육지</b>를 어둡게</label>
+    <p class="hint">자홍색 선 바깥 = 브이월드가 <b>육지</b>라 한 곳입니다.
+       거기서 녹조로 보이는 것은 <b>거의 확실한 오탐</b>이니 망설이지 말고 칠하십시오.<br>
+       자홍색 안인데 청록색 밖 = 그날 NDWI 가 <b>물을 놓친 곳</b>입니다
+       (부유물·정반사·짙은 녹조에서 그렇게 됩니다). 여기가 판단이 갈리는 자리입니다.
+       <span class="warn">브이월드 수역은 만수위 기준이라 실제 물가보다 넓습니다 — 저수위 노출지는 안쪽에 남습니다.</span></p>
+
+    <h2>브러시</h2>
+    <div id="kinds"></div>
+    <label style="margin-top:7px"><input type="checkbox" id="fillmode"> <b>채우기 모드</b>
+      — 테두리를 그린 뒤 <b>안쪽을 클릭</b>하면 채웁니다 (<b>F</b>)</label>
+    <div class="row"><span>굵기</span>
+      <input type="range" id="rad" min="3" max="80" step="1" value="14"><b id="radv">14</b></div>
+    <p class="hint">좌클릭 드래그 = 칠하기<br>
+       <b>우클릭</b> 또는 <b>Shift+드래그</b> = 화면 이동<br>
+       휠 = 확대/축소 · <b>E</b> 지우개 · <b>1~6</b> 유형 · <b>F</b> 채우기 · <b>[ ]</b> 굵기</p>
+
+    <h2>채점</h2>
+    <div class="row">
+      <span>식① 상위</span>
+      <input type="range" id="thr" min="1" max="40" step="1" value="10">
+      <b id="thrv">상위 10%</b>
+    </div>
+    <p class="hint">채점할 때만 쓰는 기준입니다 — 화면 표시와 무관합니다.
+       식②는 운영값 <b>NDCI&gt;0.10</b> 고정, 식①은 <b>운영 임계가 확인된 바 없어</b>
+       그날 물 영역 상위 %로 잡습니다. <code>미확인</code><br>
+       등록된 학습 모델도 자동으로 함께 채점합니다. 칠한 즉시
+       <b>식②·식①·등록 모델의 오탐률과 정답구역 포착률</b>이 나옵니다.</p>
+    <div id="stats" class="mono">—</div>
+    <button id="refresh">오탐률 · 정답률 다시 계산</button>
+    <p class="hint">칠한 영역 중 각 판정이 실제 값을 낸 화소만 계산합니다. 행의 작은 숫자는
+      오탐/정답 평가 화소 수입니다. 오탐률은 낮을수록, 정답구역 포착률은 높을수록 좋습니다.</p>
+  </aside>
+
+  <main id="view">
+    <canvas id="cv"></canvas>
+    <div id="hud" class="mono"></div>
+    <div id="busy">불러오는 중…</div>
+  </main>
+</div>
+<script src="/web/app.js"></script>

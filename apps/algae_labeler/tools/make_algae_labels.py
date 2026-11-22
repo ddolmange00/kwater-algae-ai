@@ -72,9 +72,24 @@ SAVE_REFL    = True       # True면 5밴드 상대반사율 스택(.tif)도 저�
 REFL_DTYPE   = np.float16 # 스택 dtype. float16이면 용량 절반(캡처당 21MB→10.5MB).
                           #  ※ 반사율 범위(0.05~3.0)에서 float16 유효숫자 3자리면 충분하고,
                           #    어차피 학습 전에 밴드별 표준화를 하므로 정밀도 손실이 없다.
-GLOBAL_SCALE = 1e-5       # 상대반사율 → 0~1 근처로 맞추는 전역 상수(모든 밴드 동일 → NDCI/NDWI 불변)
-                          #  ※ 이 카메라는 표준 방사보정계수가 메타에 없어 BandSensitivity로 상대보정.
-                          #    AI Hub 절대반사율과 정확히 맞추려면 공식 micasense 라이브러리 사용 권장.
+RADIOMETRIC = "official"  # "official" = MicaSense 공식 모델(a1·a2·a3 + 비네팅 + 행 기울기 + π/E)
+                          # "relative" = 구 방식(BandSensitivity·GLOBAL_SCALE) — 재현·대조용으로만
+                          #  ※ 2026-08-10 전환. 근거 = raw 프레임 5,391장 중 4,939장(92%)이
+                          #    RadiometricCalibration·VignettingPolynomial 을 실제로 보유(전수 스캔).
+                          #    "표준 계수가 메타에 없다"는 기존 판단은 계수가 없는 2일 중 하나로만
+                          #    검증한 결과였다 → 반증됨.
+                          #  ※ 공식 계수가 없는 촬영일(20230814·20230816)은 자동으로 relative 로 폴백한다.
+MAX_DN       = 65536.0    # 16bit 정규화 상수 (micasense imageprocessing 과 동일)
+                          #  ── 전환 검증 (2026-08-10 · AI Hub 절대반사율 대조, 3개 촬영일 × 표본 7프레임) ──
+                          #   물 화소 중앙 반사율을 AI Hub 실측과 나눈 배율의 밴드 간 변동계수:
+                          #        공식 0.121 / 0.159 / 0.135      구방식 0.599 / 0.595 / 0.588
+                          #   → 구방식은 밴드마다 배율이 2~23배로 제각각이라 밴드 간 관계가 깨져 있었다.
+                          #     공식 모델은 전 밴드가 거의 같은 배율로 모여 매칭 1차관문(배율 CV ≤ 0.25)을 통과한다.
+                          #   ※ 남은 것 — 절대 스케일이 실측의 약 1/77 수준이다(촬영일별 1/37~1/123).
+                          #     전 밴드 공통 배율이라 NDCI·NDWI 에는 영향이 없다. 임의 상수로 덮지 않고
+                          #     DLS 조도 단위·태양각 보정을 규명해 해결한다. `미해결`
+GLOBAL_SCALE = 1e-5       # [relative 폴백 전용] 상대반사율 → 0~1 근처로 맞추는 전역 상수
+                          #  (모든 밴드 동일 → NDCI/NDWI 불변)
                           #  ※ 이전 값 1e-17은 반사율을 1e-13 수준으로 만들어, 지수 분모의 epsilon(1e-9)이
                           #    분모를 완전히 지배 → NDCI/NDWI 비율이 뭉개졌었음. norm_diff()로 스케일 불변화.
 IMG_REGEX    = r"(IMG_\d+)"      # 캡처 매칭 키 (파일명 앞부분)
@@ -156,6 +171,22 @@ def read_meta(path):
             m = re.search(rf"<[^>]*:{tag}>([^<]+)</", xmp)
             return cast(m.group(1)) if m else default
 
+        def gxlist(tag):
+            """rdf:Seq 로 감싼 수치 배열 태그를 읽는다 (RadiometricCalibration 등).
+
+            gx() 의 정규식은 `<tag>값</tag>` 단일 값만 잡으므로 이 형식을 놓친다.
+            """
+            m = re.search(rf"<[^>]*:{tag}[^>]*>(.*?)</[^>]*:{tag}>", xmp, re.S)
+            if not m:
+                return None
+            vals = re.findall(r"<rdf:li[^>]*>([^<]+)</rdf:li>", m.group(1))
+            if not vals:
+                vals = re.sub(r"<[^>]+>", " ", m.group(1)).split()
+            try:
+                return [float(v) for v in vals]
+            except ValueError:
+                return None
+
         ex  = p.tags["ExifTag"].value
         te  = ex["ExposureTime"][0] / ex["ExposureTime"][1]
         iso = ex.get("ISOSpeed", ex.get("ISOSpeedRatings", 100))
@@ -168,6 +199,9 @@ def read_meta(path):
             # 방사 보정계수 a1 — 메타 이상값은 같은 연도 정상 계수로 대체 (SENS_NORMAL 주석 참조)
             sens=_fix_sens(gx("BandSensitivity"), norm_band(name or ""), ts, path),
             name=name,                           # 메타 밴드명 (1순위 신뢰 대상)
+            radcal=gxlist("RadiometricCalibration"),    # 공식 방사보정 (a1, a2, a3)
+            vpoly=gxlist("VignettingPolynomial"),       # 비네팅 다항식 계수 (낮은 차수부터)
+            vcenter=gxlist("VignettingCenter"),         # 비네팅 중심 (x, y)
             wl=gx("CentralWavelength"),          # 중심파장 (참고 · 교차검증용)
             ts=ts if ts.strip(". ") else None,   # 촬영시각 (캡처 그룹핑 키 — 파일번호보다 신뢰)
             te=te, iso=iso, bl=bl,
@@ -367,13 +401,59 @@ def check_bands(index, verbose_limit=20):
     return mismatch, no_meta
 
 
-def to_reflectance(b):
-    """DN → 반사율 (비네팅 생략). 실패 요소 있으면 None."""
-    if b["E"] in (None, 0) or b["sens"] in (None, 0):
+def _vignette_map(b):
+    """VignettingPolynomial + VignettingCenter → 화소별 비네팅 보정 배수.
+
+    micasense imageprocessing 과 동일한 정의:
+        계수는 낮은 차수부터 저장돼 있으므로 뒤집고 상수항 1.0 을 붙여 polyval 에 넣는다.
+        보정 배수 = 1 / poly(r) · r = 비네팅 중심으로부터의 거리
+    계수가 없으면 None (보정 생략).
+    """
+    poly, cen = b.get("vpoly"), b.get("vcenter")
+    if not poly or not cen or len(cen) < 2:
         return None
+    h, w = b["dn"].shape
+    x, y = np.meshgrid(np.arange(w, dtype=np.float32),
+                       np.arange(h, dtype=np.float32))
+    r = np.hypot(x - float(cen[0]), y - float(cen[1]))
+    p = np.array(list(poly)[::-1] + [1.0], dtype=np.float64)
+    return (1.0 / np.polyval(p, r)).astype(np.float32)
+
+
+def to_reflectance(b):
+    """DN → 반사율. 실패 요소 있으면 None.
+
+    RADIOMETRIC == "official" 이고 공식 계수가 있으면 MicaSense 공식 모델을 쓴다:
+        V = 비네팅 보정          R = 1 / (1 + a2·y/te − a3·y)      ← 행(row) 노출 기울기 보정
+        L = V·R·(DN − BlackLevel) / (gain·te) · a1 / 65536         ← 복사휘도
+        ρ = π · L / E                                              ← 반사율 (E = DLS 밴드 조도)
+
+    공식 계수가 없는 촬영일(20230814·20230816)은 구 방식(BandSensitivity)으로 폴백한다.
+    """
+    E = b["E"]
+    if E in (None, 0):
+        return None
+    dn = b["dn"].astype(np.float32)
+    te, bl = b["te"], b["bl"]
     g = b["iso"] / 100.0
-    L = (b["sens"] / g) * (b["dn"] - b["bl"]) / b["te"]
-    return (L / b["E"]) * GLOBAL_SCALE   # 전역 상수로 0~1 근처 정규화 (NDCI/NDWI 불변)
+
+    a = b.get("radcal")
+    if RADIOMETRIC == "official" and a and len(a) >= 3 and te:
+        a1, a2, a3 = float(a[0]), float(a[1]), float(a[2])
+        V = _vignette_map(b)
+        h = dn.shape[0]
+        yy = np.arange(h, dtype=np.float32)[:, None]
+        R = 1.0 / (1.0 + a2 * yy / te - a3 * yy)
+        L = (V if V is not None else 1.0) * R * (dn - bl)
+        np.clip(L, 0, None, out=L)
+        L = L / (g * te) * a1 / MAX_DN
+        return (np.pi * L / E).astype(np.float32)
+
+    # ── 폴백: 상대보정 (공식 계수 없는 촬영일) ──
+    if b["sens"] in (None, 0):
+        return None
+    L = (b["sens"] / g) * (dn - bl) / te
+    return ((L / E) * GLOBAL_SCALE).astype(np.float32)
 
 
 def norm_diff(a, b):

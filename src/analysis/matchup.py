@@ -3,7 +3,7 @@
 
     python src/analysis/matchup.py
 
-기준 문서 = `문서/설계/매칭기준_AIHub_All.tif_20260809.md`
+기준 문서 = `문서/기획/02_과거데이터분석/매칭기준_AIHub_All.tif.md`
 기준을 바꾸려면 문서를 먼저 고치고 여기를 맞춘다(반대로 하지 않는다).
 
 핵심 설계
