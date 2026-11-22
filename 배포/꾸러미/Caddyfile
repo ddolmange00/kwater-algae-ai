@@ -1,0 +1,23 @@
+# 서브도메인을 받으면 아래 한 줄만 바꾸십시오.
+# Caddy 가 인증서를 자동으로 발급·갱신하므로 HTTPS 는 따로 할 일이 없습니다.
+#
+#   sudo cp Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+
+algae.바꾸십시오.ac.kr {
+	# 관문(8090)으로만 넘긴다. 본체(8014)로 직접 넘기면 인증 없이 POST 가 열린다.
+	reverse_proxy 127.0.0.1:8090
+
+	encode gzip
+
+	# 심사 전이라 아무나 보면 곤란하면 아래 두 줄의 주석을 풀고 쓰십시오.
+	# 해시는 서버에서 만듭니다:  caddy hash-password
+	# basic_auth {
+	# 	kwater <여기에_해시>
+	# }
+
+	log {
+		output file /var/log/caddy/algae.log
+		format console
+	}
+}

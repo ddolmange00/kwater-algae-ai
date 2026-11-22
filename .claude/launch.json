@@ -2,17 +2,55 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "viewer",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8900", "--directory", "data/03_derived/뷰어"],
-      "port": 8900
+      "name": "nokjonuri_final",
+      "runtimeExecutable": "C:/Users/ddolm/kwater-algae-ai/.worktrees/team-final/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "C:/Users/ddolm/kwater-algae-ai/.worktrees/team-final/web/serve.py",
+        "--port",
+        "8014",
+        "--no-open"
+      ],
+      "port": 8014,
+      "url": "http://127.0.0.1:8014"
     },
     {
       "name": "labeler",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "python", "apps/algae_labeler/tools/webapp.py", "--port", "8790", "--no-open"],
+      "runtimeArgs": [
+        "run",
+        "python",
+        "apps/algae_labeler/tools/webapp.py",
+        "--port",
+        "8790",
+        "--no-open"
+      ],
       "port": 8790,
       "url": "http://127.0.0.1:8790"
+    },
+    {
+      "name": "fp_marker",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "apps/fp_marker/run.py"
+      ],
+      "port": 8009,
+      "url": "http://127.0.0.1:8009"
+    },
+    {
+      "name": "algae_map",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "apps/algae_map/run.py",
+        "--port",
+        "8010",
+        "--no-open"
+      ],
+      "port": 8010,
+      "url": "http://127.0.0.1:8010"
     }
   ]
 }

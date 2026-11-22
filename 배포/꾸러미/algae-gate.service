@@ -1,0 +1,22 @@
+[Unit]
+Description=녹조누리 — 읽기 전용 관문 (GET 만 통과)
+After=algae-app.service
+Requires=algae-app.service
+
+[Service]
+Type=simple
+User=algae
+WorkingDirectory=/opt/algae
+Environment=GATE_HOST=127.0.0.1
+Environment=GATE_PORT=8090
+Environment=GATE_UPSTREAM=http://127.0.0.1:8014
+ExecStart=/opt/algae/.venv/bin/python readonly_gate.py
+Restart=always
+RestartSec=3
+
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

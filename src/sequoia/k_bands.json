@@ -1,0 +1,9 @@
+{
+ "version": "v0-provisional",
+ "k": {"GRE": 0.4746, "RED": 0.0820, "REG": 0.0704, "NIR": 0.2834},
+ "basis": [
+  "임시값 — 자세·합성 경로를 먼저 돌리기 위한 것. 녹조 판정 해석에 쓰지 말 것.",
+  "밴드 비율: Sequoia 상대반사율(I/E, E=CH0/IrradianceSensitivities)의 밴드 간 비율이 물리 반사율 비율과 같다고 가정하고(=Sunshine+ 상대보정이 맞다는 가설, 미검증), MicaSense v1/물리 비율(2022 대청회남 XMP 실측 중앙값 Green 1001 · Red 173 · RedEdge 148.5 · NIR 598)을 곱했다.",
+  "절대 규모: 육지(NDWI<-0.1) Green 중앙값을 맞췄다 — MicaSense v1 2022 0.533(33프레임) / Sequoia 2026100710 첫 6캡처 1.123 = 0.4746. 물은 쓰지 않았다."
+ ]
+}

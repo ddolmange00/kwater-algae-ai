@@ -324,6 +324,7 @@ class Reflectance:
         self._warps = None
         self.device = None
         self.mode = "unknown"
+        self.abs_scale = 1.0
         self.coef = {b: 1.0 for b in BANDS}
         self.note = ""
         self._probe()
@@ -354,10 +355,16 @@ class Reflectance:
 
         bands = load_calib("bands.json")
         d = bands.get(self.device)
-        if d and d.get("status") == "확정":
-            self.coef = {b: float(d.get(b, 1.0)) for b in BANDS}
+        # `잠정` 도 쓴다 — 계수를 버리면 밴드비가 122% 어긋나고, 쓰면 12~28% 다
+        # (반사율_정리_20260811.md §3). 기준 미달이 계수를 버릴 이유는 되지 못한다.
+        if d and d.get("status") in ("확정", "잠정"):
+            self.abs_scale = float(d.get("scale", 1.0))
+            self.coef = {b: float(d.get(b, 1.0)) * self.abs_scale for b in BANDS}
             self.mode = "dls+bands"
-            self.note = f"DLS + 장비별 밴드보정 ({bands.get('_source', '?')})"
+            self.note = (f"DLS + 장비별 밴드보정[{d['status']}] · "
+                         + (f"절대스케일 {self.abs_scale:.1f}" if self.abs_scale != 1.0
+                            else "상대값 (절대스케일 미정)")
+                         + f" ({bands.get('_source', '?')})")
             return
 
         self.mode = "dls"
@@ -442,6 +449,7 @@ class Reflectance:
 
     def describe(self):
         return {"date": self.date, "device": self.device, "mode": self.mode,
+                "abs_scale": self.abs_scale,
                 "coef": self.coef, "note": self.note}
 
     def __repr__(self):

@@ -1,0 +1,21 @@
+[Unit]
+Description=녹조누리 — 본체 (127.0.0.1 에만 바인드)
+After=network.target
+
+[Service]
+Type=simple
+User=algae
+WorkingDirectory=/opt/algae
+# --host 127.0.0.1 은 바꾸지 말 것. 인증이 없으므로 바깥에는 관문(algae-gate)만 노출한다.
+ExecStart=/opt/algae/.venv/bin/python web/serve.py --host 127.0.0.1 --port 8014 --no-open
+Restart=always
+RestartSec=3
+
+# 굽기·학습은 서버에서 안 한다 — 쓸 수 있는 곳을 데이터 폴더로 좁힌다
+ProtectSystem=strict
+ReadWritePaths=/opt/algae/greenalgae/data /opt/algae/web/_cache /opt/algae/greenalgae/out
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -17,6 +17,8 @@
       되고, 확대는 클릭한 구역만 그때 만든다(`crop_rgb`, 1~2초).
 
 산출 (data/03_derived/algae/<촬영일>/)
+    bands.tif    ★ 5밴드 반사도·관측수·물·alpha       (EPSG:32652 · 1m)  ← 1차 산출물
+                   판정을 바꿔도 이 파일은 그대로다. 모델 학습 입력도 이것.
     score.tif    판정값·신뢰도·관측수·물·alpha        (EPSG:32652 · 1m)
     grid.tif     9.2m 셀값·등급                      (EPSG:32652)
     zones.geojson 등급 폴리곤 — 클릭 대상             (EPSG:4326)
@@ -331,7 +333,7 @@ def run_date(date, engine="compare", ckpt=None, source="auto", res=SCORE_RES,
     #   판정 해상도와 지도 해상도가 같을 때만 합칠 수 있다(기본은 둘 다 1 m).
     one_pass = abs(res - map_res) < 1e-9
     mo = ortho.mosaic(frames, shots, cam, z, res,
-                      layers=("score", "rgb") if one_pass else ("score",),
+                      layers=("score", "bands") if one_pass else ("score",),
                       engine=eng, verbose=verbose)
 
     # ⑤ 격자·등급·폴리곤 — **판정마다 따로** 낸다
@@ -351,15 +353,28 @@ def run_date(date, engine="compare", ckpt=None, source="auto", res=SCORE_RES,
     # ⑥ 지도 배경 RGB — 위에서 같이 나왔으면 다시 훑지 않는다
     if one_pass:
         mp = mo
+        # RGB 는 밴드의 부분집합 — 다시 훑지 않는다 (Blue,Green,Red,RedEdge,NIR 순)
+        mp_rgb = mo["bands"][[2, 1, 0]]
     else:
         if verbose:
             print(f"  지도 배경 RGB @{map_res} m/px …", flush=True)
         mp = ortho.mosaic(frames, shots, cam, z, map_res, layers=("rgb",),
                           verbose=False)
+        mp_rgb = mp["rgb"]
 
     # ── 저장 ------------------------------------------------------------
     e0, n1, _, _ = mo["bounds"]
     # 밴드 이름이 곧 레이어 이름이다 — 화면이 이 이름으로 골라 읽는다
+    # ★ 밴드 반사도 정사영상 — 이것이 1차 산출물이다.
+    #   판정(규칙·모델)은 이 파일을 읽어 나중에 얹는다. 판정을 바꿔도 프레임을
+    #   다시 읽지 않는다(읽기가 비용의 대부분). 모델 학습 입력도 이 파일이다.
+    if "bands" in mo:
+        _write(os.path.join(out_dir, "bands.tif"),
+               list(mo["bands"]) + [mo["count"], mo["water"].astype(np.float32),
+                                    mo["cov"].astype(np.float32)],
+               ["Blue", "Green", "Red", "RedEdge", "NIR",
+                "count", "water", "alpha"],
+               M, e0, n1, res)
     _write(os.path.join(out_dir, "score.tif"),
            list(score) + [std[primary], mo["count"],
                           mo["water"].astype(np.float32), mo["cov"].astype(np.float32)],
@@ -370,7 +385,7 @@ def run_date(date, engine="compare", ckpt=None, source="auto", res=SCORE_RES,
            ["cell", "grade", "valid"], M, e0, n1, sev["cell_m"])
     me0, mn1, _, _ = mp["bounds"]
     _write(os.path.join(out_dir, "map_rgb.tif"),
-           list(mp["rgb"]) + [mp["cov"].astype(np.float32)],
+           list(mp_rgb) + [mp["cov"].astype(np.float32)],
            ["R", "G", "B", "alpha"], M, me0, mn1, map_res)
     # 판정별 구역 — 화면이 `zones_<판정>.geojson` 을 골라 읽는다
     for nm, gj in zones_all.items():
