@@ -280,6 +280,77 @@ def jpg(date, name):
     return data
 
 
+def composite_crop(date, lat, lon, size_m=150):
+    """원본 한 장이 없을 때 대신 보여줄 사진 — 여러 장을 합친 「보기용 RGB」(map_rgb_view.tif)
+    에서 그 지점 주변만 잘라 JPEG 로 낸다. 위 jpg() 와 달리 **합성**이라 수면 무늬는 흐려질
+    수 있지만(머리말의 거래), 원본 사진 폴더가 이 PC 에 없어도(2026-09-10 디스크 정리) 낼 수
+    있다 — 지도의 「드론 원본」 레이어(api/rgbtiles.py)와 같은 파일을 쓴다."""
+    p = os.path.join(paths.OUT_DIR, date, "map_rgb_view.tif")
+    if not os.path.exists(p):
+        return None
+    import rasterio
+    from rasterio.warp import transform as rio_transform
+    from rasterio.windows import from_bounds
+    with rasterio.open(p) as ds:
+        xs, ys = rio_transform("EPSG:4326", ds.crs, [float(lon)], [float(lat)])
+        x, y = xs[0], ys[0]
+        half = size_m / 2.0
+        win = from_bounds(x - half, y - half, x + half, y + half, ds.transform)
+        arr = ds.read(window=win, boundless=True, fill_value=0)
+    if arr.shape[0] < 3 or not arr[:3].any():
+        return None
+    from PIL import Image
+    rgb = np.transpose(arr[:3], (1, 2, 0))
+    if rgb.dtype != np.uint8:
+        rgb = np.clip(rgb, 0, 255).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(rgb, "RGB").save(buf, "JPEG", quality=88, optimize=True)
+    return buf.getvalue()
+
+
+def composite_ai_crop(date, lat, lon, size_m=150):
+    """composite_crop() 위에 겹칠 AI 판정 — 지도가 쓰는 것과 같은 구운 PNG
+    (greenalgae/data/ai/index/<날짜>_ai.png, web/api/payload.index_of())에서 이 지점
+    주변만 잘라낸다. 여기서 새로 칠하지 않는다 — 새로 칠하면 "합성 사진의 판정"과
+    "지도의 판정"이 어긋날 수 있다. 그 PNG 는 격자가 아니라 위경도 bounds 로만
+    화면에 걸리므로(mapview.js L.imageOverlay), 자르기도 같은 선형 매핑을 쓴다."""
+    import math
+
+    from web.api import payload
+    from web.paths import INDEX_DIR
+    idx = payload.index_of(date)
+    if not idx:
+        return None
+    blk = (idx.get("methods") or {}).get(idx.get("primary") or "") or {}
+    nm = (blk.get("png") or {}).get("0")
+    bounds = idx.get("bounds")
+    if not nm or not bounds:
+        return None
+    p = os.path.join(INDEX_DIR, nm)
+    if not os.path.exists(p):
+        return None
+    from PIL import Image
+    im = Image.open(p).convert("RGBA")
+    w_px, h_px = im.size
+    west, south, east, north = bounds
+    if east <= west or north <= south:
+        return None
+    m_per_px_x = (east - west) / w_px * 111320.0 * math.cos(math.radians(lat))
+    m_per_px_y = (north - south) / h_px * 111320.0
+    if m_per_px_x <= 0 or m_per_px_y <= 0:
+        return None
+    cx = (lon - west) / (east - west) * w_px
+    cy = (north - lat) / (north - south) * h_px
+    hx, hy = (size_m / 2.0) / m_per_px_x, (size_m / 2.0) / m_per_px_y
+    box = (int(round(cx - hx)), int(round(cy - hy)), int(round(cx + hx)), int(round(cy + hy)))
+    crop = im.crop(box)                 # 밖으로 나간 부분은 투명(0,0,0,0)으로 채워진다
+    if crop.getbbox() is None:          # 통째로 투명 — 이 지점은 판정 그림 밖(육지 등)
+        return None
+    buf = io.BytesIO()
+    crop.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
 _models = {}                 # 체크포인트 경로 → detect.infer.Model (서버가 사는 동안 한 번만 싣는다)
 _model_lock = threading.Lock()
 

@@ -163,12 +163,41 @@ function hotPhotoLoad(h) {
     return get('api/frames/at?date=' + S.date + '&lat=' + (+h.lat).toFixed(7)
                + '&lon=' + (+h.lon).toFixed(7))
       .then(function (r) { hotPhotoDraw(h, list || {}, r, 0); });
-  }).catch(function () { hotPhotoFail('사진을 못 읽었습니다 — 원본 폴더와 자세(SfM)를 확인하십시오'); });
+  }).catch(function () { hotPhotoComposite(h); });
 }
 
 function hotPhotoFail(msg) {
   var box = $('hs-photo-box');
   if (box) box.innerHTML = '<p class="ph-fail">' + esc(msg) + '</p>';
+}
+
+/* 원본 사진 폴더가 이 PC 에 없을 때(2026-09-10 디스크 정리) 대체 — 여러 장을 합친
+ * 정사영상(map_rgb_view.tif)에서 이 자리만 잘라 보여준다. 원본 한 장이 아니라는 것을
+ * 안내문으로 밝힌다 — frames.py composite_crop() 머리말 참고. AI 판정도 raw 사진과
+ * 같은 자리에 겹친다 — 지도가 쓰는 것과 같은 구운 PNG 를 잘라 쓴다(composite_ai_crop,
+ * 새로 칠하지 않으므로 지도 판정과 어긋나지 않는다). */
+function hotPhotoComposite(h) {
+  var box = $('hs-photo-box');
+  if (!box) return;
+  var q = 'date=' + S.date + '&lat=' + (+h.lat).toFixed(7) + '&lon=' + (+h.lon).toFixed(7);
+  box.innerHTML =
+    '<div class="ph-wrap"><div class="ph">'
+    + '<img class="ph-img" id="hp-img" src="api/frame/composite?' + q + '" alt="">'
+    + '<img class="ph-ai" id="hp-ai" src="api/frame/composite?' + q + '&kind=ai" alt=""' + (frameAi ? '' : ' hidden') + '>'
+    + '</div></div>'
+    + '<div class="ph-bar"><button class="chip sm' + (frameAi ? ' on' : '') + '" id="hp-ai-btn">AI 판정 겹치기</button></div>'
+    + '<p class="hs-note">원본 사진 없음 — 여러 장을 합친 정사영상으로 대신 표시합니다</p>';
+  var img = $('hp-img'), aiImg = $('hp-ai'), btn = $('hp-ai-btn');
+  on(img, 'error', function () { hotPhotoFail('사진을 못 읽었습니다 — 원본 폴더와 자세(SfM)를 확인하십시오'); });
+  on(aiImg, 'error', function () {
+    btn.disabled = true; btn.title = 'AI 겹치기 없음 — 이 자리는 판정 그림 밖';
+    aiImg.hidden = true;
+  });
+  on(btn, 'click', function () {
+    frameAi = !frameAi;
+    aiImg.hidden = !frameAi;
+    this.classList.toggle('on', frameAi);
+  });
 }
 
 function hotPhotoDraw(h, list, r, i) {

@@ -239,10 +239,10 @@ function drawFrames() {
   return loadFrames().then(function (j) {
     if (frameList.date !== S.date || !S.rgb) return;
     if (!j) {
-      /* 까닭이 둘이다 — 자세가 없거나(굽기 전) 원본을 이 PC 에서 걷어냈거나(2026-09-10 디스크 확보).
-         sfm 하나만 지목하면 멀쩡한 sfm 폴더를 뒤지게 된다. 지도·판정은 굽기·색인으로 그대로 돈다. */
-      frameHint('원본 사진을 못 찾습니다 — 자세(sfm)가 없거나 원본이 이 PC 에 없습니다 (지도·판정은 정상)');
-      box.classList.remove('framepick');
+      /* 원본 사진 폴더가 이 PC 에 없다(2026-09-10 디스크 확보) — 그래도 클릭은 살려 둔다.
+         openFrameComposite() 가 합성 정사영상에서 그 지점을 잘라 대신 보여준다. */
+      frameHint('지도를 클릭 → 합성 사진으로 봅니다 (원본이 이 PC 에 없음 · 지도·판정은 정상)');
+      box.classList.add('framepick');
       return;
     }
     frameHint('지도를 클릭 → 그 자리를 찍은 원본 사진 한 장 (' + j.n + '장 · 합성 없음)');
@@ -251,8 +251,9 @@ function drawFrames() {
 }
 
 function onMapClick(e) {
-  if (!S.rgb || S.siteAdd || !frameList.data) return;
+  if (!S.rgb || S.siteAdd) return;
   var ll = e.latlng;
+  if (!frameList.data) { openFrameComposite(ll.lat, ll.lng); return; }   /* 원본 없음 — 합성으로 */
   get('api/frames/at?date=' + S.date + '&lat=' + ll.lat.toFixed(7) + '&lon=' + ll.lng.toFixed(7))
     .then(function (r) {
       if (!r || !r.n) {
@@ -260,7 +261,7 @@ function onMapClick(e) {
         return;
       }
       openFrame(r, 0);
-    }).catch(function () { /* 서버가 없으면 조용히 */ });
+    }).catch(function () { openFrameComposite(ll.lat, ll.lng); });
 }
 
 /* 사진 모달 — 한 장 · 십자선은 클릭한 자리 · ◀ ▶ 로 같은 자리를 찍은 다른 사진 */
@@ -355,9 +356,59 @@ function openFrameAt(lat, lon, back, onFail) {
     openFrame(r, 0, back);
     return r;
   }).catch(function () {
-    if (onFail) onFail('사진을 못 읽었습니다 — 원본 폴더와 자세(SfM)를 확인하십시오');
+    openFrameComposite(lat, lon, back);         /* 원본 폴더가 없는 PC — 합성 사진으로 대신 연다 */
     return null;
   });
+}
+
+/* 좌표 하나로 여는 **합성** 사진 판 — openFrame() 의 원본-없음 대체.
+ * 원본 사진 폴더가 이 PC 에 없을 때(2026-09-10 디스크 정리) 여러 장을 합친
+ * 정사영상에서 이 자리만 잘라 큰 판으로 연다. AI 판정도 지도가 쓰는 것과 같은
+ * 구운 그림을 그대로 잘라 겹친다(frames.composite_ai_crop) — 새로 계산하지 않는다. */
+function openFrameComposite(lat, lon, back) {
+  var q = 'date=' + S.date + '&lat=' + (+lat).toFixed(7) + '&lon=' + (+lon).toFixed(7);
+  var src = 'api/frame/composite?' + q;
+  openModal(
+    '<div class="mo-head"><span class="lv" style="background:var(--ink-3)">합성 사진</span>'
+    + '<h3>원본 사진 없음 — 합성으로 대신 봄</h3>'
+    + '<button class="x" aria-label="닫기">✕</button></div>'
+    + '<div class="mo-body">'
+    + '<div class="ph-wrap"><div class="ph" id="ph">'
+    + '<img class="ph-img" id="ph-img" src="' + src + '" alt="">'
+    + '<span class="ph-wait" id="ph-wait">사진 불러오는 중…</span>'
+    + '<img class="ph-ai" id="ph-ai" src="' + src + '&kind=ai" alt=""' + (frameAi ? '' : ' hidden') + '>'
+    + '</div></div>'
+    + '<div class="ph-bar">'
+    + (back ? '<button class="chip sm" id="ph-back">◀ 돌아가기</button>' : '')
+    + '<button class="chip sm' + (frameAi ? ' on' : '') + '" id="ph-ai-btn"><span>AI 판정 겹치기</span></button>'
+    + '</div>'
+    + '<div class="callout">원본 사진 폴더가 이 PC 에 없어 여러 장을 합친 정사영상에서 이 자리만 잘라 보여줍니다. '
+    + 'AI 겹치기는 지도와 같은 판정 그림을 그대로 잘라 겹친 것 — 지도와 같은 판정입니다.</div>'
+    + '</div></div>', true);
+
+  gFrameHi.clearLayers();
+  L.circleMarker([lat, lon], {
+    pane: 'framePane', interactive: false, radius: 6, color: '#ffd400', weight: 2.5, fillColor: '#000', fillOpacity: .6,
+  }).addTo(gFrameHi);
+
+  var img = $('ph-img'), aiImg = $('ph-ai'), btn = $('ph-ai-btn');
+  function loaded() { var w = $('ph-wait'); if (w) w.hidden = true; }
+  if (img.complete && img.naturalWidth) loaded();
+  else {
+    on(img, 'load', loaded);
+    on(img, 'error', function () { var w = $('ph-wait'); if (w) w.textContent = '사진을 못 읽었습니다'; });
+  }
+  on(aiImg, 'error', function () {
+    btn.disabled = true; btn.title = 'AI 겹치기 없음 — 이 자리는 판정 그림 밖'; aiImg.hidden = true;
+  });
+  if (back) on($('ph-back'), 'click', function () { closeModal(); back(); });
+  on(btn, 'click', function () {
+    frameAi = !frameAi;
+    aiImg.hidden = !frameAi;
+    btn.classList.toggle('on', frameAi);
+  });
+  if (S.onModalClose) { var prev = S.onModalClose; S.onModalClose = null; prev(); }
+  S.onModalClose = function () { gFrameHi.clearLayers(); };
 }
 
 function drawOverlay() {

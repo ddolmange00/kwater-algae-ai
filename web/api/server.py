@@ -316,6 +316,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not data:
                     return self._json(404, {"error": "no frame"})
                 return self._send(200, data, "image/jpeg", {"Cache-Control": "max-age=3600"})
+            # 원본 사진이 없는 PC 를 위한 대체 — 합성 정사영상에서 그 지점만 잘라 낸다 (frames.composite_crop)
+            if u.path == "/api/frame/composite":
+                try:
+                    lat, lon = float(q["lat"][0]), float(q["lon"][0])
+                except (KeyError, ValueError):
+                    return self._json(400, {"error": "lat · lon 필요"})
+                if q.get("kind", ["rgb"])[0] == "ai":
+                    data = frames.composite_ai_crop(d, lat, lon) if d else None
+                    if not data:
+                        return self._json(404, {"error": "no ai png"})
+                    return self._send(200, data, "image/png", {"Cache-Control": "max-age=3600"})
+                data = frames.composite_crop(d, lat, lon) if d else None
+                if not data:
+                    return self._json(404, {"error": "no composite"})
+                return self._send(200, data, "image/jpeg", {"Cache-Control": "max-age=3600"})
 
             if u.path == "/api/preview":
                 idx = payload.index_of(d)
