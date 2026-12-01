@@ -5,7 +5,7 @@
 
 - 대상 수역 — 대청댐(대청호)·대청회남, 금강 서화천
 - 센서 — MicaSense RedEdge-M 5밴드 (`1=Blue 2=Green 3=Red 4=RedEdge(717nm) 5=NIR(840nm)`, 반사율 0~1)
-- 작업 지침은 [CLAUDE.md](CLAUDE.md), 도메인 본문은 [문서/](문서/) 참조
+- 작업 지침은 [CLAUDE.md](CLAUDE.md) 참조
 
 ---
 
@@ -15,11 +15,9 @@
 |---|---|
 | [`src/`](src/) | 파이프라인 코드 — `scripts/`(전처리·학습·맵핑) · `kwater_refl/`(반사율 보정) · `analysis/`(분석 실험) |
 | [`apps/`](apps/) | 웹 도구 — `algae_labeler/`(녹조 유무 라벨러) |
-| [`문서/`](문서/) | `설계/` · `분석/` · `기획·발표/` · `CV학습참고서/` · `참고자료/` |
-| [`회의록/`](회의록/) | 멘토·K-water 미팅, 수업 메모 |
-| [`자료/`](자료/) | 실측 csv · 데이터 인벤토리 · 발표 그림 |
 | [`notebooks/`](notebooks/) | 주피터 노트북 |
-| [`data/`](data/README.md) | **git 추적 제외.** 대용량 영상·라벨. [드라이브](자료/드라이브_링크.md)에서 수령 → [data/README.md](data/README.md) 구조대로 배치 |
+| [`docs/`](docs/) | 모델·파이프라인 문서 — 설계, 재현 절차, 변경 이력 |
+| [`data/`](data/README.md) | **git 추적 제외.** 대용량 영상·라벨. [data/README.md](data/README.md) 구조대로 배치 |
 
 ---
 
